@@ -14,6 +14,7 @@ import { branchComplete } from '../skills/explore/assets/graph.js';
 import { notesHtml } from '../skills/explore/assets/inbox.js';
 import { assignmentCardHtml, assignFormHtml, assignmentRequest, assignmentClick } from '../skills/explore/assets/assignments.js';
 import { discussionHtml, discussionRequest, discussionClick, discussionFocus } from '../skills/explore/assets/discussions.js';
+import { promptedByHtml } from '../skills/explore/assets/project-brief.js';
 import { criteriaEntryHtml, reconsideredHtml } from '../skills/explore/assets/criteria.js';
 import { hypothesisHtml, directionKindHtml, suggestPayload, outcomePayload } from '../skills/explore/assets/hypothesis.js';
 import { readOnlyNote } from '../skills/explore/assets/history.js';
@@ -74,7 +75,7 @@ function harness({ question = false, hypothesis = false, formAs = null } = {}) {
   const pending = new Promise(resolve => { complete = resolve; });
   const selectors = [];
   const context = vm.createContext({ state, document, $: selector => { selectors.push(selector); return detail; },
-    glyphs: { research: 'x' }, esc: String, prose: String, notesHtml, assignmentCardHtml, assignFormHtml, assignmentRequest, discussionHtml, discussionRequest, discussionFocus, criteriaEntryHtml, reconsideredHtml, hypothesisHtml, directionKindHtml, suggestPayload, outcomePayload, readOnlyNote, isInvestigationJob, presentation: () => ({ label: 'Unexplored' }), ...questionHelpers, branchComplete, limitationsHtml, optionLimitationNotes, claimsHtml, basisHtml, impactHtml, foldMenuItems, goalSectionHtml, goalEditorHtml, goalEdits, connectionsHtml, linkEditorHtml, questionHelpHtml, questionResearchHtml, researchSuggestion, questionTidyHtml, nodeMenuHtml, runNoteHtml, doneWhenSection, doneWhenMenuItem, canExplore, pinsOf, pinnedAnswersHtml, pinMenuItem, pinnedLabel, nodeReference, optionsHtml, appendSuggestion, questionMenuHtml, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml,
+    glyphs: { research: 'x' }, esc: String, prose: String, notesHtml, promptedByHtml, projectBrief: { status: () => null }, assignmentCardHtml, assignFormHtml, assignmentRequest, discussionHtml, discussionRequest, discussionFocus, criteriaEntryHtml, reconsideredHtml, hypothesisHtml, directionKindHtml, suggestPayload, outcomePayload, readOnlyNote, isInvestigationJob, presentation: () => ({ label: 'Unexplored' }), ...questionHelpers, branchComplete, limitationsHtml, optionLimitationNotes, claimsHtml, basisHtml, impactHtml, foldMenuItems, goalSectionHtml, goalEditorHtml, goalEdits, connectionsHtml, linkEditorHtml, questionHelpHtml, questionResearchHtml, researchSuggestion, questionTidyHtml, nodeMenuHtml, runNoteHtml, doneWhenSection, doneWhenMenuItem, canExplore, pinsOf, pinnedAnswersHtml, pinMenuItem, pinnedLabel, nodeReference, optionsHtml, appendSuggestion, questionMenuHtml, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml,
     act: (...args) => { actCalls.push(args); return pending; }, toast: () => {}, FormData: class {
       constructor(form) { this.entries = form.querySelectorAll().map(field => [field.name, field.value]); }
       [Symbol.iterator]() { return this.entries[Symbol.iterator](); }
@@ -828,4 +829,13 @@ test('a reply typed in a discussion survives a background refresh, and a reply s
   assert.equal(another.document.activeElement, elsewhere); assert.equal(another.selectors.includes('#detail [data-reply-form="thread-1"] textarea'), false);
   h.state.historyStep = 0; h.render();
   assert.match(h.markup(), /Is this right\?/); assert.doesNotMatch(h.markup(), /data-reply-form|data-discussion-|id="discussion-form"/, 'history shows the thread with nothing to do');
+});
+
+test('an answered question still says which fact of the project brief prompted it', () => {
+  const h = harness();
+  const node = h.state.visibleMap.nodes[0];
+  node.status = 'explored';
+  node.questions = [{ id: 'q-a', text: 'Which phones?', answer: 'Android.', answerState: 'decided', promptedBy: [{ id: 'f2', text: 'Built with Node 20.', file: 'README.md', sha256: 'a' }] }];
+  h.document.activeElement = null; h.render();
+  assert.match(h.markup(), /Which phones\?<\/strong>[\s\S]*?Prompted by: Built with Node 20\./);
 });
