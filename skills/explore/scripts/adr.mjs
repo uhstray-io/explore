@@ -11,6 +11,7 @@ import { packetBudget } from './guidance.mjs';
 import { proposalOutdated, outdatedRecords, answerKey } from './map-jobs.mjs';
 import { chosenRecords, recordsPacket, citedRecords, editableReview, oneLine } from './record-drafts.mjs';
 import { readBriefFile } from './project-brief.mjs';
+import { runtimeFolders } from './server-lock.mjs';
 import { ADR_DRAFT, maxAdrRecords, adrTitleMax, adrSectionMax, adrFileMax, adrSections, adrName, renderAdr, adrFileText, adrSlug, adrToday } from '../assets/adr.js';
 import { ADR_QUESTIONS, ADR_UPDATE, adrSettingsOf, adrRecordsOf, draftSections, parseAdrTemplate, withStatus, changedSources, sourcesOf } from '../assets/adr-process.js';
 
@@ -156,7 +157,8 @@ const exists = file => lstat(file).then(() => true, () => false);
 // A folder an ADR may live in: relative, inside the workspace, never Explore's runtime (under either name), Git's folder
 // or ideas/, however their names are cased or end.
 const plainFolder = value => /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/.test(value) && !value.split('/').some(part => part === '.' || part === '..');
-const ownFolder = value => value.split('/').some((part, i) => /^(\.explore|\.grill-my-mind|\.git)$/i.test(part.replace(/[. ]+$/, '')) || (i === 0 && /^ideas$/i.test(part.replace(/[. ]+$/, ''))));
+const neverHere = new Set([...runtimeFolders, '.git']);
+const ownFolder = value => value.split('/').some((part, i) => { const name = part.toLowerCase().replace(/[. ]+$/, ''); return neverHere.has(name) || (i === 0 && name === 'ideas'); });
 function directoryOf(value) {
   const directory = oneLine(value ?? 'docs/adr', 'The ADR folder', 120, fail).replace(/\\/g, '/').replace(/\/+$/, '');
   need(plainFolder(directory), 'Name a folder inside the workspace, such as docs/adr.');
