@@ -60,7 +60,7 @@ function validTopicProfile(value) {
 // Ends every work packet's instruction (C12). Guidance only: Explore cannot see or filter what a host's search tool sends.
 export const searchPrivacy = 'Keep names, private figures and personal details out of search queries and URLs; if a search needs them, skip it and say so.';
 const changedOutside = 'This map changed outside Explore, for example after a pull. Read the updated map, then try again; your text has been kept.';
-const fingerprintOf = bytes => createHash('sha256').update(bytes).digest('hex');
+export const fingerprintOf = bytes => createHash('sha256').update(bytes).digest('hex');
 // A claim key works only with this server's token, so shared map files keep just its one-way hash.
 // Maps saved before that keep `claimKey` until their next save converts it.
 const claimHashOf = key => createHash('sha256').update(key).digest('hex');
@@ -243,7 +243,7 @@ export class Store {
     return map;
   }
   // A map built here rather than loaded (a merge, H4) is saved only over the file whose bytes have this fingerprint.
-  track(map, fingerprint) { this.basis.set(map, fingerprint); this.eventsAtLoad.set(map, map.history.length); }
+  track(map, fingerprint) { this.basis.set(map, fingerprint); }
   // The readable views of a map (scripts/views.mjs), with this Store's rule for a stale result.
   renderViews(map) { return renderViews(map, { resultIsStale: (shown, job) => this.resultIsStale(shown, job) }); }
   async project(map, views = this.renderViews(map)) {

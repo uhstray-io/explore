@@ -8,6 +8,20 @@ import { peopleRemoved, peopleOnIdeas, dropOnIdeas } from './people.mjs';
 // action recomputes the same plan, refuses if anything changed since, and saves a named checkpoint
 // version before deleting anything, so restoring it brings everything back.
 
+// Removes these ideas and everything that only makes sense with them: links at either end, their work, requests to
+// look at them and discussions on them (H7, H6), their positions and folds. Resolves the links removed. Restarting a
+// branch and a merge (H4) both remove ideas this way.
+export function removeIdeas(map, ids) {
+  const links = map.edges.filter(edge => ids.has(edge.from) || ids.has(edge.to));
+  map.nodes = map.nodes.filter(node => !ids.has(node.id));
+  map.edges = map.edges.filter(edge => !ids.has(edge.from) && !ids.has(edge.to));
+  map.jobs = map.jobs.filter(job => !ids.has(job.nodeId));
+  dropOnIdeas(map, ids);
+  for (const id of ids) delete map.view?.positions?.[id];
+  tidyFolds(map);
+  return links;
+}
+
 class RestartProblem extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
 const need = (condition, message, status) => { if (!condition) throw new RestartProblem(message, status); };
 
@@ -77,12 +91,7 @@ export const restartActions = {
     catch (error) { throw new RestartProblem(`The checkpoint could not be saved, so nothing was restarted: ${error.message}`, 500); }
     const at = new Date().toISOString();
     for (const other of plan.flagged) store.flagForReview(other, { sourceId: node.id, kind: 'branch-restarted' });
-    map.nodes = map.nodes.filter(other => !plan.below.has(other.id));
-    map.edges = map.edges.filter(edge => !plan.below.has(edge.from) && !plan.below.has(edge.to));
-    map.jobs = map.jobs.filter(job => !plan.below.has(job.nodeId));
-    dropOnIdeas(map, plan.below); // Requests to look at deleted ideas (H7) and discussions on them (H6) go with them.
-    for (const id of plan.below) delete map.view?.positions?.[id];
-    tidyFolds(map); // A restarted idea's directions are new: none arrive hidden.
+    removeIdeas(map, plan.below); // A restarted idea's directions are new: none arrive hidden.
     replaceAnswer(plan.question, { answer, answerState: input.answerState, actor, at, mark: { restart: true } });
     for (const later of plan.superseded) later.supersededAt = at;
     // The idea keeps its premise and answers; its findings start again, and its earlier runs become history.
