@@ -33,11 +33,14 @@ Status: first MVP implemented after the user approved the execution, editing, an
 - In the large-map review, requested closer, less symmetric placement, visible neighboring directions when focused, and click-to-center navigation. Open maps around a readable local neighborhood; keep full-map fitting optional.
 - An explored branch is complete. Further exploration grows a new direction, rather than re-running the completed branch. Implemented in issue 10: changed premises create inactive children and flag affected findings for review while preserving earlier content.
 
+## Settled: maps are shared through Git
+
+Maps are shared between people through Git, with one Explore writer per checkout (H4, #33). People take turns: each works on their own branch or checkout, and Explore merges one map across two branches record by record, asking the user to choose only where both sides changed the same idea. It reads Git and never writes to it; fetching, staging and committing stay the user's.
+
 ## Open product decisions
 
 - Whether normal questioning should happen entirely in the web UI and how the launch chat participates afterward.
 - Refinements to interruptions, retries, and budgets based on the first trial.
-- Whether maps are private to one user/repository at first or expected to merge changes from multiple collaborators.
 - How the UI represents accepted decisions, unanswered questions, alternatives, and stale findings.
 
 The local planning index is [the Wayfinder map](../.scratch/explore/map.md).

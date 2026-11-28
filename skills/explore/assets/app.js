@@ -30,6 +30,7 @@ import { createAlerts, pollDelay } from './alerts.js';
 import { storageDialog } from './storage-dialog.js';
 import { usageDialog } from './usage-dialog.js';
 import { recoverDialog } from './recover-dialog.js';
+import { mergeDialog } from './merge-dialog.js';
 import { questionClick } from './question-clicks.js';
 import { limitationsHtml, optionLimitationNotes, limitationClick } from './limitations.js';
 import { claimsHtml, basisHtml } from './claims.js';
@@ -73,7 +74,7 @@ function toast(message) {
   $('#toast').textContent = message; $('#toast').classList.add('visible'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('#toast').classList.remove('visible'), 6500); }
 async function api(route, body) {
   const response = await fetch(`/api${route}`, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${state.token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
-  const data = await response.json(); if (!response.ok) throw Object.assign(new Error(data.error || 'The request could not be saved.'), { errors: data.errors }); return data;
+  const data = await response.json(); if (!response.ok) throw Object.assign(new Error(data.error || 'The request could not be saved.'), { errors: data.errors, code: data.code }); return data;
 }
 function prose(value) {
   return String(value || '').split(/\n\s*\n/).map(block => {
@@ -749,6 +750,7 @@ const challenge = challengeDialog({ map: () => state.visibleMap, act, api, esc, 
   exploreAsDirection });
 const tools = toolsDialog({ map: () => state.map, act, api, esc, toast, listening: agentListening, onOpen: () => exporter.render() }); // Map tools: Check answers (F1).
 const adr = adrDialog({ map: () => state.visibleMap, act, api, esc, toast, live: () => state.historyStep === null, listening: agentListening }); // Decision records (F5).
+const merge = mergeDialog({ api, esc, toast, currentMap: () => (state.historyStep === null ? state.map : null), onMerged: map => { refresh(); openMap(map.id); } }); // Merging across Git branches (H4).
 const projectBrief = projectBriefDialog({ map: () => state.visibleMap, act, api, esc, toast, live: () => state.historyStep === null, listening: agentListening, onStatus: () => renderDetail() }); // Project brief (G2).
 const handoff = handoffDialog({ map: () => state.visibleMap, act, api, esc, toast, live: () => state.historyStep === null, listening: agentListening, download }); // Implementation handoff (F4).
 const sources = sourcesDialog({ esc, map: () => state.visibleMap, note: () => readOnlyNote(state), focusNode }); // The source library (K10).
@@ -763,7 +765,7 @@ const branchRestore = branchRestorePanel({ api, act, esc, mapId: () => state.map
 const exporter = exportPanel({ api, map: () => state.map, selected: () => state.selected, positions: () => (state.historySource ? null : state.positions), download });
 $('#changes-open').addEventListener('click', () => { $('#tools-dialog').close(); changes.show(); });
 // The rail (I1): Pin and Archive act on any map through the action queue; the open map uses its own revision.
-const rail = railPanel({ esc, maps: () => state.maps, currentId: () => state.map?.id, unreadableLabel, api, openReference, recover: recoverDialog({ api, esc, openMap: id => openMap(id), refresh: () => refresh() }),
+const rail = railPanel({ esc, maps: () => state.maps, currentId: () => state.map?.id, unreadableLabel, api, openReference, recover: recoverDialog({ api, esc, openMap: id => openMap(id), refresh: () => refresh(), resolveConflict: target => merge.open({ mode: 'conflict', mapId: target.id, title: target.title }) }),
   // The open map goes through the action queue, except while growth history shows (act() refuses then);
   // either way the rail is refreshed at once, so its labels and order are never a poll behind.
   act: async (mapId, input) => {

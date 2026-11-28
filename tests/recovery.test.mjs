@@ -122,7 +122,7 @@ test('a healthy map can copy a version out too, and the copy is its own map', as
 test('the recovery list offers Preview and Copy only for usable versions, and says why the others cannot be used', () => {
   const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
   const html = recoverHtml({ mapId: 'map-0000000a', problem: 'invalid-json', versions: [{ id: 'v1', at: '2026-11-02T10:00:00.000Z', revision: 4, labels: ['suggested'] }, { id: 'v2', at: '2026-11-01T10:00:00.000Z', revision: 3, labels: ['result'], problem: 'invalid-map' }], unusable: [{ id: 'v0', problem: 'conflict-markers' }] }, { esc });
-  assert.match(html, /cannot be opened/); assert.match(html, /never changed/);
+  assert.match(html, /cannot be opened/); assert.match(html, /copying never changes this map’s own files/);
   assert.match(html, /data-recover-preview="v1"/); assert.match(html, /data-recover-copy="v1"/);
   assert.doesNotMatch(html, /data-recover-preview="v2"|data-recover-copy="v2"|data-recover-copy="v0"/);
   assert.match(html, /revision 3[^<]*<\/strong>[\s\S]*?Cannot be used/); assert.match(html, /Cannot be used: unresolved Git conflict/);
