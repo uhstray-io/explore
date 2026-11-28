@@ -1,26 +1,11 @@
 import { createHash } from 'node:crypto';
 import { answerStates, hasCurrentAnswer, isBlocking, laterQuestions, replaceAnswer } from '../assets/questions.js';
 import { isOpenJob } from './map-validation.mjs';
-import { tidyFolds } from './folds.mjs';
-import { peopleRemoved, peopleOnIdeas, dropOnIdeas } from './people.mjs';
+import { peopleRemoved, peopleOnIdeas, removeIdeas } from './people.mjs';
 
 // Restart a finished branch from a changed answer (Z2). The user previews what would be deleted; the
 // action recomputes the same plan, refuses if anything changed since, and saves a named checkpoint
 // version before deleting anything, so restoring it brings everything back.
-
-// Removes these ideas and everything that only makes sense with them: links at either end, their work, requests to
-// look at them and discussions on them (H7, H6), their positions and folds. Resolves the links removed. Restarting a
-// branch and a merge (H4) both remove ideas this way.
-export function removeIdeas(map, ids) {
-  const links = map.edges.filter(edge => ids.has(edge.from) || ids.has(edge.to));
-  map.nodes = map.nodes.filter(node => !ids.has(node.id));
-  map.edges = map.edges.filter(edge => !ids.has(edge.from) && !ids.has(edge.to));
-  map.jobs = map.jobs.filter(job => !ids.has(job.nodeId));
-  dropOnIdeas(map, ids);
-  for (const id of ids) delete map.view?.positions?.[id];
-  tidyFolds(map);
-  return links;
-}
 
 class RestartProblem extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
 const need = (condition, message, status) => { if (!condition) throw new RestartProblem(message, status); };

@@ -3,19 +3,20 @@
 // their own; a record both sides changed differently is a conflict the user settles by choosing a side, never by
 // merged text. Only records are chosen here: the merged map's work and review are made consistent by the Store's own
 // rules afterwards (merge-flow.mjs). Explore writes no merged text of its own and never runs a Git write command.
-import { removeIdeas } from './restart.mjs';
+import { removeIdeas } from './people.mjs';
 
-const isRecord = value => !!value && typeof value === 'object' && !Array.isArray(value);
-const canonical = value => JSON.stringify(value, (key, item) => (isRecord(item) ? Object.fromEntries(Object.keys(item).sort().map(name => [name, item[name]])) : item));
+export const isRecord = value => !!value && typeof value === 'object' && !Array.isArray(value);
+export const canonical = value => JSON.stringify(value, (key, item) => (isRecord(item) ? Object.fromEntries(Object.keys(item).sort().map(name => [name, item[name]])) : item));
+export const listOf = value => (Array.isArray(value) ? value.filter(isRecord) : []);
 const same = (a, b) => canonical(a) === canonical(b);
-const listOf = value => (Array.isArray(value) ? value.filter(isRecord) : []);
 const byKey = (list, key) => new Map(listOf(list).map(item => [key(item), item]));
 export const edgeKey = edge => `${edge.from} ${edge.type} ${edge.to}`;
 const byId = item => item.id;
+const requestsOf = map => listOf(map.assignments?.items), threadsOf = map => listOf(map.discussions?.threads);
 
-// Keyed lists, merged record by record: { name, label, read, write, key, mine }. Ideas, links (a link's note included)
-// and the user's other records conflict when both sides changed one differently. A job never does: both sides changed
-// one only by running it, and this side's record is kept (`mine`), since work is settled afterwards anyway.
+// Keyed lists, merged record by record: { name, label, read, write, key, mine, optional }. Ideas, links (a link's
+// note included) and the user's other records conflict when both sides changed one differently. A job never does:
+// both sides changed one only by running it, and this side's record is kept (`mine`), since work is settled afterwards.
 const collections = [
   { name: 'nodes', label: 'idea', read: map => map.nodes, write: (map, list) => { map.nodes = list; } },
   { name: 'edges', label: 'link', read: map => map.edges, write: (map, list) => { map.edges = list; }, key: edgeKey },
@@ -23,8 +24,8 @@ const collections = [
   { name: 'proposals', label: 'agent review', read: map => map.proposals, write: (map, list) => { map.proposals = list; }, optional: true },
   { name: 'inbox', label: 'thought', read: map => map.inbox, write: (map, list) => { map.inbox = list; }, optional: true },
   { name: 'glossary', label: 'glossary term', read: map => map.glossary, write: (map, list) => { map.glossary = list; }, optional: true },
-  { name: 'assignments', label: 'request to look at a branch', read: map => map.assignments?.items, write: (map, list) => { map.assignments = { version: 1, items: list }; }, optional: true },
-  { name: 'discussions', label: 'discussion', read: map => map.discussions?.threads, write: (map, list) => { map.discussions = { version: 1, threads: list }; }, optional: true },
+  { name: 'assignments', label: 'request to look at a branch', read: requestsOf, write: (map, list) => { map.assignments = { version: 1, items: list }; }, optional: true },
+  { name: 'discussions', label: 'discussion', read: threadsOf, write: (map, list) => { map.discussions = { version: 1, threads: list }; }, optional: true },
 ];
 // Whole values: competing edits are a conflict; one side's edit is taken.
 const wholeFields = ['title', 'originalIdea', 'mode', 'objective', 'successCriteria', 'guidanceUpdatedAt', 'projectBrief', 'library'];
@@ -43,24 +44,30 @@ function sideOf(value, { base, local, incoming }) {
   return same(value, local) ? 'local' : 'incoming';
 }
 
-// The ids of `id` and every idea below it in `version`.
+// The ids of `id` and every idea below it in `version`, whatever order the ideas are listed in.
 function branchOf(version, id) {
   const ids = new Set([id]), nodes = listOf(version.nodes);
   for (let grew = true; grew;) { grew = false; for (const node of nodes) if (!ids.has(node.id) && ids.has(node.parentId)) { ids.add(node.id); grew = true; } }
   return ids;
 }
-// An idea one side deleted, where the other side changed or added anything at or below it: one conflict at the highest
-// deleted idea, covering its whole branch. Keeping the deleting side removes that branch; keeping the other restores
-// it as that side has it.
+// Every idea a version knows it once had: in its growth history or named by its events.
+const knownIds = version => new Set([...listOf(version.growth?.batches).flatMap(batch => (Array.isArray(batch.nodeIds) ? batch.nodeIds : [])), ...listOf(version.history).map(event => event.nodeId)].filter(id => typeof id === 'string'));
+// Ideas one side deleted, where the other side worked: changed or added an idea at or below one, or added or changed a
+// request to look at it or a discussion on it. An idea counts as deleted when the base had it, or when this side's own
+// history shows it once had it (taken in by an earlier merge, then removed). One conflict at the highest deleted idea
+// covers its whole branch: keeping the deleting side removes it; keeping the other restores it as that side has it.
 function contestedDeletions(base, local, incoming) {
-  const contests = [], baseIds = new Set(listOf(base.nodes).map(byId));
+  const contests = [], baseNodes = byKey(base.nodes, byId), sides = { local, incoming };
   for (const [deleting, keeping] of [['local', 'incoming'], ['incoming', 'local']]) {
-    const sides = { local, incoming }, remaining = new Set(listOf(sides[deleting].nodes).map(byId));
-    const kept = byKey(sides[keeping].nodes, byId), baseNodes = byKey(base.nodes, byId), tops = new Set();
-    for (const node of kept.values()) {
-      if (same(node, baseNodes.get(node.id))) continue;
+    const remaining = new Set(listOf(sides[deleting].nodes).map(byId)), known = knownIds(sides[deleting]), kept = byKey(sides[keeping].nodes, byId);
+    const deleted = id => !remaining.has(id) && (baseNodes.has(id) || known.has(id));
+    const changed = (list, item) => !same(item, list.find(other => other.id === item.id));
+    const worked = [...[...kept.values()].filter(node => !same(node, baseNodes.get(node.id))).map(byId),
+      ...[[requestsOf, requestsOf(base)], [threadsOf, threadsOf(base)]].flatMap(([read, before]) => read(sides[keeping]).filter(item => changed(before, item)).map(item => item.nodeId))];
+    const tops = new Set();
+    for (const id of worked) {
       let top = null;
-      for (let at = node, seen = new Set(); at && !seen.has(at.id); seen.add(at.id), at = kept.get(at.parentId)) if (baseIds.has(at.id) && !remaining.has(at.id)) top = at.id;
+      for (let at = kept.get(id), seen = new Set(); at && !seen.has(at.id); seen.add(at.id), at = kept.get(at.parentId)) if (deleted(at.id)) top = at.id;
       if (top) tops.add(top);
     }
     for (const id of tops) contests.push({ id, deleting, keeping, ids: new Set([...branchOf(base, id), ...branchOf(sides[keeping], id)]) });
@@ -69,8 +76,8 @@ function contestedDeletions(base, local, incoming) {
 }
 
 // The merge, and what it asks: { map, conflicts, dropped, counts }. `choices` settles each conflict by key: 'local' or
-// 'incoming'. A conflict with no choice keeps this side, so a preview can show a whole map, and stays listed unsettled.
-// `dropped` are the links that went because an idea at one end did not survive.
+// 'incoming'; anything else is no choice. A conflict with no choice keeps this side, so a preview can show a whole map,
+// and stays listed unsettled. `dropped` are the links that went because an idea at one end did not survive.
 export function mergeMaps(base, local, incoming, { choices = {} } = {}) {
   const map = structuredClone(local), conflicts = [], counts = { local: 0, incoming: 0, both: 0 };
   const chosen = key => (choices[key] === 'incoming' ? 'incoming' : choices[key] === 'local' ? 'local' : null);
@@ -87,22 +94,23 @@ export function mergeMaps(base, local, incoming, { choices = {} } = {}) {
   };
   for (const field of wholeFields) settle(`field:${field}`, 'field', field, { base: base[field], local: local[field], incoming: incoming[field] }, value => { if (value === undefined) delete map[field]; else map[field] = structuredClone(value); });
 
-  // Deleted branches the other side worked on: settled whole, before ideas one by one.
-  const contested = new Map();
+  // Deleted branches the other side worked in are settled whole: their ideas are fixed before ideas are merged one by one.
+  const fixed = { nodes: new Map() };
   for (const contest of contestedDeletions(base, local, incoming)) {
     const key = `nodes:${contest.id}`, choice = chosen(key), keep = (choice ?? 'local') === contest.keeping;
     const version = side => listOf({ local, incoming }[side].nodes).find(node => node.id === contest.id) ?? null;
-    conflicts.push({ key, kind: 'nodes', label: 'idea', reason: `deleted on ${contest.deleting === 'local' ? 'this side' : 'the incoming side'}, and changed or added to below it on the other`,
+    conflicts.push({ key, kind: 'nodes', label: 'idea', reason: `deleted on ${contest.deleting === 'local' ? 'this side' : 'the incoming side'}, and worked on below it on the other`,
       base: listOf(base.nodes).find(node => node.id === contest.id) ?? null, local: version('local'), incoming: version('incoming'), ...(choice ? { choice } : {}) });
-    for (const id of contest.ids) if (!contested.has(id)) contested.set(id, keep ? contest.keeping : null);
+    const from = byKey({ local, incoming }[contest.keeping].nodes, byId);
+    for (const id of contest.ids) if (!fixed.nodes.has(id)) fixed.nodes.set(id, keep ? from.get(id) ?? null : null);
   }
   for (const { name, label, read, write, key = byId, mine, optional } of collections) {
     const [b, l, i] = [base, local, incoming].map(version => byKey(read(version), key));
     if (optional && ![b, l, i].some(records => records.size)) continue;
-    const out = [];
+    const out = [], settled = fixed[name] ?? new Map(), add = value => { if (value) out.push(structuredClone(value)); };
     for (const id of new Set([...l.keys(), ...i.keys(), ...b.keys()])) {
-      if (name === 'nodes' && contested.has(id)) { const side = contested.get(id), value = side && { local: l, incoming: i }[side].get(id); if (value) out.push(structuredClone(value)); continue; }
-      settle(`${name}:${id}`, name, label, { base: b.get(id), local: l.get(id), incoming: i.get(id) }, value => { if (value !== undefined) out.push(structuredClone(value)); }, { mine, count: name !== 'jobs' });
+      if (settled.has(id)) add(settled.get(id));
+      else settle(`${name}:${id}`, name, label, { base: b.get(id), local: l.get(id), incoming: i.get(id) }, add, { mine, count: name !== 'jobs' });
     }
     write(map, out);
   }

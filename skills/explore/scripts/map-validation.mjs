@@ -112,8 +112,9 @@ const shapes = {
     library: rule(value => isRecord(value) && ['pinned', 'archived'].every(key => value[key] === undefined || typeof value[key] === 'boolean'), { optional: true }),
     rootId: anId(), nodes: rule(value => Array.isArray(value) && value.length > 0, { unreadable: true }), edges: list({ unreadable: true }), jobs: list({ unreadable: true }),
     history: list({ unreadable: true }), view: rule(isRecord, { optional: true }), inbox: list({ optional: true }), assignments: rule(value => isRecord(value) && (newer(value) || (value.version === 1 && Array.isArray(value.items))), { code: 'invalid-assignments', optional: true, unreadable: true }),
-    // The commit the last merge from a branch took in (H4), so the next one measures changes from there.
-    lastMerge: rule(value => isRecord(value) && typeof value.commit === 'string' && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(value.commit), { optional: true }),
+    // The commits this side took in with merges from a branch (H4), newest last. A malformed entry is reported and
+    // ignored by the merge; the map still opens.
+    merged: rule(value => Array.isArray(value) && value.length <= 20 && value.every(entry => isRecord(entry) && typeof entry.commit === 'string' && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(entry.commit) && isText(entry.at)), { optional: true }),
     projectBrief: rule(isBrief, { code: 'invalid-brief', optional: true, unreadable: true }),
     discussions: rule(value => isRecord(value) && (newer(value) || (value.version === 1 && Array.isArray(value.threads))), { code: 'invalid-discussions', optional: true, unreadable: true }),
     mode: oneOf(new Set(Object.keys(modes)), { optional: true }), objective: rule(value => isText(value) && value.length <= goalMax, { optional: true }), successCriteria: rule(value => isText(value) && value.length <= goalMax, { optional: true }), guidanceUpdatedAt: text({ optional: true }), glossary: list({ optional: true, unreadable: true }), growth: rule(isGrowth, { code: 'invalid-growth', optional: true }) },
@@ -143,9 +144,18 @@ const shapes = {
   batch: { sequence: rule(Number.isSafeInteger, { code: 'invalid-growth' }), at: text({ code: 'invalid-growth' }), nodeIds: list({ code: 'invalid-growth' }), edges: list({ code: 'invalid-growth' }) },
 };
 
+// A problem by what it is about rather than its place in a list (`key`), so the same problem in two versions of a map
+// reads the same: a merge (H4) is stopped only by problems neither version had.
+function problemKey(map, code, at) {
+  const about = String(at ?? '').replace(/^([a-zA-Z]+(?:\.[a-zA-Z]+)?)\[(\d+)\]/, (whole, list, index) => {
+    const record = list.split('.').reduce((value, name) => value?.[name], map)?.[index];
+    return `${list}:${!isRecord(record) ? `#${index}` : list === 'edges' ? `${record.from} ${record.type} ${record.to}` : record.id ?? `#${index}`}`;
+  });
+  return `${code} ${about}`;
+}
 export function validateMap(map, { folderId } = {}) {
   const errors = [], warnings = [];
-  const report = (code, at, unreadable = false) => errors.push({ code, at, message: messages[code], ...(unreadable ? { unreadable: true } : {}) });
+  const report = (code, at, unreadable = false) => errors.push({ code, at, key: problemKey(map, code, at), message: messages[code], ...(unreadable ? { unreadable: true } : {}) });
   // Each field of a record against its table; false when the record itself is missing.
   const check = (value, shape, at, { unreadable = false } = {}) => {
     if (!isRecord(value)) { report('invalid-field', at || 'map', unreadable); return false; }

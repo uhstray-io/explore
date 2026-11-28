@@ -8,9 +8,9 @@ import { previewMerge, applyMerge, settleMerged } from '../skills/explore/script
 import { mergeMaps } from '../skills/explore/scripts/merge.mjs';
 import { validateMap, readProblem } from '../skills/explore/scripts/map-validation.mjs';
 import { startServer } from '../skills/explore/scripts/server.mjs';
-import { mergeHtml, mergeDialog } from '../skills/explore/assets/merge-dialog.js';
+import { mergeHtml, mergeDialog, nameFormHtml } from '../skills/explore/assets/merge-dialog.js';
 import { recoverHtml, recoverDialog } from '../skills/explore/assets/recover-dialog.js';
-import { versionLabel } from '../skills/explore/assets/workspace-view.js';
+import { versionLabel, reviewStepHtml } from '../skills/explore/assets/workspace-view.js';
 
 // Merging one map across two Git branches (H4, #33), in real repositories under .test-output; never ideas/.
 // The fixtures use Git write commands to build history; Explore itself only ever reads.
@@ -135,31 +135,35 @@ test('a merge from a branch waits while your own agent is working on the map', a
   await assert.rejects(previewMerge(store, r.mapId, { ref: 'teammate' }), error => error.status === 409 && /Your agent is working on this map/.test(error.message));
 });
 
-test('a second merge from the same branch measures from the first, so nothing taken in before conflicts again or is added twice', async () => {
+test('a second merge from the same branch measures from the first, so nothing taken in before conflicts again or is added twice; Undo takes the record back', async () => {
   const r = await repository();
   r.checkout('teammate'); await r.explore('Storage', { summary: 'Storage: found.', body: 'Findings.', suggestions: [{ title: 'Cache', body: 'What to keep.' }] }); r.commit('Storage explored');
   r.checkout('main');
   let store = r.store(), preview = await previewMerge(store, r.mapId, { ref: 'teammate' });
+  assert.equal(preview.source.baseFrom, 'split');
   await apply(store, r.mapId, preview);
   const first = await r.store().get(r.mapId);
-  assert.equal(first.lastMerge.commit, preview.source.commit); assert.equal(first.lastMerge.ref, 'teammate');
+  assert.deepEqual(first.merged.map(entry => entry.commit), [preview.source.commit], 'this side\'s own record of what it took in');
   r.commit('Merged the teammate\'s work');
   r.checkout('teammate'); await r.explore('Cache'); r.commit('Cache explored'); r.checkout('main');
   store = r.store(); preview = await previewMerge(store, r.mapId, { ref: 'teammate' });
-  assert.equal(preview.source.base, first.lastMerge.commit, 'measured from the commit taken in');
+  assert.deepEqual([preview.source.base, preview.source.baseFrom], [first.merged[0].commit, 'taken-in'], 'measured from the commit taken in');
   assert.deepEqual(preview.conflicts, [], 'an idea that came in with the first merge is no conflict');
   await apply(store, r.mapId, preview);
   const map = await r.store().get(r.mapId);
-  assert.equal(map.nodes.find(node => node.title === 'Cache').summary, 'Cache: found.');
+  assert.equal(map.nodes.find(node => node.title === 'Cache').summary, 'Cache: found.'); assert.equal(map.merged.length, 2);
   const content = map.growth.batches.map(({ sequence, ...batch }) => JSON.stringify(batch));
   assert.equal(new Set(content).size, content.length, 'no growth batch twice'); assert.deepEqual(map.growth.batches.map(batch => batch.sequence), map.growth.batches.map((batch, i) => i + 1));
+  const { versions } = await r.store().versions.list(r.mapId), before = versions.find(entry => entry.revision === first.revision);
+  const restored = await r.act({ type: 'restore-version', version: before.id });
+  assert.deepEqual(restored.merged, first.merged, 'restoring a version brings back its record of what was taken in');
 });
 
 test('a Git conflict on map.json becomes a readable map with regenerated views; the index is left for the user', async () => {
   const r = await repository();
   const answer = async text => { const map = await r.store().get(r.mapId); return r.act({ type: 'answer', nodeId: r.rootId, questionId: map.nodes[0].questions[0].id, answer: text }); };
   r.checkout('teammate'); await r.explore('Storage'); await answer('The whole team.'); r.commit('there'); // Storage first: the answer queues the first idea.
-  r.checkout('main'); await answer('Only the lead.'); r.commit('here');
+  r.checkout('main'); await answer('Only the lead.'); await r.store().claim('agent', r.mapId); r.commit('here'); // Work running when this side committed.
   assert.ok(tryRun(r.workspace, 'merge', '-q', 'teammate') instanceof Error, 'Git stops with a conflict');
   assert.match(await readFile(path.join(r.folder, 'map.json'), 'utf8'), /^<<<<<<< /m);
   await assert.rejects(r.store().get(r.mapId), error => error.status === 409, 'unreadable while the markers are there');
@@ -170,7 +174,8 @@ test('a Git conflict on map.json becomes a readable map with regenerated views; 
   const applied = await apply(store, r.mapId, preview, { [`nodes:${r.rootId}`]: 'incoming' });
   assert.equal(applied.conflictMode, true);
   const map = await r.store().get(r.mapId);
-  assert.equal(readProblem(map), null); assert.equal(map.nodes[0].questions[0].answer, 'The whole team.'); assert.equal('lastMerge' in map, false, 'Git records this merge itself');
+  assert.equal(readProblem(map), null); assert.equal(map.nodes[0].questions[0].answer, 'The whole team.'); assert.equal('merged' in map, false, 'Git records this merge itself');
+  assert.equal(map.jobs.some(job => job.status === 'running'), false, 'work committed as running is stopped, not waited for');
   assert.equal(map.nodes.find(node => node.title === 'Storage').summary, 'Storage: found.', 'the teammate\'s idea came with it');
   const view = await readFile(path.join(r.folder, 'nodes', `${r.rootId}.md`), 'utf8');
   assert.doesNotMatch(view, /^<<<<<<< /m); assert.match(view, /The whole team\./, 'views regenerated');
@@ -214,7 +219,7 @@ test('a deletion against work below it is one conflict at the highest deleted id
   const base = version(deep), local = version([idea('root'), idea('b')]);
   const incoming = version([idea('root'), idea('b'), idea('e', { parentId: 'b' }), idea('g', { parentId: 'e', summary: 'Explored there.' })], { jobs: [{ id: 'job-g', nodeId: 'g', status: 'completed', type: 'investigate' }] });
   let result = mergeMaps(base, local, incoming);
-  assert.deepEqual(result.conflicts.map(conflict => [conflict.key, conflict.reason]), [['nodes:e', 'deleted on this side, and changed or added to below it on the other']], 'one conflict, at e, not at g');
+  assert.deepEqual(result.conflicts.map(conflict => [conflict.key, conflict.reason]), [['nodes:e', 'deleted on this side, and worked on below it on the other']], 'one conflict, at e, not at g');
   assert.deepEqual(ids(result.map), ['b', 'root'], 'unchosen: this side\'s deletion stands for the preview');
   result = mergeMaps(base, local, incoming, { choices: { 'nodes:e': 'incoming' } });
   assert.deepEqual(ids(result.map), ['b', 'e', 'g', 'root'], 'kept: the whole deleted path comes back'); assert.deepEqual(result.map.jobs.map(job => job.id), ['job-g']); assert.deepEqual(broken(result.map), []);
@@ -227,23 +232,35 @@ test('a deletion against work below it is one conflict at the highest deleted id
     assert.deepEqual(merged.conflicts.map(conflict => conflict.key), ['nodes:e']); assert.deepEqual(broken(merged.map), [], side);
     assert.deepEqual(ids(merged.map), side === 'local' ? ['b', 'root'] : ['b', 'e', 'g', 'h', 'h1', 'root']);
   }
+  // The other way round, with nothing chosen yet: this side's work stands.
+  assert.deepEqual(ids(mergeMaps(base, incoming, local).map), ['b', 'e', 'g', 'root']);
+  // Ideas listed in any order: a grandchild before its parent is still part of the branch restored.
+  const shuffled = version([idea('root'), idea('b'), idea('h', { parentId: 'g' }), idea('g', { parentId: 'e', summary: 'Explored there.' }), idea('e', { parentId: 'b' })]);
+  assert.deepEqual(ids(mergeMaps(base, local, shuffled, { choices: { 'nodes:e': 'incoming' } }).map), ['b', 'e', 'g', 'h', 'root']);
   // A deletion the other side did not work below applies by itself.
   const plain = mergeMaps(version([idea('root'), idea('a'), idea('a1', { parentId: 'a' })]), version([idea('root')]), version([idea('root'), idea('a'), idea('a1', { parentId: 'a' })]));
   assert.deepEqual([plain.conflicts, ids(plain.map)], [[], ['root']]);
 });
 
-test('links follow their ideas and keep a changed note; requests and discussions on lost ideas go; history is one timeline', () => {
+test('a request or discussion on an idea the other side deleted asks; links and folds follow their ideas; a note is kept; history is one timeline', () => {
   const base = version([idea('root'), idea('a'), idea('b')], { history: [{ at: '2026-01-01', type: 'created', nodeId: 'root' }] });
   const local = version([idea('root'), idea('b')], { history: [...base.history, { at: '2026-01-03', type: 'deleted', nodeId: 'a' }], view: { positions: { a: { x: 1, y: 1 }, b: { x: 2, y: 2 } } } });
   const incoming = version([idea('root'), idea('a'), idea('b')], { history: [...base.history, { at: '2026-01-02', type: 'suggested', nodeId: 'b' }],
     discussions: { version: 1, threads: [{ id: 'thread-1', nodeId: 'a', status: 'open', messages: [{ id: 'message-1', at: 'x', text: 'Hi.' }] }] }, assignments: { version: 1, items: [{ id: 'assignment-1', nodeId: 'a', to: 'Ana', status: 'requested', events: [] }] } });
   incoming.edges.push({ from: 'b', to: 'a', type: 'supports' });
-  const result = mergeMaps(base, local, incoming);
-  assert.deepEqual(result.conflicts, [], 'a was not changed there, so its deletion stands');
+  let result = mergeMaps(base, local, incoming);
+  assert.deepEqual(result.conflicts.map(conflict => [conflict.key, conflict.reason]), [['nodes:a', 'deleted on this side, and worked on below it on the other']], 'a request or a discussion there is work there: never dropped silently');
+  const kept = mergeMaps(base, local, incoming, { choices: { 'nodes:a': 'incoming' } }).map;
+  assert.deepEqual([ids(kept), kept.discussions.threads.length, kept.assignments.items.length], [['a', 'b', 'root'], 1, 1]);
+  result = mergeMaps(base, local, incoming, { choices: { 'nodes:a': 'local' } });
   assert.deepEqual(result.dropped.map(edge => `${edge.from} ${edge.type} ${edge.to}`), ['b supports a'], 'a link to an idea that did not survive is dropped and listed');
   assert.deepEqual([result.map.discussions.threads, result.map.assignments.items], [[], []], 'nothing left pointing at it'); assert.deepEqual(broken(result.map), []);
   assert.deepEqual(result.map.view.positions, { b: { x: 2, y: 2 } }, 'no position for an idea that went');
   assert.deepEqual(result.map.history.map(event => event.type), ['created', 'suggested', 'deleted'], 'every event once, in time order');
+  // A link and a fold are not work on an idea: its deletion stands, and they go with it.
+  const folded = version([idea('root'), idea('a'), idea('a1', { parentId: 'a' }), idea('b')], { view: { positions: {}, collapsed: ['a'] } }); folded.edges.push({ from: 'b', to: 'a', type: 'supports' });
+  const plain = mergeMaps(version([idea('root'), idea('a'), idea('a1', { parentId: 'a' }), idea('b')]), version([idea('root'), idea('b')]), folded);
+  assert.deepEqual([plain.conflicts, ids(plain.map), 'collapsed' in plain.map.view], [[], ['b', 'root'], false]);
   // A link one side removed stays removed; a changed note is taken; two different notes are a conflict.
   const linked = version([idea('root'), idea('a'), idea('b')]); linked.edges.push({ from: 'a', to: 'b', type: 'supports', note: 'Old.' });
   const unlinked = structuredClone(linked); unlinked.edges = unlinked.edges.filter(edge => edge.type !== 'supports');
@@ -277,9 +294,9 @@ test('records, whole values, counts, jobs and growth merge by the one three-way 
   assert.deepEqual(mergeMaps(base, renumbered, again).map.growth.batches.map(batch => batch.at), ['1', '2', '3'], 'a batch merged before under another number is the same batch');
   const orphaned = structuredClone(incoming); orphaned.nodes.push(idea('z', { parentId: 'gone' }));
   assert.deepEqual(broken(mergeMaps(base, local, orphaned).map), [], 'an idea that cannot reach the first one does not survive');
-  for (const field of ['title', 'originalIdea', 'objective', 'projectBrief']) {
-    const one = { ...structuredClone(base), [field]: field === 'projectBrief' ? { statements: [{ id: 's', text: 'One.' }] } : 'One' };
-    const two = { ...structuredClone(base), [field]: field === 'projectBrief' ? { statements: [{ id: 's', text: 'Two.' }] } : 'Two' };
+  for (const field of ['title', 'originalIdea', 'objective', 'projectBrief', 'library']) {
+    const one = { ...structuredClone(base), [field]: field === 'projectBrief' ? { statements: [{ id: 's', text: 'One.' }] } : field === 'library' ? { pinned: true } : 'One' };
+    const two = { ...structuredClone(base), [field]: field === 'projectBrief' ? { statements: [{ id: 's', text: 'Two.' }] } : field === 'library' ? { archived: true } : 'Two' };
     assert.deepEqual(mergeMaps(base, one, two).conflicts.map(conflict => conflict.key), [`field:${field}`], field);
   }
 });
@@ -386,6 +403,12 @@ test('the dialog shows what merges by itself, one conflict at a time with what d
   assert.match(mergeHtml({ ...preview, conflicts: [] }, { esc }), /<p>No conflicts\.<\/p><div class="brief-actions"><button type="button" class="primary" data-merge-apply>/);
   html = mergeHtml({ ...preview, conflicts: [], problems: [{ code: 'x', at: 'nodes:a', message: 'Two <open> requests.' }] }, { esc });
   assert.match(html, /role="alert"><p>The merged map would break a rule of a valid map, so it cannot be applied:<\/p><ul><li>Two &lt;open&gt; requests\./); assert.match(html, /data-merge-apply disabled>/);
+  assert.match(mergeHtml(preview, { esc, index: 0 }), /data-merge-step="-1" disabled>Previous[\s\S]*data-merge-step="1">Next/); assert.match(mergeHtml(preview, { esc, index: 4 }), /data-merge-step="-1">Previous[\s\S]*data-merge-step="1" disabled>Next/);
+  assert.match(mergeHtml({ ...preview, conflicts: [{ key: 'inbox:t', kind: 'inbox', label: 'thought', local: { id: 't', '<odd>': 1 }, incoming: { id: 't', '<odd>': 2 } }] }, { esc }), /<dt>&lt;odd&gt;<\/dt>/, 'a field name is literal text');
+  const based = (base, baseFrom) => mergeHtml({ ...preview, conflicts: [], source: { base, baseFrom } }, { esc });
+  assert.match(based('a'.repeat(40), 'taken-in'), /^<p class="form-note" id="merge-base">Compared with <code>aaaaaaa<\/code>, the version of this branch you last took in\.<\/p>/);
+  assert.match(based('b'.repeat(40), 'split'), /Compared with <code>bbbbbbb<\/code>, where the branches split\./); assert.match(based('c'.repeat(40), 'git'), /Compared with the version Git found where the branches split\./);
+  assert.match(nameFormHtml({ esc, ref: 'a<b' }), /value="a&lt;b"[\s\S]*a one-way pull[\s\S]*<code>git merge<\/code>, then <strong>Resolve the Git conflict<\/strong>/);
   assert.match(recoverHtml({ problem: 'conflict-markers', versions: [] }, { esc }), /data-recover-merge>Resolve the Git conflict<\/button>/);
   assert.doesNotMatch(recoverHtml({ problem: 'invalid-map', versions: [] }, { esc }), /data-recover-merge/, 'only for a Git conflict');
 });
@@ -423,7 +446,7 @@ test('the dialog previews the name typed, previews again with each choice, steps
     await click({ mergeStep: '1' }); assert.match(page.element('merge-body').innerHTML, /Conflict 2 of 2/);
     await click({ mergeStep: '-1' }); assert.match(page.element('merge-body').innerHTML, /Conflict 1 of 2/);
     await click({ mergeChoose: 'incoming' });
-    assert.deepEqual(calls.at(-1), ['/maps/map-1/merge/preview', { ref: 'teammate', choices: { 'nodes:root': 'incoming' } }], 'each choice previews again');
+    assert.deepEqual(calls.at(-1), ['/maps/map-1/merge/preview', { ref: 'teammate', choices: { 'nodes:root': 'incoming' }, pinned: { source: preview().source, fingerprint: 'f' } }], 'each choice previews again, against what the first preview read');
     assert.match(page.element('merge-body').innerHTML, /Conflict 2 of 2/, 'on to the next one left');
     await click({ mergeChoose: 'local' });
     await click({ mergeApply: '' });
@@ -456,18 +479,19 @@ test('a Git conflict that cannot be previewed offers Try again, never the name f
   } finally { delete globalThis.document; }
 });
 
-test('the version both sides last shared: a record either side keeps, never one earlier than Git\'s merge base', async () => {
-  // The teammate merged main through Explore; main then merges the teammate from the commit they took in.
+test('only this side\'s own record of what it took in picks the base: never the incoming map\'s, and never one earlier than Git\'s merge base', async () => {
+  // The incoming map names this side's HEAD as taken in: ignored, so this side's work is never thrown away.
   let r = await repository();
   await r.explore('Sync'); r.commit('Sync explored');
-  const synced = run(r.workspace, 'rev-parse', 'HEAD');
+  const head = run(r.workspace, 'rev-parse', 'HEAD'), split = run(r.workspace, 'merge-base', 'HEAD', 'teammate');
   r.checkout('teammate');
-  let store = r.store(), preview = await previewMerge(store, r.mapId, { ref: 'main' });
-  await apply(store, r.mapId, preview); r.commit('Took main in');
-  await r.explore('Storage'); r.commit('Storage explored');
+  const file = path.join(r.folder, 'map.json'), theirs = JSON.parse(await readFile(file, 'utf8'));
+  await writeFile(file, JSON.stringify({ ...theirs, merged: [{ commit: head, at: '2026-01-01T00:00:00.000Z' }] }, null, 2) + '\n'); run(r.workspace, 'commit', '-q', '-am', 'Claims to have taken main in');
   r.checkout('main');
-  store = r.store(); preview = await previewMerge(store, r.mapId, { ref: 'teammate' });
-  assert.equal(preview.source.base, synced, 'the commit the teammate took in'); assert.deepEqual(preview.conflicts, []);
+  let store = r.store(), preview = await previewMerge(store, r.mapId, { ref: 'teammate' });
+  assert.deepEqual([preview.source.base, preview.source.baseFrom], [split, 'split']);
+  await apply(store, r.mapId, preview);
+  assert.equal((await r.store().get(r.mapId)).nodes.find(node => node.title === 'Sync').summary, 'Sync: found.', 'this side\'s explored idea stays');
   // A recorded commit older than Git's merge base is not used.
   r = await repository();
   r.checkout('teammate'); await r.explore('Storage'); r.commit('C1'); r.checkout('main');
@@ -477,5 +501,96 @@ test('the version both sides last shared: a record either side keeps, never one 
   run(r.workspace, 'merge', '-q', '-s', 'ours', '--no-edit', 'teammate'); // Git now records C1b as shared.
   r.checkout('teammate'); await r.act({ type: 'position', nodeId: r.rootId, x: 3, y: 4 }); r.commit('C2'); r.checkout('main');
   preview = await previewMerge(r.store(), r.mapId, { ref: 'teammate' });
-  assert.equal(preview.source.base, later, 'Git\'s later merge base wins over the older record');
+  assert.deepEqual([preview.source.base, preview.source.baseFrom], [later, 'split'], 'Git\'s later merge base wins over the older record');
+  // A malformed record is reported and ignored; the map still opens and merges.
+  const mine = JSON.parse(await readFile(path.join(r.folder, 'map.json'), 'utf8'));
+  mine.merged = [{ commit: '--output=x', at: 'x' }, ...mine.merged];
+  assert.ok(validateMap(mine).errors.some(error => error.at === 'merged')); assert.equal(readProblem(mine), null);
+  await writeFile(path.join(r.folder, 'map.json'), JSON.stringify(mine, null, 2) + '\n');
+  assert.equal((await previewMerge(r.store(), r.mapId, { ref: 'teammate' })).source.base, later);
+});
+
+test('three people: taking in Bob, then Carol, then Bob again measures from Bob\'s commit, so a deletion he made applies', async () => {
+  const r = await repository();
+  run(r.workspace, 'branch', 'carol');
+  r.checkout('teammate'); await r.explore('Storage', { summary: 'Storage: found.', body: 'Findings.', suggestions: [{ title: 'Cache', body: 'What to keep.' }] }); r.commit('B1');
+  const bob1 = run(r.workspace, 'rev-parse', 'HEAD');
+  r.checkout('carol'); await r.explore('Sync'); r.commit('C1');
+  r.checkout('main');
+  for (const ref of ['teammate', 'carol']) { const store = r.store(); await apply(store, r.mapId, await previewMerge(store, r.mapId, { ref })); r.commit(`Took ${ref} in`); }
+  // Bob removes Cache by hand.
+  r.checkout('teammate');
+  const file = path.join(r.folder, 'map.json'), bob = JSON.parse(await readFile(file, 'utf8')), cache = bob.nodes.find(node => node.title === 'Cache').id;
+  bob.nodes = bob.nodes.filter(node => node.id !== cache); bob.edges = bob.edges.filter(edge => edge.from !== cache && edge.to !== cache); delete bob.view?.positions?.[cache];
+  await writeFile(file, JSON.stringify(bob, null, 2) + '\n'); run(r.workspace, 'commit', '-q', '-am', 'B2: no Cache');
+  r.checkout('main');
+  const store = r.store(), preview = await previewMerge(store, r.mapId, { ref: 'teammate' });
+  assert.deepEqual([preview.source.base, preview.source.baseFrom, preview.conflicts], [bob1, 'taken-in', []], 'Carol\'s commit is not in Bob\'s history, so Bob\'s is the newest that is');
+  await apply(store, r.mapId, preview);
+  const map = await r.store().get(r.mapId);
+  assert.equal(map.nodes.some(node => node.title === 'Cache'), false, 'the deletion applies, never silently undone');
+  assert.equal(map.nodes.find(node => node.title === 'Sync').summary, 'Sync: found.', 'Carol\'s work stays');
+});
+
+test('after an Explore merge, a Git merge that stops on the map is compared with the commit taken in, and a branch merge never reads an unreadable file', async () => {
+  const r = await repository();
+  r.checkout('teammate'); await r.explore('Storage', { summary: 'Storage: found.', body: 'Findings.', suggestions: [{ title: 'Cache', body: 'What to keep.' }] }); r.commit('T1');
+  const taken = run(r.workspace, 'rev-parse', 'HEAD');
+  r.checkout('main');
+  let store = r.store(); await apply(store, r.mapId, await previewMerge(store, r.mapId, { ref: 'teammate' })); r.commit('Took T1 in');
+  r.checkout('teammate'); await r.explore('Cache'); r.commit('T2');
+  r.checkout('main'); await r.explore('Sync'); r.commit('Sync here');
+  assert.ok(tryRun(r.workspace, 'merge', '-q', '--no-edit', 'teammate') instanceof Error, 'Git stops on the map');
+  await assert.rejects(previewMerge(r.store(), r.mapId, { ref: 'teammate' }), error => error.status === 409 && /cannot be read right now/.test(error.message), 'a branch merge waits for the conflict to be resolved');
+  store = r.store();
+  const preview = await previewMerge(store, r.mapId, { conflict: true });
+  assert.deepEqual([preview.source.base, preview.source.baseFrom, preview.conflicts], [taken, 'taken-in', []], 'no conflict on what came in with the first merge');
+  await apply(store, r.mapId, preview);
+  const map = await r.store().get(r.mapId), title = text => map.nodes.find(node => node.title === text);
+  assert.deepEqual([title('Cache').summary, title('Sync').summary], ['Cache: found.', 'Sync: found.']);
+});
+
+test('the preview pins what it read: a later preview or the apply that finds anything else is refused', async () => {
+  const r = await repository();
+  r.checkout('teammate'); await r.explore('Storage'); r.commit('there');
+  r.checkout('main');
+  const store = r.store(), preview = await previewMerge(store, r.mapId, { ref: 'teammate' }), pinned = { source: preview.source, fingerprint: preview.fingerprint };
+  assert.equal((await previewMerge(store, r.mapId, { ref: 'teammate', pinned })).fingerprint, preview.fingerprint, 'the same versions: fine');
+  await r.act({ type: 'position', nodeId: r.rootId, x: 1, y: 2 });
+  await assert.rejects(previewMerge(r.store(), r.mapId, { ref: 'teammate', pinned }), error => error.status === 409 && /This map changed since the merge preview/.test(error.message));
+  r.commit('moved here');
+  const again = await previewMerge(r.store(), r.mapId, { ref: 'teammate' });
+  r.checkout('teammate'); await r.explore('Sync'); r.commit('moved there'); r.checkout('main');
+  await assert.rejects(previewMerge(r.store(), r.mapId, { ref: 'teammate', pinned: { source: again.source, fingerprint: again.fingerprint } }), error => error.status === 409 && /What you are merging from changed/.test(error.message));
+});
+
+test('the dialog drops an answer that arrives late, starts over when what it read changed, and focuses Try again after a failed conflict preview', async () => {
+  const page = fakePage(), calls = [], pending = [];
+  const answer = (choices = {}) => ({ source: { mode: 'branch', ref: 'teammate', commit: 'c'.repeat(40), split: 'b'.repeat(40), base: 'b'.repeat(40), baseFrom: 'split' }, fingerprint: 'f', counts: { local: 0, incoming: 0, both: 0 }, flagged: [], dropped: [], cancelled: [], problems: [],
+    conflicts: ['nodes:root', 'nodes:a', 'nodes:b'].map(key => ({ key, kind: 'nodes', label: 'idea', local: null, incoming: null, ...(choices[key] ? { choice: choices[key] } : {}) })) });
+  const api = (route, body) => { calls.push([route, body]); return new Promise((resolve, reject) => pending.push({ resolve: () => resolve(answer(body.choices)), reject })); };
+  mergeDialog({ api, esc: String, toast: () => {}, currentMap: () => ({ id: 'map-1', title: 'Notebook' }), onMerged: () => {} });
+  const click = dataset => page.element('merge-body').fire('click', { target: { closest: () => ({ dataset, disabled: false }) } });
+  try {
+    await page.element('merge-open').fire('click');
+    const first = click({ mergePreview: '' }); pending.shift().resolve(); await first;
+    const one = click({ mergeChoose: 'incoming' }), two = click({ mergeChoose: 'local' });
+    const [early, late] = pending.splice(0); late.resolve(); await two; early.resolve(); await one;
+    assert.deepEqual(calls.slice(1).map(([, body]) => body.choices), [{ 'nodes:root': 'incoming' }, { 'nodes:root': 'local' }]);
+    assert.match(page.element('merge-body').innerHTML, /Conflict 2 of 3/, 'the newest answer stands; the late one is dropped');
+    const third = click({ mergeChoose: 'local' }); pending.shift().reject(new Error('What you are merging from changed since the preview. Preview the merge again.')); await third;
+    assert.equal(page.element('merge-status').textContent, 'What you are merging from changed since the preview. Preview the merge again.');
+    assert.match(page.element('merge-body').innerHTML, /id="merge-ref"[^>]*value="teammate"/, 'start over with the name kept'); assert.equal(page.focused.at(-1), '#merge-ref');
+    const restart = click({ mergePreview: '' }); pending.shift().resolve(); await restart;
+    assert.equal('pinned' in calls.at(-1)[1], false, 'a fresh preview pins afresh');
+    // A Git conflict that cannot be previewed: focus on Try again.
+    const failing = mergeDialog({ api: async () => { throw new Error('Git lists no conflict.'); }, esc: String, toast: () => {}, currentMap: () => null, onMerged: () => {} });
+    failing.open({ mode: 'conflict', mapId: 'map-2', title: 'Broken' }); await new Promise(resolve => setImmediate(resolve));
+    assert.equal(page.focused.at(-1), '[data-merge-retry]');
+  } finally { delete globalThis.document; }
+});
+
+test('a finding the merge flagged says a merge from Git brought the change in', () => {
+  const map = { nodes: [{ id: 'a', title: 'Storage', stale: true, reviewState: 'unreviewed', questions: [], reviewCauses: [{ sourceId: 'b', kind: 'merged', at: '2026-11-28T10:00:00.000Z' }] }, { id: 'b', title: 'Sync <x>', questions: [] }], history: [] };
+  assert.match(reviewStepHtml({ map, nodeId: 'a', index: 0, total: 1, esc }), /Sync &lt;x&gt;<\/button> changed on another branch, and a merge from Git brought the change in on/);
 });

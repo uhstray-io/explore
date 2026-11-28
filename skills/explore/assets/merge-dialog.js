@@ -22,10 +22,17 @@ function versionHtml(conflict, side, { esc }) {
   const fields = keys.map(key => `<dt>${esc(key)}</dt><dd>${record[key] === undefined ? '<em>not set</em>' : `<pre class="merge-value">${esc(shown(record[key]))}</pre>`}</dd>`).join('');
   return `<h4>${esc(nameOf(record))}</h4><dl>${fields}</dl>`;
 }
+// What the merge compares both sides with.
+function baseHtml({ base, baseFrom }, { esc }) {
+  if (!baseFrom) return '';
+  if (baseFrom === 'git') return '<p class="form-note" id="merge-base">Compared with the version Git found where the branches split.</p>';
+  const short = esc(String(base ?? '').slice(0, 7));
+  return `<p class="form-note" id="merge-base">Compared with <code>${short}</code>, ${baseFrom === 'taken-in' ? 'the version of this branch you last took in' : 'where the branches split'}.</p>`;
+}
 // What merges by itself, and what the merge would do with the choices made so far.
-function summaryHtml({ counts, flagged, dropped, cancelled, problems = [] }, { esc }) {
+function summaryHtml({ source = {}, counts, flagged, dropped, cancelled, problems = [] }, { esc }) {
   const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-  return `<p>${plural(counts.incoming, 'change')} from the incoming side and ${counts.local} from this side merge by themselves${counts.both ? `; ${counts.both} made the same on both` : ''}.</p>`
+  return baseHtml(source, { esc }) + `<p>${plural(counts.incoming, 'change')} from the incoming side and ${counts.local} from this side merge by themselves${counts.both ? `; ${counts.both} made the same on both` : ''}.</p>`
     + (flagged.length ? `<p class="form-note">Flagged for review, because what they rest on changed on the other side: ${flagged.map(entry => esc(entry.title)).join(', ')}.</p>` : '')
     + (dropped.length ? `<p class="form-note">${plural(dropped.length, 'link')} dropped: an idea at one end did not survive the merge.</p>` : '')
     + (cancelled.length ? `<p class="form-note">${plural(cancelled.length, 'queued piece', 'queued pieces')} of work cancelled: both sides had queued the same work.</p>` : '')
@@ -44,27 +51,43 @@ export function mergeHtml(preview, { esc, index = 0, choices = {} }) {
     + `<div class="brief-actions"><button type="button" class="text-button" data-merge-step="-1"${at === 0 ? ' disabled' : ''}>Previous</button><button type="button" class="text-button" data-merge-step="1"${at >= conflicts.length - 1 ? ' disabled' : ''}>Next</button>`
     + `<button type="button" class="primary" data-merge-apply${left || problems.length ? ' disabled' : ''}>Apply the merge</button>${left ? `<span class="form-note">${left} conflict${left === 1 ? '' : 's'} left to choose.</span>` : ''}</div>`;
 }
+// Before a preview: the name to merge from, with what this kind of merge is for.
+export const nameFormHtml = ({ esc, ref = '' }) => `<label for="merge-ref">Branch, tag or commit to merge from</label><input id="merge-ref" autocomplete="off" spellcheck="false" placeholder="teammate/notes" value="${esc(ref)}">`
+  + '<p class="form-note">This takes another branch\'s changes into this one: a one-way pull. Explore reads it with Git and changes nothing until you apply, and never fetches: fetch or pull in Git first if the branch is elsewhere. To share work both ways with someone, use <code>git merge</code>, then <strong>Resolve the Git conflict</strong> here if Git stops on this map.</p>'
+  + '<button type="button" class="primary" data-merge-preview>Preview the merge</button>';
 
 // The dialog in the page. `open({ mode, mapId, title })`: mode 'branch' asks for a name first; 'conflict' previews the
-// conflict Git left. Each choice previews again, so what the dialog shows is what Apply does. `currentMap()` is the
-// live map, or null in history; `onMerged(map)` shows the merged map.
+// conflict Git left. The first preview pins the file and the objects it read; each choice previews again against
+// those, so what the dialog shows is what Apply does, and a change meanwhile means starting again. `currentMap()` is
+// the live map, or null in history; `onMerged(map)` shows the merged map.
 export function mergeDialog({ api, esc, toast, currentMap, onMerged }) {
   const $ = selector => document.querySelector(selector), dialog = $('#merge-dialog'), body = $('#merge-body'), status = $('#merge-status');
   let state = null;
   const focusConflict = () => (body.querySelector('#merge-conflict') ?? body.querySelector('[data-merge-apply]'))?.focus();
   const render = () => {
     if (state.preview) { body.innerHTML = mergeHtml(state.preview, { esc, index: state.index, choices: state.choices }); return; }
-    // Before a preview: a name to merge from, or for a Git conflict only a way to try again (never the name form).
-    body.innerHTML = state.mode === 'conflict' ? '<button type="button" class="secondary" data-merge-retry>Try again</button>'
-      : '<label for="merge-ref">Branch, tag or commit to merge from</label><input id="merge-ref" autocomplete="off" spellcheck="false" placeholder="teammate/notes"><p class="form-note">Explore reads it with Git and changes nothing until you apply. It never fetches: fetch or pull in Git first if the branch is elsewhere.</p><button type="button" class="primary" data-merge-preview>Preview the merge</button>';
+    // For a Git conflict, only a way to try again: never the name form.
+    body.innerHTML = state.mode === 'conflict' ? '<button type="button" class="secondary" data-merge-retry>Try again</button>' : nameFormHtml({ esc, ref: state.request?.ref ?? '' });
   };
+  // Previews with the choices made so far. Only the newest request's answer is shown; a refusal starts over.
   async function preview() {
+    const asked = ++state.asked;
     status.textContent = 'Reading the versions…';
-    try { state.preview = await api(`/maps/${state.mapId}/merge/preview`, { ...state.request, choices: state.choices }); status.textContent = ''; render(); return true; }
-    catch (error) { status.textContent = error.message; render(); return false; }
+    try {
+      const answer = await api(`/maps/${state.mapId}/merge/preview`, { ...state.request, choices: state.choices, ...(state.pinned ? { pinned: state.pinned } : {}) });
+      if (asked !== state.asked) return false;
+      state.preview = answer; state.pinned ??= { source: answer.source, fingerprint: answer.fingerprint };
+      status.textContent = ''; render(); return true;
+    } catch (error) {
+      if (asked !== state.asked) return false;
+      Object.assign(state, { preview: null, pinned: null, choices: {}, index: 0 });
+      status.textContent = error.message; render();
+      body.querySelector(state.mode === 'conflict' ? '[data-merge-retry]' : '#merge-ref')?.focus();
+      return false;
+    }
   }
   function open({ mode, mapId, title }) {
-    state = { mode, mapId, request: mode === 'conflict' ? { conflict: true } : null, preview: null, index: 0, choices: {} };
+    state = { mode, mapId, request: mode === 'conflict' ? { conflict: true } : null, preview: null, pinned: null, index: 0, choices: {}, asked: 0 };
     $('#merge-title').textContent = mode === 'conflict' ? `Resolve the Git conflict in ${title || mapId}` : `Merge ${title || mapId} from a branch`;
     status.textContent = ''; render(); dialog.showModal();
     if (mode === 'conflict') preview().then(ok => { if (ok) focusConflict(); }); else body.querySelector('#merge-ref')?.focus();
@@ -73,7 +96,7 @@ export function mergeDialog({ api, esc, toast, currentMap, onMerged }) {
     mergePreview: async () => {
       const ref = body.querySelector('#merge-ref')?.value.trim();
       if (!ref) { body.querySelector('#merge-ref')?.focus(); return; }
-      state.request = { ref }; state.choices = {}; state.index = 0;
+      Object.assign(state, { request: { ref }, choices: {}, index: 0, pinned: null });
       if (await preview()) focusConflict();
     },
     mergeRetry: async () => { if (await preview()) focusConflict(); },
@@ -88,7 +111,7 @@ export function mergeDialog({ api, esc, toast, currentMap, onMerged }) {
     mergeApply: async (data, button) => {
       button.disabled = true; status.textContent = 'Merging…';
       try {
-        const result = await api(`/maps/${state.mapId}/merge/apply`, { source: state.preview.source, choices: state.choices, expectedFingerprint: state.preview.fingerprint });
+        const result = await api(`/maps/${state.mapId}/merge/apply`, { source: state.pinned.source, choices: state.choices, expectedFingerprint: state.pinned.fingerprint });
         dialog.close();
         const flagged = result.flagged?.length ? ` ${result.flagged.length} idea${result.flagged.length === 1 ? ' is' : 's are'} flagged for review.` : '';
         toast(result.conflictMode ? `Merged.${flagged} Review the map, then stage map.json and its views in Git and finish the merge there.` : `Merged.${flagged}`);
