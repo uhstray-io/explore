@@ -3,7 +3,7 @@
 // folder and template, and a new draft's choices. In history, read-only.
 import { draftsOf, draftStatusHtml, draftReviewHtml, draftAskHtml, readsWords } from './record-drafts.js';
 import { ADR_DRAFT, maxAdrRecords, adrTitleMax, adrName, adrPath } from './adr.js';
-import { ADR_QUESTIONS, ADR_UPDATE, adrSettingsOf, adrRecordsOf, adrReadiness } from './adr-process.js';
+import { ADR_QUESTIONS, ADR_UPDATE, adrSettingsOf, adrRecordsOf, adrReadiness, savedRecord, draftSections } from './adr-process.js';
 
 const four = value => String(value).padStart(4, '0');
 const statusWord = status => status[0].toUpperCase() + status.slice(1);
@@ -26,7 +26,7 @@ export function adrPathNote({ number, slug, free, directory = 'docs/adr' }) {
 }
 
 // Readiness before Save (F6): blockers keep Save disabled; each advisory is acknowledged before Save. Both link to the
-// idea they are about. `ready` says whether Save may be pressed.
+// idea they are about. `ready` says whether Save may be pressed. The Store refuses a save while a blocker stands, too.
 export function readinessHtml(map, entry, { esc, live, acknowledged = [] }) {
   const { blockers, advisories } = adrReadiness(map, entry, { outdated: entry.proposal.changed ?? [] });
   const ack = advisory => acknowledged.includes(advisoryKey(entry.item.id, advisory));
@@ -44,54 +44,49 @@ function gapsHtml(entry, { esc, live, gapAnswers, asking }) {
     + (live && questions.some(question => question.answer) ? `<button type="button" class="secondary" data-adr-redraft ${ids}>Draft again with your answers</button>` : '');
 }
 
-// The open Save preview: a new file (number and name, the exact bytes, Save file), or an update applied in place to a
-// Proposed ADR (the file before and after, Apply update). `ready` false keeps Save disabled.
+// The open Save preview of a new file: number and name, the exact bytes, and Save file (disabled until `ready`).
 function saveHtml(save, esc, ready = true) {
-  if (save.inPlace) {
-    const both = `<p class="form-note">Now:</p><pre class="adr-file" tabindex="0" aria-label="The file now">${esc(save.before)}</pre><p class="form-note">After the update:</p><pre class="adr-file" tabindex="0" aria-label="The file after the update">${esc(save.text)}</pre>`;
-    if (save.edited) return `<div class="adr-save" id="adr-save"><p class="state-note warning" role="alert">${esc(save.path)} was edited outside Explore, so Explore will not change it. Both versions are shown: decide what to keep there yourself.</p>${both}<div class="brief-actions"><button type="button" class="text-button" data-adr-save-cancel="${esc(save.itemId)}">Close</button></div></div>`;
-    return `<div class="adr-save" id="adr-save"><p class="form-note">The update replaces <code>${esc(save.path)}</code>, a Proposed record.</p>${both}<div class="brief-actions"><button type="button" class="primary" data-adr-apply="${esc(save.itemId)}" data-proposal="${esc(save.proposalId)}">Apply update</button><button type="button" class="text-button" data-adr-save-cancel="${esc(save.itemId)}">Cancel</button></div></div>`;
-  }
   const note = adrPathNote(save);
   return `<div class="adr-save" id="adr-save"><div class="adr-path"><label for="adr-number">Number</label><input id="adr-number" inputmode="numeric" maxlength="4" value="${esc(four(save.number))}">`
     + `<label for="adr-slug">Name</label><input id="adr-slug" maxlength="60" value="${esc(save.slug)}"></div><p class="form-note" id="adr-path" aria-live="polite">${esc(note.text)}</p>`
     + `<p class="form-note">The exact file, as Save file writes it:</p><pre class="adr-file" tabindex="0" aria-label="The exact file">${esc(save.text)}</pre>`
     + `<div class="brief-actions"><button type="button" class="primary" data-adr-write="${esc(save.itemId)}" data-proposal="${esc(save.proposalId)}"${note.valid && save.free !== false && ready ? '' : ' disabled'}>Save file</button><button type="button" class="text-button" data-adr-save-cancel="${esc(save.itemId)}">Cancel</button></div></div>`;
 }
-
-// A status change's preview: the whole file before and after. A file edited outside Explore shows both, and only Close.
-function statusPreviewHtml(preview, { esc, record, records }) {
-  const both = `<p class="form-note">Now:</p><pre class="adr-file" tabindex="0" aria-label="The file now">${esc(preview.before)}</pre><p class="form-note">After:</p><pre class="adr-file" tabindex="0" aria-label="The file after">${esc(preview.after)}</pre>`;
-  if (preview.edited) return `<div class="adr-save" id="adr-status-preview"><p class="state-note warning" role="alert">${esc(preview.path)} was edited outside Explore, so Explore will not change it. Both versions are shown: decide what to keep there yourself.</p>${both}<div class="brief-actions"><button type="button" class="text-button" data-adr-status-cancel>Close</button></div></div>`;
-  const earlier = preview.status === 'accepted' && record.supersedes ? records.find(entry => entry.id === record.supersedes) : null;
-  return `<div class="adr-save" id="adr-status-preview"><p class="form-note">Only the Status line and the status history change${earlier ? `, and ${four(earlier.number)} ${esc(earlier.title)} becomes Superseded by ${four(record.number)} the same way` : ''}.</p>${both}`
-    + `<div class="brief-actions"><button type="button" class="primary" data-adr-status-confirm>${preview.status === 'accepted' ? 'Accept' : 'Deprecate'}</button><button type="button" class="text-button" data-adr-status-cancel>Cancel</button></div></div>`;
+// A rewrite of saved files, previewed (a status change, or an update applied in place): each file now and after. When
+// one was edited outside Explore, both versions show and only Close: nothing can be written.
+function rewriteHtml(rewrite, { esc, verb, note }) {
+  const files = rewrite.files.map(file => `<p class="form-note"><code>${esc(file.path)}</code> now:</p><pre class="adr-file" tabindex="0" aria-label="${esc(file.path)} now">${esc(file.before)}</pre>`
+    + `<p class="form-note">After:</p><pre class="adr-file" tabindex="0" aria-label="${esc(file.path)} after">${esc(file.after)}</pre>`).join('');
+  const edited = rewrite.files.filter(file => file.edited).map(file => esc(file.path));
+  if (edited.length) return `<div class="adr-save" id="adr-rewrite"><p class="state-note warning" role="alert">${edited.join(' and ')} ${edited.length === 1 ? 'was' : 'were'} edited outside Explore, so Explore will not change ${edited.length === 1 ? 'it' : 'them'}. Both versions are shown: decide what to keep there yourself.</p>${files}<div class="brief-actions"><button type="button" class="text-button" data-adr-rewrite-cancel>Close</button></div></div>`;
+  return `<div class="adr-save" id="adr-rewrite"><p class="form-note">${note}</p>${files}<div class="brief-actions"><button type="button" class="primary" data-adr-rewrite-confirm>${verb}</button><button type="button" class="text-button" data-adr-rewrite-cancel>Cancel</button></div></div>`;
 }
 
 // Every saved ADR: its number, title, status and file; "Sources changed" (worked out by the server, `map.adrChanges`);
 // its sources, each showing its idea; Accept, Deprecate, Draft a successor and Propose an update.
-function recordsHtml(map, { esc, live, statusPreview, updating }) {
+function recordsHtml(map, { esc, live, rewrite, updating }) {
   const records = adrRecordsOf(map), changes = map.adrChanges ?? {};
   if (!records.length) return '';
   const byId = new Map(records.map(record => [record.id, record]));
   const one = record => {
-    const changed = changes[record.id] ?? [], open = live && statusPreview?.adrId === record.id, id = esc(record.id);
+    const changed = changes[record.id] ?? [], open = live && rewrite?.kind === 'status' && rewrite.adrId === record.id, id = esc(record.id);
     const relation = [record.supersedes && byId.has(record.supersedes) ? `supersedes ${four(byId.get(record.supersedes).number)}` : '', record.supersededBy && byId.has(record.supersededBy) ? `superseded by ${four(byId.get(record.supersededBy).number)}` : ''].filter(Boolean).join(', ');
     const sources = (record.sources ?? []).map(source => `<li>${esc(sourceLabel(map, source))}${changed.some(other => sameSource(other, source)) ? ' <span class="warning">(changed)</span>' : ''}${showIdea(map, esc, source.nodeId, 'Show')}</li>`).join('');
     const canChange = live && !open && (record.status === 'proposed' || record.status === 'accepted');
     const buttons = !canChange ? '' : `<div class="brief-actions">${record.status === 'proposed' ? `<button type="button" class="secondary" data-adr-status="accepted" data-adr-record="${id}">Accept</button>` : `<button type="button" class="secondary" data-adr-successor="${id}">Draft a successor</button>`}`
       + `<button type="button" class="text-button" data-adr-status="deprecated" data-adr-record="${id}">Deprecate</button>${changed.length && !updating ? `<button type="button" class="secondary" data-adr-propose="${id}">Propose an update</button>` : ''}</div>`;
+    const preview = open ? rewriteHtml(rewrite, { esc, verb: rewrite.status === 'accepted' ? 'Accept' : 'Deprecate', note: `Only the Status line and the status history change${rewrite.files.length > 1 ? `, here and in ${esc(rewrite.files.slice(1).map(file => file.path).join(', '))}, which it supersedes` : ''}.` }) : '';
     return `<li class="adr-record" id="adr-record-${id}"><p class="adr-title"><strong>${four(record.number)} ${esc(record.title)}</strong> · <span class="adr-status">${statusWord(record.status)}</span>${relation ? ` · ${relation}` : ''}</p><p class="form-note"><code>${esc(record.path)}</code></p>`
       + (changed.length ? `<p class="state-note warning">Sources changed: ${changed.length === 1 ? 'a record this rests on has' : `${changed.length} records this rests on have`} changed since it was saved. Nothing is asked of your agent until you propose an update.</p>` : '')
-      + (sources ? `<details class="adr-sources"><summary>Sources (${record.sources.length})</summary><ul>${sources}</ul></details>` : '') + buttons + (open ? statusPreviewHtml(statusPreview, { esc, record, records }) : '') + '</li>';
+      + (sources ? `<details class="adr-sources"><summary>Sources (${record.sources.length})</summary><ul>${sources}</ul></details>` : '') + buttons + preview + '</li>';
   };
   return `<h3 class="section-label" id="adr-records-heading" tabindex="-1">Decision records</h3><ul class="adr-items">${records.map(one).join('')}</ul>`;
 }
 
-// The folder and template (F6): shown, and in the live map changed through a small form.
+// The folder and template (F6): shown with the sections a draft is written in, and in the live map changed in place.
 function settingsHtml(map, { esc, live, settings }) {
-  const { directory, template } = adrSettingsOf(map);
-  const shown = `<p class="form-note">Records are saved to <code>${esc(directory)}/</code>, ${template ? `in the sections of <code>${esc(template.path)}</code>: ${template.headings.map(entry => esc(entry.heading)).join(', ')}` : 'in Explore\'s own sections'}.</p>`;
+  const current = adrSettingsOf(map), { directory, template } = current;
+  const shown = `<p class="form-note">Records are saved to <code>${esc(directory)}/</code>, ${template ? `in the sections of <code>${esc(template.path)}</code>: ${draftSections(current).map(entry => esc(entry.heading)).join(', ')}` : 'in Explore\'s own sections'}.</p>`;
   const heading = '<h3 class="section-label" id="adr-settings-heading" tabindex="-1">Folder and template</h3>';
   if (!live) return heading + shown;
   if (!settings) return `${heading}${shown}<button type="button" class="text-button" data-adr-settings>Change the folder or template</button>`;
@@ -102,11 +97,12 @@ function settingsHtml(map, { esc, live, settings }) {
 }
 
 // The dialog. `chosen` the records ticked; `preview` F1's job preview of them; `edits` unsaved edits to a draft, by item;
-// `hint` the title typed for a new draft; `save` the open Save preview; `settings` the folder and template being changed
-// { directory, templatePath, error }; `statusPreview` a status change being previewed { adrId, status, path, before,
-// after, sha256, edited }; `gapAnswers` answers being typed, by question; `acknowledged` advisory keys; `supersedes` the
-// ADR a new draft will supersede; `live` false (history) shows everything read-only.
-export function adrDialogHtml({ map, esc, listening, live = true, chosen = [], preview = null, edits = {}, hint = '', save = null, settings = null, statusPreview = null, gapAnswers = {}, acknowledged = [], supersedes = null }) {
+// `hint` the title typed for a new draft; `save` the open Save preview of a new file; `rewrite` a previewed rewrite of
+// saved files { kind: 'status' with adrId and status, or 'update' with itemId and proposalId; files; sha256 };
+// `settings` the folder and template being changed { directory, templatePath, error }; `gapAnswers` answers being typed,
+// by question; `acknowledged` advisory keys; `supersedes` the ADR a new draft will supersede; `live` false (history)
+// shows everything read-only.
+export function adrDialogHtml({ map, esc, listening, live = true, chosen = [], preview = null, edits = {}, hint = '', save = null, rewrite = null, settings = null, gapAnswers = {}, acknowledged = [], supersedes = null }) {
   const drafts = draftsOf(map, ADR_DRAFT), updates = draftsOf(map, ADR_UPDATE), gaps = draftsOf(map, ADR_QUESTIONS), { directory } = adrSettingsOf(map), records = adrRecordsOf(map);
   const work = [[drafts, 'drafting the record', 'Your agent could not draft this record.'], [updates, 'proposing an update', 'Your agent could not propose an update.'], [gaps, 'reading the draft for gaps', 'Your agent could not read the draft for gaps.']];
   const [shown, doing, failure] = work.find(([entry]) => entry.pending) ?? work.find(([entry]) => entry.failed) ?? work[0];
@@ -120,19 +116,24 @@ export function adrDialogHtml({ map, esc, listening, live = true, chosen = [], p
     : update ? draftReviewHtml({ esc, prefix: 'adr', draft: update, edits, heading: `Proposed update to ${target ? `${four(target.number)} ` : ''}${esc(update.item.title)}`, label: 'The revised record, as Markdown',
       warning: target?.status === 'accepted' ? '<p class="state-note">This record is Accepted, so its reasoning is never rewritten: an accepted update is saved as a new record that supersedes it.</p>' : '',
       note: 'Your agent revised it from the records that changed. Edit it as you like; accepting writes nothing yet.' }) : '';
+  // An accepted draft or update ready to save as a new file: its readiness, then Save (or where it was saved) and Copy.
+  const saveable = (entry, words) => {
+    const { proposal, item } = entry, saved = savedRecord(map, proposal, item), readiness = saved ? { html: '', ready: true } : readinessHtml(map, entry, { esc, live, acknowledged });
+    const done = saved ? `<p class="state-note">Saved to <code>${esc(saved.path)}</code>.</p>` : live ? `<button type="button" class="secondary" data-adr-save="${esc(item.id)}" data-proposal="${esc(proposal.id)}"${readiness.ready ? '' : ' disabled'}>${words}</button>` : '';
+    return { saved, readiness, body: live && save?.itemId === item.id ? saveHtml(save, esc, readiness.ready) : `<div class="brief-actions">${done}<button type="button" class="text-button" data-adr-copy="${esc(item.id)}">Copy</button></div>` };
+  };
   const accepted = drafts.items.filter(entry => entry.item.review === 'accepted').map(entry => {
-    const { proposal, item } = entry, readiness = item.file ? { html: '', ready: true } : readinessHtml(map, entry, { esc, live, acknowledged });
-    const earlier = item.supersedes ? records.find(record => record.id === item.supersedes) : null;
-    const done = item.file ? `<p class="state-note">Saved to <code>${esc(item.file.path)}</code>.</p>` : live ? `<button type="button" class="secondary" data-adr-save="${esc(item.id)}" data-proposal="${esc(proposal.id)}"${readiness.ready ? '' : ' disabled'}>Save to ${esc(directory)}/</button>` : '';
-    const body = live && save?.itemId === item.id ? saveHtml(save, esc, readiness.ready) : `<div class="brief-actions">${done}<button type="button" class="text-button" data-adr-copy="${esc(item.id)}">Copy</button></div>`;
-    return `<li class="adr-item" id="adr-item-${esc(item.id)}"><p class="adr-title"><strong>${esc(item.title)}</strong>${earlier ? ` · supersedes ${four(earlier.number)}` : ''}</p>${readiness.html}${item.file ? '' : gapsHtml(entry, { esc, live, gapAnswers, asking: !!gaps.pending })}${body}</li>`;
+    const { item } = entry, earlier = item.supersedes ? records.find(record => record.id === item.supersedes) : null, { saved, readiness, body } = saveable(entry, `Save to ${esc(directory)}/`);
+    return `<li class="adr-item" id="adr-item-${esc(item.id)}"><p class="adr-title"><strong>${esc(item.title)}</strong>${earlier ? ` · supersedes ${four(earlier.number)}` : ''}</p>${readiness.html}${saved ? '' : gapsHtml(entry, { esc, live, gapAnswers, asking: !!gaps.pending })}${body}</li>`;
   }).join('');
   // Accepted updates not yet applied: in place for a Proposed record (after a preview), or saved as its successor.
-  const pendingUpdates = updates.items.filter(entry => entry.item.review === 'accepted' && !entry.item.file).map(({ proposal, item }) => {
-    const record = records.find(entry => entry.id === item.adrId);
-    const action = !live || !record ? '' : record.status === 'proposed' ? `<button type="button" class="secondary" data-adr-save="${esc(item.id)}" data-proposal="${esc(proposal.id)}">Preview the update</button>`
-      : record.status === 'accepted' ? `<button type="button" class="secondary" data-adr-save="${esc(item.id)}" data-proposal="${esc(proposal.id)}">Save as a successor</button>` : `<p class="form-note">The record is ${record.status} now, so this update is not applied.</p>`;
-    return `<li class="adr-item" id="adr-item-${esc(item.id)}"><p class="adr-title"><strong>Update to ${record ? `${four(record.number)} ` : ''}${esc(item.title)}</strong></p>${live && save?.itemId === item.id ? saveHtml(save, esc) : `<div class="brief-actions">${action}</div>`}</li>`;
+  const pendingUpdates = updates.items.filter(entry => entry.item.review === 'accepted' && !entry.item.file && !savedRecord(map, entry.proposal, entry.item)).map(entry => {
+    const { proposal, item } = entry, record = records.find(other => other.id === item.adrId), open = live && rewrite?.kind === 'update' && rewrite.itemId === item.id;
+    let body = '';
+    if (record?.status === 'accepted') { const { readiness, body: saving } = saveable(entry, 'Save as a successor'); body = readiness.html + saving; }
+    else if (record?.status === 'proposed') body = open ? rewriteHtml(rewrite, { esc, verb: 'Apply update', note: `The update replaces <code>${esc(record.path)}</code>, a Proposed record.` }) : live ? `<div class="brief-actions"><button type="button" class="secondary" data-adr-save="${esc(item.id)}" data-proposal="${esc(proposal.id)}">Preview the update</button></div>` : '';
+    else if (record) body = `<p class="form-note">The record is ${record.status} now, so this update is not applied.</p>`;
+    return `<li class="adr-item" id="adr-item-${esc(item.id)}"><p class="adr-title"><strong>Update to ${record ? `${four(record.number)} ` : ''}${esc(item.title)}</strong></p>${body}</li>`;
   }).join('');
   const successor = supersedes ? records.find(record => record.id === supersedes) : null;
   const ask = !live || busy || draft || update ? '' : draftAskHtml({ map, esc, prefix: 'adr', chosen, preview, heading: successor ? `Draft a successor to ${four(successor.number)}` : 'Draft a new record', intro: `Choose up to ${maxAdrRecords} answers or findings the decision rests on.`,
@@ -141,5 +142,5 @@ export function adrDialogHtml({ map, esc, listening, live = true, chosen = [], p
     reads: picked => `<p class="form-note" id="adr-preview">Your agent will read ${readsWords(picked)}, and draft from those alone. Nothing is written to your project until you save the accepted record.</p>`,
     empty: 'Answer some questions or explore an idea first: a record is drafted from saved answers and findings.' });
   return status + review + (accepted ? `<h3 class="section-label">Accepted drafts</h3><ul class="adr-items">${accepted}</ul>` : '') + (pendingUpdates ? `<h3 class="section-label">Accepted updates</h3><ul class="adr-items">${pendingUpdates}</ul>` : '')
-    + recordsHtml(map, { esc, live, statusPreview, updating: busy }) + ask + settingsHtml(map, { esc, live, settings });
+    + recordsHtml(map, { esc, live, rewrite, updating: busy }) + ask + settingsHtml(map, { esc, live, settings });
 }

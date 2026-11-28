@@ -37,17 +37,18 @@ test('each recorded ADR shows its status, file and sources; Sources changed offe
   assert.match(history, /0001 Sync/); assert.doesNotMatch(history, /data-adr-(status|propose|successor|settings)/, 'history is read-only');
 });
 
-test('a status change shows the whole file before and after; an edited file shows both with nothing to confirm', () => {
-  const map = baseMap();
-  let html = adrDialogHtml({ map, esc, listening: false, statusPreview: { adrId: 'adr-1', status: 'accepted', path: 'docs/adr/0001-sync-daily.md', before: 'Status: Proposed <x>', after: 'Status: Accepted <x>', sha256: 's', edited: false } });
-  assert.match(html, /aria-label="The file now">Status: Proposed &lt;x&gt;<\/pre>[\s\S]*aria-label="The file after">Status: Accepted &lt;x&gt;<\/pre>/);
-  assert.match(html, /Only the Status line and the status history change\.[\s\S]*data-adr-status-confirm>Accept<\/button>/); assert.doesNotMatch(html, /data-adr-record="adr-1">Accept/, 'the record\'s own buttons wait');
+test('a status change shows every file it changes before and after; an edited file shows both with nothing to confirm', () => {
+  const map = baseMap(), one = (path, before, after, edited = false) => ({ path, before, after, edited });
+  let html = adrDialogHtml({ map, esc, listening: false, rewrite: { kind: 'status', adrId: 'adr-1', status: 'accepted', files: [one('docs/adr/0001-sync-daily.md', 'Status: Proposed <x>', 'Status: Accepted <x>')], sha256: 's' } });
+  assert.match(html, /aria-label="docs\/adr\/0001-sync-daily\.md now">Status: Proposed &lt;x&gt;<\/pre>[\s\S]*aria-label="docs\/adr\/0001-sync-daily\.md after">Status: Accepted &lt;x&gt;<\/pre>/);
+  assert.match(html, /Only the Status line and the status history change\.[\s\S]*data-adr-rewrite-confirm>Accept<\/button>/); assert.doesNotMatch(html, /data-adr-record="adr-1">Accept/, 'the record\'s own buttons wait');
   map.adrs.push(record({ id: 'adr-2', number: 2, path: 'docs/adr/0002-sync.md', supersedes: 'adr-1' }));
-  html = adrDialogHtml({ map, esc, listening: false, statusPreview: { adrId: 'adr-2', status: 'accepted', path: 'p', before: 'b', after: 'a', sha256: 's', edited: false } });
-  assert.match(html, /and 0001 Sync &lt;daily&gt; becomes Superseded by 0002 the same way\./);
-  html = adrDialogHtml({ map, esc, listening: false, statusPreview: { adrId: 'adr-1', status: 'deprecated', path: 'docs/adr/0001-sync-daily.md', before: 'theirs', after: 'ours', sha256: 's', edited: true } });
+  html = adrDialogHtml({ map, esc, listening: false, rewrite: { kind: 'status', adrId: 'adr-2', status: 'accepted', files: [one('docs/adr/0002-sync.md', 'b', 'a'), one('docs/adr/0001-sync-daily.md', 'b1', 'a1')], sha256: 's' } });
+  assert.match(html, /aria-label="docs\/adr\/0001-sync-daily\.md now">b1<\/pre>[\s\S]*>a1<\/pre>/, 'the predecessor\'s file too, before and after');
+  assert.match(html, /Only the Status line and the status history change, here and in docs\/adr\/0001-sync-daily\.md, which it supersedes\./);
+  html = adrDialogHtml({ map, esc, listening: false, rewrite: { kind: 'status', adrId: 'adr-1', status: 'deprecated', files: [one('docs/adr/0001-sync-daily.md', 'theirs', 'ours', true)], sha256: 's' } });
   assert.match(html, /role="alert">docs\/adr\/0001-sync-daily\.md was edited outside Explore, so Explore will not change it\. Both versions are shown/);
-  assert.match(html, />theirs<\/pre>[\s\S]*>ours<\/pre>/); assert.doesNotMatch(html, /data-adr-status-confirm/); assert.match(html, /data-adr-status-cancel>Close/);
+  assert.match(html, />theirs<\/pre>[\s\S]*>ours<\/pre>/); assert.doesNotMatch(html, /data-adr-rewrite-confirm/); assert.match(html, /data-adr-rewrite-cancel>Close/);
 });
 
 test('Save stays disabled while a blocker stands or an advisory is unacknowledged, and each links to its idea', () => {
@@ -88,7 +89,7 @@ test('gap questions are asked about an accepted draft, answered on it, and draft
 
 test('an update is reviewed, then applied in place to a Proposed record or saved as a successor to an Accepted one', () => {
   const map = baseMap();
-  map.proposals.push({ id: 'proposal-u', type: ADR_UPDATE, items: [{ id: 'item-u', title: 'Sync <daily>', adrId: 'adr-1', text: '# Sync hourly', review: 'unreviewed' }] });
+  map.proposals.push({ id: 'proposal-u', type: ADR_UPDATE, items: [{ id: 'item-u', title: 'Sync <daily>', adrId: 'adr-1', refs: [{ nodeId: 'root', questionId: 'q-1' }], text: '# Sync hourly\n\n## Context\n\nC\n\n## Decision\n\nD\n\n## Consequences\n\nE\n', review: 'unreviewed' }] });
   let html = adrDialogHtml({ map, esc, listening: false });
   assert.match(html, /Proposed update to 0001 Sync &lt;daily&gt;/); assert.match(html, /data-adr-accept="item-u" data-proposal="proposal-u">Accept/);
   assert.doesNotMatch(html, /Draft a new record/, 'one review at a time');
@@ -101,11 +102,11 @@ test('an update is reviewed, then applied in place to a Proposed record or saved
   map.adrs[0].status = 'deprecated';
   assert.match(adrDialogHtml({ map, esc, listening: false }), /The record is deprecated now, so this update is not applied\./);
   map.adrs[0].status = 'proposed';
-  const save = { itemId: 'item-u', proposalId: 'proposal-u', inPlace: true, path: 'docs/adr/0001-sync-daily.md', before: '# Sync <daily>', text: '# Sync hourly', sha256: 'h', edited: false };
-  html = adrDialogHtml({ map, esc, listening: false, save });
-  assert.match(html, /aria-label="The file now"># Sync &lt;daily&gt;<\/pre>[\s\S]*aria-label="The file after the update"># Sync hourly<\/pre>[\s\S]*data-adr-apply="item-u" data-proposal="proposal-u">Apply update/);
-  html = adrDialogHtml({ map, esc, listening: false, save: { ...save, edited: true } });
-  assert.match(html, /role="alert">docs\/adr\/0001-sync-daily\.md was edited outside Explore/); assert.doesNotMatch(html, /data-adr-apply/);
+  const rewrite = { kind: 'update', itemId: 'item-u', proposalId: 'proposal-u', files: [{ path: 'docs/adr/0001-sync-daily.md', before: '# Sync <daily>', after: '# Sync hourly', edited: false }], sha256: 'h' };
+  html = adrDialogHtml({ map, esc, listening: false, rewrite });
+  assert.match(html, /The update replaces <code>docs\/adr\/0001-sync-daily\.md<\/code>[\s\S]*now"># Sync &lt;daily&gt;<\/pre>[\s\S]*after"># Sync hourly<\/pre>[\s\S]*data-adr-rewrite-confirm>Apply update/);
+  html = adrDialogHtml({ map, esc, listening: false, rewrite: { ...rewrite, files: [{ ...rewrite.files[0], edited: true }] } });
+  assert.match(html, /role="alert">docs\/adr\/0001-sync-daily\.md was edited outside Explore/); assert.doesNotMatch(html, /data-adr-rewrite-confirm/);
 });
 
 test('a successor is drafted from the same records, and the folder and template show and change in place', () => {
@@ -151,23 +152,23 @@ test('the dialog previews a status change, confirms it on the ADR route, and sho
   const map = baseMap(), calls = [], routes = [];
   let refuse = false, edited = false;
   const act = async (nodeId, type, input, options = {}) => { calls.push([type, input, options.route ?? 'action']); if (refuse) { options.onError?.('docs/adr/0001-sync-daily.md was edited outside Explore; nothing was written.'); return false; } return true; };
-  const api = async route => { routes.push(route); return { path: 'docs/adr/0001-sync-daily.md', before: 'Status: Proposed', after: 'Status: Accepted', sha256: 'after', edited }; };
+  const api = async route => { routes.push(route); return { rewrite: true, files: [{ path: 'docs/adr/0001-sync-daily.md', before: 'Status: Proposed', after: 'Status: Accepted', edited }], sha256: 'after' }; };
   const io = fakeDialog({ map: () => map, act, api });
   try {
     await io.element('adr-open').fire('click');
     await io.click({ adrStatus: 'accepted', adrRecord: 'adr-1' });
     assert.equal(routes.at(-1), '/maps/map-1/adr-status?adr=adr-1&status=accepted');
-    assert.match(io.body.innerHTML, /aria-label="The file after">Status: Accepted<\/pre>/); assert.equal(io.focused.at(-1), '[data-adr-status-confirm]');
-    await io.click({ adrStatusConfirm: '' });
+    assert.match(io.body.innerHTML, /after">Status: Accepted<\/pre>/); assert.equal(io.focused.at(-1), '[data-adr-rewrite-confirm]');
+    await io.click({ adrRewriteConfirm: '' });
     assert.deepEqual(calls.at(-1), ['adr-status', { adrId: 'adr-1', status: 'accepted', sha256: 'after' }, 'adr-status']); assert.equal(io.toasts.at(-1), 'Accepted.');
-    assert.doesNotMatch(io.body.innerHTML, /adr-status-preview/);
+    assert.doesNotMatch(io.body.innerHTML, /adr-rewrite/);
     await io.click({ adrStatus: 'deprecated', adrRecord: 'adr-1' });
     refuse = true; edited = true;
-    await io.click({ adrStatusConfirm: '' });
+    await io.click({ adrRewriteConfirm: '' });
     assert.match(io.toasts.at(-1), /edited outside Explore/); assert.equal(routes.length, 3, 'the file is read again');
-    assert.match(io.body.innerHTML, /role="alert">docs\/adr\/0001-sync-daily\.md was edited outside Explore/); assert.doesNotMatch(io.body.innerHTML, /data-adr-status-confirm/);
-    await io.click({ adrStatusCancel: '' });
-    assert.doesNotMatch(io.body.innerHTML, /adr-status-preview/);
+    assert.match(io.body.innerHTML, /role="alert">docs\/adr\/0001-sync-daily\.md was edited outside Explore/); assert.doesNotMatch(io.body.innerHTML, /data-adr-rewrite-confirm/);
+    await io.click({ adrRewriteCancel: '' });
+    assert.doesNotMatch(io.body.innerHTML, /adr-rewrite/);
   } finally { delete globalThis.document; }
 });
 
@@ -227,7 +228,7 @@ test('the dialog changes the folder and template, shows a refusal where it was t
   map.proposals.push({ id: 'proposal-u', type: ADR_UPDATE, items: [{ id: 'item-u', title: 'Sync <daily>', adrId: 'adr-1', text: '# Sync hourly', review: 'accepted' }] });
   let refusal = 'Decision records live outside Explore\'s own folders and Git\'s.';
   const act = async (nodeId, type, input, options = {}) => { calls.push([type, input, options.route ?? 'action']); if (type === 'set-adr-settings' && refusal) { options.onError(refusal); return false; } return true; };
-  const api = async () => ({ path: 'docs/adr/0001-sync-daily.md', inPlace: true, before: '# Sync daily', text: '# Sync hourly', sha256: 'u', edited: false });
+  const api = async () => ({ rewrite: true, files: [{ path: 'docs/adr/0001-sync-daily.md', before: '# Sync daily', after: '# Sync hourly', edited: false }], sha256: 'u' });
   const io = fakeDialog({ map: () => map, act, api });
   try {
     await io.element('adr-open').fire('click');
@@ -244,8 +245,8 @@ test('the dialog changes the folder and template, shows a refusal where it was t
     assert.deepEqual(calls.at(-1), ['set-adr-settings', { directory: 'docs/decisions', templatePath: 'docs/templates/adr.md' }, 'action']);
     assert.doesNotMatch(io.body.innerHTML, /id="adr-directory"/); assert.match(io.toasts.at(-1), /New drafts use this folder and template/);
     await io.click({ adrSave: 'item-u', proposal: 'proposal-u' });
-    assert.match(io.body.innerHTML, /data-adr-apply="item-u"/); assert.equal(io.focused.at(-1), '[data-adr-apply]');
-    await io.click({ adrApply: 'item-u' });
+    assert.match(io.body.innerHTML, /data-adr-rewrite-confirm>Apply update/); assert.equal(io.focused.at(-1), '[data-adr-rewrite-confirm]');
+    await io.click({ adrRewriteConfirm: '' });
     assert.deepEqual(calls.at(-1), ['adr-apply-update', { proposalId: 'proposal-u', itemId: 'item-u', sha256: 'u' }, 'adr-update']); assert.equal(io.toasts.at(-1), 'Updated docs/adr/0001-sync-daily.md.');
   } finally { delete globalThis.document; }
 });

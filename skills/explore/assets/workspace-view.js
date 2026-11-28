@@ -167,18 +167,21 @@ export function versionLabel(version) {
 // again steps further back: each earlier undo cancels the change it undid. Copies kept around a
 // pull are bookkeeping, never a change to undo. Without any change of mine, the latest change counts.
 const keptCopies = new Set(['before-outside-change', 'preserved']);
+// Changes to a decision record's file (F6), which a version of the map cannot take back: Undo goes past them.
+const fileOnly = new Set(['adr-saved', 'adr-accepted', 'adr-deprecated', 'adr-superseded', 'adr-updated']);
+const passed = labels => labels.some(label => keptCopies.has(label)) || (labels.length > 0 && labels.every(label => fileOnly.has(label)));
 function findUndo(versions, me) {
   const cancelled = new Set();
   let pending = 0;
   for (let index = 0; index < versions.length; index++) {
     const version = versions[index], labels = version.labels || [];
-    if (labels.some(label => keptCopies.has(label)) || (me && version.author !== me)) continue;
+    if (passed(labels) || (me && version.author !== me)) continue;
     if (labels.includes('change-undone')) { pending += 1; continue; }
     if (pending) { pending -= 1; cancelled.add(version.id); continue; }
     const target = versions[index + 1];
     if (!target) return null;
     const alsoUndone = versions.slice(0, index).filter(other => !cancelled.has(other.id) && other.author !== me
-      && !(other.labels || []).some(label => keptCopies.has(label) || label === 'change-undone'));
+      && !passed(other.labels || []) && !(other.labels || []).includes('change-undone'));
     return { target, undoing: version, alsoUndone };
   }
   return undefined;

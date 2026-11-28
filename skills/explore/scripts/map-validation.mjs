@@ -1,6 +1,7 @@
 import { modes, goalMax } from '../assets/guidance.js';
 import { hypothesisOutcomes } from '../assets/hypothesis.js';
 import { stanceWords } from '../assets/stance.js';
+import { adrFolderProblem, recordPathParts } from './adr-files.mjs';
 // Map validation (H1): the one place that decides what a map.json may contain. The Store reads every map
 // through decodeMap and readProblem, so it refuses exactly the problems marked `unreadable`; the validate
 // command reports all of them. Pure and dependency-free. Each problem has a code, a location such as
@@ -96,6 +97,15 @@ const isBriefVersion = value => value == null || (isRecord(value) && Array.isArr
 const isBrief = value => isRecord(value) && (newer(value) || (value.version === 1 && isBriefVersion(value.draft) && isBriefVersion(value.approved)));
 // What prompted a question, as the inspector draws it: each item's text, and a fact's file and hash.
 const isPromptedBy = value => Array.isArray(value) && value.length <= 3 && value.every(item => textOf(item, ['id', 'text']) && ['file', 'sha256'].every(key => item[key] === undefined || isText(item[key])));
+// Decision records (F6): the folder and every record's path by the rules the files themselves keep, and every field
+// the dialog and the Store read, so a malformed one makes the map unreadable rather than breaking its view.
+const adrStatusNames = ['proposed', 'accepted', 'deprecated', 'superseded'], isHash = value => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value), optionalText = value => value === undefined || isText(value);
+const isAdrSource = source => isRecord(source) && isText(source.nodeId) && optionalText(source.questionId) && optionalText(source.answer) && (source.contentRevision === undefined || Number.isSafeInteger(source.contentRevision)) && (source.stale === undefined || source.stale === true);
+const isAdrRecord = record => isRecord(record) && isText(record.id) && Number.isSafeInteger(record.number) && isText(record.title) && !!recordPathParts(record.path) && isHash(record.sha256) && adrStatusNames.includes(record.status)
+  && Array.isArray(record.statusHistory) && record.statusHistory.every(entry => isRecord(entry) && adrStatusNames.includes(entry.status) && isText(entry.at) && optionalText(entry.supersededBy))
+  && Array.isArray(record.sources) && record.sources.every(isAdrSource) && isText(record.proposalId) && ['itemId', 'supersedes', 'supersededBy'].every(key => optionalText(record[key]));
+const isAdrSettings = value => isRecord(value) && (newer(value) || (value.version === 1 && !adrFolderProblem(value.directory) && (value.template === null || value.template === undefined
+  || (isRecord(value.template) && isText(value.template.path) && isHash(value.template.sha256) && Array.isArray(value.template.headings) && value.template.headings.every(entry => isRecord(entry) && isText(entry.heading) && (entry.field === null || isText(entry.field)))))));
 // A block a newer Explore wrote: reported as that, so the map waits for it rather than being repaired or recovered.
 const newer = value => Number.isSafeInteger(value?.version) && value.version > 1;
 const isGrowth = value => isRecord(value) && value.version === 1 && Array.isArray(value.batches);
@@ -112,8 +122,7 @@ const shapes = {
     library: rule(value => isRecord(value) && ['pinned', 'archived'].every(key => value[key] === undefined || typeof value[key] === 'boolean'), { optional: true }),
     rootId: anId(), nodes: rule(value => Array.isArray(value) && value.length > 0, { unreadable: true }), edges: list({ unreadable: true }), jobs: list({ unreadable: true }),
     history: list({ unreadable: true }), view: rule(isRecord, { optional: true }), inbox: list({ optional: true }), assignments: rule(value => isRecord(value) && (newer(value) || (value.version === 1 && Array.isArray(value.items))), { code: 'invalid-assignments', optional: true, unreadable: true }),
-    adr: rule(value => isRecord(value) && (newer(value) || value.version === 1) && isText(value.directory) && (value.template === null || value.template === undefined || (isRecord(value.template) && isText(value.template.path) && Array.isArray(value.template.headings))), { code: 'invalid-adr', optional: true, unreadable: true }),
-    adrs: rule(value => Array.isArray(value) && value.every(record => isRecord(record) && isText(record.id) && Number.isSafeInteger(record.number) && isText(record.title) && isText(record.path) && ['proposed', 'accepted', 'deprecated', 'superseded'].includes(record.status) && Array.isArray(record.sources)), { code: 'invalid-adr', optional: true, unreadable: true }),
+    adr: rule(isAdrSettings, { code: 'invalid-adr', optional: true, unreadable: true }), adrs: rule(value => Array.isArray(value) && value.every(isAdrRecord), { code: 'invalid-adr', optional: true, unreadable: true }),
     projectBrief: rule(isBrief, { code: 'invalid-brief', optional: true, unreadable: true }),
     discussions: rule(value => isRecord(value) && (newer(value) || (value.version === 1 && Array.isArray(value.threads))), { code: 'invalid-discussions', optional: true, unreadable: true }),
     mode: oneOf(new Set(Object.keys(modes)), { optional: true }), objective: rule(value => isText(value) && value.length <= goalMax, { optional: true }), successCriteria: rule(value => isText(value) && value.length <= goalMax, { optional: true }), guidanceUpdatedAt: text({ optional: true }), glossary: list({ optional: true, unreadable: true }), growth: rule(isGrowth, { code: 'invalid-growth', optional: true }) },

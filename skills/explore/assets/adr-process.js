@@ -1,7 +1,7 @@
 // The full ADR process (F6), on top of the lightweight record (F5): the repository's own template and folder, a record of
 // every saved ADR with its status (proposed, accepted, deprecated, superseded), readiness before saving, and the sources
 // each ADR rests on, so a changed answer shows. Pure rules, shared by the Store and the app.
-import { ADR_DRAFT } from './adr.js';
+import { ADR_DRAFT, adrSections, adrToday } from './adr.js';
 
 export const ADR_QUESTIONS = 'adr-questions', ADR_UPDATE = 'adr-update';
 export const adrStatuses = ['proposed', 'accepted', 'deprecated', 'superseded'];
@@ -19,68 +19,67 @@ export function parseAdrTemplate(text) {
   const headings = lines.filter(line => /^## \S/.test(line)).map(line => line.slice(3).trim()).map(heading => ({ heading, field: fieldOf(heading) }));
   return { title, headings };
 }
-// The sections a draft is written in: the template's, without status and date (Explore writes those in the header), or
-// F5's own when there is no template.
-export const draftSections = (settings, fallback) => (settings?.template?.headings?.length
-  ? settings.template.headings.map((entry, index) => ({ key: entry.field ?? `section-${index + 1}`, heading: entry.heading, field: entry.field })).filter(entry => entry.field !== 'status' && entry.field !== 'date') // Keys follow the template's own order.
-  : fallback.map(([key, heading]) => ({ key, heading, field: key })));
-// Sections that may not be empty when saving: the context and the decision.
-export const requiredFields = new Set(['context', 'decision']);
+// The sections a draft is written in, each with the key the agent writes it under and whether it may be empty: the
+// template's, in its order, without status and date (Explore writes those in the header), where a field's first heading
+// takes the field as its key and the context and decision are required; or, with no template, F5's own, where the
+// context, decision and consequences are. The one rule for drafting, validating and readiness.
+const templateRequired = new Set(['context', 'decision']), ownRequired = new Set(['context', 'decision', 'consequences']);
+export function draftSections(settings) {
+  const headings = settings?.template?.headings;
+  if (!headings?.length) return adrSections.map(([key, heading]) => ({ key, heading, field: key, required: ownRequired.has(key) }));
+  const taken = new Set();
+  return headings.map((entry, index) => ({ entry, key: entry.field && !taken.has(entry.field) ? (taken.add(entry.field), entry.field) : `section-${index + 1}` }))
+    .filter(({ entry }) => entry.field !== 'status' && entry.field !== 'date')
+    .map(({ entry, key }) => ({ key, heading: entry.heading, field: entry.field, required: key === entry.field && templateRequired.has(entry.field) }));
+}
 
 // The map's ADR settings: the folder under the workspace and the template, or F5's defaults.
 export const adrSettingsOf = map => ({ version: 1, directory: 'docs/adr', template: null, ...(isRecord(map?.adr) ? map.adr : {}) });
-// The sources an ADR rests on, from the records its draft read: each idea's revision, and an answer's fingerprint.
-export const sourcesOf = included => (included ?? []).map(({ nodeId, questionId, contentRevision, answer }) => ({ nodeId, ...(questionId ? { questionId } : {}), contentRevision, ...(answer ? { fingerprint: answer } : {}) }));
 // Every saved ADR: the records, and F5 saves made before records existed, shown as Proposed (derived on read; nothing
-// is written to load them).
+// is written to load them). A record's `sources` are the records its draft read, as the draft kept them.
 export function adrRecordsOf(map) {
   const records = Array.isArray(map?.adrs) ? map.adrs.filter(isRecord) : [];
   const known = new Set(records.map(record => record.proposalId));
   const legacy = (map?.proposals ?? []).filter(proposal => proposal.type === ADR_DRAFT && !known.has(proposal.id)).flatMap(proposal => proposal.items.filter(item => item.file).map(item => ({
     id: `legacy-${proposal.id}`, number: Number(/(\d{4})-/.exec(item.file.path)?.[1] ?? 0), title: item.title, path: item.file.path, sha256: item.file.sha256, status: 'proposed',
-    statusHistory: [{ status: 'proposed', at: item.file.savedAt }], sources: sourcesOf(proposal.included), proposalId: proposal.id, derived: true })));
+    statusHistory: [{ status: 'proposed', at: item.file.savedAt }], sources: proposal.included ?? [], proposalId: proposal.id, itemId: item.id, derived: true })));
   return [...records, ...legacy].sort((a, b) => a.number - b.number);
 }
-// The words a record's status reads as in its file, and the footer that keeps its history.
-export const statusLine = (status, { supersededBy } = {}) => `Status: ${status === 'superseded' && supersededBy ? `Superseded by ${supersededBy}` : status[0].toUpperCase() + status.slice(1)}`;
-// The file with its Status line and its status-history footer replaced, and nothing else: the guarded update.
-export function withStatus(text, status, history, extra = {}) {
+// The record saved from this draft or update item, if any: the one record of "saved", which neither Undo nor a merge
+// can make disagree with the file on disk.
+export const savedRecord = (map, proposal, item) => adrRecordsOf(map).find(record => record.proposalId === proposal.id && (record.itemId ?? item.id) === item.id) ?? null;
+
+// A Status line, and the status-history footer. A superseded record names its successor's number (`numberOf(id)`).
+export const statusLine = (entry, numberOf = id => id) => `Status: ${entry.status === 'superseded' && entry.supersededBy ? `Superseded by ${numberOf(entry.supersededBy)}` : entry.status[0].toUpperCase() + entry.status.slice(1)}`;
+// The file with its Status line set to the newest entry of `history`, and its footer listing every entry on the user's
+// own day, and nothing else changed. The footer is a `## Status history` heading at the very end followed only by dated
+// entries: an earlier heading of that name is the record's own text and stays.
+export function withStatus(text, history, numberOf) {
   const lines = String(text).replace(/\r\n/g, '\n').replace(/\n+$/, '').split('\n');
   const at = lines.findIndex(line => /^Status:/.test(line));
-  if (at >= 0) lines[at] = statusLine(status, extra);
-  const footer = lines.findIndex(line => line === '## Status history');
-  const kept = footer >= 0 ? lines.slice(0, footer) : lines;
+  if (at >= 0) lines[at] = statusLine(history.at(-1), numberOf);
+  let footer = lines.length;
+  for (let i = lines.length - 1; i >= 0; i--) { if (lines[i] === '## Status history') { footer = i; break; } if (lines[i].trim() && !/^- \d{4}-\d\d-\d\d: /.test(lines[i])) break; }
+  const kept = lines.slice(0, footer);
   while (kept.length && !kept.at(-1).trim()) kept.pop();
-  return `${[...kept, '', '## Status history', '', ...history.map(entry => `- ${entry.at.slice(0, 10)}: ${statusLine(entry.status, entry).slice(8)}`)].join('\n')}\n`;
+  return `${[...kept, '', '## Status history', '', ...history.map(entry => `- ${adrToday(new Date(entry.at))}: ${statusLine(entry, numberOf).slice(8)}`)].join('\n')}\n`;
 }
 
-// Whether the records an ADR rests on still are as they were: a source is changed when its idea's revision moved or it
-// was flagged for review (a premise changed, fork-revision), its
-// answer is no longer the one recorded (`fingerprint`), or its question was superseded or removed.
-export function changedSources(map, sources, fingerprintOf) {
-  return (sources ?? []).filter(source => {
-    const node = map.nodes.find(other => other.id === source.nodeId);
-    if (!node) return true;
-    if (!source.questionId) return node.contentRevision !== source.contentRevision || !!node.stale; // Flagged by a changed premise above or beside it.
-    const question = node.questions.find(other => other.id === source.questionId);
-    return !question || !!question.supersededAt || (source.fingerprint ? fingerprintOf(question) !== source.fingerprint : node.contentRevision !== source.contentRevision);
-  });
-}
 // The text under each `##` heading of a Markdown record, by heading.
-export function sectionsOf(text) {
+export function textByHeading(text) {
   const out = new Map(); let current = null;
   for (const line of String(text ?? '').replace(/\r\n/g, '\n').split('\n')) {
     if (/^## \S/.test(line)) { current = line.slice(3).trim(); out.set(current, []); } else if (current) out.get(current).push(line);
   }
   return new Map([...out].map(([heading, body]) => [heading, body.join('\n').trim()]));
 }
-// What stands between a draft and Save. Blockers disable Save: an empty required section, a source that changed since
-// the draft, or a template changed since the draft. Advisories can be acknowledged: unanswered gap questions, a Decision
-// that cites no answer of the user's, unreviewed or stale findings, and answers that are not Decided.
+// What stands between a draft and Save. Blockers disable Save, in the app and in the Store: a required section left
+// empty, a record it rests on changed since it was written (`outdated`), or a template changed since. Advisories are
+// each acknowledged in the app first: unanswered gap questions, a decision citing none of the user's answers, findings
+// not accepted or flagged, and answers that are not Decided.
 export function adrReadiness(map, { proposal, item }, { settings = adrSettingsOf(map), outdated = [] } = {}) {
-  const blockers = [], advisories = [], sections = sectionsOf(item.text);
-  const fields = draftSections(settings, []).filter(section => requiredFields.has(section.field));
-  for (const section of fields.length ? fields : [{ heading: 'Context' }, { heading: 'Decision' }]) {
+  const blockers = [], advisories = [], sections = textByHeading(item.text);
+  for (const section of draftSections(settings).filter(entry => entry.required)) {
     const body = sections.get(section.heading);
     if (!body || /^not recorded\.?$/i.test(body)) blockers.push({ kind: 'empty-section', text: `The ${section.heading} section is empty.` });
   }

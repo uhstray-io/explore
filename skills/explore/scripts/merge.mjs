@@ -19,9 +19,10 @@ const collections = [
   ['glossary', 'glossary term', map => map.glossary, (map, list) => { map.glossary = list; }],
   ['assignments', 'request to look at a branch', map => map.assignments?.items, (map, list) => { map.assignments = { version: 1, items: list }; }],
   ['discussions', 'discussion', map => map.discussions?.threads, (map, list) => { map.discussions = { version: 1, threads: list }; }],
+  ['adrs', 'decision record', map => map.adrs, (map, list) => { if (list.length || map.adrs) map.adrs = list; }],
 ];
 // Whole values: competing edits are a conflict; one side's edit is taken.
-const wholeFields = ['title', 'originalIdea', 'mode', 'objective', 'successCriteria', 'guidanceUpdatedAt', 'projectBrief', 'library'];
+const wholeFields = ['title', 'originalIdea', 'mode', 'objective', 'successCriteria', 'guidanceUpdatedAt', 'projectBrief', 'library', 'adr'];
 
 // Three-way choice for one record or value. `undefined` means absent (or deleted).
 function pick(base, local, incoming) {

@@ -1,20 +1,17 @@
-// Lightweight ADR (F5): an architecture decision record drafted by the agent from chosen answers and findings, edited
-// and accepted by the user, and saved by the user to docs/adr/ in the workspace (or the folder its settings name, F6). Explore renders the file from a fixed
-// template: Status is always Proposed, and saving it approves nothing. Shared by the Store and the app.
+// Decision records (F5, F6): an architecture decision record drafted by the agent from chosen answers and findings,
+// edited and accepted by the user, and saved by the user to docs/adr/ in the workspace, or the folder its settings name.
+// Explore renders the file in F5's sections or the repository template's; a saved file starts as Proposed, since saving
+// approves nothing. Shared by the Store and the app.
 import { localDay, oneLineText, recordIds } from './record-drafts.js';
+import { adrName, adrPath, adrFileMax } from './adr-names.js';
+
+export { adrName, adrPath, adrFileMax };
 
 export const ADR_DRAFT = 'adr-draft';
-export const maxAdrRecords = 40, adrTitleMax = 120, adrSectionMax = 6000, adrFileMax = 64 * 1024;
+export const maxAdrRecords = 40, adrTitleMax = 120, adrSectionMax = 6000;
 export const adrSections = [['context', 'Context'], ['decision', 'Decision'], ['consequences', 'Consequences'], ['alternatives', 'Alternatives considered'], ['openQuestions', 'Open questions']];
 const clip = oneLineText;
 
-// The file's name, from a path in the ADR folder (`directory`, docs/adr unless the map's settings say otherwise, F6):
-// four digits, then lowercase words joined by hyphens (at most 60), .md; null for anything else, so the folder is never left.
-export function adrName(relative, directory = 'docs/adr') {
-  if (typeof relative !== 'string' || !relative.startsWith(`${directory}/`)) return null;
-  const name = /^(\d{4}-[a-z0-9]+(?:-[a-z0-9]+)*\.md)$/.exec(relative.slice(directory.length + 1))?.[1];
-  return name && name.length <= 4 + 1 + 60 + 3 ? name : null;
-}
 // Today in the user's own time zone, as the file's date.
 export const adrToday = localDay;
 // A source line: what it is, a short excerpt, and the IDs that find it again.
@@ -44,4 +41,3 @@ export function adrFileText(text, date) {
   return `${[...(title === null ? [] : [title, '']), 'Status: Proposed', `Date: ${date}`, ...(rest.length ? ['', ...rest] : [])].join('\n')}\n`;
 }
 export const adrSlug = title => String(title ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '') || 'decision';
-export const adrPath = (number, slug, directory = 'docs/adr') => `${directory}/${String(number).padStart(4, '0')}-${slug}.md`;
