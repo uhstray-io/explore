@@ -2,6 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseAdrTemplate, fieldOf, draftSections, adrRecordsOf, withStatus, statusLine, changedSources, adrReadiness, sectionsOf } from '../skills/explore/assets/adr-process.js';
 import { adrSections, ADR_DRAFT } from '../skills/explore/assets/adr.js';
+import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { startServer } from '../skills/explore/scripts/server.mjs';
+import { answerKey } from '../skills/explore/scripts/map-jobs.mjs';
 
 // The full ADR process (F6, #28): the pure rules. Illustrative fixtures only, never ideas/.
 const madr = '# {short title of solved problem and solution}\n\n## Status\n\n{proposed | accepted}\n\n## Context and Problem Statement\n\n{Describe the context in two or three sentences. Example text.}\n\n## Decision Drivers\n\n* {driver 1}\n\n## Considered Options\n\n* {option 1}\n\n## Decision Outcome\n\nChosen option: "{option}"\n\n## Consequences\n\n* Good, because {x}\n\n## Team notes\n\nAnything else.\n';
@@ -53,4 +58,163 @@ test('a source is changed once its idea moves on, its answer changes, or its que
   const map = { nodes: [{ id: 'a', contentRevision: 3, questions: [{ id: 'q', answer: 'Daily.', answerState: 'decided' }, { id: 'old', answer: 'x', supersededAt: 'then' }] }] };
   const sources = [{ nodeId: 'a', contentRevision: 3 }, { nodeId: 'a', questionId: 'q', fingerprint: 'decided:Daily.' }, { nodeId: 'a', questionId: 'q', fingerprint: 'tentative:Daily.' }, { nodeId: 'a', questionId: 'old', fingerprint: 'x' }, { nodeId: 'a', questionId: 'gone' }, { nodeId: 'gone' }, { nodeId: 'a', contentRevision: 2 }];
   assert.deepEqual(changedSources(map, sources, key).map(source => sources.indexOf(source)), [2, 3, 4, 5, 6]);
+});
+
+// A workspace with a running server, an explored map with answers, a template, and helpers that go through the routes.
+// `finish` lets the first idea's rerun complete, so its branch is finished and its findings can be a source; otherwise
+// it is stopped, its answers can still change, and only its first answer is drafted from.
+async function workspaceWithServer({ finish = true } = {}) {
+  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const workspace = await mkdtemp(path.join(root, 'adr-process-'));
+  await mkdir(path.join(workspace, 'docs', 'templates'), { recursive: true });
+  await writeFile(path.join(workspace, 'docs', 'templates', 'adr.md'), madr);
+  const app = await startServer({ workspace, port: 0 }), { store } = app;
+  try {
+  let map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
+  let run = await store.claim('agent', map.id);
+  map = await store.complete(map.id, run.jobId, run.claimKey, { summary: 'Sync is the hard part.', body: 'Phones keep notes locally.', questions: ['How often do teams sync?', 'Who edits?'] });
+  const { token } = await (await fetch(`${app.address}/api/session`)).json(), headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+  const call = async (route, body) => { const response = await fetch(`${app.address}/api/maps/${map.id}/${route}`, { method: body ? 'POST' : 'GET', headers, ...(body ? { body: JSON.stringify({ expectedRevision: (await store.get(map.id)).revision, ...body }) } : {}) }); const data = await response.json(); if (!response.ok) throw Object.assign(new Error(data.error), { status: response.status }); return data; };
+  const act = body => call('action', body);
+  const questions = (await store.get(map.id)).nodes[0].questions;
+  await act({ type: 'answer', nodeId: map.rootId, questionId: questions[0].id, answer: 'Once a day.' });
+  await act({ type: 'answer', nodeId: map.rootId, questionId: questions[1].id, answer: 'The field team.' });
+  if (finish) { run = await store.claim('agent', map.id); await store.complete(map.id, run.jobId, run.claimKey, { summary: 'Daily sync fits.', body: 'Teams sync each evening.' }); }
+  else await act({ type: 'cancel', nodeId: map.rootId });
+  const selection = [{ nodeId: map.rootId, questionId: questions[0].id }, ...(finish ? [{ nodeId: map.rootId }] : [])];
+  // Drafts with the agent, accepts, and saves; returns the record.
+  const draft = async (input = {}, result) => {
+    await act({ type: 'request-map-job', jobType: ADR_DRAFT, selection, ...input });
+    const packet = await store.claim('agent', map.id);
+    const saved = await store.complete(map.id, packet.jobId, packet.claimKey, result ?? { title: 'Sync notes once a day', context: 'Field teams work offline.', decision: 'Sync each evening.', consequences: 'Edits made the same day can conflict.', refs: [{ nodeId: map.rootId, questionId: questions[0].id }] });
+    const proposal = saved.proposals.at(-1), item = proposal.items[0];
+    await act({ type: 'review-proposal', proposalId: proposal.id, itemId: item.id, decision: 'accepted' });
+    return { packet, proposal, item };
+  };
+  const save = async ({ proposal, item }) => {
+    const preview = await call(`adr-file?proposal=${proposal.id}&item=${item.id}`);
+    const map2 = await call('adr-file', { proposalId: proposal.id, itemId: item.id, path: preview.path, sha256: preview.sha256 });
+    return map2.adrs.at(-1);
+  };
+  const status = async (adrId, to) => { const preview = await call(`adr-status?adr=${adrId}&status=${to}`); return { preview, map: await call('adr-status', { adrId, status: to, sha256: preview.sha256 }) }; };
+  return { app, store, workspace, mapId: map.id, rootId: map.rootId, questions, act, call, draft, save, status, file: relative => readFile(path.join(workspace, relative), 'utf8') };
+  } catch (error) { await app.close(); throw error; }
+}
+
+test('the repository template\'s headings become the draft\'s sections, and its example text never reaches the agent', async () => {
+  const w = await workspaceWithServer();
+  try {
+    const map = await w.act({ type: 'set-adr-settings', directory: 'docs/decisions', templatePath: 'docs/templates/adr.md' });
+    assert.deepEqual([map.adr.directory, map.adr.template.path, map.adr.template.headings.length], ['docs/decisions', 'docs/templates/adr.md', 7]);
+    await assert.rejects(w.act({ type: 'set-adr-settings', directory: '../outside' }), /folder inside the workspace/);
+    await assert.rejects(w.act({ type: 'set-adr-settings', directory: 'docs/adr', templatePath: '.env' }), /template cannot be used: This looks like a secret/);
+    const { packet, item } = await w.draft({}, { title: 'Sync notes once a day', context: 'Field teams work offline.', decision: 'Sync each evening.', drivers: 'Battery life.', refs: [{ nodeId: w.rootId, questionId: w.questions[0].id }] });
+    assert.deepEqual(packet.sections.map(section => section.heading), ['Context and Problem Statement', 'Decision Drivers', 'Considered Options', 'Decision Outcome', 'Consequences', 'Team notes']);
+    assert.equal(JSON.stringify(packet).includes('Describe the context'), false, 'example text is never sent');
+    assert.match(item.text, /## Context and Problem Statement\n\nField teams work offline\.\n\n## Decision Drivers\n\nBattery life\.\n\n## Considered Options\n\nNot recorded\.\n\n## Decision Outcome\n\nSync each evening\.[\s\S]*## Team notes\n\nNot recorded\./);
+    assert.equal(item.templateSha256, map.adr.template.sha256, 'the draft notes the template it used');
+    const record = await w.save({ proposal: (await w.store.get(w.mapId)).proposals.at(-1), item });
+    assert.match(record.path, /^docs\/decisions\/0001-sync-notes-once-a-day\.md$/); assert.match(await w.file(record.path), /^Status: Proposed$/m);
+  } finally { await w.app.close(); }
+});
+
+test('gap questions stay on the draft, answering them changes no idea, and the answers reach the next draft', async () => {
+  const w = await workspaceWithServer();
+  try {
+    const { proposal, item } = await w.draft();
+    const nodes = JSON.stringify((await w.store.get(w.mapId)).nodes);
+    await w.act({ type: 'request-map-job', jobType: 'adr-questions', proposalId: proposal.id, itemId: item.id });
+    let packet = await w.store.claim('agent', w.mapId);
+    assert.match(packet.draft, /Sync each evening/); assert.match(packet.instruction, /never means the draft is ready/);
+    await w.store.complete(w.mapId, packet.jobId, packet.claimKey, { questions: ['Why every evening rather than hourly?', 'What would make you revisit this?'] });
+    let map = await w.store.get(w.mapId), drafted = map.proposals.find(entry => entry.id === proposal.id).items[0];
+    assert.deepEqual(drafted.gapQuestions.map(question => question.text), ['Why every evening rather than hourly?', 'What would make you revisit this?']);
+    await w.act({ type: 'answer-adr-question', proposalId: proposal.id, itemId: item.id, questionId: drafted.gapQuestions[0].id, answer: 'Batteries last longer.' });
+    assert.equal(JSON.stringify((await w.store.get(w.mapId)).nodes), nodes, 'no idea, question or answer changed');
+    await w.act({ type: 'request-map-job', jobType: ADR_DRAFT, selection: [{ nodeId: w.rootId, questionId: w.questions[0].id }], fromItem: { proposalId: proposal.id, itemId: item.id } });
+    packet = await w.store.claim('agent', w.mapId);
+    assert.deepEqual(packet.userNotes, [{ question: 'Why every evening rather than hourly?', answer: 'Batteries last longer.' }]);
+    await assert.rejects(w.store.complete(w.mapId, packet.jobId, packet.claimKey, { questions: ['a', 'b', 'c', 'd'] }), /remove questions/, 'a draft job takes a draft');
+  } finally { await w.app.close(); }
+});
+
+test('accept and deprecate change only the status line and history of a file whose bytes match, and refuse an edited one', async () => {
+  const w = await workspaceWithServer();
+  try {
+    const record = await w.save(await w.draft());
+    const before = await w.file(record.path);
+    const { preview, map } = await w.status(record.id, 'accepted');
+    assert.equal(preview.before, before); assert.equal(preview.edited, false);
+    const after = await w.file(record.path);
+    assert.equal(after.replace(/^Status: Accepted$/m, 'Status: Proposed').replace(/\n\n## Status history\n\n[\s\S]*$/, '\n'), before, 'nothing else changed');
+    assert.match(after, /## Status history\n\n- \d{4}-\d\d-\d\d: Proposed\n- \d{4}-\d\d-\d\d: Accepted\n$/);
+    assert.deepEqual([map.adrs[0].status, map.adrs[0].statusHistory.length], ['accepted', 2]);
+    await writeFile(path.join(w.workspace, record.path), after + '\nA note added by hand.\n');
+    const edited = await w.file(record.path);
+    await assert.rejects(w.status(record.id, 'deprecated'), error => error.status === 409 && /edited outside Explore; nothing was written/.test(error.message));
+    assert.equal(await w.file(record.path), edited, 'nothing written');
+    const second = await w.save(await w.draft({ titleHint: 'Second' }));
+    await w.status(second.id, 'deprecated');
+    await assert.rejects(w.status(second.id, 'accepted'), /never accepted later/);
+    await assert.rejects(w.act({ type: 'adr-status', adrId: second.id, status: 'accepted' }), error => error.status === 403, 'only through the browser\'s route');
+  } finally { await w.app.close(); }
+});
+
+test('accepting a successor marks its predecessor Superseded, in the record and the file', async () => {
+  const w = await workspaceWithServer();
+  try {
+    const first = await w.save(await w.draft());
+    await w.status(first.id, 'accepted');
+    const next = await w.save(await w.draft({ supersedes: first.id, titleHint: 'Sync hourly' }));
+    assert.equal(next.supersedes, first.id);
+    const { map } = await w.status(next.id, 'accepted');
+    const earlier = map.adrs.find(entry => entry.id === first.id);
+    assert.deepEqual([earlier.status, earlier.supersededBy], ['superseded', next.id]);
+    assert.match(await w.file(first.path), /^Status: Superseded by 0002$/m);
+    await assert.rejects(w.status(first.id, 'deprecated'), /superseded; it stays/);
+  } finally { await w.app.close(); }
+});
+
+test('a changed source shows, an update is proposed only when asked, and an accepted ADR is never rewritten in place', async () => {
+  const w = await workspaceWithServer({ finish: false });
+  try {
+    const record = await w.save(await w.draft());
+    const jobs = (await w.store.get(w.mapId)).jobs.length;
+    await w.act({ type: 'change-answer', nodeId: w.rootId, questionId: w.questions[0].id, answer: 'Every hour.', rerun: false });
+    let map = await w.store.get(w.mapId);
+    assert.equal(changedSources(map, map.adrs[0].sources, answerKey).length, 1, 'Sources changed');
+    assert.equal(map.jobs.length, jobs, 'nothing is queued until the user asks');
+    await w.act({ type: 'request-map-job', jobType: 'adr-update', adrId: record.id });
+    const packet = await w.store.claim('agent', w.mapId);
+    assert.match(packet.current, /Sync each evening/); assert.deepEqual(packet.records.map(entry => entry.answer ?? null).filter(Boolean), ['Every hour.']);
+    map = await w.store.complete(w.mapId, packet.jobId, packet.claimKey, { markdown: '# Sync notes every hour\n\nStatus: Proposed\n\n## Context\n\nField teams.\n\n## Decision\n\nSync every hour.\n', refs: [{ nodeId: w.rootId, questionId: w.questions[0].id }] });
+    const update = map.proposals.at(-1);
+    await w.act({ type: 'review-proposal', proposalId: update.id, itemId: update.items[0].id, decision: 'accepted' });
+    const bytes = createHash('sha256').update((await import('../skills/explore/assets/adr.js')).adrFileText('# Sync notes every hour\n\nStatus: Proposed\n\n## Context\n\nField teams.\n\n## Decision\n\nSync every hour.\n', (await import('../skills/explore/assets/adr.js')).adrToday()), 'utf8').digest('hex');
+    map = await w.call('adr-update', { proposalId: update.id, itemId: update.items[0].id, sha256: bytes });
+    assert.match(await w.file(record.path), /Sync every hour\./, 'a Proposed ADR is updated in place');
+    assert.equal(changedSources(map, map.adrs[0].sources, answerKey).length, 0, 'its sources are current again');
+    await w.status(record.id, 'accepted');
+    await w.act({ type: 'change-answer', nodeId: w.rootId, questionId: w.questions[0].id, answer: 'Twice a day.', rerun: false });
+    await w.act({ type: 'request-map-job', jobType: 'adr-update', adrId: record.id });
+    const second = await w.store.claim('agent', w.mapId);
+    map = await w.store.complete(w.mapId, second.jobId, second.claimKey, { markdown: '# Sync twice a day\n\nStatus: Proposed\n\n## Context\n\nField teams.\n\n## Decision\n\nSync twice a day.\n', refs: [{ nodeId: w.rootId, questionId: w.questions[0].id }] });
+    const later = map.proposals.at(-1);
+    await w.act({ type: 'review-proposal', proposalId: later.id, itemId: later.items[0].id, decision: 'accepted' });
+    await assert.rejects(w.call('adr-update', { proposalId: later.id, itemId: later.items[0].id, sha256: 'x' }), /never|Only a Proposed ADR is updated in place/);
+    const successor = await w.save({ proposal: later, item: later.items[0] });
+    assert.equal(successor.supersedes, record.id, 'saved as its successor instead');
+    assert.match(await w.file(record.path), /Sync every hour\./, 'the accepted one is unchanged');
+  } finally { await w.app.close(); }
+});
+
+test("changing a source idea's premise shows Sources changed, with nothing queued", async () => {
+  const w = await workspaceWithServer();
+  try {
+    await w.save(await w.draft());
+    const jobs = (await w.store.get(w.mapId)).jobs.length;
+    const map = await w.act({ type: 'fork-revision', nodeId: w.rootId, body: 'Notes that work offline and on paper.' });
+    assert.ok(changedSources(map, map.adrs[0].sources, answerKey).some(source => source.nodeId === w.rootId && !source.questionId), 'the findings it rests on are flagged for review');
+    assert.equal(map.jobs.length, jobs, 'no update is queued until the user asks');
+  } finally { await w.app.close(); }
 });

@@ -52,13 +52,14 @@ export function withStatus(text, status, history, extra = {}) {
   return `${[...kept, '', '## Status history', '', ...history.map(entry => `- ${entry.at.slice(0, 10)}: ${statusLine(entry.status, entry).slice(8)}`)].join('\n')}\n`;
 }
 
-// Whether the records an ADR rests on still are as they were: a source is changed when its idea's revision moved, its
+// Whether the records an ADR rests on still are as they were: a source is changed when its idea's revision moved or it
+// was flagged for review (a premise changed, fork-revision), its
 // answer is no longer the one recorded (`fingerprint`), or its question was superseded or removed.
 export function changedSources(map, sources, fingerprintOf) {
   return (sources ?? []).filter(source => {
     const node = map.nodes.find(other => other.id === source.nodeId);
     if (!node) return true;
-    if (!source.questionId) return node.contentRevision !== source.contentRevision;
+    if (!source.questionId) return node.contentRevision !== source.contentRevision || !!node.stale; // Flagged by a changed premise above or beside it.
     const question = node.questions.find(other => other.id === source.questionId);
     return !question || !!question.supersededAt || (source.fingerprint ? fingerprintOf(question) !== source.fingerprint : node.contentRevision !== source.contentRevision);
   });
