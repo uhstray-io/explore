@@ -16,6 +16,7 @@ import { adrDialog } from './adr-dialog.js';
 import { handoffDialog } from './handoff-dialog.js';
 import { projectBriefDialog } from './project-brief-dialog.js';
 import { promptedByHtml } from './project-brief.js';
+import { whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml, alternativeClick, compareAlternatives, compareHtml } from './alternatives.js';
 import { criteriaEntryHtml, reconsideredHtml } from './criteria.js';
 import { briefDialog } from './brief-dialog.js';
 import { importDialog } from './import-dialog.js';
@@ -46,7 +47,7 @@ import { answerStates, answerStateLabels, isOpen, isBlocking, isSavedForLater, e
 import { mapOverview, ideaMatches, visibleSelection, historyStepLabel, starterIdeas, openMapChange, unreadableLabel, outsideChangeNote, versionLabel, undoTarget, restoreSummary, optionsHtml, questionMenuHtml, menuFocusIndex, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml, nodeMenuHtml, nodeReference, parseNodeReference, nodeAddress, parseAddress, missingMapMessage, missingIdeaMessage, questionHelpHtml, gitStatusLabel, gitStatusDetail, gitCheckDelay, questionResearchHtml, questionTidyHtml, tidyArrived, connectionsHtml, linkEditorHtml, runNoteHtml, isInvestigationJob } from './workspace-view.js';
 const $ = selector => document.querySelector(selector);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const state = { token: '', map: null, visibleMap: null, maps: [], selected: null, bridge: {}, scale: 1, x: 0, y: 0, positions: {}, drafts: {}, prefilled: {}, editors: {}, refreshing: null, heldToasts: null, filter: null, historyStep: null, historySource: null, doneWhenEditing: null, assignmentPassing: null, mutations: 0, outsideSeen: {}, tidyRestore: {}, helpSeen: readSeenHelp() };
+const state = { token: '', map: null, visibleMap: null, maps: [], selected: null, bridge: {}, scale: 1, x: 0, y: 0, positions: {}, drafts: {}, prefilled: {}, editors: {}, refreshing: null, heldToasts: null, filter: null, historyStep: null, historySource: null, doneWhenEditing: null, assignmentPassing: null, whatIf: null, mutations: 0, outsideSeen: {}, tidyRestore: {}, helpSeen: readSeenHelp() };
 // Help from the agent opens the first time it appears; once seen, it opens collapsed. Remembered in this
 // browser only, as a convenience.
 function readSeenHelp() { try { return new Set(JSON.parse(localStorage.getItem('explore-help-seen') || '[]')); } catch { return new Set(); } }
@@ -583,7 +584,7 @@ function renderDetail(force = false) {
   for (const editor of detail.querySelectorAll('details[data-editor]')) state.editors[`${previousNode}:${editor.dataset.editor}`] = editor.open;
   const focus = active ? active.dataset.draft ? { key: active.dataset.draft, start: active.selectionStart, end: active.selectionEnd } : { control: detailFocusKey(active) } : null;
   const scroll = previousNode === state.selected ? detail.scrollTop : 0;
-  if (previousNode !== state.selected) { state.doneWhenEditing = null; state.assignmentPassing = null; } // Editing ends when another idea is shown.
+  if (previousNode !== state.selected) { state.doneWhenEditing = null; state.assignmentPassing = null; state.whatIf = null; } // Editing ends when another idea is shown.
   detail.dataset.nodeId = state.selected || '';
   const n = state.visibleMap.nodes.find(n => n.id === state.selected);
   if (!n) { detail.innerHTML = `<div class="detail-empty"><span>◇</span>${historic ? 'Select an idea visible at this growth step to read today’s findings.' : 'Select an idea to look closer.'}</div>`; return; }
@@ -619,7 +620,7 @@ function renderDetail(force = false) {
   const dismissed = questions.filter(q => q.dismissedAt && q.replacedBy !== 'pending');
   const canRestore = q => live && n.status === 'awaiting-answer' && !q.replacedBy;
   const importance = q => importanceLabel(q.importance) ? `<small class="certainty-label">${importanceLabel(q.importance)}</small>` : '';
-  const record = q => `<div class="answer"><strong>${esc(q.text)}</strong>${importance(q)}${q.answer ? `${q.supersededAt ? '<em>Answer from an earlier premise.</em><br>' : ''}${esc(q.answer)}${certainty(q)}${answeredBy(q)}${pinnedLabel(pins, { nodeId: n.id, questionId: q.id })}${(q.previousAnswers || []).map(p => `<small class="certainty-label">Earlier answer: ${esc(p.answer)}</small>`).join('')}${historic ? '' : q.supersededAt ? questionMenuHtml(q, { nodeId: n.id, kind: 'superseded', esc, items: pinItems(q) }) : questionMenuHtml(q, { nodeId: n.id, kind: 'answered', completed, esc, items: pinItems(q) }) + (completed ? '' : questionResearchHtml(agentWork(q))) + changeEditor(q)}` : q.supersededAt ? 'Superseded by a changed premise; no answer is needed.' : historic ? 'Unanswered. Return to live to continue this question.' : q.deferredAt ? 'Saved for later. Add a new direction to explore it.' : 'Unanswered historical question. Add a new direction to investigate it.'}</div>`;
+  const record = q => `<div class="answer"><strong>${esc(q.text)}</strong>${importance(q)}${q.answer ? `${q.supersededAt ? '<em>Answer from an earlier premise.</em><br>' : ''}${esc(q.answer)}${certainty(q)}${answeredBy(q)}${pinnedLabel(pins, { nodeId: n.id, questionId: q.id })}${(q.previousAnswers || []).map(p => `<small class="certainty-label">Earlier answer: ${esc(p.answer)}</small>`).join('')}${historic ? '' : q.supersededAt ? questionMenuHtml(q, { nodeId: n.id, kind: 'superseded', esc, items: pinItems(q) }) : questionMenuHtml(q, { nodeId: n.id, kind: 'answered', completed, esc, items: [...pinItems(q), ...whatIfItem(n, q, { esc, live })] }) + (completed ? '' : questionResearchHtml(agentWork(q))) + changeEditor(q) + whatIfEditorHtml(n, q, { esc, drafts: state.drafts, open: state.whatIf === q.id })}` : q.supersededAt ? 'Superseded by a changed premise; no answer is needed.' : historic ? 'Unanswered. Return to live to continue this question.' : q.deferredAt ? 'Saved for later. Add a new direction to explore it.' : 'Unanswered historical question. Add a new direction to investigate it.'}</div>`;
   const waiting = live ? questions.filter(isSavedForLater) : [];
   const listHtml = questions.filter(q => !waiting.includes(q) && !dismissed.includes(q)).map(q => live && q.replacedBy === 'pending' && !q.supersededAt ? pendingBox(q) : live && isBlocking(q) ? questionForm(q, false) : record(q)).join('');
   // One question at a time: a counter, the current question, earlier answers collapsed, and Show all.
@@ -644,7 +645,7 @@ function renderDetail(force = false) {
     // A resolved finding re-renders before the walk-through moves on; leaving is up to Done or an empty queue.
     if (index >= 0) reviewHtml = reviewStepHtml({ map: state.map, nodeId: n.id, index, total: queue.length, esc });
   }
-  $('#detail').innerHTML = `${reviewHtml}<div class="detail-kind"><span class="kind-tag"><b aria-hidden="true">${glyphs[n.kind]}</b>${n.kind.charAt(0).toUpperCase() + n.kind.slice(1)}</span><span class="status-label ${pending ? 'pending' : ''}">${esc(presentation(n).label)}</span>${nodeMenuHtml(n, { esc, live: !historic, items: [doneWhenMenuItem(n, { esc, completed, live: !historic }), foldMenuItems(n, { esc, map: state.visibleMap, view: state.view, live: !historic })] })}</div>${state.linkFallbackFor === n.id && state.map ? `<div class="copy-fallback"><label for="link-fallback">Copy this link</label><input id="link-fallback" readonly value="${esc(nodeReference(state.map.id, n))}"></div>` : ''}<h2>${esc(n.title)}</h2><p class="detail-summary">${esc(n.summary)}</p>${basisHtml(n)}${n.id === state.map?.rootId ? goalSectionHtml(state.visibleMap, { esc }) : ''}${n.acceptedBy?.name ? `<p class="accepted-by">Accepted by ${esc(n.acceptedBy.name)}</p>` : ''}${optionsHtml(n, esc, option => optionLimitationNotes(n, option, esc), reconsideredHtml(state.visibleMap, n, { esc }))}${criteriaEntryHtml(n, { esc, live: !historic })}${limitationsHtml(n, { esc, live: !historic, map: state.visibleMap })}
+  $('#detail').innerHTML = `${reviewHtml}<div class="detail-kind"><span class="kind-tag"><b aria-hidden="true">${glyphs[n.kind]}</b>${n.kind.charAt(0).toUpperCase() + n.kind.slice(1)}</span><span class="status-label ${pending ? 'pending' : ''}">${esc(presentation(n).label)}</span>${nodeMenuHtml(n, { esc, live: !historic, items: [doneWhenMenuItem(n, { esc, completed, live: !historic }), foldMenuItems(n, { esc, map: state.visibleMap, view: state.view, live: !historic })] })}</div>${state.linkFallbackFor === n.id && state.map ? `<div class="copy-fallback"><label for="link-fallback">Copy this link</label><input id="link-fallback" readonly value="${esc(nodeReference(state.map.id, n))}"></div>` : ''}<h2>${esc(n.title)}</h2><p class="detail-summary">${esc(n.summary)}</p>${scenarioHtml(state.visibleMap, n, { esc, live: !historic })}${basisHtml(n)}${n.id === state.map?.rootId ? goalSectionHtml(state.visibleMap, { esc }) : ''}${n.acceptedBy?.name ? `<p class="accepted-by">Accepted by ${esc(n.acceptedBy.name)}</p>` : ''}${optionsHtml(n, esc, option => optionLimitationNotes(n, option, esc), reconsideredHtml(state.visibleMap, n, { esc }))}${criteriaEntryHtml(n, { esc, live: !historic })}${limitationsHtml(n, { esc, live: !historic, map: state.visibleMap })}
     ${historic ? `<p class="state-note history-detail-note">${esc(readOnlyNote(state))}</p>` : ''}
     ${state.versionPreview && n.id !== state.versionPreview.map.rootId ? branchRestore.html(n.id) : ''}
     ${n.stale ? `<p class="state-note warning">An earlier premise changed. These findings need another look before you rely on them.${!historic && !reviewHtml ? ` <button type="button" class="text-button" data-review-start="${n.id}">Review this</button>` : ''}</p>` : ''}
@@ -723,6 +724,7 @@ $('.brand').addEventListener('click', event => { event.preventDefault(); showWel
 $('#create-guidance-fields').innerHTML = goalFieldsHtml({ esc, prefix: 'create' });
 $('#new-map').addEventListener('click', showCreate); $('#start-exploration').addEventListener('click', showCreate);
 for (const button of document.querySelectorAll('.close-dialog')) button.addEventListener('click', () => button.closest('dialog').close());
+function showCompare(a, b) { $('#compare-body').innerHTML = compareHtml(compareAlternatives(state.visibleMap, a, b), { esc }); $('#compare-dialog').showModal(); $('#compare-title').focus(); } // E3: saved data only.
 // Alerts when a result arrives (K12): a count in the tab title while hidden, and opt-in notifications.
 const alerts = createAlerts({ open: ({ mapId, nodeId }) => openReference({ mapId, nodeId }) });
 // Changes since a commit (E4): opened from Map tools; it is told when the map moves on.
@@ -868,7 +870,7 @@ document.addEventListener('click', async event => {
   if (await pinClick(event, { act, focusNode, toast, closeMenus })) return;
   if (await folds.click(event)) return; // The idea's ⋯ menu and the branch bar.
   if (await doneWhenClick(event, { state, act, toast, renderDetail })) { closeMenus(); return; } // Also Explore and Retry.
-  if (await assignmentClick(event, { state, act, toast, renderDetail }) || await discussionClick(event, { act, toast, renderDetail })) { closeMenus(); return; } // Take it, Pass on, Mark done (H7).
+  if (await assignmentClick(event, { state, act, toast, renderDetail }) || await discussionClick(event, { act, toast, renderDetail }) || await alternativeClick(event, { state, act, toast, renderDetail, compare: showCompare })) { closeMenus(); return; } // Take it, Pass on, Mark done (H7).
   for (const [attribute, action, message] of [['cancel', 'cancel', 'Cancelled. An active agent may finish its current step.'], ['accept', 'accept', 'Finding accepted.']]) {
     const button = event.target.closest(`[data-${attribute}]`);
     if (button) { button.disabled = true; if (await act(button.dataset[attribute], action)) toast(message); button.disabled = false; return; }
@@ -900,8 +902,8 @@ $('#detail').addEventListener('submit', async event => {
       if (!success) renderDetail(true);
     }
     if (form.id === 'suggest-form') success = await act(node, 'suggest', suggestPayload(data));
-    const asked = assignmentRequest(form, data) ?? discussionRequest(form, data); if (asked) success = await act(node, asked.type, asked.input); // Ask someone, pass it on (H7), or comment (H6).
-    if (success && asked?.type === 'pass-assignment') state.assignmentPassing = null;
+    const asked = assignmentRequest(form, data) ?? discussionRequest(form, data) ?? whatIfRequest(form, data); if (asked) success = await act(node, asked.type, asked.input); // Ask someone, pass it on (H7), or comment (H6).
+    if (success && asked?.type === 'pass-assignment') state.assignmentPassing = null; if (success && asked?.type === 'fork-alternative') state.whatIf = null;
     if ('outcomeForm' in form.dataset) success = await act(node, 'record-outcome', outcomePayload(data));
     if (form.id === 'guidance-form') {
       const edits = goalEdits(state.map, data);
