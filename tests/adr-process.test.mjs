@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseAdrTemplate, fieldOf, draftSections, adrRecordsOf, withStatus, statusLine, changedSources, adrReadiness, sectionsOf } from '../skills/explore/assets/adr-process.js';
 import { adrSections, ADR_DRAFT } from '../skills/explore/assets/adr.js';
-import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile, rm, symlink } from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { startServer } from '../skills/explore/scripts/server.mjs';
@@ -248,5 +248,82 @@ test('the folder and template settings carry version 1; a newer one waits for a 
     for (const directory of ['.Explore./adr', '.grill-my-mind/adr', 'IDEAS/adr', 'docs/.git']) await assert.rejects(w.act({ type: 'set-adr-settings', directory }), /outside Explore's own folders and Git's/, directory);
     assert.equal(readProblem({ ...map, adr: { version: 2 } }), 'unsupported-version');
     assert.equal(readProblem({ ...map, adr: { directory: 'docs/adr', template: null } }), 'invalid-map', 'without a version');
+  } finally { await w.app.close(); }
+});
+
+test('a source is changed when its idea is flagged for review, or its question is superseded with the same answer', () => {
+  const key = question => `${question.answerState}:${question.answer}`;
+  const map = { nodes: [{ id: 'a', contentRevision: 3, stale: true, questions: [{ id: 'old', answer: 'x', answerState: 'decided', supersededAt: 'then' }] }, { id: 'b', contentRevision: 1, questions: [] }] };
+  const sources = [{ nodeId: 'a', contentRevision: 3 }, { nodeId: 'a', questionId: 'old', fingerprint: 'decided:x' }, { nodeId: 'b', contentRevision: 1 }];
+  assert.deepEqual(changedSources(map, sources, key).map(source => sources.indexOf(source)), [0, 1]);
+});
+
+test('a status change refuses a stale preview, and an edited predecessor stops its successor being accepted, with nothing written', async () => {
+  const w = await workspaceWithServer();
+  try {
+    const first = await w.save(await w.draft());
+    await assert.rejects(w.call('adr-status', { adrId: first.id, status: 'accepted', sha256: 'not-the-preview' }), /changed since you previewed it/);
+    await w.status(first.id, 'accepted');
+    const next = await w.save(await w.draft({ supersedes: first.id, titleHint: 'Sync hourly' }));
+    await writeFile(path.join(w.workspace, first.path), (await w.file(first.path)) + '\nEdited by hand.\n');
+    const files = async () => [await w.file(first.path), await w.file(next.path)], before = await files();
+    await assert.rejects(w.status(next.id, 'accepted'), /edited outside Explore; nothing was written/);
+    assert.deepEqual(await files(), before, 'every file is checked before any is written');
+    assert.equal((await w.store.get(w.mapId)).adrs.find(entry => entry.id === next.id).status, 'proposed');
+  } finally { await w.app.close(); }
+});
+
+test('gap questions are asked only about an accepted draft, at most three, and none is a valid answer', async () => {
+  const w = await workspaceWithServer();
+  try {
+    await w.act({ type: 'request-map-job', jobType: ADR_DRAFT, selection: [{ nodeId: w.rootId, questionId: w.questions[0].id }] });
+    const packet = await w.store.claim('agent', w.mapId);
+    const saved = await w.store.complete(w.mapId, packet.jobId, packet.claimKey, { title: 'Sync', context: 'C.', decision: 'D.', consequences: 'E.', refs: [{ nodeId: w.rootId, questionId: w.questions[0].id }] });
+    const proposal = saved.proposals.at(-1), item = proposal.items[0];
+    await assert.rejects(w.act({ type: 'request-map-job', jobType: 'adr-questions', proposalId: proposal.id, itemId: item.id }), error => error.status === 409 && /Accept the draft first/.test(error.message));
+    await w.act({ type: 'review-proposal', proposalId: proposal.id, itemId: item.id, decision: 'accepted' });
+    await w.act({ type: 'request-map-job', jobType: 'adr-questions', proposalId: proposal.id, itemId: item.id });
+    const run = await w.store.claim('agent', w.mapId);
+    await assert.rejects(w.store.complete(w.mapId, run.jobId, run.claimKey, { questions: ['a?', 'b?', 'c?', 'd?'] }), /at most three/);
+    await w.store.complete(w.mapId, run.jobId, run.claimKey, { questions: [] });
+    assert.deepEqual((await w.store.get(w.mapId)).proposals.find(entry => entry.id === proposal.id).items[0].gapQuestions, []);
+  } finally { await w.app.close(); }
+});
+
+test('an update is proposed only from the file as Explore wrote it and only once a source changed, and applied only over that file', async () => {
+  const w = await workspaceWithServer({ finish: false });
+  try {
+    const record = await w.save(await w.draft());
+    await assert.rejects(w.act({ type: 'request-map-job', jobType: 'adr-update', adrId: record.id }), /Nothing this ADR rests on changed/);
+    await w.act({ type: 'change-answer', nodeId: w.rootId, questionId: w.questions[0].id, answer: 'Every hour.', rerun: false });
+    const saved = await w.file(record.path);
+    await writeFile(path.join(w.workspace, record.path), saved + '\nEdited by hand.\n');
+    await assert.rejects(w.act({ type: 'request-map-job', jobType: 'adr-update', adrId: record.id }), /edited outside Explore, so Explore cannot propose an update/);
+    await writeFile(path.join(w.workspace, record.path), saved);
+    await w.act({ type: 'request-map-job', jobType: 'adr-update', adrId: record.id });
+    const packet = await w.store.claim('agent', w.mapId);
+    const map = await w.store.complete(w.mapId, packet.jobId, packet.claimKey, { markdown: '# Sync hourly\n\nStatus: Proposed\n\n## Context\n\nField teams.\n\n## Decision\n\nSync every hour.\n', refs: [{ nodeId: w.rootId, questionId: w.questions[0].id }] });
+    const update = map.proposals.at(-1), itemId = update.items[0].id;
+    await w.act({ type: 'review-proposal', proposalId: update.id, itemId, decision: 'accepted' });
+    const preview = await w.call(`adr-file?proposal=${update.id}&item=${itemId}`);
+    assert.deepEqual([preview.inPlace, preview.path, preview.before, preview.edited], [true, record.path, saved, false], 'the file now, to compare with');
+    await assert.rejects(w.call('adr-file', { proposalId: update.id, itemId, path: 'docs/adr/0009-sync-hourly.md', sha256: preview.sha256 }), /updated in place, not saved as a new one/);
+    await writeFile(path.join(w.workspace, record.path), saved + '\nEdited again.\n');
+    const edited = await w.file(record.path);
+    await assert.rejects(w.call('adr-update', { proposalId: update.id, itemId, sha256: preview.sha256 }), /edited outside Explore; nothing was written/);
+    assert.equal(await w.file(record.path), edited, 'nothing written');
+  } finally { await w.app.close(); }
+});
+
+test('a record whose file became a link is never followed', async () => {
+  const w = await workspaceWithServer();
+  try {
+    const record = await w.save(await w.draft());
+    const full = path.join(w.workspace, record.path), bytes = await w.file(record.path), elsewhere = path.join(w.workspace, 'elsewhere.md');
+    await writeFile(elsewhere, bytes); await rm(full);
+    if (!(await symlink(elsewhere, full, 'file').then(() => true, () => false))) return; // Windows needs rights for a file link; where it has none, there is nothing to follow.
+    await assert.rejects(w.call(`adr-status?adr=${record.id}&status=accepted`), /not there any more/);
+    await assert.rejects(w.call('adr-status', { adrId: record.id, status: 'accepted' }), /not there any more/);
+    assert.equal(await readFile(elsewhere, 'utf8'), bytes, 'nothing written through it');
   } finally { await w.app.close(); }
 });

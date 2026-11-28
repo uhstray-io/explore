@@ -216,7 +216,7 @@ Only the user asks for this (`request-map-job` with `challenge`); never request 
 
 ## Map jobs: Draft an ADR
 
-Only the user asks for this (`request-map-job` with `adr-draft`); never request it on their behalf. An `adr-draft` packet carries `records`, the 1–40 the user chose: saved answers (`{ nodeId, questionId, idea, question, answer, certainty, reviewState, stale }`) and explored ideas' findings (`{ nodeId, idea, summary, findings, reviewState, stale }`), with an optional `titleHint`. Draft from those records alone, with no new research:
+Only the user asks for this (`request-map-job` with `adr-draft`); never request it on their behalf. An `adr-draft` packet carries `records`, the 1–40 the user chose: saved answers (`{ nodeId, questionId, idea, question, answer, certainty, reviewState, stale }`) and explored ideas' findings (`{ nodeId, idea, summary, findings, reviewState, stale }`), with an optional `titleHint`, `userNotes` (the user's own answers to an earlier draft's gap questions: their words, to use as such) and `sections`, the `{ key, heading }` to write in. Without a repository template these are the five below; with one (F6) they are the template's own headings, in its order, keyed by what they stand for (`context`, `drivers`, `options`, `decision`, `consequences`, `references`) or `section-N`, and `resultFormat` names them. Draft from those records alone, with no new research:
 
 ```json
 {
@@ -230,7 +230,21 @@ Only the user asks for this (`request-map-job` with `adr-draft`); never request 
 }
 ```
 
-The title is at most 120 characters and each section at most 6,000. Where the user never gave a reason, write "Not recorded"; never invent one. The title is one line. `refs` names at least one record you were given, each once; anything else rejects the result. Records that would not fit are shortened and marked `shortened`, with `retrieval` saying how to read them in full. Explore renders the record from a fixed template (Status: Proposed, the date it is saved, and a sources section with map, node and question IDs) and keeps it as one proposal item. The user edits and accepts it (`review-proposal` with `decision` and the edited `text`, user-only), and only the browser's Save file writes it to `docs/adr/`, never over an existing file. You only draft: never write an ADR file yourself, and never call the ADR file route, which is the browser's.
+Return the title, the `sections` by key, and `refs`; with Explore's own sections, `context`, `decision` and `consequences` are required. The title is at most 120 characters and each section at most 6,000. Where the user never gave a reason, write "Not recorded"; never invent one. The title is one line. `refs` names at least one record you were given, each once; anything else rejects the result. Records that would not fit are shortened and marked `shortened`, with `retrieval` saying how to read them in full. Explore renders the record in those sections (Status: Proposed, the date it is saved, and a sources section with map, node and question IDs) and keeps it as one proposal item. The user edits and accepts it (`review-proposal` with `decision` and the edited `text`, user-only), and only the browser's Save file writes it to the ADR folder (`docs/adr/` unless the user's settings name another), never over an existing file. The user alone accepts, deprecates or supersedes a saved record, through the browser. You only draft: never write an ADR file yourself, never change a record's status, and never call the ADR routes, which are the browser's.
+
+## Map jobs: Questions about an ADR draft
+
+Only the user asks for this (`request-map-job` with `adr-questions`, on a draft they accepted). The packet carries the accepted `draft` as Markdown. Ask at most three questions whose answers would fill real gaps in its reasoning: missing decision drivers, options never weighed, why alternatives were rejected, consequences, or when to revisit it. Return `{ "questions": ["…"] }`, each at most 400 characters; an empty list is a valid result and never means the draft is ready. Any other field rejects the result. The questions stay on the draft, never on an idea, so no branch reopens. Never answer them yourself: the user answers in the browser, and their answers reach the next draft as `userNotes`.
+
+## Map jobs: Propose an ADR update
+
+Only the user asks for this (`request-map-job` with `adr-update`), once the records a saved ADR rests on changed. The packet carries `current` (the ADR file as it is) and `records`, the changed ones. Propose the whole record revised to fit them, keeping everything still true as written, with no new research and no invented reasons:
+
+```json
+{ "markdown": "# Title\n\nStatus: Proposed\n…", "refs": [{"nodeId": "node-…", "questionId": "q-…"}] }
+```
+
+`markdown` is at most 64 KiB; `refs` names the changed records you relied on, at least one when any were given. Any other field rejects the result. It becomes an editable proposal item. The user decides what happens to it: an accepted update replaces a Proposed record in place after they see both versions, and is saved as a new record that supersedes an Accepted one. Accepted reasoning is never rewritten in place. Never write the file yourself.
 
 ## Map jobs: Implementation handoff
 

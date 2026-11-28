@@ -249,3 +249,10 @@ test('the dialog changes the folder and template, shows a refusal where it was t
     assert.deepEqual(calls.at(-1), ['adr-apply-update', { proposalId: 'proposal-u', itemId: 'item-u', sha256: 'u' }, 'adr-update']); assert.equal(io.toasts.at(-1), 'Updated docs/adr/0001-sync-daily.md.');
   } finally { delete globalThis.document; }
 });
+
+test('Draft again waits for an answer to a gap question', () => {
+  const map = withDraft(baseMap(), { gapQuestions: [{ id: 'gap-1', text: 'Why?' }] });
+  assert.doesNotMatch(adrDialogHtml({ map, esc, listening: false }), /data-adr-redraft/, 'nothing answered yet');
+  map.proposals[0].items[0].gapQuestions[0].answer = 'Because.';
+  assert.match(adrDialogHtml({ map, esc, listening: false }), /data-adr-redraft/);
+});
