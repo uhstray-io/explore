@@ -1,7 +1,11 @@
 // Field checks shared by the validators of agent results. Each takes `fail(message)`, which throws the
 // caller's own error, so the Store, options and job types report problems the same way.
 
+import { randomUUID } from 'node:crypto';
 import { stanceOf } from '../assets/stance.js';
+
+// A short new id for a record inside a map: `prefix-` and eight hex digits.
+export const shortId = prefix => `${prefix}-${randomUUID().slice(0, 8)}`;
 
 // Trimmed text of at most `max` characters. An optional field that is undefined, null or '' is absent.
 export function textField(value, field, max, fail, { optional = false } = {}) {

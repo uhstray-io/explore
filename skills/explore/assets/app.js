@@ -568,7 +568,7 @@ function openEditor(name) {
 function detailFocusKey(element) {
   const form = element.closest('form'), editor = element.closest('details[data-editor]');
   return JSON.stringify([element.tagName, element.getAttribute('href'),
-    ...['explore', 'cancel', 'accept', 'branchBrief', 'select', 'copyLink', 'menu', 'pinGo', 'pinUnpin', 'fold', 'unfold', 'branchFocus', 'questionId'].map(key => element.dataset[key] ?? null),
+    ...['explore', 'cancel', 'accept', 'branchBrief', 'select', 'copyLink', 'menu', 'pinGo', 'pinUnpin', 'fold', 'unfold', 'branchFocus', 'questionId', 'origin', 'compare', 'with'].map(key => element.dataset[key] ?? null),
     form?.dataset.question || form?.id || null, editor?.dataset.editor || null]);
 }
 function renderDetail(force = false) {
@@ -621,7 +621,7 @@ function renderDetail(force = false) {
   const dismissed = questions.filter(q => q.dismissedAt && q.replacedBy !== 'pending');
   const canRestore = q => live && n.status === 'awaiting-answer' && !q.replacedBy;
   const importance = q => importanceLabel(q.importance) ? `<small class="certainty-label">${importanceLabel(q.importance)}</small>` : '';
-  const record = q => `<div class="answer"><strong>${esc(q.text)}</strong>${importance(q)}${promptedByHtml(q, { esc, status: projectBrief.status() })}${q.answer ? `${q.supersededAt ? '<em>Answer from an earlier premise.</em><br>' : ''}${esc(q.answer)}${certainty(q)}${answeredBy(q)}${pinnedLabel(pins, { nodeId: n.id, questionId: q.id })}${(q.previousAnswers || []).map(p => `<small class="certainty-label">Earlier answer: ${esc(p.answer)}</small>`).join('')}${historic ? '' : q.supersededAt ? questionMenuHtml(q, { nodeId: n.id, kind: 'superseded', esc, items: pinItems(q) }) : questionMenuHtml(q, { nodeId: n.id, kind: 'answered', completed, esc, items: [...pinItems(q), ...whatIfItem(n, q, { esc, live: !historic })] }) + (completed ? '' : questionResearchHtml(agentWork(q))) + changeEditor(q) + whatIfEditorHtml(n, q, { esc, drafts: state.drafts, open: state.whatIf === q.id })}` : q.supersededAt ? 'Superseded by a changed premise; no answer is needed.' : historic ? 'Unanswered. Return to live to continue this question.' : q.deferredAt ? 'Saved for later. Add a new direction to explore it.' : 'Unanswered historical question. Add a new direction to investigate it.'}</div>`;
+  const record = q => `<div class="answer"><strong>${esc(q.text)}</strong>${importance(q)}${promptedByHtml(q, { esc, status: projectBrief.status() })}${q.answer ? `${q.supersededAt ? '<em>Answer from an earlier premise.</em><br>' : ''}${esc(q.answer)}${certainty(q)}${answeredBy(q)}${pinnedLabel(pins, { nodeId: n.id, questionId: q.id })}${(q.previousAnswers || []).map(p => `<small class="certainty-label">Earlier answer: ${esc(p.answer)}</small>`).join('')}${historic ? '' : q.supersededAt ? questionMenuHtml(q, { nodeId: n.id, kind: 'superseded', esc, items: pinItems(q) }) : questionMenuHtml(q, { nodeId: n.id, kind: 'answered', completed, esc, items: [...pinItems(q), ...whatIfItem(n, q, { esc })] }) + (completed ? '' : questionResearchHtml(agentWork(q))) + changeEditor(q) + whatIfEditorHtml(n, q, { esc, drafts: state.drafts, open: state.whatIf === q.id })}` : q.supersededAt ? 'Superseded by a changed premise; no answer is needed.' : historic ? 'Unanswered. Return to live to continue this question.' : q.deferredAt ? 'Saved for later. Add a new direction to explore it.' : 'Unanswered historical question. Add a new direction to investigate it.'}</div>`;
   const waiting = live ? questions.filter(isSavedForLater) : [];
   const listHtml = questions.filter(q => !waiting.includes(q) && !dismissed.includes(q)).map(q => live && q.replacedBy === 'pending' && !q.supersededAt ? pendingBox(q) : live && isBlocking(q) ? questionForm(q, false) : record(q)).join('');
   // One question at a time: a counter, the current question, earlier answers collapsed, and Show all.
@@ -904,8 +904,8 @@ $('#detail').addEventListener('submit', async event => {
       if (!success) renderDetail(true);
     }
     if (form.id === 'suggest-form') success = await act(node, 'suggest', suggestPayload(data));
-    const asked = assignmentRequest(form, data) ?? discussionRequest(form, data) ?? whatIfRequest(form, data); if (asked) success = await act(node, asked.type, asked.input); // Ask someone, pass it on (H7), or comment (H6).
-    if (success && asked?.type === 'pass-assignment') state.assignmentPassing = null; if (success && asked?.type === 'fork-alternative') state.whatIf = null;
+    const asked = assignmentRequest(form, data) ?? discussionRequest(form, data) ?? whatIfRequest(form, data); if (asked) success = await act(node, asked.type, asked.input); // Ask someone or pass it on (H7), comment (H6), or what if (E3).
+    if (success && asked?.closes) { state[asked.closes] = null; if (asked.focus) { renderDetail(true); [...$('#detail').querySelectorAll(asked.focus)].at(-1)?.focus(); } } // Its inline editor closes; focus goes where it says.
     if ('outcomeForm' in form.dataset) success = await act(node, 'record-outcome', outcomePayload(data));
     if (form.id === 'guidance-form') {
       const edits = goalEdits(state.map, data);
