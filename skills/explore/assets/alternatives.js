@@ -70,7 +70,7 @@ export function scenarioHtml(map, node, { esc, live }) {
   const state = current ? 'your current direction' : group.preferred ? 'not your current direction' : 'no current direction chosen yet';
   const actions = live ? `<div class="detail-actions">${others.map(other => `<button type="button" class="secondary" data-compare="${esc(node.id)}" data-with="${esc(other.id)}">Compare with ${esc(clip(other.title, 40))}</button>`).join('')}`
     + (current ? `<button type="button" class="text-button" data-prefer="" data-origin="${esc(group.origin.id)}">No current direction</button>` : `<button type="button" class="secondary" data-prefer="${esc(node.id)}" data-origin="${esc(group.origin.id)}">Make this the current direction</button>`) + '</div>' : '';
-  return `<section class="scenario${current ? ' current' : ''}" aria-label="What if"><p><strong>${role}</strong> · ${state}${node.alternativeOf ? `: what if you had answered “${esc(clip(scenarioOf(map, node)?.alternativeAnswer ?? '', 160))}”` : ''}.</p>${actions}</section>`;
+  return `<section class="scenario${current ? ' current' : ''}" aria-label="What if"><p><strong>${role}</strong> · ${state}${node.alternativeOf ? `: what if you had answered “${esc(clip(scenarioOf(map, node)?.alternativeAnswer ?? '', 160))}”` : '.'}</p>${actions}</section>`;
 }
 // Two ideas side by side, in a dialog styled like the brief: two columns that stack when narrow.
 export function compareHtml(comparison, { esc }) {
