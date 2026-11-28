@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { mapFolderPattern } from './map-validation.mjs';
 import { packageVersion } from './package-version.mjs';
-import { runtimePath, inspectLock } from './server-lock.mjs';
+import { runtimePath, runtimeFolders, inspectLock } from './server-lock.mjs';
 import { toSupportReport, countUnreadableMaps, unreadableMaps, writeSupportReport, leftOut, maxReportBytes } from './support-report.mjs';
 import { fileURLToPath } from 'node:url';
 import { readFile, readdir, stat, access } from 'node:fs/promises';
@@ -109,7 +109,7 @@ export async function runDoctor({ workspace = process.cwd(), support = false, ou
   workspace = path.resolve(workspace);
   const { diagnosis, missing, version } = await inspect({ workspace });
   if (!support) return { stdout: JSON.stringify(diagnosis, null, 2) };
-  const legacy = await access(path.join(workspace, '.grill-my-mind')).then(() => true, () => false);
+  const legacy = await access(path.join(workspace, runtimeFolders[1])).then(() => true, () => false);
   const text = JSON.stringify(toSupportReport(diagnosis, { version, missing, unreadable: await countUnreadableMaps(workspace), legacy }), null, 2);
   if (Buffer.byteLength(text) > maxReportBytes) throw new Error('The support report grew past 4 KiB.');
   if (!out) return { stdout: text };
