@@ -58,6 +58,8 @@ export const savedRecord = (map, proposal, item) => adrRecordsOf(map).find(recor
 // An update is used once applied in place or saved as a successor. One proposed before a used update to the same record
 // is retired: never applied or saved over the newer text, and no longer listed.
 export const updateUsed = (map, { proposal, item }) => !!adrRecordsOf(map).find(record => record.id === item.adrId)?.updates?.includes(item.id) || !!savedRecord(map, proposal, item);
+// A successor saved and still Proposed: the record's revision lives there now, so the record itself is not updated again.
+export const pendingSuccessor = (map, record) => adrRecordsOf(map).find(other => other.supersedes === record?.id && other.status === 'proposed') ?? null;
 export const updateRetired = (map, { proposal, item }) => (map.proposals ?? []).some(other => other.type === ADR_UPDATE && other.createdAt > proposal.createdAt
   && other.items.some(later => later.adrId === item.adrId && updateUsed(map, { proposal: other, item: later })));
 

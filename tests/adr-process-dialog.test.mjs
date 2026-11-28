@@ -318,6 +318,12 @@ test('a saved update is no longer pending, history shows checkboxes disabled, an
   html = adrDialogHtml({ map, esc, listening: false });
   assert.doesNotMatch(html, /Update to 0001/, 'saved as a successor: no longer pending');
   assert.match(html, /<li>How &lt;often&gt;\? <button/, 'escaped');
+  // 0002 supersedes 0001 and is still Proposed: no update to 0001 is proposed or saved meanwhile.
+  assert.match(html, /Its successor 0002 is still Proposed: propose updates to that one\./); assert.doesNotMatch(html, /data-adr-propose="adr-1"/);
+  map.proposals[0].createdAt = '2026-11-02T00:00:00.000Z';
+  map.proposals.push({ id: 'proposal-w', type: ADR_UPDATE, createdAt: '2026-11-03T00:00:00.000Z', items: [{ id: 'item-w', title: 'Sync <again>', adrId: 'adr-1', refs: [{ nodeId: 'root', questionId: 'q-1' }], text: '# Again', review: 'accepted' }] });
+  assert.match(adrDialogHtml({ map, esc, listening: false }), /Update to 0001 Sync &lt;again&gt;<\/strong><\/p><p class="form-note">0002 already supersedes it and is still Proposed, so this update is not saved\.<\/p>/);
+  map.proposals.pop();
   const drafted = withDraft(baseMap(), { refs: [{ nodeId: 'root' }] });
   assert.match(adrDialogHtml({ map: drafted, esc, listening: false, live: false }), /<input type="checkbox" data-adr-ack="[^"]*" disabled>/);
 });

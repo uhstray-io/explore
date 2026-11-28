@@ -10,7 +10,7 @@ import { chosenRecords, recordsPacket, citedRecords, editableReview, oneLine } f
 import { readBriefFile } from './project-brief.mjs';
 import { sha256, adrFolder, adrFolderProblem, adrTarget, nextNumber, exists, createRecordFile, readRecord, planRewrites, rewritePreview, commitRewrites } from './adr-files.mjs';
 import { ADR_DRAFT, maxAdrRecords, adrTitleMax, adrSectionMax, adrFileMax, renderAdr, adrSlug, adrToday } from '../assets/adr.js';
-import { ADR_QUESTIONS, ADR_UPDATE, adrSettingsOf, adrRecordsOf, savedRecord, draftSections, parseAdrTemplate, withStatus, withoutStatusHistory, recordBytes, adrReadiness, readinessSettings, updateRetired } from '../assets/adr-process.js';
+import { ADR_QUESTIONS, ADR_UPDATE, adrSettingsOf, adrRecordsOf, savedRecord, draftSections, parseAdrTemplate, withStatus, withoutStatusHistory, recordBytes, adrReadiness, readinessSettings, updateRetired, pendingSuccessor } from '../assets/adr-process.js';
 
 class AdrProblem extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
 const need = (condition, message, status) => { if (!condition) throw new AdrProblem(message, status); };
@@ -106,10 +106,13 @@ export const adrJobTypes = {
     label: 'Propose an ADR update', target: 'map',
     reason: 'The records an ADR rests on changed, and the user asked for a proposed update.',
     prepare: async ({ map, input, store }) => {
-      const record = recordOf(map, input.adrId), { text } = await readRecord(store.workspace, record);
+      const record = recordOf(map, input.adrId);
+      need(record.status === 'proposed' || record.status === 'accepted', `This record is ${record.status}, so it is not updated.`, 409);
+      const { text } = await readRecord(store.workspace, record);
       need(sha256(text) === record.sha256, `${record.path} was edited outside Explore, so Explore cannot propose an update to it.`, 409);
       const changed = changedSources(map, record.sources);
       need(changed.length, 'Nothing this ADR rests on changed.', 409);
+      needNoSuccessor(map, record);
       const job = { input: { adrId: record.id, text: withoutStatusHistory(text), selection: changed.map(({ nodeId, questionId }) => ({ nodeId, ...(questionId ? { questionId } : {}) })).filter(ref => map.nodes.some(node => node.id === ref.nodeId)) } };
       updatePacket({ map, job, budget: packetBudget(map) }); // A file or records too long for one update are refused now.
       return job.input;
@@ -173,6 +176,12 @@ function needReady(map, proposal, item, verb = 'save') {
 }
 function needCurrent(map, proposal, item) {
   need(!updateRetired(map, { proposal, item }), 'A newer update to this record was used since, so this one never is. Propose another if it still needs one.', 409);
+  needNoSuccessor(map, recordOf(map, item.adrId));
+}
+// One revision of a record at a time: while a successor of it is still Proposed, updates go to that successor.
+function needNoSuccessor(map, record) {
+  const successor = pendingSuccessor(map, record);
+  need(!successor, `${String(successor?.number).padStart(4, '0')} already supersedes this record and is still Proposed: propose updates to that one instead.`, 409);
 }
 const fileBytes = (proposal, item) => recordBytes({ proposal, item }, adrToday());
 const fourDigits = (map, id) => String(adrRecordsOf(map).find(record => record.id === id)?.number ?? 0).padStart(4, '0');

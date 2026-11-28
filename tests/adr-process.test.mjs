@@ -506,6 +506,7 @@ test('an update is checked against its own headings, not the template set since,
     map = await w.store.complete(w.mapId, run.jobId, run.claimKey, { markdown: echoed, refs: [{ nodeId: w.rootId, questionId: w.questions[0].id }] });
     const later = { proposalId: map.proposals.at(-1).id, itemId: map.proposals.at(-1).items[0].id };
     await w.act({ type: 'review-proposal', ...later, decision: 'accepted' });
+    const again = await proposed(w, record, revised('Sync every four hours.')); // Newer, so not retired by the one saved.
     const successor = await w.save({ proposal: { id: later.proposalId }, item: { id: later.itemId } });
     assert.deepEqual(successor.sources.map(source => source.questionId).sort(), [w.questions[0].id, w.questions[1].id].sort(), 'a successor keeps the source the update did not read');
     const written = await w.file(successor.path);
@@ -513,6 +514,12 @@ test('an update is checked against its own headings, not the template set since,
     // Nor is a retired update saved as a successor of the Accepted record: neither previewed nor written.
     await assert.rejects(w.call(`adr-file?proposal=${empty.proposalId}&item=${empty.itemId}`), /A newer update to this record was used since/);
     await assert.rejects(w.call('adr-file', { ...empty, path: 'docs/adr/0009-sync.md', sha256: 'x' }), /A newer update to this record was used since/);
+    // Its successor is still Proposed: the revision lives there now, so the record gets no second successor or update.
+    const pending = new RegExp(`${String(successor.number).padStart(4, '0')} already supersedes this record and is still Proposed`);
+    await assert.rejects(w.call(`adr-file?proposal=${again.proposalId}&item=${again.itemId}`), pending);
+    await assert.rejects(w.call('adr-file', { ...again, path: 'docs/adr/0009-sync.md', sha256: 'x' }), pending);
+    await assert.rejects(w.act({ type: 'request-map-job', jobType: 'adr-update', adrId: record.id }), pending);
+    assert.doesNotMatch(adrDialogHtml({ map: publicMap(await w.store.get(w.mapId)), esc: String, listening: false }), new RegExp(`data-adr-propose="${record.id}"`));
   } finally { await w.app.close(); }
 });
 
@@ -574,6 +581,7 @@ test('status rules hold through the routes: once per status, a predecessor super
     await assert.rejects(w.call(`adr-status?adr=${first.id}&status=accepted`), /already accepted/);
     const next = await w.save(await w.draft({ supersedes: first.id, titleHint: 'Second' }));
     await w.status(next.id, 'accepted');
+    await assert.rejects(w.act({ type: 'request-map-job', jobType: 'adr-update', adrId: first.id }), /This record is superseded, so it is not updated\./);
     const third = await w.save(await w.draft({ supersedes: first.id, titleHint: 'Third' }));
     assert.deepEqual((await w.call(`adr-status?adr=${third.id}&status=accepted`)).files.map(entry => entry.path), [third.path], 'a predecessor already superseded is left as it is');
     // An F5 save made before records existed: accepting it makes its record real.

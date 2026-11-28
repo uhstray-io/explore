@@ -3,7 +3,7 @@
 // folder and template, and a new draft's choices. In history, read-only.
 import { draftsOf, draftStatusHtml, draftReviewHtml, draftAskHtml, readsWords } from './record-drafts.js';
 import { ADR_DRAFT, maxAdrRecords, adrTitleMax, adrName, adrPath } from './adr.js';
-import { ADR_QUESTIONS, ADR_UPDATE, adrSettingsOf, adrRecordsOf, adrReadiness, savedRecord, draftSections, readinessSettings, updateUsed, updateRetired } from './adr-process.js';
+import { ADR_QUESTIONS, ADR_UPDATE, adrSettingsOf, adrRecordsOf, adrReadiness, savedRecord, draftSections, readinessSettings, updateUsed, updateRetired, pendingSuccessor } from './adr-process.js';
 
 const four = value => String(value).padStart(4, '0');
 const statusWord = status => status[0].toUpperCase() + status.slice(1);
@@ -69,15 +69,15 @@ function recordsHtml(map, { esc, live, rewrite, updating, waiting }) {
   if (!records.length) return '';
   const byId = new Map(records.map(record => [record.id, record]));
   const one = record => {
-    const changed = changes[record.id] ?? [], open = live && rewrite?.kind === 'status' && rewrite.adrId === record.id, id = esc(record.id);
+    const changed = changes[record.id] ?? [], open = live && rewrite?.kind === 'status' && rewrite.adrId === record.id, id = esc(record.id), successor = pendingSuccessor(map, record);
     const relation = [record.supersedes && byId.has(record.supersedes) ? `supersedes ${four(byId.get(record.supersedes).number)}` : '', record.supersededBy && byId.has(record.supersededBy) ? `superseded by ${four(byId.get(record.supersededBy).number)}` : ''].filter(Boolean).join(', ');
     const sources = (record.sources ?? []).map(source => `<li>${esc(sourceLabel(map, source))}${changed.some(other => sameSource(other, source)) ? ' <span class="warning">(changed)</span>' : ''}${showIdea(map, esc, source.nodeId, 'Show')}</li>`).join('');
     const canChange = live && !open && (record.status === 'proposed' || record.status === 'accepted');
     const buttons = !canChange ? '' : `<div class="brief-actions">${record.status === 'proposed' ? `<button type="button" class="secondary" data-adr-status="accepted" data-adr-record="${id}">Accept</button>` : `<button type="button" class="secondary" data-adr-successor="${id}">Draft a successor</button>`}`
-      + `<button type="button" class="text-button" data-adr-status="deprecated" data-adr-record="${id}">Deprecate</button>${changed.length && !updating && !waiting.has(record.id) ? `<button type="button" class="secondary" data-adr-propose="${id}">Propose an update</button>` : ''}</div>`;
+      + `<button type="button" class="text-button" data-adr-status="deprecated" data-adr-record="${id}">Deprecate</button>${changed.length && !updating && !waiting.has(record.id) && !successor ? `<button type="button" class="secondary" data-adr-propose="${id}">Propose an update</button>` : ''}</div>`;
     const preview = open ? rewriteHtml(rewrite, { esc, verb: rewrite.status === 'accepted' ? 'Accept' : 'Deprecate', note: `Only the Status line and the status history change${rewrite.files.length > 1 ? `, here and in ${esc(rewrite.files.slice(1).map(file => file.path).join(', '))}, which it supersedes` : ''}.` }) : '';
     return `<li class="adr-record" id="adr-record-${id}"><p class="adr-title"><strong>${four(record.number)} ${esc(record.title)}</strong> · <span class="adr-status">${statusWord(record.status)}</span>${relation ? ` · ${relation}` : ''}</p><p class="form-note"><code>${esc(record.path)}</code></p>`
-      + (changed.length ? `<p class="state-note warning">Sources changed: ${changed.length === 1 ? 'a record this rests on has' : `${changed.length} records this rests on have`} changed since it was saved. Nothing is asked of your agent until you propose an update.</p>` : '')
+      + (changed.length ? `<p class="state-note warning">Sources changed: ${changed.length === 1 ? 'a record this rests on has' : `${changed.length} records this rests on have`} changed since it was saved. ${successor ? `Its successor ${four(successor.number)} is still Proposed: propose updates to that one.` : 'Nothing is asked of your agent until you propose an update.'}</p>` : '')
       + (sources ? `<details class="adr-sources"><summary>Sources (${record.sources.length})</summary><ul>${sources}</ul></details>` : '') + buttons + preview + '</li>';
   };
   return `<h3 class="section-label" id="adr-records-heading" tabindex="-1">Decision records</h3><ul class="adr-items">${records.map(one).join('')}</ul>`;
@@ -135,7 +135,9 @@ export function adrDialogHtml({ map, esc, listening, live = true, chosen = [], p
   const pendingUpdates = updates.items.filter(entry => entry.item.review === 'accepted' && !settled(entry)).map(entry => {
     const { proposal, item } = entry, record = records.find(other => other.id === item.adrId), open = live && rewrite?.kind === 'update' && rewrite.itemId === item.id;
     let body = '';
-    if (record?.status === 'accepted') { const { readiness, body: saving } = saveable(entry, 'Save as a successor'); body = readiness.html + saving; }
+    const successor = pendingSuccessor(map, record);
+    if (record?.status === 'accepted' && successor) body = `<p class="form-note">${four(successor.number)} already supersedes it and is still Proposed, so this update is not saved.</p>`;
+    else if (record?.status === 'accepted') { const { readiness, body: saving } = saveable(entry, 'Save as a successor'); body = readiness.html + saving; }
     else if (record?.status === 'proposed') {
       const readiness = readinessHtml(map, entry, { esc, live, acknowledged, verb: 'apply it' });
       body = readiness.html + (open ? rewriteHtml(rewrite, { esc, verb: 'Apply update', note: `The update replaces <code>${esc(record.path)}</code>, a Proposed record.` }) : live ? `<div class="brief-actions"><button type="button" class="secondary" data-adr-save="${esc(item.id)}" data-proposal="${esc(proposal.id)}"${readiness.ready ? '' : ' disabled'}>Preview the update</button></div>` : '');
