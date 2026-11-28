@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { answerStates, hasCurrentAnswer, isBlocking, laterQuestions, replaceAnswer } from '../assets/questions.js';
 import { isOpenJob } from './map-validation.mjs';
 import { tidyFolds } from './folds.mjs';
-import { openOnIdeas, peopleOnIdeas, dropOnIdeas } from './people.mjs';
+import { peopleRemoved, peopleOnIdeas, dropOnIdeas } from './people.mjs';
 
 // Restart a finished branch from a changed answer (Z2). The user previews what would be deleted; the
 // action recomputes the same plan, refuses if anything changed since, and saves a named checkpoint
@@ -58,7 +58,7 @@ export async function previewRestart(store, mapId, { nodeId, questionId, offset,
     deleteCount: plan.deleted.length, deleted: plan.deleted.slice(from, from + size).map(n => ({ id: n.id, title: n.title })), offset: from,
     nextOffset: from + size < plan.deleted.length ? from + size : null,
     superseded: plan.superseded.map(q => ({ id: q.id, text: q.text })), flagged: plan.flagged.map(n => ({ id: n.id, title: n.title })),
-    linksRemoved: plan.links.length, ...openOnIdeas(map, plan.below), checkpointName: await checkpointName(store, map, node) };
+    linksRemoved: plan.links.length, peopleRemoved: peopleRemoved(map, plan.below), checkpointName: await checkpointName(store, map, node) };
 }
 
 export const restartActions = {

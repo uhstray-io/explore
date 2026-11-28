@@ -13,7 +13,7 @@ import { goalSectionHtml, goalEditorHtml, goalInput, goalEdits } from '../skills
 import { branchComplete } from '../skills/explore/assets/graph.js';
 import { notesHtml } from '../skills/explore/assets/inbox.js';
 import { assignmentCardHtml, assignFormHtml, assignmentRequest, assignmentClick } from '../skills/explore/assets/assignments.js';
-import { discussionHtml, discussionRequest, discussionClick } from '../skills/explore/assets/discussions.js';
+import { discussionHtml, discussionRequest, discussionClick, discussionFocus } from '../skills/explore/assets/discussions.js';
 import { promptedByHtml } from '../skills/explore/assets/project-brief.js';
 import { whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml } from '../skills/explore/assets/alternatives.js';
 import { criteriaEntryHtml, reconsideredHtml } from '../skills/explore/assets/criteria.js';
@@ -74,8 +74,9 @@ function harness({ question = false, hypothesis = false, formAs = null } = {}) {
   if (hypothesis) { fields.set('node-a-kind', field('node-a-kind', 'hypothesis', 'kind')); fields.set('node-a-test', field('node-a-test', '  Time it.  ', 'test')); }
   focusDraft('node-a-title', 'Submitted title');
   const pending = new Promise(resolve => { complete = resolve; });
-  const context = vm.createContext({ state, document, $: () => detail,
-    glyphs: { research: 'x' }, esc: String, prose: String, notesHtml, promptedByHtml, whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml, projectBrief: { status: () => null }, assignmentCardHtml, assignFormHtml, assignmentRequest, discussionHtml, discussionRequest, criteriaEntryHtml, reconsideredHtml, hypothesisHtml, directionKindHtml, suggestPayload, outcomePayload, readOnlyNote, isInvestigationJob, presentation: () => ({ label: 'Unexplored' }), ...questionHelpers, branchComplete, limitationsHtml, optionLimitationNotes, claimsHtml, basisHtml, impactHtml, foldMenuItems, goalSectionHtml, goalEditorHtml, goalEdits, connectionsHtml, linkEditorHtml, questionHelpHtml, questionResearchHtml, researchSuggestion, questionTidyHtml, nodeMenuHtml, runNoteHtml, doneWhenSection, doneWhenMenuItem, canExplore, pinsOf, pinnedAnswersHtml, pinMenuItem, pinnedLabel, nodeReference, optionsHtml, appendSuggestion, questionMenuHtml, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml,
+  const selectors = [];
+  const context = vm.createContext({ state, document, $: selector => { selectors.push(selector); return detail; },
+    glyphs: { research: 'x' }, esc: String, prose: String, notesHtml, promptedByHtml, whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml, projectBrief: { status: () => null }, assignmentCardHtml, assignFormHtml, assignmentRequest, discussionHtml, discussionRequest, discussionFocus, criteriaEntryHtml, reconsideredHtml, hypothesisHtml, directionKindHtml, suggestPayload, outcomePayload, readOnlyNote, isInvestigationJob, presentation: () => ({ label: 'Unexplored' }), ...questionHelpers, branchComplete, limitationsHtml, optionLimitationNotes, claimsHtml, basisHtml, impactHtml, foldMenuItems, goalSectionHtml, goalEditorHtml, goalEdits, connectionsHtml, linkEditorHtml, questionHelpHtml, questionResearchHtml, researchSuggestion, questionTidyHtml, nodeMenuHtml, runNoteHtml, doneWhenSection, doneWhenMenuItem, canExplore, pinsOf, pinnedAnswersHtml, pinMenuItem, pinnedLabel, nodeReference, optionsHtml, appendSuggestion, questionMenuHtml, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml,
     act: (...args) => { actCalls.push(args); return pending; }, toast: () => {}, FormData: class {
       constructor(form) { this.entries = form.querySelectorAll().map(field => [field.name, field.value]); }
       [Symbol.iterator]() { return this.entries[Symbol.iterator](); }
@@ -90,7 +91,7 @@ function harness({ question = false, hypothesis = false, formAs = null } = {}) {
   if (formAs) Object.assign(form, formAs); // Another form of the inspector, with its own fields.
   const focusControl = spec => { controlSpecs.push(spec); const current = control(spec); controls.push(current); current.focus(); return current; };
   return { state, document, detail, button, complete, focusDraft, focusControl, render: context.renderDetail, actCalls,
-    clearControls: () => { controlSpecs.length = 0; }, markup: () => markup,
+    clearControls: () => { controlSpecs.length = 0; }, markup: () => markup, selectors,
     writes: () => writes, submit: () => submit({ preventDefault() {}, target: form, submitter: button }) };
 }
 
@@ -821,6 +822,7 @@ test('a reply typed in a discussion survives a background refresh, and a reply s
   assert.match(h.markup(), /data-draft="discussion-reply:thread-1">Half typed<\/textarea>/, 'and it comes back once focus leaves');
   const saving = h.submit(); h.complete(true); await saving;
   assert.deepEqual(h.actCalls.at(-1), ['node-a', 'comment', { text: 'Yes, see the notes.', threadId: 'thread-1' }]);
+  assert.equal(h.selectors.at(-1), '#detail [data-reply-form="thread-1"] textarea', 'focus goes back into that thread\'s box');
   h.state.historyStep = 0; h.render();
   assert.match(h.markup(), /Is this right\?/); assert.doesNotMatch(h.markup(), /data-reply-form|data-discussion-|id="discussion-form"/, 'history shows the thread with nothing to do');
 });

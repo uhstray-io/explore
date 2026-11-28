@@ -3,7 +3,7 @@
 // jobs or its growth. A comment is never an answer.
 import { randomUUID } from 'node:crypto';
 import { textField } from './fields.mjs';
-import { markdownText } from '../assets/workspace-view.js';
+import { markdownLiteral, fencedText } from '../assets/workspace-view.js';
 import { discussionLimits, threadsOf, threadsOn, nodeThreads, isOpenThread } from '../assets/discussions.js';
 
 class DiscussionProblem extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
@@ -58,12 +58,12 @@ export function dropThreadsOn(map, ids) {
 // The `discussion` section of `read --node`: every thread, open first, each labelled as people talking, not an answer.
 export const discussionRecords = (map, node) => nodeThreads(map, node.id).map(thread => [`## ${thread.id} (${isOpenThread(thread) ? 'open' : 'resolved'})`,
   'Discussion between people, not an answer.', ...thread.messages.map(message => `${message.by?.name ?? 'Someone'}, ${message.at}: ${message.text}`)].join('\n'));
-// The idea's Markdown view (committed with the map): "Discussion (not answers)", each message as literal text, quoted
-// line by line.
+// The idea's Markdown view (committed with the map), after everything else: "Discussion (not answers)", each author
+// escaped and each message in a fence, so nothing anyone wrote is ever markup.
 export function discussionLines(map, node) {
   const threads = nodeThreads(map, node.id);
   if (!threads.length) return [];
   const day = at => (Number.isNaN(new Date(at).getTime()) ? 'an unknown date' : new Date(at).toISOString().slice(0, 10));
   return ['', '## Discussion (not answers)', ...threads.flatMap(thread => ['', `### ${isOpenThread(thread) ? 'Open' : 'Resolved'}, started ${day(thread.createdAt)}`,
-    ...thread.messages.flatMap(message => ['', `**${markdownText(message.by?.name ?? 'Someone')}**, ${day(message.at)}:`, '', ...message.text.split(/\r?\n/).map(line => (line.trim() ? `> ${markdownText(line)}` : '>'))])])];
+    ...thread.messages.flatMap(message => ['', `**${markdownLiteral(message.by?.name ?? 'Someone')}**, ${day(message.at)}:`, '', ...fencedText(message.text)])])];
 }
