@@ -57,7 +57,7 @@ export function answerRecords(map, selection = []) {
 }
 // A question as a review read it: an answer's text and how sure the user was, or that it was still open. Kept on the
 // record, so a review is outdated when that question changes, and not when another one on the same idea does.
-const answerKey = question => createHash('sha256').update(question.answer ? `${certaintyText(question)}\n${question.answer}` : `open\n${question.text}`).digest('hex').slice(0, 16);
+export const answerKey = question => createHash('sha256').update(question.answer ? `${certaintyText(question)}\n${question.answer}` : `open\n${question.text}`).digest('hex').slice(0, 16);
 // What a claimed job read, for checking its result and its staleness later.
 export function includedRecords(map, records) {
   return records.filter(record => record.nodeId).map(record => {

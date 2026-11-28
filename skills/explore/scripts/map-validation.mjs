@@ -1,6 +1,7 @@
 import { modes, goalMax } from '../assets/guidance.js';
 import { hypothesisOutcomes } from '../assets/hypothesis.js';
 import { stanceWords } from '../assets/stance.js';
+import { adrFolderProblem, recordPathParts } from '../assets/adr-names.js';
 // Map validation (H1): the one place that decides what a map.json may contain. The Store reads every map
 // through decodeMap and readProblem, so it refuses exactly the problems marked `unreadable`; the validate
 // command reports all of them. Pure and dependency-free. Each problem has a code, a location such as
@@ -78,6 +79,7 @@ const messages = {
   'invalid-growth': 'Growth history is malformed.',
   'invalid-assignments': 'Assignments must be version 1 with a list of items; a newer Explore may have written them.',
   'duplicate-open-assignment': 'Someone else is already asked to look at this idea.',
+  'invalid-adr': 'The decision record settings or records are malformed: the settings must be version 1, and each record needs its id, number, title, path, status and sources.',
   'invalid-brief': 'The project brief is malformed: it must be version 1, and the README reads its facts, inferences and statements as text.',
   'invalid-discussions': 'Discussions must be version 1 with a list of threads; a newer Explore may have written them.',
   'invalid-position': 'A saved position must be a pair of numbers.',
@@ -99,6 +101,15 @@ const isBriefVersion = value => value == null || (isRecord(value) && Array.isArr
 const isBrief = value => isRecord(value) && (newer(value) || (value.version === 1 && isBriefVersion(value.draft) && isBriefVersion(value.approved)));
 // What prompted a question, as the inspector draws it: each item's text, and a fact's file and hash.
 const isPromptedBy = value => Array.isArray(value) && value.length <= 3 && value.every(item => textOf(item, ['id', 'text']) && ['file', 'sha256'].every(key => item[key] === undefined || isText(item[key])));
+// Decision records (F6): the folder and every record's path by the rules the files themselves keep, and every field
+// the dialog and the Store read, so a malformed one makes the map unreadable rather than breaking its view.
+const adrStatusNames = ['proposed', 'accepted', 'deprecated', 'superseded'], isHash = value => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value), optionalText = value => value === undefined || isText(value);
+const isAdrSource = source => isRecord(source) && isText(source.nodeId) && optionalText(source.questionId) && optionalText(source.answer) && (source.contentRevision === undefined || Number.isSafeInteger(source.contentRevision)) && (source.stale === undefined || source.stale === true);
+const isAdrRecord = record => isRecord(record) && isText(record.id) && Number.isSafeInteger(record.number) && isText(record.title) && !!recordPathParts(record.path) && isHash(record.sha256) && adrStatusNames.includes(record.status)
+  && Array.isArray(record.statusHistory) && record.statusHistory.every(entry => isRecord(entry) && adrStatusNames.includes(entry.status) && isText(entry.at) && optionalText(entry.supersededBy))
+  && Array.isArray(record.sources) && record.sources.every(isAdrSource) && isText(record.proposalId) && ['itemId', 'supersedes', 'supersededBy'].every(key => optionalText(record[key])) && (record.updates === undefined || (Array.isArray(record.updates) && record.updates.every(isText)));
+const isAdrSettings = value => isRecord(value) && (newer(value) || (value.version === 1 && !adrFolderProblem(value.directory) && (value.template === null || value.template === undefined
+  || (isRecord(value.template) && isText(value.template.path) && isHash(value.template.sha256) && Array.isArray(value.template.headings) && value.template.headings.every(entry => isRecord(entry) && isText(entry.heading) && (entry.field === null || isText(entry.field)))))));
 // A block a newer Explore wrote: reported as that, so the map waits for it rather than being repaired or recovered.
 const newer = value => Number.isSafeInteger(value?.version) && value.version > 1;
 const isGrowth = value => isRecord(value) && value.version === 1 && Array.isArray(value.batches);
@@ -115,6 +126,7 @@ const shapes = {
     library: rule(value => isRecord(value) && ['pinned', 'archived'].every(key => value[key] === undefined || typeof value[key] === 'boolean'), { optional: true }),
     rootId: anId(), nodes: rule(value => Array.isArray(value) && value.length > 0, { unreadable: true }), edges: list({ unreadable: true }), jobs: list({ unreadable: true }),
     history: list({ unreadable: true }), view: rule(isRecord, { optional: true }), inbox: list({ optional: true }), assignments: rule(value => isRecord(value) && (newer(value) || (value.version === 1 && Array.isArray(value.items))), { code: 'invalid-assignments', optional: true, unreadable: true }),
+    adr: rule(isAdrSettings, { code: 'invalid-adr', optional: true, unreadable: true }), adrs: rule(value => Array.isArray(value) && value.every(isAdrRecord), { code: 'invalid-adr', optional: true, unreadable: true }),
     // The commits this side took in with merges from a branch (H4), newest last. A malformed entry is reported and
     // ignored by the merge; the map still opens.
     merged: rule(value => Array.isArray(value) && value.length <= 20 && value.every(isMergedEntry), { optional: true }),
@@ -181,6 +193,7 @@ export function validateMap(map, { folderId } = {}) {
   const assignments = isRecord(map.assignments) && map.assignments.version === 1 && Array.isArray(map.assignments.items) ? map.assignments.items : [];
   if (isRecord(map.discussions) && newer(map.discussions)) report('unsupported-version', top('discussions.version'), true);
   if (isRecord(map.projectBrief) && newer(map.projectBrief)) report('unsupported-version', top('projectBrief.version'), true);
+  if (isRecord(map.adr) && newer(map.adr)) report('unsupported-version', top('adr.version'), true);
   const threads = isRecord(map.discussions) && map.discussions.version === 1 && Array.isArray(map.discussions.threads) ? map.discussions.threads : [];
   threads.forEach((thread, i) => {
     const where = place('discussions.threads', i, thread);

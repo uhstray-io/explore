@@ -3,8 +3,9 @@ import path from 'node:path';
 
 // The workspace's runtime folder, .explore/: the connection, the server lock and the CLI's claim copies.
 // None of it belongs in a repository, so the folder ignores itself in Git.
-// Its name before the rename, .grill-my-mind/, held the same credentials, so neither folder is ever read as project data.
-export const runtimeFolder = '.explore', legacyRuntimeFolder = '.grill-my-mind', runtimeFolders = [runtimeFolder, legacyRuntimeFolder];
+import { runtimeFolder, legacyRuntimeFolder, runtimeFolders } from '../assets/runtime-folders.js';
+
+export { runtimeFolder, legacyRuntimeFolder, runtimeFolders }; // Its name before the rename held the same credentials too.
 export const runtimePath = workspace => path.join(path.resolve(workspace), runtimeFolder);
 export async function ensureRuntime(workspace) {
   const runtime = runtimePath(workspace);

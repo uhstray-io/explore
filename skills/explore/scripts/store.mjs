@@ -909,7 +909,7 @@ export class Store {
   }
   // The map as the browser and CLI see it. Work this version cannot run is marked so nothing waits on it.
   view(map) {
-    const clone = publicMap(map, { resultIsStale: job => this.resultIsStale(map, job), jobType: type => this.jobType(type) });
+    const clone = publicMap(map, { resultIsStale: job => this.resultIsStale(map, job), jobType: type => this.jobType(type), jobTypes: Object.values(this.registry.jobTypes) });
     for (const job of clone.jobs) if (!this.jobType(jobTypeOf(job))) job.unsupported = true;
     return Object.assign(clone, this.tracking(map.id));
   }
@@ -931,7 +931,7 @@ export class Store {
 
 // `resultIsStale(job)` lets the Store mark results that became stale after they arrived, before the input
 // signature it needs is removed.
-export function publicMap(map, { resultIsStale = () => false, jobType = type => defaultRegistry.jobTypes[type] } = {}) {
+export function publicMap(map, { resultIsStale = () => false, jobType = type => defaultRegistry.jobTypes[type], jobTypes = Object.values(defaultRegistry.jobTypes) } = {}) {
   const clone = structuredClone(map);
   for (const node of clone.nodes) Object.assign(node, { completed: isCompleted(map, node), hasFindings: hasFindings(map, node) });
   for (const job of clone.jobs) { if (resultIsStale(job)) job.stale = true; delete job.claimKey; delete job.claimHash; delete job.inputSignature; delete job.reuseKey; }
@@ -940,5 +940,6 @@ export function publicMap(map, { resultIsStale = () => false, jobType = type => 
     proposal.stale = !!proposal.stale || changed?.length > 0;
     if (changed?.length) proposal.changed = changed;
   }
+  for (const definition of jobTypes) definition.publicView?.(map, clone); // What a type adds to the app's map (F6: which sources changed).
   return clone;
 }
