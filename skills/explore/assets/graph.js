@@ -35,7 +35,9 @@ export function treeOrder(map) {
 // prerequisite to each idea linked as depending on it. Each is { to, dependency }, sorted by `to`.
 export function changeLinks(map) {
   const links = new Map(), add = (from, to, dependency) => { if (!links.has(from)) links.set(from, []); links.get(from).push({ to, dependency }); };
-  for (const edge of map.edges ?? []) { if (edge.type === 'contains') add(edge.from, edge.to, false); else if (edge.type === 'depends_on') add(edge.to, edge.from, true); }
+  // A what-if alternative (E3) is a snapshot of its original, so a change to the original never reaches it.
+  const snapshots = new Set(map.nodes.filter(node => typeof node.alternativeOf?.nodeId === 'string' && node.alternativeOf.nodeId !== node.id).map(node => `${node.alternativeOf.nodeId}\u0000${node.id}`));
+  for (const edge of map.edges ?? []) { if (edge.type === 'contains') { if (!snapshots.has(`${edge.from}\u0000${edge.to}`)) add(edge.from, edge.to, false); } else if (edge.type === 'depends_on') add(edge.to, edge.from, true); }
   for (const list of links.values()) list.sort((a, b) => (a.to < b.to ? -1 : a.to > b.to ? 1 : 0));
   return links;
 }

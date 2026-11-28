@@ -82,6 +82,7 @@ const messages = {
   'invalid-discussions': 'Discussions must be version 1 with a list of threads; a newer Explore may have written them.',
   'invalid-position': 'A saved position must be a pair of numbers.',
   'contains-parent': "A containment link disagrees with the idea's parent.",
+  'missing-original': 'A what-if alternative names an original idea that is no longer on the map.',
 };
 
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -117,7 +118,9 @@ const shapes = {
   // Generated views read every idea's title and summary and every source's title, so those must be text too.
   node: { id: anId({ unreadable: true }), title: text({ unreadable: true }), kind: oneOf(nodeKinds), status: oneOf(workStates), reviewState: oneOf(reviewStates),
     prompt: text({ optional: true }), doneWhen: text({ optional: true }), summary: text({ unreadable: true }), body: text({ optional: true }), parentId: anId({ optional: true, nullable: true }),
-    stale: rule(value => typeof value === 'boolean', { optional: true }), questions: list({ unreadable: true }), sources: list({ unreadable: true }), assumptions: list({ optional: true }), hypothesis: rule(isRecord, { optional: true }), notes: list({ optional: true }) },
+    stale: rule(value => typeof value === 'boolean', { optional: true }), questions: list({ unreadable: true }), sources: list({ unreadable: true }), assumptions: list({ optional: true }), hypothesis: rule(isRecord, { optional: true }), notes: list({ optional: true }),
+    // What-if alternatives (E3): read through alternativeOf() in assets/alternatives.js, which ignores a malformed one.
+    alternativeOf: rule(value => isRecord(value) && isText(value.nodeId) && isText(value.questionId), { optional: true }), scenarioPreference: rule(value => isRecord(value) && (value.preferred === null || isText(value.preferred)) && isText(value.at), { optional: true }) },
   thought: { id: anId(), text: text(), state: oneOf(new Set(['open', 'placed', 'discarded'])) },
   // An idea's Markdown view reads its open request: who it is for, its note, who took it and its events.
   assignment: { id: anId({ unreadable: true }), nodeId: anId({ unreadable: true }), requestedFor: text({ unreadable: true }), note: text({ optional: true, unreadable: true }), status: oneOf(new Set(['requested', 'taken', 'done'])),
@@ -129,7 +132,7 @@ const shapes = {
   assignmentEvent: { at: text(), type: text(), by: rule(value => isRecord(value) && isText(value.name), { optional: true, unreadable: true }), to: text({ optional: true }), note: text({ optional: true }) },
   note: { text: text() },
   hypothesis: { test: text(), outcome: oneOf(new Set(hypothesisOutcomes), { nullable: true }), history: list() },
-  question: { id: anId(), text: text(), answer: text({ optional: true, nullable: true }), disproveIf: text({ optional: true }), promptedBy: rule(isPromptedBy, { optional: true, unreadable: true }) },
+  question: { id: anId(), text: text(), answer: text({ optional: true, nullable: true }), disproveIf: text({ optional: true }), promptedBy: rule(isPromptedBy, { optional: true, unreadable: true }), copiedFrom: rule(value => isRecord(value) && isText(value.nodeId) && isText(value.questionId), { optional: true }) },
   assumption: { statement: text(), wouldChangeIf: text() },
   term: { id: anId(), term: text({ unreadable: true }), definition: text({ unreadable: true }), status: oneOf(new Set(['agreed', 'proposed'])) },
   source: { title: text({ unreadable: true }), url: rule(httpUrl, { code: 'source-url' }), stance: oneOf(new Set(Object.keys(stanceWords)), { optional: true, nullable: true }) },
@@ -193,6 +196,7 @@ export function validateMap(map, { folderId } = {}) {
   if (nodes.length && missing(map.rootId)) report('missing-node', 'rootId');
   nodes.forEach((node, i) => {
     if (!isRecord(node) || !isText(node.parentId)) return;
+    if (isRecord(node.alternativeOf) && isText(node.alternativeOf.nodeId) && !ids.has(node.alternativeOf.nodeId)) warnings.push({ code: 'missing-original', at: `nodes[${i}].alternativeOf`, message: messages['missing-original'] });
     if (missing(node.parentId)) { report('missing-node', `nodes[${i}].parentId`); return; }
     // Walking up must reach the top; meeting this idea again means its parents form a loop.
     for (let at = ids.get(node.parentId), steps = 0; at; at = isText(at.parentId) ? ids.get(at.parentId) : null) {

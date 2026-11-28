@@ -55,7 +55,7 @@ export function assignFormHtml(map, node, { esc, live, drafts = {} }) {
 export function assignmentRequest(form, data) {
   const note = String(data.note ?? '').trim() ? { note: data.note } : {};
   if (form.id === 'assign-form') return { type: 'assign', input: { to: data.to, ...note } };
-  if (form.dataset?.passForm) return { type: 'pass-assignment', input: { assignmentId: form.dataset.passForm, to: data.to, ...note } };
+  if (form.dataset?.passForm) return { type: 'pass-assignment', input: { assignmentId: form.dataset.passForm, to: data.to, ...note }, closes: 'assignmentPassing' }; // Passed on, its form closes.
   return null;
 }
 // Take it, and the ⋯ menu's Pass on (which opens its form, with Cancel) and Mark done. True when the click was one of

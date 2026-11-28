@@ -137,7 +137,7 @@ test('the card shows the request, its history and who took it as literal text; P
   assert.match(assignFormHtml(map, node, { esc, live: true, drafts: { 'assign:node-a-to': 'Dee <u>', 'assign:node-a-note': 'Why <s>' } }), /<summary>Ask someone to look at this branch<\/summary>[\s\S]*data-draft="assign:node-a-to" value="Dee &lt;u&gt;"[\s\S]*>Why &lt;s&gt;<\/textarea>/, 'its drafts kept through a redraw');
   assert.equal(assignFormHtml(map, node, { esc, live: false }), '');
   assert.deepEqual(assignmentRequest({ id: 'assign-form', dataset: {} }, { to: 'Ana', note: ' ' }), { type: 'assign', input: { to: 'Ana' } });
-  assert.deepEqual(assignmentRequest({ id: '', dataset: { passForm: 'assignment-1' } }, { to: 'Cy', note: 'Hi.' }), { type: 'pass-assignment', input: { assignmentId: 'assignment-1', to: 'Cy', note: 'Hi.' } });
+  assert.deepEqual(assignmentRequest({ id: '', dataset: { passForm: 'assignment-1' } }, { to: 'Cy', note: 'Hi.' }), { type: 'pass-assignment', input: { assignmentId: 'assignment-1', to: 'Cy', note: 'Hi.' }, closes: 'assignmentPassing' });
   assert.equal(assignmentRequest({ id: 'suggest-form', dataset: {} }, {}), null);
 });
 
