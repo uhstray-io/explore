@@ -17,7 +17,7 @@ import { goalLines } from './guidance.mjs';
 import { findingsBasis, reasoningLabel } from '../assets/claims.js';
 import { glossaryLines } from './glossary.mjs';
 import { linkSuffix } from './links.mjs';
-import { peopleLines } from './people.mjs';
+import { assignmentLines, discussionLines } from './people.mjs';
 import { generatedFrom } from './map-validation.mjs';
 import { projectBriefLines } from './project-brief.mjs';
 
@@ -47,7 +47,7 @@ export function renderViews(map, { resultIsStale }) {
     if (findingsBasis(n, findings) === 'reasoning') lines.push('', `_${reasoningLabel}._`);
     if (guidance && findings) lines.push('', `_Guidance: ${guidance}_`);
     if (n.options?.length) lines.push('', ...comparisonLines(n), ...reconsiderationLines(map, n));
-    lines.push(...noteLines(n), ...peopleLines(map, n)); // K8: the user's own notes; H7 and H6: who is asked to look at it, and discussions.
+    lines.push(...noteLines(n), ...assignmentLines(map, n)); // K8: the user's own notes; H7: who is asked to look at it.
     if (n.limitations?.length) lines.push('', ...limitationLines(n));
     if (n.claims?.length) lines.push('', ...claimLines(n));
     if (n.kind === 'hypothesis') lines.push('', ...hypothesisLines(n));
@@ -72,6 +72,7 @@ export function renderViews(map, { resultIsStale }) {
       lines.push('', j.restartedAt ? '## Earlier result before this branch was restarted' : '## Earlier investigation result', '', `Job: ${j.id}${j.restartedAt ? ` | Kept from before the restart on ${j.restartedAt.slice(0, 10)}; the full branch is in its checkpoint version.` : j.stale ? ' | A premise changed while this investigation was running.' : ' | Retained history; use the current premise and findings above.'}`, '', j.result.summary, '', j.result.body);
       if (j.result.sources?.length) lines.push('', '### Evidence recorded for this result', ...j.result.sources.flatMap(evidenceLine));
     }
+    lines.push(...discussionLines(map, n)); // H6: discussions last, so they never push the answers down.
     nodes.set(n.id, lines.join('\n') + '\n');
   }
   overview.push(...glossaryLines(map), ...projectBriefLines(map));

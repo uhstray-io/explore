@@ -3,7 +3,7 @@
 // the person finished looking, not that the branch is explored or accepted.
 import { randomUUID } from 'node:crypto';
 import { textField } from './fields.mjs';
-import { markdownText } from '../assets/workspace-view.js';
+import { markdownLiteral, fencedText } from '../assets/workspace-view.js';
 import { assignmentLimits, assignmentsOf, openAssignment, requestLine, requestsOn, isOpenAssignment } from '../assets/assignments.js';
 
 class AssignmentProblem extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
@@ -68,10 +68,10 @@ export function dropRequestsOn(map, ids) {
   if (requestsOn(map, ids).length) map.assignments.items = map.assignments.items.filter(item => !ids.has(item.nodeId));
 }
 
-// The open request in an idea's Markdown view (committed with the map), as literal text, its note quoted line by line.
+// The open request in an idea's Markdown view (committed with the map): names escaped and the note in a fence, so
+// nothing anyone wrote is ever markup.
 export function assignmentLines(map, node) {
   const item = openAssignment(map, node.id);
   if (!item) return [];
-  const note = item.note ? ['', ...item.note.split(/\r?\n/).map(line => (line.trim() ? `> ${markdownText(line)}` : '>'))] : [];
-  return ['', `_${markdownText(requestLine(item, { iso: true }))}${item.takenBy?.name ? `; taken by ${markdownText(item.takenBy.name)}` : ''}._`, ...note];
+  return ['', `_${requestLine(item, { iso: true, name: markdownLiteral })}${item.takenBy?.name ? `; taken by ${markdownLiteral(item.takenBy.name)}` : ''}._`, ...(item.note ? ['', ...fencedText(item.note)] : [])];
 }
