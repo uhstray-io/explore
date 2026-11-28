@@ -20,7 +20,7 @@ const inside = (root, full) => { const relative = path.relative(root, full); ret
 // Why a path the user typed cannot be read, before touching the disk, or null. Only relative paths inside the
 // workspace, with no drive or stream; never Explore's runtime (credentials, under either name it has had) or Git's
 // folder, and never a name that looks like a secret.
-const secretName = /^\.env|\.(pem|key|p12|pfx|jks|keystore)$|^id_(rsa|dsa|ecdsa|ed25519)|^\.(npmrc|netrc|pypirc|pgpass|htpasswd|ssh|aws|gnupg|docker|kube)$|secret|credential|token|password/i;
+const secretName = /^\.env|\.(pem|key|p12|pfx|jks|keystore)$|^id_(rsa|dsa|ecdsa|ed25519)|^\.(npmrc|netrc|pypirc|pgpass|htpasswd|ssh|aws|gnupg|docker|kube)$|secret|credential|password|(^|[^a-z])tokens?([^a-z]|$)/i; // A token file, never a tokenizer.
 const neverRead = new Set([...runtimeFolders, '.git']);
 export function pathProblem(value) {
   if (typeof value !== 'string' || !value.trim()) return 'Give a path.';
@@ -59,8 +59,8 @@ async function resolveBriefFile(workspace, relative) {
 async function readResolved({ real, info }) {
   const handle = await open(real, 'r');
   try {
-    const now = await handle.stat({ bigint: true });
-    if (now.ino !== info.ino || now.dev !== info.dev) throw new Error('This file changed while Explore read it. Try again.');
+    const now = await handle.stat({ bigint: true }), still = await realpath(real).catch(() => null);
+    if (still !== real || now.ino !== info.ino || now.dev !== info.dev) throw new Error('This file changed while Explore read it. Try again.');
     const buffer = Buffer.alloc(briefLimits.fileBytes + 1);
     let length = 0;
     for (let read = 1; read && length < buffer.length; length += read) ({ bytesRead: read } = await handle.read(buffer, length, buffer.length - length, length));
@@ -191,7 +191,7 @@ export const projectBriefActions = {
       const known = new Set(base.statements.map(item => item.id)), taken = new Set(known), used = new Set();
       draft.statements = input.statements.map(item => {
         need(isRecord(item), 'Each statement is { id?, text }.');
-        if (item.id !== undefined) need(known.has(item.id) && !used.has(item.id), 'That statement is no longer in the brief.', 409);
+        if (item.id !== undefined) { need(known.has(item.id), 'That statement is no longer in the brief.', 409); need(!used.has(item.id), 'That statement is listed twice.'); }
         const id = item.id ?? nextId(taken); taken.add(id); used.add(id);
         return { id, text: statementText(item.text) };
       });

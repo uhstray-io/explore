@@ -82,7 +82,7 @@ test('a path that is outside, Explore\'s own, secret-looking, too large, binary 
   const jobs = (await ctx.store.get(ctx.map.id)).jobs.length;
   const refused = { '../secret.txt': /cannot leave the workspace/, '/etc/hosts': /relative to the workspace/, 'C:/Windows/win.ini': /relative to the workspace/, '.explore/server.json': /own runtime or Git/, 'docs/.git/config': /own runtime or Git/,
     '.grill-my-mind/connection.json': /own runtime or Git/, '.EXPLORE/server.json': /own runtime or Git/, 'README.md::$DATA': /drive or a stream/,
-    '.env.local': /secret or credentials/, 'keys/server.pem': /secret or credentials/, 'deploy.key': /secret or credentials/, 'id_rsa.pub': /secret or credentials/, 'my-Password-list.md': /secret or credentials/, 'secrets/app.yml': /secret or credentials/, 'api_token.txt': /secret or credentials/,
+    '.env.local': /secret or credentials/, 'keys/server.pem': /secret or credentials/, 'deploy.key': /secret or credentials/, 'id_rsa.pub': /secret or credentials/, 'my-Password-list.md': /secret or credentials/, 'secrets/app.yml': /secret or credentials/, 'api_token.txt': /secret or credentials/, 'tokens.json': /secret or credentials/,
     '.ssh/id_ed25519': /secret or credentials/, 'keys/id_ed25519': /secret or credentials/, '.npmrc': /secret or credentials/, 'cert.p12': /secret or credentials/,
     'big.txt': /at most 256 KB/, 'image.bin': /binary/, 'missing.md': /No such file/, docs: /not a file/,
     ...(linked ? { 'link/inside.txt': /outside the workspace/ } : {}), ...(aliased ? { 'alias/notes.txt': /a file Explore never reads/ } : {}), ...(twinned ? { 'twin.md': /more than one name on disk/ } : {}) };
@@ -96,7 +96,7 @@ test('a path that is outside, Explore\'s own, secret-looking, too large, binary 
   }
   assert.equal((await ctx.store.get(ctx.map.id)).jobs.length, jobs, 'nothing queued');
   await assert.rejects(ctx.ask([]), /Choose 1 to 8 files/); await assert.rejects(ctx.ask(Array.from({ length: 9 }, () => 'README.md')), /Choose 1 to 8 files/);
-  assert.equal(pathProblem('docs/./guide.md'), null); assert.match(pathProblem('a/../../b'), /leave/); assert.match(pathProblem('notes\\..\\..\\x'), /leave/); assert.match(pathProblem('.explore. /x'), /own runtime/);
+  assert.equal(pathProblem('docs/./guide.md'), null); assert.equal(pathProblem('src/tokenizer.js'), null, 'a tokenizer is code, not a token'); assert.match(pathProblem('a/../../b'), /leave/); assert.match(pathProblem('notes\\..\\..\\x'), /leave/); assert.match(pathProblem('.explore. /x'), /own runtime/);
   assert.deepEqual((await checkFiles(ctx.workspace, ['./README.md', 'edge.txt'])).map(file => [file.path, file.bytes]), [['README.md', readme.length], ['edge.txt', briefLimits.fileBytes]], 'a file of exactly the limit is fine');
   if (process.platform === 'win32') { // Where names ignore case, the brief keeps the name on disk, so it reads the same for everyone.
     assert.deepEqual((await checkFiles(ctx.workspace, ['readme.MD'])).map(file => file.path), ['README.md']);
@@ -182,8 +182,10 @@ test('editing a fact makes it your statement, a draft is discarded whole, and on
   assert.deepEqual(packet.project.facts.map(fact => [fact.id, fact.file]), [['f2', 'README.md'], ['f3', 'package.json']]);
   assert.deepEqual([packet.project.changedFiles, packet.project.omitted], [[], 0]); assert.match(packet.instruction, /inferences are an earlier reading, not facts/);
   // A new draft never replaces the approved one until it too is approved, and starts from its statements.
+  map = await ctx.act({ type: 'update-project-brief', keep: {}, statements: [mine, { text: 'Drafted, not approved.' }] });
   ({ map } = await written(ctx));
-  assert.equal(map.projectBrief.draft.facts.length, 3); assert.deepEqual(map.projectBrief.draft.statements, [mine]);
+  assert.equal(map.projectBrief.draft.facts.length, 3); assert.deepEqual(map.projectBrief.draft.statements.map(item => item.text), [mine.text, 'Drafted, not approved.'], 'from the draft it replaces, not the approved one');
+  map = await ctx.act({ type: 'update-project-brief', keep: {}, statements: [mine] });
   assert.deepEqual(investigation(ctx.store, map).project.facts.map(fact => fact.id), ['f2', 'f3']);
   map = await ctx.act({ type: 'cancel-project-brief' });
   assert.equal(map.projectBrief.draft, null);
@@ -202,12 +204,12 @@ test('editing a fact makes it your statement, a draft is discarded whole, and on
   await ctx.act({ type: 'update-project-brief', keep: {} });
   await assert.rejects(ctx.act({ type: 'update-project-brief', keep: { facts: ['f9'] } }), error => error.status === 409);
   await assert.rejects(ctx.act({ type: 'update-project-brief', statements: [{ id: 'statement-9', text: 'x' }] }), error => error.status === 409, 'a statement not in the brief');
-  await assert.rejects(ctx.act({ type: 'update-project-brief', statements: [{ id: 'statement-1', text: 'x' }, { id: 'statement-1', text: 'y' }] }), error => error.status === 409, 'the same statement twice');
+  await assert.rejects(ctx.act({ type: 'update-project-brief', statements: [{ id: 'statement-1', text: 'x' }, { id: 'statement-1', text: 'y' }] }), /listed twice/, 'the same statement twice');
   await assert.rejects(ctx.act({ type: 'update-project-brief', statements: Array.from({ length: 16 }, () => ({ text: 'x' })) }), /at most 15/);
   map = await ctx.act({ type: 'clear-project-brief' });
   assert.equal('projectBrief' in map, false); assert.equal('project' in investigation(ctx.store, map), false);
   await assert.rejects(ctx.act({ type: 'approve-project-brief' }), /no draft to approve/);
-  assert.deepEqual(map.history.filter(event => event.type.startsWith('project-brief-')).map(event => event.type.slice(14)), ['edited', 'approved', 'discarded', 'edited', 'discarded', 'edited', 'approved', 'edited', 'cleared']);
+  assert.deepEqual(map.history.filter(event => event.type.startsWith('project-brief-')).map(event => event.type.slice(14)), ['edited', 'approved', 'edited', 'edited', 'discarded', 'edited', 'discarded', 'edited', 'approved', 'edited', 'cleared']);
   assert.ok(map.history.filter(event => event.type.startsWith('project-brief-')).every(event => event.nodeId === map.rootId));
 });
 
@@ -310,11 +312,18 @@ test('an investigation keeps its own findings before the brief: the brief gives 
   await written(ctx);
   const map = structuredClone(await ctx.act({ type: 'approve-project-brief' }));
   const root = map.nodes.find(node => node.id === map.rootId); root.body = 'Phones keep notes locally. '.repeat(100);
-  map.projectBrief.approved.facts = Array.from({ length: 20 }, (_, i) => ({ id: `f${i}`, section: 'stack', text: `Fact ${i} `.padEnd(300, 'x'), file: 'README.md', quote: 'Notes that work offline.' }));
+  map.projectBrief.approved.facts = Array.from({ length: 7 }, (_, i) => ({ id: `f${i}`, section: 'stack', text: `Fact ${i} `.padEnd(300, 'x'), file: 'README.md', quote: 'Notes that work offline.' }));
+  map.projectBrief.approved.inferences = [{ id: 'i1', section: 'stack', text: 'Later.', basedOn: [] }];
   const full = investigation(ctx.store, map), tight = investigation(ctx.store, map, { budget: JSON.stringify(full).length - 1500 });
+  assert.ok(full.project.inferences.length === 1 && full.project.facts.length > 1, 'the whole brief fits the full budget');
   assert.equal(tight.selected.body, root.body, 'the branch\'s own body is whole');
-  assert.ok(tight.project.facts.length < full.project.facts.length, 'facts left out instead');
-  assert.equal(tight.project.omitted, full.project.omitted + full.project.facts.length - tight.project.facts.length, 'and counted');
+  assert.deepEqual([tight.project.inferences.length, tight.project.facts.length > 0], [0, true], 'inferences go before facts');
+  assert.ok(tight.project.facts.length < full.project.facts.length, 'then facts');
+  assert.equal(tight.project.omitted, full.project.omitted + full.project.facts.length - tight.project.facts.length + 1, 'and every one is counted');
+  map.projectBrief.approved.statements = Array.from({ length: 7 }, (_, i) => ({ id: `statement-${i + 1}`, text: `Mine ${i} `.padEnd(390, 'y') }));
+  const crowded = investigation(ctx.store, map), squeezed = investigation(ctx.store, map, { budget: JSON.stringify(crowded).length - 1500 });
+  assert.equal(squeezed.selected.body, root.body, 'your statements give way too, before the branch\'s body');
+  assert.equal(squeezed.project.facts.length, 0); assert.ok(squeezed.project.statements.length < crowded.project.statements.length);
 });
 
 test('the server gives how the brief\'s files stand, and names each refused path', async () => {
@@ -454,4 +463,13 @@ test('what an investigation receives stays within about 3,000 characters: your s
   const crowded = projectForPacket({ projectBrief: { version: 1, draft: null, approved: { ...approved, statements: Array.from({ length: 15 }, (_, i) => ({ id: `statement-${i + 1}`, text: `Mine ${i} `.padEnd(380, 'y') })) } } }).project;
   assert.ok(crowded.statements.length >= 5); assert.equal(crowded.facts.length, 0, 'your statements take the room before any fact');
   assert.deepEqual(projectForPacket({ projectBrief: { ...map.projectBrief, approved: null } }), {}, 'nothing until approved');
+});
+
+test('with the brief cleared, the dialog still checks the files its questions quoted', async () => {
+  const map = { id: 'map-1', revision: 2, jobs: [], proposals: [], nodes: [{ id: 'root', questions: [{ id: 'q-1', text: 'Which?', promptedBy: [{ id: 'f1', text: 'Node 20.', file: 'README.md', sha256: 'a' }] }] }] };
+  const routes = [], io = fakeBriefDialog({ map: () => map, act: async () => true, api: async route => { routes.push(route); return { status: { files: [{ path: 'README.md', sha256: 'a', status: 'changed' }] } }; } });
+  try {
+    await io.element('project-brief-open').fire('click'); await tick();
+    assert.deepEqual(routes, ['/maps/map-1/project-brief']); assert.equal(io.dialog.status().files[0].status, 'changed', 'so the question keeps its warning');
+  } finally { delete globalThis.document; }
 });

@@ -585,7 +585,7 @@ export class Store {
     // Context is admitted in rank order, and the user's question feedback gives way to it first. The goal is never trimmed.
     Object.assign(packet, admitContext(packet, ranked, { budget, entry, feedback: feedback.items, clipRequired: item => ({ ...item, summary: clip(item.summary, 200), premise: clip(item.premise, 200), answers: item.answers.slice(-1) }),
       bareRequired: ({ id, title, reasons, status, reviewState, stale, file }) => ({ id, title, reasons, status, reviewState, stale, file }) }));
-    for (const list of ['inferences', 'facts']) while (JSON.stringify(packet).length > budget && packet.project?.[list].length) { packet.project[list].pop(); packet.project.omitted++; } // The brief gives way before the branch's own content (G2).
+    for (const list of ['inferences', 'facts', 'statements']) while (JSON.stringify(packet).length > budget && packet.project?.[list].length) { packet.project[list].pop(); packet.project.omitted++; } // The brief gives way before the branch's own content (G2).
     while (JSON.stringify(packet).length > budget && packet.glossary.length) { packet.glossary.pop(); packet.omittedGlossaryTerms++; } // Unused terms go first.
     if (JSON.stringify(packet).length > budget) { delete selected.options; delete selected.recommendation; delete selected.limitations; delete selected.claims; delete selected.assumptions; } // Trimmed before questions.
     if (JSON.stringify(packet).length > budget) { selected.body = clip(selected.body, 1800); selected.sources = []; selected.questions = selected.questions.slice(-3); }
@@ -644,8 +644,7 @@ export class Store {
           let packet;
           // The user's research model (Z5), for branch research only. A settings file that cannot be read means no hint.
           const modelHint = investigation ? modelHintFor(await this.getSettings().then(settings => settings.researchModelHint, () => '')) : null;
-          const project = investigation ? await projectForClaim(this, map) : {}; // The approved brief, with which of its files changed (G2).
-          try { packet = investigation ? this.packet(map, job, { claimKey, modelHint, project }) : await this.typedPacket(map, job, definition, n, { claimKey }); }
+          try { packet = investigation ? this.packet(map, job, { claimKey, modelHint, project: await projectForClaim(this, map) }) : await this.typedPacket(map, job, definition, n, { claimKey }); }
           catch (error) {
             Object.assign(job, { status: 'failed', finishedAt: now(), error: error.message }); delete job.claimHash;
             if (investigation) n.status = 'interrupted'; else definition.release?.({ map, job });
