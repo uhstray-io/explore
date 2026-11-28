@@ -1,8 +1,7 @@
 // Comment threads (H6) in the Store: comment (start a thread or reply), resolve and reopen. Each changes only the
 // discussions and adds a history event: never an idea's work or review state, its questions, answers or revision, its
 // jobs or its growth. A comment is never an answer.
-import { randomUUID } from 'node:crypto';
-import { textField } from './fields.mjs';
+import { textField, shortId as id } from './fields.mjs';
 import { markdownLiteral, fencedText } from '../assets/workspace-view.js';
 import { discussionLimits, threadsOf, threadsOn, nodeThreads, isOpenThread } from '../assets/discussions.js';
 
@@ -10,7 +9,6 @@ class DiscussionProblem extends Error { constructor(message, status = 400) { sup
 const need = (condition, message, status) => { if (!condition) throw new DiscussionProblem(message, status); };
 const fail = message => need(false, message);
 const by = (actor, key = 'by') => (actor?.name ? { [key]: { name: actor.name } } : {});
-const id = prefix => `${prefix}-${randomUUID().slice(0, 8)}`;
 const threadOf = (map, node, input) => {
   const thread = threadsOf(map).find(entry => entry.id === input.threadId && entry.nodeId === node.id);
   need(thread, 'That discussion no longer exists.', 404);

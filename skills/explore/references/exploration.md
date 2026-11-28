@@ -107,6 +107,10 @@ When a prior premise changes, check relevant dependency links and stale findings
 
 When you cite a source, say whether it `supports` the finding, `challenges` it or gives `context`, in its `stance`. Record a challenge honestly: a source cited against the finding is evidence too, and the user's source library flags sources that back findings contradicting each other.
 
+## Explore a what-if as a hypothetical
+
+A packet with `scenario` says which road the work is on. With `role: "alternative"` it is a road not taken: the user kept their original answer and asked what would follow from another. Reason from `alternativeAnswer` as given, and say where it leads differently from `originalAnswer`, but never write as if it were the user's decision, and never carry its conclusions into other branches as settled. With `role: "unchosen"` the work rests on `originalAnswer`, which the user no longer prefers: explore as asked from `originalAnswer`, say where the work depends on it, and never present it as their current direction, which is `alternativeAnswer`. Context ideas marked `unchosen` are members of a what-if group the user did not pick, the original included; `preferred` is their current direction.
+
 ## Use the project brief
 
 A packet's `project` is the user's reviewed summary of their project. Its facts quote the user's files, its statements are the user's own words, and its inferences are an earlier reading, never facts. A fact from a file listed in `changedFiles` (or marked `fileChanged`) is unverified until the user refreshes the brief: do not build on it as settled. When a fact or statement is what makes a question worth asking, name it in the question's `factIds`, so the user sees what prompted it.

@@ -15,6 +15,7 @@ import { notesHtml } from '../skills/explore/assets/inbox.js';
 import { assignmentCardHtml, assignFormHtml, assignmentRequest, assignmentClick } from '../skills/explore/assets/assignments.js';
 import { discussionHtml, discussionRequest, discussionClick, discussionFocus } from '../skills/explore/assets/discussions.js';
 import { promptedByHtml } from '../skills/explore/assets/project-brief.js';
+import { whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml } from '../skills/explore/assets/alternatives.js';
 import { criteriaEntryHtml, reconsideredHtml } from '../skills/explore/assets/criteria.js';
 import { hypothesisHtml, directionKindHtml, suggestPayload, outcomePayload } from '../skills/explore/assets/hypothesis.js';
 import { readOnlyNote } from '../skills/explore/assets/history.js';
@@ -75,7 +76,7 @@ function harness({ question = false, hypothesis = false, formAs = null } = {}) {
   const pending = new Promise(resolve => { complete = resolve; });
   const selectors = [];
   const context = vm.createContext({ state, document, $: selector => { selectors.push(selector); return detail; },
-    glyphs: { research: 'x' }, esc: String, prose: String, notesHtml, promptedByHtml, projectBrief: { status: () => null }, assignmentCardHtml, assignFormHtml, assignmentRequest, discussionHtml, discussionRequest, discussionFocus, criteriaEntryHtml, reconsideredHtml, hypothesisHtml, directionKindHtml, suggestPayload, outcomePayload, readOnlyNote, isInvestigationJob, presentation: () => ({ label: 'Unexplored' }), ...questionHelpers, branchComplete, limitationsHtml, optionLimitationNotes, claimsHtml, basisHtml, impactHtml, foldMenuItems, goalSectionHtml, goalEditorHtml, goalEdits, connectionsHtml, linkEditorHtml, questionHelpHtml, questionResearchHtml, researchSuggestion, questionTidyHtml, nodeMenuHtml, runNoteHtml, doneWhenSection, doneWhenMenuItem, canExplore, pinsOf, pinnedAnswersHtml, pinMenuItem, pinnedLabel, nodeReference, optionsHtml, appendSuggestion, questionMenuHtml, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml,
+    glyphs: { research: 'x' }, esc: String, prose: String, notesHtml, promptedByHtml, whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml, projectBrief: { status: () => null }, assignmentCardHtml, assignFormHtml, assignmentRequest, discussionHtml, discussionRequest, discussionFocus, criteriaEntryHtml, reconsideredHtml, hypothesisHtml, directionKindHtml, suggestPayload, outcomePayload, readOnlyNote, isInvestigationJob, presentation: () => ({ label: 'Unexplored' }), ...questionHelpers, branchComplete, limitationsHtml, optionLimitationNotes, claimsHtml, basisHtml, impactHtml, foldMenuItems, goalSectionHtml, goalEditorHtml, goalEdits, connectionsHtml, linkEditorHtml, questionHelpHtml, questionResearchHtml, researchSuggestion, questionTidyHtml, nodeMenuHtml, runNoteHtml, doneWhenSection, doneWhenMenuItem, canExplore, pinsOf, pinnedAnswersHtml, pinMenuItem, pinnedLabel, nodeReference, optionsHtml, appendSuggestion, questionMenuHtml, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml,
     act: (...args) => { actCalls.push(args); return pending; }, toast: () => {}, FormData: class {
       constructor(form) { this.entries = form.querySelectorAll().map(field => [field.name, field.value]); }
       [Symbol.iterator]() { return this.entries[Symbol.iterator](); }
@@ -802,8 +803,8 @@ test('the inspector shows the Assign form, then the request; Pass on opens its f
   } finally { delete globalThis.document; }
 });
 
-test('the inspector hands request and discussion clicks to their modules, and the overview offers the Assigned and Open discussions filters (H7, H6)', () => {
-  assert.match(app, /if \(await assignmentClick\(event, \{ state, act, toast, renderDetail \}\) \|\| await discussionClick\(event, \{ act, toast, renderDetail \}\)\) \{ closeMenus\(\); return; \}/);
+test('the inspector hands request, discussion and what-if clicks to their modules, and the overview offers the Assigned and Open discussions filters (H7, H6, E3)', () => {
+  assert.match(app, /if \(await assignmentClick\(event, \{ state, act, toast, renderDetail \}\) \|\| await discussionClick\(event, \{ act, toast, renderDetail \}\) \|\| await alternativeClick\(event, \{ state, act, toast, renderDetail, compare: showCompare \}\)\) \{ closeMenus\(\); return; \}/);
   assert.match(app, /mapOverview\(state\.visibleMap, \{ filters: \[.*, assignedFilter\(state\.visibleMap\), openDiscussionsFilter\(state\.visibleMap\)\] \}\)/);
 });
 
@@ -829,6 +830,31 @@ test('a reply typed in a discussion survives a background refresh, and a reply s
   assert.equal(another.document.activeElement, elsewhere); assert.equal(another.selectors.includes('#detail [data-reply-form="thread-1"] textarea'), false);
   h.state.historyStep = 0; h.render();
   assert.match(h.markup(), /Is this right\?/); assert.doesNotMatch(h.markup(), /data-reply-form|data-discussion-|id="discussion-form"/, 'history shows the thread with nothing to do');
+});
+
+test('What if opens its editor under the answer in the real inspector, and sending it starts the alternative and closes it (E3)', async () => {
+  const fields = [{ name: 'answer', value: 'Hourly.', dataset: { draft: 'what-if:q-1' } }];
+  const h = harness({ formAs: { id: '', dataset: { nodeId: 'node-a', whatIfForm: 'q-1' }, querySelectorAll: () => fields } });
+  Object.assign(h.state.visibleMap.nodes[0], { status: 'explored', questions: [{ id: 'q-1', text: 'How often?', answer: 'Daily.', answerState: 'decided' }] });
+  h.document.activeElement = null; h.render(true);
+  assert.match(h.markup(), /data-what-if="q-1" data-node-id="node-a">What if I'd answered differently\?/, 'in the saved answer\'s menu');
+  assert.doesNotMatch(h.markup(), /data-what-if-form/, 'closed until asked');
+  h.state.whatIf = 'q-1'; h.render(true);
+  assert.match(h.markup(), /<form class="what-if" data-what-if-form="q-1" data-node-id="node-a">/);
+  const saving = h.submit(); h.complete(true); await saving;
+  assert.deepEqual(h.actCalls.at(-1), ['node-a', 'fork-alternative', { questionId: 'q-1', answer: 'Hourly.' }]);
+  assert.equal(h.state.whatIf, null); assert.doesNotMatch(h.markup(), /data-what-if-form/, 'sent: it closes');
+  h.state.whatIf = 'q-1'; h.state.selected = 'node-b'; h.render(); h.state.selected = 'node-a'; h.render();
+  assert.equal(h.state.whatIf, null, 'showing another idea closes it');
+});
+
+test('an idea in a what-if group says what it is in the inspector, and only shows in history (E3)', () => {
+  const h = harness();
+  h.state.visibleMap.nodes.push({ ...h.state.visibleMap.nodes[1], id: 'node-c', alternativeOf: { nodeId: 'node-a', questionId: 'q-1' }, questions: [] });
+  h.document.activeElement = null; h.render(true);
+  assert.match(h.markup(), /<section class="scenario" aria-label="What if"><p><strong>The original<\/strong> · no current direction chosen yet\.<\/p>[\s\S]*data-compare="node-a" data-with="node-c"/);
+  h.state.historyStep = 0; h.render();
+  assert.match(h.markup(), /<strong>The original<\/strong>/); assert.doesNotMatch(h.markup(), /data-compare|data-prefer/);
 });
 
 test('an answered question still says which fact of the project brief prompted it', () => {
