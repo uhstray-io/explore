@@ -822,6 +822,11 @@ test('a reply typed in a discussion survives a background refresh, and a reply s
   const saving = h.submit(); h.complete(true); await saving;
   assert.deepEqual(h.actCalls.at(-1), ['node-a', 'comment', { text: 'Yes, see the notes.', threadId: 'thread-1' }]);
   assert.equal(h.selectors.at(-1), '#detail [data-reply-form="thread-1"] textarea', 'focus goes back into that thread\'s box');
+  // Typing elsewhere while it saves: focus stays where the user is.
+  const another = harness({ formAs: { id: '', dataset: { nodeId: 'node-a', replyForm: 'thread-1' }, querySelectorAll: () => replyFields } });
+  another.state.visibleMap.discussions = { version: 1, threads: [thread] }; another.document.activeElement = null; another.render(true);
+  const saving2 = another.submit(); const elsewhere = another.focusDraft('node-a-other', 'Started typing'); another.complete(true); await saving2;
+  assert.equal(another.document.activeElement, elsewhere); assert.equal(another.selectors.includes('#detail [data-reply-form="thread-1"] textarea'), false);
   h.state.historyStep = 0; h.render();
   assert.match(h.markup(), /Is this right\?/); assert.doesNotMatch(h.markup(), /data-reply-form|data-discussion-|id="discussion-form"/, 'history shows the thread with nothing to do');
 });
