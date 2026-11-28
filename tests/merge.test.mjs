@@ -118,8 +118,8 @@ test('no idea ends with two open jobs, and nothing is left running', () => {
   const local = map([node('root', 'explored'), node('a', 'queued'), node('b', 'running')], [{ id: 'job-l', nodeId: 'a', status: 'queued', type: 'investigate' }, { id: 'job-r', nodeId: 'b', status: 'running', type: 'investigate' }]);
   const incoming = map([node('root', 'explored'), node('a', 'queued'), node('b', 'suggested')], [{ id: 'job-i', nodeId: 'a', status: 'queued', type: 'investigate' }]);
   const result = mergeMaps(base, local, incoming);
-  assert.deepEqual(result.map.jobs.map(job => [job.id, job.status]), [['job-l', 'queued'], ['job-r', 'interrupted'], ['job-i', 'cancelled']], 'the local one stays; the other is cancelled with its reason');
-  assert.match(result.map.jobs[2].error, /other side already had this work queued/); assert.deepEqual(result.cancelled, ['job-i']);
+  assert.deepEqual(result.map.jobs.map(job => [job.id, job.status]), [['job-i', 'cancelled'], ['job-l', 'queued'], ['job-r', 'interrupted']], 'the local one stays and is the idea\'s latest; the other is cancelled with its reason, before it');
+  assert.match(result.map.jobs[0].error, /other side already had this work queued/); assert.deepEqual(result.cancelled, ['job-i']);
   assert.equal(result.map.nodes.find(n => n.id === 'b').status, 'interrupted', 'as after a restart');
 });
 

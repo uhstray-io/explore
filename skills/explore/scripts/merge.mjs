@@ -102,6 +102,8 @@ export function mergeMaps(base, local, incoming, { choices = {} } = {}) {
     const key = openJobKey(job);
     if (open.has(key)) { Object.assign(job, { status: 'cancelled', finishedAt: at, error: 'Cancelled by a merge: the other side already had this work queued.' }); cancelled.push(job.id); } else open.set(key, job);
   }
+  // A cancelled duplicate goes before the work kept, so an idea's latest job is the one still queued.
+  map.jobs = [...map.jobs.filter(job => cancelled.includes(job.id)), ...map.jobs.filter(job => !cancelled.includes(job.id))];
   // Review: an idea whose premise or answers one side changed, below or depended on by an idea with findings the other
   // side changed, is flagged so its findings get another look. Answers are never touched.
   const flagged = [];

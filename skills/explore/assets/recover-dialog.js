@@ -8,7 +8,7 @@ const when = at => new Date(at).toLocaleString(undefined, { dateStyle: 'medium',
 export function recoverHtml({ problem, versions, unusable = [] }, { esc }) {
   // Git left conflict markers: merging the two sides keeps both, so it comes first (H4).
   const merge = problem === 'conflict-markers' ? '<p><button type="button" class="primary" data-recover-merge>Resolve the Git conflict</button> <span class="form-note">Keep each side\'s changes, and choose where both changed one idea.</span></p>' : '';
-  const intro = `<p class="form-note">${problem ? `This map’s file cannot be opened: ${esc(reason(problem))}. ` : ''}Its saved versions are below. Preview one, or copy it out as a new, separate map. This map’s own files are never changed.</p>`;
+  const intro = `<p class="form-note">${problem ? `This map’s file cannot be opened: ${esc(reason(problem))}. ` : ''}Its saved versions are below. Preview one, or copy it out as a new, separate map: copying never changes this map’s own files.</p>`;
   if (!versions.length && !unusable.length) return `${intro}${merge}<p class="form-note">This map has no saved versions to recover from. Earlier ones may be in Git history.</p>`;
   const item = version => `<li><strong>${esc(versionLabel(version))} · revision ${esc(version.revision)}</strong><small>${esc([when(version.at), version.author, version.name ? 'named' : ''].filter(Boolean).join(' · '))}</small>`
     + (version.problem ? `<small class="recover-problem">Cannot be used: ${esc(reason(version.problem))}</small>`
