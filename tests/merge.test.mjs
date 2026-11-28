@@ -202,3 +202,78 @@ test('the server previews and applies a merge, and refuses one it did not previe
     assert.equal(response.status, 200); assert.equal((await response.json()).map.nodes.find(node => node.title === 'Storage').summary, 'Storage: found.');
   } finally { await app.close(); }
 });
+
+// Small maps for the merge rules, built by hand: an explored root and its directions.
+const idea = (id, extra = {}) => ({ id, parentId: id === 'root' ? null : 'root', title: id, kind: 'research', status: 'explored', reviewState: 'unreviewed', prompt: `Premise ${id}.`, body: `Findings ${id}.`, summary: `Summary ${id}.`, questions: [], sources: [], contentRevision: 1, ...extra });
+const version = (nodes, extra = {}) => ({ id: 'map-1', rootId: 'root', createdAt: 'c', title: 'Notebook', revision: 3, nodes, edges: nodes.filter(n => n.parentId).map(n => ({ from: n.parentId, to: n.id, type: 'contains' })), jobs: [], history: [], view: { positions: {} }, ...extra });
+
+test('a deletion against a new direction under it is a conflict; links follow their ideas; orphans go; history is one timeline', () => {
+  const base = version([idea('root'), idea('a'), idea('b')], { history: [{ at: '2026-01-01', type: 'created', nodeId: 'root' }] });
+  const local = version([idea('root'), idea('b')], { history: [...base.history, { at: '2026-01-03', type: 'deleted', nodeId: 'a' }] });
+  const incomingNodes = [idea('root'), idea('a'), idea('b'), idea('a1', { parentId: 'a' })];
+  const incoming = version(incomingNodes, { history: [...base.history, { at: '2026-01-02', type: 'suggested', nodeId: 'a1' }] });
+  incoming.edges.push({ from: 'b', to: 'a', type: 'supports' });
+  let result = mergeMaps(base, local, incoming);
+  assert.deepEqual(result.conflicts.map(conflict => [conflict.key, conflict.reason ?? null]), [['nodes:a', 'deleted on one side, with a new direction under it on the other']]);
+  result = mergeMaps(base, local, incoming, { choices: { 'nodes:a': 'local' } });
+  assert.deepEqual(result.map.nodes.map(n => n.id).sort(), ['b', 'root'], 'kept deleted: its new direction goes with it');
+  assert.deepEqual(result.dropped.map(edge => `${edge.from} ${edge.type} ${edge.to}`).sort(), ['a contains a1', 'b supports a'], 'links whose idea did not survive are dropped and listed');
+  result = mergeMaps(base, local, incoming, { choices: { 'nodes:a': 'incoming' } });
+  assert.deepEqual(result.map.nodes.map(n => n.id).sort(), ['a', 'a1', 'b', 'root']); assert.ok(result.map.edges.some(edge => edge.type === 'supports'));
+  assert.deepEqual(result.map.history.map(event => event.type), ['created', 'suggested', 'deleted'], 'every event once, in time order');
+  // A link one side removed stays removed.
+  const linked = version([idea('root'), idea('a'), idea('b')]); linked.edges.push({ from: 'a', to: 'b', type: 'supports' });
+  const unlinked = structuredClone(linked); unlinked.edges = unlinked.edges.filter(edge => edge.type !== 'supports');
+  assert.equal(mergeMaps(linked, unlinked, structuredClone(linked)).map.edges.some(edge => edge.type === 'supports'), false);
+  assert.equal(mergeMaps(linked, structuredClone(linked), unlinked).map.edges.some(edge => edge.type === 'supports'), false);
+});
+
+test('a premise changed on one side flags the findings the other side changed below it; positions, revision and whole values', () => {
+  const base = version([idea('root'), idea('a', { questions: [{ id: 'q', text: 'Q?', answer: 'Yes.' }] }), idea('a1', { parentId: 'a' })]);
+  base.edges.push({ from: 'a', to: 'a1', type: 'contains' });
+  const local = structuredClone(base); local.nodes[1].questions[0].answer = 'No.'; local.revision = 9; local.view.positions = { a: { x: 1, y: 1 } };
+  const incoming = structuredClone(base); incoming.nodes[2].body = 'Findings a1, updated.'; incoming.revision = 12; incoming.view.positions = { a: { x: 5, y: 5 }, a1: { x: 2, y: 2 } };
+  const result = mergeMaps(base, local, incoming);
+  assert.deepEqual(result.conflicts, []); assert.deepEqual(result.flagged, ['a1'], 'its findings rest on an answer the other side changed');
+  assert.equal(result.map.nodes.find(n => n.id === 'a1').stale, true); assert.equal(result.map.nodes.find(n => n.id === 'a').questions[0].answer, 'No.', 'answers untouched');
+  assert.deepEqual(result.map.view.positions, { a: { x: 1, y: 1 }, a1: { x: 2, y: 2 } }, 'this side wins, the other fills the gaps');
+  assert.equal(result.map.revision, 12, 'from the higher side');
+  for (const field of ['title', 'originalIdea', 'objective', 'projectBrief']) {
+    const one = { ...structuredClone(base), [field]: field === 'projectBrief' ? { statements: [{ id: 's', text: 'One.' }] } : 'One' };
+    const two = { ...structuredClone(base), [field]: field === 'projectBrief' ? { statements: [{ id: 's', text: 'Two.' }] } : 'Two' };
+    assert.deepEqual(mergeMaps(base, one, two).conflicts.map(conflict => conflict.key), [`field:${field}`], field);
+  }
+});
+
+test('versions of different maps, one changed byte, and histories that meet twice are refused', async () => {
+  const r = await repository();
+  run(r.workspace, 'checkout', '-q', '-b', 'other');
+  const file = path.join(r.folder, 'map.json'), map = JSON.parse(await readFile(file, 'utf8'));
+  await writeFile(file, JSON.stringify({ ...map, createdAt: '2001-01-01T00:00:00.000Z' }, null, 2) + '\n'); run(r.workspace, 'commit', '-q', '-am', 'Another map with this ID');
+  r.checkout('main');
+  await assert.rejects(previewMerge(r.store(), r.mapId, { ref: 'other' }), /not versions of one map/);
+  // One changed byte, with the same revision: the preview no longer describes the file.
+  r.checkout('teammate'); await r.explore('Storage'); r.commit('there'); r.checkout('main');
+  const preview = await previewMerge(r.store(), r.mapId, { ref: 'teammate' });
+  await writeFile(file, (await readFile(file, 'utf8')).replace(/\n$/, '\n\n'));
+  await assert.rejects(applyMerge(r.store(), r.mapId, { source: preview.source, choices: {}, expectedRevision: preview.revision, expectedFingerprint: preview.fingerprint }), /changed since the merge preview/);
+  // Criss-cross: two merge bases.
+  run(r.workspace, 'checkout', '-q', '-f', 'main'); run(r.workspace, 'checkout', '-q', '-b', 'cross');
+  await writeFile(path.join(r.workspace, 'x.txt'), 'x'); run(r.workspace, 'add', 'x.txt'); run(r.workspace, 'commit', '-q', '-m', 'X');
+  run(r.workspace, 'checkout', '-q', 'main'); await writeFile(path.join(r.workspace, 'y.txt'), 'y'); run(r.workspace, 'add', 'y.txt'); run(r.workspace, 'commit', '-q', '-m', 'Y');
+  const y = run(r.workspace, 'rev-parse', 'HEAD'), x = run(r.workspace, 'rev-parse', 'cross');
+  run(r.workspace, 'merge', '-q', '--no-edit', x); run(r.workspace, 'checkout', '-q', 'cross'); run(r.workspace, 'merge', '-q', '--no-edit', y); r.checkout('main');
+  await assert.rejects(previewMerge(r.store(), r.mapId, { ref: 'cross' }), /meet at more than one point/);
+});
+
+test('a merge whose result would not validate is refused, and nothing is written', async () => {
+  const r = await repository();
+  r.checkout('teammate');
+  const file = path.join(r.folder, 'map.json'), map = JSON.parse(await readFile(file, 'utf8'));
+  map.edges.push({ from: map.rootId, to: map.nodes.find(node => node.title === 'Storage').id, type: 'loves' }); // Readable, but not valid.
+  await writeFile(file, JSON.stringify(map, null, 2) + '\n'); run(r.workspace, 'commit', '-q', '-am', 'A hand-edited link');
+  r.checkout('main');
+  const store = r.store(), preview = await previewMerge(store, r.mapId, { ref: 'teammate' }), before = await readFile(path.join(r.folder, 'map.json'));
+  await assert.rejects(applyMerge(store, r.mapId, { source: preview.source, choices: {}, expectedRevision: preview.revision, expectedFingerprint: preview.fingerprint }), error => error.status === 409 && /would not be valid, so nothing was saved/.test(error.message));
+  assert.deepEqual(await readFile(path.join(r.folder, 'map.json')), before);
+});
