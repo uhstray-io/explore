@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { isOpenJob, readProblem } from './map-validation.mjs';
 import { snapshotOf } from './versions.mjs';
 import { branchIds } from '../assets/graph.js';
-import { openOnIdeas, peopleOnIdeas, dropOnIdeas } from './people.mjs';
+import { peopleRemoved, peopleOnIdeas, dropOnIdeas } from './people.mjs';
 
 // Restore one branch from a saved version (E2): an idea and everything below it come back as they were, and the
 // rest of the map stays as it is now. The user previews exactly what changes; the action recomputes the same plan,
@@ -108,7 +108,7 @@ export function branchRestoration(current, historical, nodeId, rules) {
     to: { branch: merged.restored, links: merged.edges.map(canonical).sort(), jobs: savedJobs(merged.jobs.filter(job => merged.touched.has(job.nodeId))) } })).digest('hex');
   return { conflicts, branch: then, nodes: merged.nodes, edges: merged.edges, jobs: merged.jobs, positions: merged.positions,
     changes: { changed: changes.changed, readded: changes.readded, removed: changes.removed, unchanged: changes.unchanged }, links: changes.links,
-    flagInside: flags.flagInside, flagSource: flags.changedSince[0] ?? null, outsideAffected: flags.outsideAffected, flagOutside: flags.flagOutside, setAside: flags.setAside, reopened, removed, ...openOnIdeas(current, removed), hash };
+    flagInside: flags.flagInside, flagSource: flags.changedSince[0] ?? null, outsideAffected: flags.outsideAffected, flagOutside: flags.flagOutside, setAside: flags.setAside, reopened, removed, peopleRemoved: peopleRemoved(current, removed), hash };
 }
 
 const plainVersion = ({ id, at, name }) => ({ id, at, ...(name ? { name } : {}) });
@@ -126,7 +126,7 @@ export async function previewBranchRestore(store, mapId, versionId, { nodeId, of
   return { mapId, revision: current.revision, version: plainVersion(version), node: idea(nodeId), hash: plan.hash,
     counts: { changed: plan.changes.changed.length, readded: plan.changes.readded.length, removed: plan.changes.removed.length, unchanged: plan.changes.unchanged,
       linksAdded: plan.links.added.length, linksRemoved: plan.links.removed.length, affected: plan.outsideAffected.length, flagged: plan.flagOutside.length,
-      questionsSetAside: plan.setAside, flaggedInside: plan.flagInside.length, reopened: plan.reopened.length, requestsRemoved: plan.requestsRemoved, discussionsRemoved: plan.discussionsRemoved },
+      questionsSetAside: plan.setAside, flaggedInside: plan.flagInside.length, reopened: plan.reopened.length, peopleRemoved: plan.peopleRemoved },
     nodes: items, offset: from, nextOffset,
     linksAdded: first(plan.links.added).map(link), linksRemoved: first(plan.links.removed).map(link),
     affected: first(plan.outsideAffected).map(idea), flagged: first(plan.flagOutside).map(idea), flaggedInside: first(plan.flagInside).map(idea), reopened: first(plan.reopened).map(idea),

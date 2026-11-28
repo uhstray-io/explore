@@ -16,14 +16,15 @@ export const requestsOn = (map, ids) => assignmentsOf(map).filter(item => ids.ha
 export const openAssignment = (map, nodeId) => assignmentsOf(map).find(item => item.nodeId === nodeId && isOpenAssignment(item)) ?? null;
 // A date in the card, as the reader's own short date; in a Markdown view (committed with the map), as YYYY-MM-DD.
 const day = (at, iso = false) => { const date = new Date(at); return Number.isNaN(date.getTime()) ? '' : ` · ${iso ? date.toISOString().slice(0, 10) : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`; };
-const byLine = event => (event.by?.name ? ` by ${event.by.name}` : '');
+const byLine = (event, name = String) => (event.by?.name ? ` by ${name(event.by.name)}` : '');
 // Each event in words, as the card's history lists it.
 export function eventLine(event) {
   const words = { requested: `Requested for ${event.to}${byLine(event)}`, taken: `Taken${byLine(event)}`, passed: `Passed on to ${event.to}${byLine(event)}`, done: `Marked done${byLine(event)}` };
   return `${words[event.type] ?? event.type}${day(event.at)}`;
 }
 // The request as it stands: "Requested for Ana by Ben · 4 Nov", from the latest request or pass.
-export const requestLine = (item, { iso = false } = {}) => { const last = [...item.events].reverse().find(event => event.type === 'requested' || event.type === 'passed'); return last ? `Requested for ${item.requestedFor}${byLine(last)}${day(last.at, iso)}` : `Requested for ${item.requestedFor}`; };
+// `name` makes each name literal where that matters (a Markdown view).
+export const requestLine = (item, { iso = false, name = String } = {}) => { const last = [...item.events].reverse().find(event => event.type === 'requested' || event.type === 'passed'); return last ? `Requested for ${name(item.requestedFor)}${byLine(last, name)}${day(last.at, iso)}` : `Requested for ${name(item.requestedFor)}`; };
 const passKey = itemId => `assignment-pass:${itemId}`; // Drafts belong to the request, so the next one starts empty.
 
 // The card above an idea's questions while someone is asked to look at it: the request, its note, who has taken it,

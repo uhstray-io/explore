@@ -99,7 +99,7 @@ test('the Assigned filter lists exactly the open requests; packets, briefs and m
   assert.ok(validateMap(bad).errors.some(error => error.at === 'assignments.items[0].status'));
   // The idea's Markdown view shows the open request and its note, as literal text, dated as a fixed day.
   const doc = await readFile(path.join(store.directory, map.id, 'nodes', `${branch.id}.md`), 'utf8');
-  assert.match(doc, /_Requested for Cy by Ben · \d{4}-\d{2}-\d{2}\._/); assert.match(doc, /> SECRET-NOTE again\./);
+  assert.match(doc, /_Requested for Cy by Ben · \d{4}-\d{2}-\d{2}\._\n\n```text\nSECRET-NOTE again\.\n```/);
 });
 
 test('restoring a version brings its assignments back with it', async () => {
@@ -233,8 +233,8 @@ test('Undo and restore name assignment changes; restarting or restoring a branch
   saved = await store.action(map.id, { expectedRevision: saved.revision, nodeId: cache.id, type: 'take-assignment', assignmentId: openAssignment(saved, cache.id).id }, { actor: ana });
   await assert.rejects(store.action(map.id, { expectedRevision: saved.revision, type: 'restore-branch', nodeId: branch.id, version: version.id, previewHash: earlier.hash }, { actor: ben }), /Preview the restore again/, 'a request taken since the preview changes what it removes');
   const preview = await previewBranchRestore(store, map.id, version.id, { nodeId: branch.id });
-  assert.deepEqual([preview.counts.requestsRemoved, preview.counts.discussionsRemoved], [1, 1]);
-  assert.match(branchRestoreHtml(preview, { esc }), /1 idea added since this version removed, with 1 open request to look at them and 1 open discussion/);
+  assert.deepEqual(preview.counts.peopleRemoved, { requests: 1, openRequests: 1, discussions: 1, openDiscussions: 1 });
+  assert.match(branchRestoreHtml(preview, { esc }), /1 idea added since this version removed, with 1 request to look at them and 1 discussion/);
   const restored = await store.action(map.id, { expectedRevision: saved.revision, type: 'restore-branch', nodeId: branch.id, version: version.id, previewHash: preview.hash }, { actor: ben });
   assert.equal(restored.nodes.some(node => node.id === cache.id), false);
   assert.equal(assignmentsOf(restored).some(item => item.nodeId === cache.id), false, 'its request went with it');
@@ -243,8 +243,8 @@ test('Undo and restore name assignment changes; restarting or restoring a branch
   assert.deepEqual(validateMap(restored).errors, []);
 });
 
-test('the Markdown view quotes a note line by line and keeps every name literal', () => {
+test('the Markdown view keeps a note whole in a fence, and every name literal', () => {
   const map = { assignments: { version: 1, items: [{ id: 'assignment-1', nodeId: 'node-a', requestedFor: 'Ana *bold*', note: 'Line one.\n\nLine _two_ <b>.', status: 'taken', takenBy: { name: 'Cy [link](x)' }, events: [{ at: '2026-11-04T10:00:00.000Z', type: 'requested', by: { name: 'Ben #1' }, to: 'Ana *bold*' }] }] } };
-  assert.deepEqual(assignmentLines(map, { id: 'node-a' }), ['', '_Requested for Ana \\*bold\\* by Ben \\#1 · 2026-11-04; taken by Cy \\[link\\](x)._', '', '> Line one.', '>', '> Line \\_two\\_ \\<b\\>.']);
+  assert.deepEqual(assignmentLines(map, { id: 'node-a' }), ['', '_Requested for Ana \\*bold\\* by Ben \\#1 · 2026-11-04; taken by Cy \\[link\\]\\(x\\)._', '', '```text', 'Line one.', '', 'Line _two_ <b>.', '```']);
   assert.deepEqual(assignmentLines(map, { id: 'node-b' }), []);
 });

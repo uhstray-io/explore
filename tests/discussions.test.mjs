@@ -10,7 +10,7 @@ import { compareVersion } from '../skills/explore/scripts/versions.mjs';
 import { previewRestart } from '../skills/explore/scripts/restart.mjs';
 import { discussionLines } from '../skills/explore/scripts/discussions.mjs';
 import { mapOverview, versionLabel, restoreSummary, restartPreviewHtml } from '../skills/explore/assets/workspace-view.js';
-import { discussionHtml, discussionRequest, discussionClick, openDiscussionsFilter, threadsOf, nodeThreads, discussionLimits } from '../skills/explore/assets/discussions.js';
+import { discussionHtml, discussionRequest, discussionClick, discussionFocus, openDiscussionsFilter, threadsOf, nodeThreads, discussionLimits } from '../skills/explore/assets/discussions.js';
 
 // Comment threads (H6, #35). Illustrative fixtures only, never ideas/.
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
@@ -66,6 +66,9 @@ test('threads and replies survive a restart; a resolved thread takes no reply un
   await assert.rejects(act({ type: 'resolve-discussion', threadId: thread.id }), /already resolved/);
   const reloaded = threadsOf(await new Store(store.directory).get(map.id))[0];
   assert.deepEqual([reloaded.status, reloaded.resolvedBy, reloaded.messages.map(message => [message.by?.name, message.text])], ['resolved', { name: 'Ana' }, [['Ben', 'Is this finding right?'], ['Ana', 'Yes, see the notes.']]]);
+  assert.ok(!Number.isNaN(Date.parse(reloaded.resolvedAt)), 'when it was resolved');
+  assert.match(contextExcerpt(saved, map.rootId, { section: 'discussion' }).excerpt, /^## thread-[a-f0-9]{8} \(resolved\)\n/);
+  assert.match(await readFile(path.join(store.directory, map.id, 'nodes', `${map.rootId}.md`), 'utf8'), /### Resolved, started \d{4}-\d{2}-\d{2}/);
   assert.ok(reloaded.messages.every(message => /^message-[a-f0-9]{8}$/.test(message.id) && !Number.isNaN(Date.parse(message.at))));
   saved = await act({ type: 'reopen-discussion', threadId: thread.id });
   assert.deepEqual([threadsOf(saved)[0].status, 'resolvedAt' in threadsOf(saved)[0], 'resolvedBy' in threadsOf(saved)[0]], ['open', false, false]);
@@ -73,8 +76,8 @@ test('threads and replies survive a restart; a resolved thread takes no reply un
   assert.equal('by' in threadsOf(saved)[0].messages.at(-1), false, 'no name, no by');
   await assert.rejects(act({ type: 'reopen-discussion', threadId: thread.id }), /already open/);
   await assert.rejects(act({ type: 'comment', threadId: 'thread-nope0000', text: 'Hi' }), error => error.status === 404);
-  const { branch } = await setup(); // A thread belongs to its idea: another idea cannot reply to it.
-  await assert.rejects(store.action(map.id, { expectedRevision: saved.revision, nodeId: saved.nodes.find(node => node.id !== map.rootId)?.id ?? branch.id, type: 'comment', threadId: thread.id, text: 'Hi' }, { actor: ben }), error => error.status === 404);
+  // A thread belongs to its idea: another idea cannot reply to it.
+  await assert.rejects(store.action(map.id, { expectedRevision: saved.revision, nodeId: saved.nodes.find(node => node.title === 'Storage').id, type: 'comment', threadId: thread.id, text: 'Hi' }, { actor: ben }), error => error.status === 404);
   assert.deepEqual(saved.history.filter(event => event.type.startsWith('discussion-') || event.type === 'commented').map(event => event.type), ['commented', 'commented', 'discussion-resolved', 'discussion-reopened', 'commented']);
 });
 
@@ -95,12 +98,16 @@ test('work packets and briefs carry no comment; read --section discussion return
 
 test('HTML and Markdown in a comment stay literal in the app and in the idea\'s Markdown view', async () => {
   const { store, map, act } = await setup();
-  await act({ type: 'comment', text: 'Look <img src=x onerror=alert(1)> & *this*\n\n# not a heading' }, { name: 'Ben <b>' });
+  const tricky = 'Look <img src=x onerror=alert(1)> & *this*\n\n# not a heading\nTitle\n===\n- item\n1. step\n~~strike~~ &copy; &lt;b&gt;\n```js\ncode\n```';
+  await act({ type: 'comment', text: tricky }, { name: 'Ben <b> & [x](y)' });
   const saved = await store.get(map.id), node = saved.nodes[0];
   const html = discussionHtml(saved, node, { esc, live: true });
-  assert.match(html, /<p class="discussion-meta">Ben &lt;b&gt; · [^<]+<\/p><p class="discussion-text">Look &lt;img src=x onerror=alert\(1\)&gt; &amp; \*this\*\n\n# not a heading<\/p>/);
+  assert.ok(html.includes(`<p class="discussion-text">${esc(tricky)}</p>`)); assert.match(html, /<p class="discussion-meta">Ben &lt;b&gt; &amp; \[x\]\(y\) · /);
   const doc = await readFile(path.join(store.directory, map.id, 'nodes', `${map.rootId}.md`), 'utf8');
-  assert.match(doc, /## Discussion \(not answers\)\n\n### Open, started \d{4}-\d{2}-\d{2}\n\n\*\*Ben \\<b\\>\*\*, \d{4}-\d{2}-\d{2}:\n\n> Look \\<img src=x onerror=alert\(1\)\\> & \\\*this\\\*\n>\n> \\# not a heading/);
+  const day = new Date().toISOString().slice(0, 10), fence = '````';
+  assert.ok(doc.includes('## Discussion (not answers)\n\n### Open, started ' + day + '\n\n**Ben \\<b\\> \\& \\[x\\]\\(y\\)**, ' + day + ':\n\n' + fence + 'text\n' + tricky + '\n' + fence + '\n'), 'every message whole, in a fence longer than any inside it; every name escaped');
+  assert.ok(doc.indexOf('## Discussion (not answers)') > doc.indexOf('## Questions and answers'), 'after the answers, never above them');
+  assert.equal(doc.trimEnd().endsWith(fence), true, 'the last section');
 });
 
 test('a limit too far is refused with a clear error, and nothing is saved', async () => {
@@ -136,6 +143,9 @@ test('a map without discussions loads unchanged; a block the views cannot read i
     ['a message that is not text', m => { m.discussions.threads[0].messages[0].text = 5; }, 'discussions.threads[0].messages[0].text'],
     ['an author without a name', m => { m.discussions.threads[0].messages[0].by = { name: [] }; }, 'discussions.threads[0].messages[0].by'],
     ['resolved by someone without a name', m => { m.discussions.threads[0].resolvedBy = 'Ana'; }, 'discussions.threads[0].resolvedBy'],
+    ['a thread id that is not text', m => { m.discussions.threads[0].id = 5; }, 'discussions.threads[0].id'],
+    ['an idea id that is not text', m => { m.discussions.threads[0].nodeId = ['x']; }, 'discussions.threads[0].nodeId'],
+    ['a message id that is not text', m => { m.discussions.threads[0].messages[0].id = {}; }, 'discussions.threads[0].messages[0].id'],
   ]) {
     const copy = structuredClone(saved); spoil(copy);
     assert.equal(readProblem(copy), 'invalid-map', name);
@@ -169,8 +179,11 @@ test('the section lists open threads first with a reply box each, resolved ones 
   const html = discussionHtml(map, node, { esc, live: true, drafts: { 'discussion-reply:thread-new': 'Half <typed>', 'discussion-new:node-a': 'New <one>' } });
   assert.ok(html.indexOf('Open one.') < html.indexOf('<details class="discussion-resolved"'), 'open first');
   assert.match(html, /<p class="discussion-meta">Someone · [^<]+<\/p><p class="discussion-text">Reply\.<\/p>/, 'no name: Someone');
-  assert.match(html, /<form class="discussion-reply" data-reply-form="thread-new" data-node-id="node-a">[\s\S]*data-draft="discussion-reply:thread-new">Half &lt;typed&gt;<\/textarea>[\s\S]*data-discussion-resolve="thread-new"/);
-  assert.match(html, /<details class="discussion-resolved" data-editor="discussion-resolved"><summary>Resolved \(1\)<\/summary><article class="discussion-thread resolved" data-thread="thread-old">[\s\S]*Resolved by Cy &lt;i&gt;\.[\s\S]*data-discussion-reopen="thread-old"/);
+  assert.match(html, /<form class="discussion-reply" data-reply-form="thread-new" data-node-id="node-a"><label for="reply-thread-new">Reply to Ana<\/label><textarea id="reply-thread-new" name="text" rows="2" maxlength="4000" required data-draft="discussion-reply:thread-new">Half &lt;typed&gt;<\/textarea>[\s\S]*data-discussion-action="resolve" data-thread="thread-new" data-node-id="node-a" aria-label="Resolve the discussion Ana started">Resolve<\/button>/);
+  assert.ok(html.includes('<h3 class="section-label" id="discussion-heading-node-a" tabindex="-1">Discussion</h3>') && discussionFocus({}, 'node-a') === '#discussion-heading-node-a', 'the heading Resolve focuses is there, and focusable');
+  assert.match(html, /<label for="discussion-text">Comment<\/label><textarea id="discussion-text" name="text" rows="3" maxlength="4000" required/);
+  assert.match(discussionHtml(map, { id: 'node-z' }, { esc, live: true }), /<details data-editor="discussion"><summary>Start a discussion<\/summary>/, 'an idea with no discussion yet can start one');
+  assert.match(html, /<details class="discussion-resolved" data-editor="discussion-resolved"><summary>Resolved \(1\)<\/summary><article class="discussion-thread resolved" data-thread="thread-old" aria-label="Resolved discussion Cy started">[\s\S]*Resolved by Cy &lt;i&gt;\.[\s\S]*data-discussion-action="reopen" data-thread="thread-old"/);
   assert.doesNotMatch(html, /data-reply-form="thread-old"|Elsewhere/, 'no reply to a resolved thread, and only this idea\'s threads');
   assert.match(html, /<details data-editor="discussion"><summary>Start a discussion<\/summary><form id="discussion-form" data-node-id="node-a">[\s\S]*data-draft="discussion-new:node-a">New &lt;one&gt;<\/textarea>/);
   const history = discussionHtml(map, node, { esc, live: false });
@@ -183,21 +196,24 @@ test('the section lists open threads first with a reply box each, resolved ones 
   const filter = groups.find(group => group.id === 'discussions');
   assert.equal(filter.label, 'Open discussions'); assert.deepEqual(filter.nodes.map(entry => entry.id), ['node-a', 'node-b'], 'an idea whose threads are all resolved is not listed');
   assert.match(filter.lines(filter.nodes[0])[0].text, /^1 open discussion; latest from Someone · /);
+  const busy = { discussions: { version: 1, threads: [{ id: 't1', nodeId: 'node-a', status: 'open', messages: [{ id: 'm1', at: '2026-11-04T09:00:00.000Z', by: { name: 'Early' }, text: 'a' }, { id: 'm2', at: '2026-11-04T12:00:00.000Z', by: { name: 'Late' }, text: 'b' }] }, { id: 't2', nodeId: 'node-a', status: 'open', messages: [{ id: 'm3', at: '2026-11-04T10:00:00.000Z', by: { name: 'Middle' }, text: 'c' }] }] } };
+  assert.match(openDiscussionsFilter(busy).lines({ id: 'node-a' })[0].text, /^2 open discussions; latest from Late · /, 'the newest message, whichever thread');
 });
 
 test('Resolve and Reopen act through the app and keep focus in the section', async () => {
   const calls = [], toasts = [], focused = []; let rendered = 0;
   const ctx = { act: async (...args) => { calls.push(args); return true; }, toast: message => toasts.push(message), renderDetail: force => { assert.equal(force, true); rendered++; } };
-  const click = dataset => discussionClick({ target: { closest: selector => { const name = selector.match(/^\[data-([a-z-]+)\]$/)[1].replace(/-([a-z])/g, (_, c) => c.toUpperCase()); return name in dataset ? { dataset, disabled: false } : null; } } }, ctx);
+  let button;
+  const click = dataset => discussionClick({ target: { closest: selector => { const name = selector.match(/^\[data-([a-z-]+)\]$/)[1].replace(/-([a-z])/g, (_, c) => c.toUpperCase()); return name in dataset ? (button = { dataset, disabled: false }) : null; } } }, ctx);
   globalThis.document = { querySelector: selector => ({ focus: () => focused.push(selector) }) };
   try {
-    assert.equal(await click({ discussionResolve: 'thread-1', nodeId: 'node-a' }), true);
+    assert.equal(await click({ discussionAction: 'resolve', thread: 'thread-1', nodeId: 'node-a' }), true); assert.equal(button.disabled, false, 'enabled again');
     assert.deepEqual(calls.at(-1), ['node-a', 'resolve-discussion', { threadId: 'thread-1' }]); assert.equal(focused.at(-1), '#detail #discussion-heading-node-a');
-    assert.equal(await click({ discussionReopen: 'thread-1', nodeId: 'node-a' }), true);
+    assert.equal(await click({ discussionAction: 'reopen', thread: 'thread-1', nodeId: 'node-a' }), true);
     assert.deepEqual(calls.at(-1), ['node-a', 'reopen-discussion', { threadId: 'thread-1' }]); assert.equal(focused.at(-1), '#detail [data-reply-form="thread-1"] textarea');
     assert.deepEqual(toasts, ['Resolved.', 'Reopened.']); assert.equal(rendered, 2);
     assert.equal(await click({ assignmentTake: 'a' }), false, 'other clicks are left alone');
-    await click({ discussionReopen: 't"]x', nodeId: 'node-a' });
+    await click({ discussionAction: 'reopen', thread: 't"]x', nodeId: 'node-a' });
     assert.equal(focused.at(-1), '#detail [data-reply-form="t\\"]x"] textarea', 'an odd ID from a pulled file is quoted, never a broken selector');
   } finally { delete globalThis.document; }
 });
@@ -211,9 +227,9 @@ test('Undo and restore name discussion changes; a restart drops threads on the i
   assert.match(restoreSummary({ counts, reopened: [] }, { undo: true }), /^Undoing changes discussions\. /);
   assert.match(restoreSummary({ counts: { ...counts, assignmentsChanged: 1, termsChanged: 1 }, reopened: [] }), /^Restoring changes the glossary, changes who is asked to look at branches and changes discussions\./);
   assert.equal((await store.versions.list(map.id)).versions[0].labels[0], 'commented');
-  assert.match(restartPreviewHtml({ deleteCount: 2, deleted: [], linksRemoved: 3, requestsRemoved: 1, discussionsRemoved: 2, superseded: [], flagged: [], checkpointName: 'c' }, { esc }), /Restarting deletes 2 ideas below this branch, with 3 links, 1 open request to look at them and 2 open discussions\./);
-  assert.match(restartPreviewHtml({ deleteCount: 2, deleted: [], linksRemoved: 0, requestsRemoved: 0, discussionsRemoved: 1, superseded: [], flagged: [], checkpointName: 'c' }, { esc }), /below this branch, with 1 open discussion\./);
-  assert.ok(previewRestart, 'restart drops are tested through a real restart in restart-branch.test.mjs');
+  const preview = removed => restartPreviewHtml({ deleteCount: 2, deleted: [], linksRemoved: 3, peopleRemoved: removed, superseded: [], flagged: [], checkpointName: 'c' }, { esc });
+  assert.match(preview({ requests: 1, openRequests: 1, discussions: 3, openDiscussions: 1 }), /Restarting deletes 2 ideas below this branch, with 3 links, 1 request to look at them and 3 discussions, 1 still open\./);
+  assert.match(preview({ requests: 2, openRequests: 0, discussions: 1, openDiscussions: 1 }), /with 3 links, 2 requests to look at them and 1 discussion\./, 'every one removed is counted, open or not');
   assert.deepEqual(discussionLines({ discussions: { version: 1, threads: [] } }, { id: 'x' }), []);
 });
 
