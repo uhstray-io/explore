@@ -1,7 +1,7 @@
 import { modes, goalMax } from '../assets/guidance.js';
 import { hypothesisOutcomes } from '../assets/hypothesis.js';
 import { stanceWords } from '../assets/stance.js';
-import { adrFolderProblem, recordPathParts } from './adr-files.mjs';
+import { adrFolderProblem, recordPathParts } from '../assets/adr-names.js';
 // Map validation (H1): the one place that decides what a map.json may contain. The Store reads every map
 // through decodeMap and readProblem, so it refuses exactly the problems marked `unreadable`; the validate
 // command reports all of them. Pure and dependency-free. Each problem has a code, a location such as
@@ -103,7 +103,7 @@ const adrStatusNames = ['proposed', 'accepted', 'deprecated', 'superseded'], isH
 const isAdrSource = source => isRecord(source) && isText(source.nodeId) && optionalText(source.questionId) && optionalText(source.answer) && (source.contentRevision === undefined || Number.isSafeInteger(source.contentRevision)) && (source.stale === undefined || source.stale === true);
 const isAdrRecord = record => isRecord(record) && isText(record.id) && Number.isSafeInteger(record.number) && isText(record.title) && !!recordPathParts(record.path) && isHash(record.sha256) && adrStatusNames.includes(record.status)
   && Array.isArray(record.statusHistory) && record.statusHistory.every(entry => isRecord(entry) && adrStatusNames.includes(entry.status) && isText(entry.at) && optionalText(entry.supersededBy))
-  && Array.isArray(record.sources) && record.sources.every(isAdrSource) && isText(record.proposalId) && ['itemId', 'supersedes', 'supersededBy'].every(key => optionalText(record[key]));
+  && Array.isArray(record.sources) && record.sources.every(isAdrSource) && isText(record.proposalId) && ['itemId', 'supersedes', 'supersededBy'].every(key => optionalText(record[key])) && (record.updates === undefined || (Array.isArray(record.updates) && record.updates.every(isText)));
 const isAdrSettings = value => isRecord(value) && (newer(value) || (value.version === 1 && !adrFolderProblem(value.directory) && (value.template === null || value.template === undefined
   || (isRecord(value.template) && isText(value.template.path) && isHash(value.template.sha256) && Array.isArray(value.template.headings) && value.template.headings.every(entry => isRecord(entry) && isText(entry.heading) && (entry.field === null || isText(entry.field)))))));
 // A block a newer Explore wrote: reported as that, so the map waits for it rather than being repaired or recovered.

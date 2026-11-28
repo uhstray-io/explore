@@ -10,7 +10,7 @@ import { chosenRecords, recordsPacket, citedRecords, editableReview, oneLine } f
 import { readBriefFile } from './project-brief.mjs';
 import { sha256, adrFolder, adrFolderProblem, adrTarget, nextNumber, exists, createRecordFile, readRecord, planRewrites, rewritePreview, commitRewrites } from './adr-files.mjs';
 import { ADR_DRAFT, maxAdrRecords, adrTitleMax, adrSectionMax, adrFileMax, renderAdr, adrFileText, adrSlug, adrToday } from '../assets/adr.js';
-import { ADR_QUESTIONS, ADR_UPDATE, adrSettingsOf, adrRecordsOf, savedRecord, draftSections, parseAdrTemplate, withStatus, adrReadiness } from '../assets/adr-process.js';
+import { ADR_QUESTIONS, ADR_UPDATE, adrSettingsOf, adrRecordsOf, savedRecord, draftSections, parseAdrTemplate, withStatus, adrReadiness, readinessSettings } from '../assets/adr-process.js';
 
 class AdrProblem extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
 const need = (condition, message, status) => { if (!condition) throw new AdrProblem(message, status); };
@@ -34,19 +34,22 @@ function validateAdr(result, { map, job }) {
   return { title, ...fields, refs: citedRecords(result.refs, job, fail) };
 }
 
+// The room the parts every typed packet shares take beside a job's own fields: its identity, with this map's title as
+// JSON will write it, and the margin job-types.mjs keeps.
+const sharedRoom = (map, type) => JSON.stringify({ mapId: map.id, mapTitle: map.title, mapRevision: 1e9, jobId: 'job-00000000', jobType: type, claimKey: 'k'.repeat(36) }).length + 800;
 // Gap questions read the accepted draft whole; one too long for a packet is refused before anything is queued.
 const questionsPacket = ({ map, job, budget }) => {
   const { item } = findItem(map, job.input), packet = { draft: item.text, resultFormat: { questions: 'at most 3 strings, each at most 400 characters; an empty list is fine' },
     instruction: 'Read this ADR draft. Ask at most three questions whose answers would fill real gaps in its reasoning: missing decision drivers, options never weighed, why alternatives were rejected, consequences, or when to revisit it. Ask only what the user can answer; an empty list never means the draft is ready. Never answer them yourself.' };
-  need(JSON.stringify(packet).length + 600 <= budget, 'This draft is too long to read for gaps in one packet. Shorten it, then ask again.', 409);
+  need(JSON.stringify(packet).length + sharedRoom(map, ADR_QUESTIONS) <= budget, 'This draft is too long to read for gaps in one packet. Shorten it, then ask again.', 409);
   return packet;
 };
 // An update reads the file as it is and the records that changed; a file too long for a packet is refused by name.
 const updatePacket = ({ map, job, budget }) => {
-  need(job.input.text.length + 2500 <= budget, `${recordOf(map, job.input.adrId).path} is too long to send for an update in one packet. Edit it by hand, or draft a successor.`, 409);
-  return recordsPacket({ map, selection: job.input.selection, budget, tooBig: 'The records that changed do not fit in one update beside the file.',
-    fields: { current: job.input.text, resultFormat: { markdown: `the whole revised record, at most ${adrFileMax} bytes`, refs: [{ nodeId: 'from records', questionId: 'for an answer' }] },
-      instruction: 'This ADR rests on records that changed since it was written; they are in records. Propose the whole record revised to fit them, keeping everything still true as written. Do no new research; never invent a reason. Cite the changed records you relied on in refs.' } });
+  const fields = { current: job.input.text, resultFormat: { markdown: `the whole revised record, at most ${adrFileMax} bytes`, refs: [{ nodeId: 'from records', questionId: 'for an answer' }] },
+    instruction: 'This ADR rests on records that changed since it was written; they are in records. Propose the whole record revised to fit them, keeping everything still true as written. Do no new research; never invent a reason. Cite the changed records you relied on in refs.' };
+  need(JSON.stringify(fields).length + sharedRoom(map, ADR_UPDATE) <= budget, `${recordOf(map, job.input.adrId).path} is too long to send for an update in one packet. Edit it by hand, or draft a successor.`, 409);
+  return recordsPacket({ map, selection: job.input.selection, budget, tooBig: 'The records that changed do not fit in one update beside the file.', fields });
 };
 
 export const adrJobTypes = {
@@ -119,9 +122,8 @@ export const adrJobTypes = {
     outdatedRecords,
     store: ({ map, job, result, makeId, at }) => {
       const record = adrRecordsOf(map).find(entry => entry.id === job.input.adrId); if (!record) return;
-      const template = adrSettingsOf(map).template;
       map.proposals = [...(map.proposals || []), { id: makeId('proposal'), jobId: job.id, type: ADR_UPDATE, createdAt: at, included: job.included || [],
-        items: [{ id: makeId('item'), title: record.title, adrId: record.id, refs: result.refs, text: result.markdown, review: 'unreviewed', ...(template ? { templateSha256: template.sha256 } : {}) }] }];
+        items: [{ id: makeId('item'), title: record.title, adrId: record.id, refs: result.refs, text: result.markdown, review: 'unreviewed' }] }];
     },
     ...editableReview({ name: 'The revised record', max: adrFileMax, bytes: true }),
   },
@@ -166,7 +168,7 @@ const sourceKey = source => `${source.nodeId}\n${source.questionId ?? ''}`;
 const refreshed = (sources, fresh) => [...(sources ?? []).map(source => fresh.find(other => sourceKey(other) === sourceKey(source)) ?? source), ...fresh.filter(other => !(sources ?? []).some(source => sourceKey(source) === sourceKey(other)))];
 // Readiness as the Store enforces it: no blocker may stand when a draft or update is saved or applied.
 function needReady(map, proposal, item) {
-  const { blockers } = adrReadiness(map, { proposal, item }, { outdated: outdatedRecords(map, proposal) });
+  const { blockers } = adrReadiness(map, { proposal, item }, { settings: readinessSettings(map, proposal, item), outdated: outdatedRecords(map, proposal) });
   need(!blockers.length, `Before you can save: ${blockers.map(blocker => blocker.text).join(' ')}`, 409);
 }
 const fourDigits = (map, id) => String(adrRecordsOf(map).find(record => record.id === id)?.number ?? 0).padStart(4, '0');
@@ -186,7 +188,7 @@ function statusChanges(map, { adrId, status }) {
 function updateChange(map, input) {
   const { proposal, item } = findItem(map, input, [ADR_UPDATE]), record = recordOf(map, item.adrId);
   need(item.review === 'accepted', 'Accept the update before applying it.', 409);
-  need(!item.file, 'This update was already applied.', 409);
+  need(!(record.updates ?? []).includes(item.id), 'This update was already applied.', 409);
   need(record.status === 'proposed', 'Only a Proposed ADR is updated in place; save the update as a successor instead.', 409);
   needReady(map, proposal, item);
   return { proposal, item, record, after: () => adrFileText(item.text, adrToday()) };
@@ -258,8 +260,7 @@ export const adrActions = {
     need(typeof input.sha256 === 'string', 'Preview the update first.');
     const change = updateChange(map, input), plan = await planRewrites(file.workspace, [change]);
     const undo = await commitRewrites(file.workspace, plan, input.sha256);
-    Object.assign(keptRecord(map, change.record), { sha256: sha256(plan.files[0].after), sources: refreshed(change.record.sources, sourcesFrom(map, change.proposal.included)) });
-    change.item.file = { path: change.record.path, sha256: sha256(plan.files[0].after), savedAt: new Date().toISOString() };
+    Object.assign(keptRecord(map, change.record), { sha256: sha256(plan.files[0].after), sources: refreshed(change.record.sources, sourcesFrom(map, change.proposal.included)), updates: [...(change.record.updates ?? []), change.item.id] });
     store.event(map, 'adr-updated', null, change.record.path);
     return undo;
   } },

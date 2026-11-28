@@ -257,3 +257,19 @@ test('Draft again waits for an answer to a gap question', () => {
   map.proposals[0].items[0].gapQuestions[0].answer = 'Because.';
   assert.match(adrDialogHtml({ map, esc, listening: false }), /data-adr-redraft/);
 });
+
+test('a saved update is no longer pending, history shows checkboxes disabled, and every source label is escaped', () => {
+  const map = baseMap();
+  map.nodes[0].questions[0].text = 'How <often>?';
+  map.proposals.push({ id: 'proposal-u', type: ADR_UPDATE, items: [{ id: 'item-u', title: 'Sync <daily>', adrId: 'adr-1', text: '# T', review: 'accepted' }] });
+  map.adrs[0].status = 'accepted'; map.adrChanges = { 'adr-1': [{ nodeId: 'root', questionId: 'q-1' }] };
+  assert.match(adrDialogHtml({ map, esc, listening: false }), /Update to 0001[\s\S]*Before you can save:[\s\S]*Save as a successor/, 'saved as a successor only once ready');
+  assert.doesNotMatch(adrDialogHtml({ map, esc, listening: false }), /data-adr-propose/, 'an update already waiting');
+  assert.match(adrDialogHtml({ map: { ...map, proposals: [] }, esc, listening: false }), /data-adr-propose="adr-1"/, 'none waiting: offered');
+  map.adrs.push(record({ id: 'adr-2', number: 2, path: 'docs/adr/0002-sync.md', proposalId: 'proposal-u', itemId: 'item-u', supersedes: 'adr-1' }));
+  const html = adrDialogHtml({ map, esc, listening: false });
+  assert.doesNotMatch(html, /Update to 0001/, 'saved as a successor: no longer pending');
+  assert.match(html, /<li>How &lt;often&gt;\? <button/, 'escaped');
+  const drafted = withDraft(baseMap(), { refs: [{ nodeId: 'root' }] });
+  assert.match(adrDialogHtml({ map: drafted, esc, listening: false, live: false }), /<input type="checkbox" data-adr-ack="[^"]*" disabled>/);
+});

@@ -3,7 +3,7 @@
 // folder and template, and a new draft's choices. In history, read-only.
 import { draftsOf, draftStatusHtml, draftReviewHtml, draftAskHtml, readsWords } from './record-drafts.js';
 import { ADR_DRAFT, maxAdrRecords, adrTitleMax, adrName, adrPath } from './adr.js';
-import { ADR_QUESTIONS, ADR_UPDATE, adrSettingsOf, adrRecordsOf, adrReadiness, savedRecord, draftSections } from './adr-process.js';
+import { ADR_QUESTIONS, ADR_UPDATE, adrSettingsOf, adrRecordsOf, adrReadiness, savedRecord, draftSections, readinessSettings } from './adr-process.js';
 
 const four = value => String(value).padStart(4, '0');
 const statusWord = status => status[0].toUpperCase() + status.slice(1);
@@ -28,7 +28,7 @@ export function adrPathNote({ number, slug, free, directory = 'docs/adr' }) {
 // Readiness before Save (F6): blockers keep Save disabled; each advisory is acknowledged before Save. Both link to the
 // idea they are about. `ready` says whether Save may be pressed. The Store refuses a save while a blocker stands, too.
 export function readinessHtml(map, entry, { esc, live, acknowledged = [] }) {
-  const { blockers, advisories } = adrReadiness(map, entry, { outdated: entry.proposal.changed ?? [] });
+  const { blockers, advisories } = adrReadiness(map, entry, { settings: readinessSettings(map, entry.proposal, entry.item), outdated: entry.proposal.changed ?? [] });
   const ack = advisory => acknowledged.includes(advisoryKey(entry.item.id, advisory));
   const blocked = blockers.length ? `<div class="state-note warning"><p>Before you can save:</p><ul class="adr-checks">${blockers.map(item => `<li>${esc(item.text)}${showIdea(map, esc, item.nodeId)}</li>`).join('')}</ul></div>` : '';
   const advised = advisories.length ? `<div class="state-note"><p>Check these before you save:</p><ul class="adr-checks">${advisories.map(item => `<li><label class="tools-choice"><input type="checkbox" data-adr-ack="${esc(advisoryKey(entry.item.id, item))}"${ack(item) ? ' checked' : ''}${live ? '' : ' disabled'}> ${esc(item.text)}</label>${showIdea(map, esc, item.nodeId)}</li>`).join('')}</ul></div>` : '';
@@ -64,7 +64,7 @@ function rewriteHtml(rewrite, { esc, verb, note }) {
 
 // Every saved ADR: its number, title, status and file; "Sources changed" (worked out by the server, `map.adrChanges`);
 // its sources, each showing its idea; Accept, Deprecate, Draft a successor and Propose an update.
-function recordsHtml(map, { esc, live, rewrite, updating }) {
+function recordsHtml(map, { esc, live, rewrite, updating, waiting }) {
   const records = adrRecordsOf(map), changes = map.adrChanges ?? {};
   if (!records.length) return '';
   const byId = new Map(records.map(record => [record.id, record]));
@@ -74,7 +74,7 @@ function recordsHtml(map, { esc, live, rewrite, updating }) {
     const sources = (record.sources ?? []).map(source => `<li>${esc(sourceLabel(map, source))}${changed.some(other => sameSource(other, source)) ? ' <span class="warning">(changed)</span>' : ''}${showIdea(map, esc, source.nodeId, 'Show')}</li>`).join('');
     const canChange = live && !open && (record.status === 'proposed' || record.status === 'accepted');
     const buttons = !canChange ? '' : `<div class="brief-actions">${record.status === 'proposed' ? `<button type="button" class="secondary" data-adr-status="accepted" data-adr-record="${id}">Accept</button>` : `<button type="button" class="secondary" data-adr-successor="${id}">Draft a successor</button>`}`
-      + `<button type="button" class="text-button" data-adr-status="deprecated" data-adr-record="${id}">Deprecate</button>${changed.length && !updating ? `<button type="button" class="secondary" data-adr-propose="${id}">Propose an update</button>` : ''}</div>`;
+      + `<button type="button" class="text-button" data-adr-status="deprecated" data-adr-record="${id}">Deprecate</button>${changed.length && !updating && !waiting.has(record.id) ? `<button type="button" class="secondary" data-adr-propose="${id}">Propose an update</button>` : ''}</div>`;
     const preview = open ? rewriteHtml(rewrite, { esc, verb: rewrite.status === 'accepted' ? 'Accept' : 'Deprecate', note: `Only the Status line and the status history change${rewrite.files.length > 1 ? `, here and in ${esc(rewrite.files.slice(1).map(file => file.path).join(', '))}, which it supersedes` : ''}.` }) : '';
     return `<li class="adr-record" id="adr-record-${id}"><p class="adr-title"><strong>${four(record.number)} ${esc(record.title)}</strong> · <span class="adr-status">${statusWord(record.status)}</span>${relation ? ` · ${relation}` : ''}</p><p class="form-note"><code>${esc(record.path)}</code></p>`
       + (changed.length ? `<p class="state-note warning">Sources changed: ${changed.length === 1 ? 'a record this rests on has' : `${changed.length} records this rests on have`} changed since it was saved. Nothing is asked of your agent until you propose an update.</p>` : '')
@@ -127,7 +127,9 @@ export function adrDialogHtml({ map, esc, listening, live = true, chosen = [], p
     return `<li class="adr-item" id="adr-item-${esc(item.id)}"><p class="adr-title"><strong>${esc(item.title)}</strong>${earlier ? ` · supersedes ${four(earlier.number)}` : ''}</p>${readiness.html}${saved ? '' : gapsHtml(entry, { esc, live, gapAnswers, asking: !!gaps.pending })}${body}</li>`;
   }).join('');
   // Accepted updates not yet applied: in place for a Proposed record (after a preview), or saved as its successor.
-  const pendingUpdates = updates.items.filter(entry => entry.item.review === 'accepted' && !entry.item.file && !savedRecord(map, entry.proposal, entry.item)).map(entry => {
+  const applied = entry => !!records.find(record => record.id === entry.item.adrId)?.updates?.includes(entry.item.id) || !!savedRecord(map, entry.proposal, entry.item);
+  const waiting = new Set(updates.items.filter(entry => entry.item.review === 'unreviewed' || (entry.item.review === 'accepted' && !applied(entry))).map(entry => entry.item.adrId)); // An update already proposed.
+  const pendingUpdates = updates.items.filter(entry => entry.item.review === 'accepted' && !applied(entry)).map(entry => {
     const { proposal, item } = entry, record = records.find(other => other.id === item.adrId), open = live && rewrite?.kind === 'update' && rewrite.itemId === item.id;
     let body = '';
     if (record?.status === 'accepted') { const { readiness, body: saving } = saveable(entry, 'Save as a successor'); body = readiness.html + saving; }
@@ -142,5 +144,5 @@ export function adrDialogHtml({ map, esc, listening, live = true, chosen = [], p
     reads: picked => `<p class="form-note" id="adr-preview">Your agent will read ${readsWords(picked)}, and draft from those alone. Nothing is written to your project until you save the accepted record.</p>`,
     empty: 'Answer some questions or explore an idea first: a record is drafted from saved answers and findings.' });
   return status + review + (accepted ? `<h3 class="section-label">Accepted drafts</h3><ul class="adr-items">${accepted}</ul>` : '') + (pendingUpdates ? `<h3 class="section-label">Accepted updates</h3><ul class="adr-items">${pendingUpdates}</ul>` : '')
-    + recordsHtml(map, { esc, live, rewrite, updating: busy }) + ask + settingsHtml(map, { esc, live, settings });
+    + recordsHtml(map, { esc, live, rewrite, updating: busy, waiting }) + ask + settingsHtml(map, { esc, live, settings });
 }

@@ -9,7 +9,8 @@ import { createHash } from 'node:crypto';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { includedRecords } from '../skills/explore/scripts/map-jobs.mjs';
 import { changedSources } from '../skills/explore/scripts/adr.mjs';
-import { planRewrites, createRecordFile } from '../skills/explore/scripts/adr-files.mjs';
+import { planRewrites, createRecordFile, commitRewrites } from '../skills/explore/scripts/adr-files.mjs';
+import { adrSettingsOf as adrSettingsOfMap } from '../skills/explore/assets/adr-process.js';
 import { publicMap } from '../skills/explore/scripts/store.mjs';
 import { readProblem } from '../skills/explore/scripts/map-validation.mjs';
 import { mergeMaps } from '../skills/explore/scripts/merge.mjs';
@@ -400,7 +401,7 @@ test('an update is applied only as previewed, only once accepted, only through t
   } finally { await w.app.close(); }
 });
 
-test('the Store refuses a save while a blocker stands, saves each draft once, and Undo goes past what changed a file', async () => {
+test('the Store refuses a save while a blocker stands, saves each draft once, and Undo never reaches past a change to a file', async () => {
   const w = await workspaceWithServer({ finish: false });
   try {
     const drafted = await w.draft();
@@ -413,7 +414,9 @@ test('the Store refuses a save while a blocker stands, saves each draft once, an
     await w.act({ type: 'restore-version', version: versions[versions.indexOf(before) + 1].id, undo: true }); // The draft forgets it was saved.
     await assert.rejects(w.call('adr-file', { proposalId: proposal.id, itemId: proposal.items[0].id, path: 'docs/decisions/0009-again.md', sha256: 'x' }), new RegExp(`already saved to ${record.path}`), 'the record still says so');
     const labels = labels => ({ id: labels.join(), author: 'Ana', labels });
-    assert.deepEqual(undoTarget([labels(['adr-accepted']), labels(['adr-saved']), labels(['answered']), labels(['created'])], 'Ana').undoing.labels, ['answered'], 'Undo goes past changes to files');
+    assert.equal(undoTarget([labels(['adr-accepted']), labels(['adr-saved']), labels(['answered']), labels(['created'])], 'Ana'), null, 'nothing to undo while the newest change wrote a file');
+    assert.deepEqual(undoTarget([labels(['answered']), labels(['adr-accepted']), labels(['created'])], 'Ana').undoing.labels, ['answered'], 'a later change can still be undone, back to the file change');
+    assert.equal(undoTarget([{ id: 'theirs', author: 'Ben', labels: ['adr-saved'] }, labels(['answered']), labels(['created'])], 'Ana'), null, 'nor past someone else\'s');
   } finally { await w.app.close(); }
 });
 
@@ -460,5 +463,118 @@ test('a merge keeps decision records and settings, malformed ones make the map u
     }
     const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
     assert.doesNotMatch(adrDialogHtml({ map: publicMap(map), esc, listening: false }).match(/Records are saved to[^<]*<code>[^<]*<\/code>, in the sections of[\s\S]*?<\/p>/)[0], /Status/, 'Status goes in the header, not among the sections');
+  } finally { await w.app.close(); }
+});
+
+const revised = decision => `# Sync hourly\n\nStatus: Proposed\n\n## Context\n\nField teams.\n\n## Decision\n\n${decision}\n\n## Consequences\n\nMore battery.\n`;
+// Proposes an update to `record` from the changed answer and has the agent deliver `markdown`; resolves the accepted update.
+async function proposed(w, record, markdown) {
+  await w.act({ type: 'request-map-job', jobType: 'adr-update', adrId: record.id });
+  const run = await w.store.claim('agent', w.mapId), map = await w.store.complete(w.mapId, run.jobId, run.claimKey, { markdown, refs: [{ nodeId: w.rootId, questionId: w.questions[0].id }] });
+  const update = map.proposals.at(-1);
+  await w.act({ type: 'review-proposal', proposalId: update.id, itemId: update.items[0].id, decision: 'accepted' });
+  return { proposalId: update.id, itemId: update.items[0].id };
+}
+
+test('an update is checked against its own headings, not the template set since, and an applied one is recorded so it never applies twice', async () => {
+  const w = await workspaceWithServer({ finish: false });
+  try {
+    const record = await w.save(await w.draft({ selection: [{ nodeId: w.rootId, questionId: w.questions[0].id }, { nodeId: w.rootId, questionId: w.questions[1].id }] })); // In Explore's own sections, from two answers.
+    await w.act({ type: 'set-adr-settings', directory: 'docs/adr', templatePath: 'docs/templates/adr.md' }); // MADR, set later.
+    await w.act({ type: 'change-answer', nodeId: w.rootId, questionId: w.questions[0].id, answer: 'Every hour.', rerun: false });
+    const empty = await proposed(w, record, revised('Not recorded.'));
+    await assert.rejects(w.call(`adr-file?proposal=${empty.proposalId}&item=${empty.itemId}`), /Before you can save: The Decision section is empty\./, 'its own required section, empty');
+    await w.act({ type: 'change-answer', nodeId: w.rootId, questionId: w.questions[0].id, answer: 'Every two hours.', rerun: false });
+    const update = await proposed(w, record, revised('Sync every hour.'));
+    const preview = await w.call(`adr-file?proposal=${update.proposalId}&item=${update.itemId}`);
+    assert.equal(preview.rewrite, true, 'no blocker from the template\'s headings, nor from the template changing');
+    let map = await w.call('adr-update', { ...update, sha256: preview.sha256 });
+    assert.deepEqual(map.adrs[0].updates, [update.itemId]);
+    // Applying changed nothing a restore takes back: the record alone says the update was applied, so it never applies twice.
+    await assert.rejects(w.call('adr-update', { ...update, sha256: preview.sha256 }), /already applied/);
+    await w.status(record.id, 'accepted');
+    await w.act({ type: 'change-answer', nodeId: w.rootId, questionId: w.questions[0].id, answer: 'Every three hours.', rerun: false });
+    const later = await proposed(w, record, revised('Sync every three hours.'));
+    const successor = await w.save({ proposal: { id: later.proposalId }, item: { id: later.itemId } });
+    assert.deepEqual(successor.sources.map(source => source.questionId).sort(), [w.questions[0].id, w.questions[1].id].sort(), 'a successor keeps the source the update did not read');
+  } finally { await w.app.close(); }
+});
+
+test('a rewrite checks each file again as it writes, puts back what it wrote when a later file fails, and its preview covers every file', async () => {
+  const w = await workspaceWithServer();
+  try {
+    const first = await w.save(await w.draft()), second = await w.save(await w.draft({ titleHint: 'Second' }));
+    const records = (await w.store.get(w.mapId)).adrs, [a, b] = [records.find(record => record.id === first.id), records.find(record => record.id === second.id)];
+    const plan = await planRewrites(w.workspace, [{ record: a, after: text => `${text}\nA.\n` }, { record: b, after: text => `${text}\nB.\n` }]);
+    await assert.rejects(commitRewrites(w.workspace, plan, createHash('sha256').update(JSON.stringify([[a.path, plan.files[0].after]]), 'utf8').digest('hex')), /changed since you previewed/, 'the hash covers the second file too');
+    const [aBefore, bByHand] = [await w.file(a.path), `${await w.file(b.path)}\nEdited meanwhile.\n`];
+    await writeFile(path.join(w.workspace, b.path), bByHand); // After the plan, before the commit.
+    await assert.rejects(commitRewrites(w.workspace, plan, plan.sha256), /changed while Explore wrote it/);
+    assert.deepEqual([await w.file(a.path), await w.file(b.path)], [aBefore, bByHand], 'the first file is put back; the second is as its editor left it');
+    await writeFile(path.join(w.workspace, a.path), 'x'.repeat(64 * 1024 + 1));
+    await assert.rejects(w.call(`adr-status?adr=${a.id}&status=accepted`), /larger than a decision record can be/);
+  } finally { await w.app.close(); }
+});
+
+test('status rules hold through the routes: once per status, a predecessor superseded once, records made real for F5 saves, and a template needs headings', async () => {
+  const w = await workspaceWithServer();
+  try {
+    const first = await w.save(await w.draft());
+    await w.status(first.id, 'accepted');
+    await assert.rejects(w.call(`adr-status?adr=${first.id}&status=accepted`), /already accepted/);
+    const next = await w.save(await w.draft({ supersedes: first.id, titleHint: 'Second' }));
+    await w.status(next.id, 'accepted');
+    const third = await w.save(await w.draft({ supersedes: first.id, titleHint: 'Third' }));
+    assert.deepEqual((await w.call(`adr-status?adr=${third.id}&status=accepted`)).files.map(entry => entry.path), [third.path], 'a predecessor already superseded is left as it is');
+    // An F5 save made before records existed: accepting it makes its record real.
+    const mapFile = w.store.file(w.mapId), saved = JSON.parse(await readFile(mapFile, 'utf8')), legacy = saved.adrs.find(record => record.id === third.id);
+    saved.adrs = saved.adrs.filter(record => record !== legacy); await writeFile(mapFile, JSON.stringify(saved, null, 2));
+    const derived = (await w.store.get(w.mapId)).proposals && (await import('../skills/explore/assets/adr-process.js')).adrRecordsOf(await w.store.get(w.mapId)).find(record => record.derived);
+    assert.ok(derived, 'derived on read');
+    await w.status(derived.id, 'deprecated');
+    assert.ok((await w.store.get(w.mapId)).adrs.some(record => record.id === derived.id && record.status === 'deprecated'), 'kept as a real record');
+    await writeFile(path.join(w.workspace, 'docs', 'templates', 'plain.md'), '# Title\n\nJust text, no sections.\n');
+    await assert.rejects(w.act({ type: 'set-adr-settings', directory: 'docs/adr', templatePath: 'docs/templates/plain.md' }), /no ## headings/);
+    await w.act({ type: 'set-adr-settings', directory: 'docs/decisions' });
+    const { versions } = await w.store.versions.list(w.mapId);
+    await w.act({ type: 'restore-version', version: versions[1].id, undo: true });
+    assert.equal(adrSettingsOfMap(await w.store.get(w.mapId)).directory, 'docs/adr', 'Undo takes the settings back');
+  } finally { await w.app.close(); }
+});
+
+test('an update of a file with many marks that JSON escapes is refused by the file\'s name before anything is queued', async () => {
+  const w = await workspaceWithServer({ finish: false });
+  try {
+    const ref = { nodeId: w.rootId, questionId: w.questions[0].id };
+    await w.act({ type: 'request-map-job', jobType: ADR_DRAFT, selection: [ref], titleHint: 'Quotes' });
+    const run = await w.store.claim('agent', w.mapId), done = await w.store.complete(w.mapId, run.jobId, run.claimKey, { title: 'Quotes', context: 'C.', decision: 'D.', consequences: 'E.', refs: [ref] });
+    const proposal = done.proposals.at(-1), item = proposal.items[0];
+    await w.act({ type: 'review-proposal', proposalId: proposal.id, itemId: item.id, decision: 'accepted', text: `# Quotes\n\n## Context\n\n${'\"'.repeat(7000)}\n\n## Decision\n\nD\n\n## Consequences\n\nE\n` });
+    const record = await w.save({ proposal, item });
+    await w.act({ type: 'change-answer', nodeId: w.rootId, questionId: w.questions[0].id, answer: 'Every hour.', rerun: false });
+    const jobs = (await w.store.get(w.mapId)).jobs.length;
+    await assert.rejects(w.act({ type: 'request-map-job', jobType: 'adr-update', adrId: record.id }), new RegExp(`${record.path} is too long to send for an update`));
+    assert.equal((await w.store.get(w.mapId)).jobs.length, jobs);
+  } finally { await w.app.close(); }
+});
+
+test('readiness advises on findings not yet accepted and on an Assumption, and the footer uses the user\'s own day', () => {
+  const map = { nodes: [{ id: 'a', title: 'Sync', reviewState: 'unreviewed', questions: [{ id: 'q', text: 'How often?', answer: 'Daily.', answerState: 'assumption' }] }] };
+  const { advisories } = adrReadiness(map, { proposal: { included: [{ nodeId: 'a' }, { nodeId: 'a', questionId: 'q' }] }, item: { text: '## Context\n\nX\n\n## Decision\n\nY\n\n## Consequences\n\nZ\n', refs: [{ nodeId: 'a', questionId: 'q' }] } }, { settings: { template: null } });
+  assert.deepEqual(advisories.map(entry => entry.text), ['The findings of “Sync” are not accepted.', 'Your answer to “How often?” is an Assumption.']);
+  const history = [{ status: 'proposed', at: '2026-11-01T00:30:00.000Z' }, { status: 'accepted', at: '2026-11-01T23:30:00.000Z' }];
+  assert.match(withStatus('# T\n\nStatus: Proposed\n', history), new RegExp(`- ${adrToday(new Date(history[0].at))}: Proposed\\n- ${adrToday(new Date(history[1].at))}: Accepted\\n$`), 'near midnight, the day where the user is');
+});
+
+test('records and settings with a malformed revision, flag, template hash or draft are unreadable', async () => {
+  const w = await workspaceWithServer();
+  try {
+    await w.act({ type: 'set-adr-settings', directory: 'docs/adr', templatePath: 'docs/templates/adr.md' });
+    await w.save(await w.draft());
+    const map = await w.store.get(w.mapId);
+    for (const [why, spoil] of [['a revision that is not a number', m => { m.adrs[0].sources[0].contentRevision = 'x'; }], ['a flag that is not true', m => { m.adrs[0].sources[0].stale = false; }], ['a template hash that is not one', m => { m.adr.template.sha256 = 'x'; }], ['no draft', m => { delete m.adrs[0].proposalId; }], ['applied updates that are not ids', m => { m.adrs[0].updates = [5]; }]]) {
+      const copy = structuredClone(map); spoil(copy);
+      assert.equal(readProblem(copy), 'invalid-map', why);
+    }
   } finally { await w.app.close(); }
 });

@@ -1,31 +1,17 @@
-// Decision record files (F5, F6): where they may live, and the only ways Explore reads, creates and rewrites them. A
-// folder or path can come from map.json, which a collaborator may have written, so each is checked where it is used,
-// and map validation uses the same rules. Explore writes into the user's project nowhere else, and never runs Git.
+// Decision record files (F5, F6): the only ways Explore reads, creates and rewrites them. A folder or path can come from
+// map.json, which a collaborator may have written, so each is checked where it is used, by the rules in adr-names.js
+// that map validation uses too. Explore writes into the user's project nowhere else, and never runs Git.
 import { createHash } from 'node:crypto';
-import { lstat, mkdir, open, readdir, realpath, unlink } from 'node:fs/promises';
+import { lstat, mkdir, open, readdir, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { atomicWrite } from './files.mjs';
-import { runtimeFolders } from './server-lock.mjs';
-import { adrName, adrFileMax } from '../assets/adr-names.js';
+import { findWorkspaceFile, readFound } from './workspace-files.mjs';
+import { adrName, adrFileMax, adrFolderProblem, recordPathParts } from '../assets/adr-names.js';
 
 class AdrFileProblem extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
 const need = (condition, message, status) => { if (!condition) throw new AdrFileProblem(message, status); };
 export const sha256 = text => createHash('sha256').update(text, 'utf8').digest('hex');
-
-// Why a folder cannot hold decision records, or null: plain names relative to the workspace, never Explore's runtime
-// (under either name), Git's folder or ideas/, however their names are cased or end.
-const neverHere = new Set([...runtimeFolders, '.git']);
-export function adrFolderProblem(directory) {
-  if (typeof directory !== 'string' || directory.length > 120 || !/^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/.test(directory) || directory.split('/').some(part => part === '.' || part === '..')) return 'Name a folder inside the workspace, such as docs/adr.';
-  const own = directory.split('/').some((part, i) => { const name = part.toLowerCase().replace(/[. ]+$/, ''); return neverHere.has(name) || (i === 0 && name === 'ideas'); });
-  return own ? 'Decision records live outside Explore\'s own folders and Git\'s.' : null;
-}
-// A recorded ADR's path as its folder and file name, or null when it is not NNNN-name.md directly in a folder an ADR may live in.
-export function recordPathParts(relative) {
-  if (typeof relative !== 'string') return null;
-  const directory = relative.split('/').slice(0, -1).join('/'), name = adrName(relative, directory);
-  return name && !adrFolderProblem(directory) ? { directory, name } : null;
-}
+export { adrFolderProblem };
 
 // The ADR folder: one an ADR may live in, plain folders all the way, never through a link. Resolves its full path.
 const plainKinds = (workspace, directory) => { const parts = directory.split('/'); return Promise.all(parts.map((part, i) => lstat(path.join(workspace, ...parts.slice(0, i + 1))).then(info => (info.isDirectory() && !info.isSymbolicLink() ? 'plain' : 'other'), () => 'missing'))); };
@@ -66,26 +52,19 @@ export async function createRecordFile(workspace, directory, relative, bytes) {
   return takeBack;
 }
 
-// A recorded file as it is now: at a path a save could have used, inside the workspace even after resolving links, a
-// plain file with a single name, read through one handle that is checked to be that file, and no larger than a record.
+// A recorded file as it is now, found and read by the shared recipe (workspace-files.mjs): at a path a save could have
+// used, through plain folders, the file itself no link, inside the workspace after resolving links, one name only, the
+// very file found, and no larger than a record.
 export async function readRecord(workspace, record) {
-  const parts = recordPathParts(record.path);
-  need(parts, `${String(record.path).slice(0, 120)} is not where Explore saves decision records, so it is never read or changed.`, 409);
-  const full = path.join(await adrFolder(workspace, parts.directory), parts.name), info = await lstat(full, { bigint: true }).catch(() => null);
-  need(info?.isFile() && !info.isSymbolicLink(), `${record.path} is not there any more; nothing was written.`, 409);
-  need(info.nlink === 1n, `${record.path} has more than one name on disk (a hard link), so Explore never changes it.`, 409);
-  const root = await realpath(workspace), real = await realpath(full), relative = path.relative(root, real);
-  need(!relative.startsWith('..') && !path.isAbsolute(relative) && recordPathParts(relative.split(path.sep).join('/')), `${record.path} leads outside the decision record folders, so it is never read or changed.`, 409);
-  const handle = await open(full, 'r');
-  try {
-    const now = await handle.stat({ bigint: true });
-    need(now.ino === info.ino && now.dev === info.dev, `${record.path} changed while Explore read it. Try again.`, 409);
-    const buffer = Buffer.alloc(adrFileMax + 1);
-    let length = 0;
-    for (let read = 1; read && length < buffer.length; length += read) ({ bytesRead: read } = await handle.read(buffer, length, buffer.length - length, length));
-    need(length <= adrFileMax, `${record.path} is larger than a decision record can be.`, 409);
-    return { full, text: buffer.subarray(0, length).toString('utf8') };
-  } finally { await handle.close(); }
+  const named = String(record.path).slice(0, 120), elsewhere = `${named} is not where Explore saves decision records, so it is never read or changed.`;
+  const parts = recordPathParts(record.path); need(parts, elsewhere, 409);
+  await adrFolder(workspace, parts.directory);
+  const away = `${named} leads outside the decision record folders, so it is never read or changed.`, gone = `${named} is not there any more; nothing was written.`;
+  const options = { problem: relative => (recordPathParts(relative) ? null : elsewhere), maxBytes: adrFileMax, noLinks: true, fail: message => need(false, message, 409),
+    words: { refused: why => why, outside: elsewhere, missing: gone, linkOutside: away, linkRefused: away, notFile: gone, hardLink: `${named} has more than one name on disk (a hard link), so Explore never changes it.`,
+      tooLarge: `${named} is larger than a decision record can be.`, changed: `${named} changed while Explore read it. Try again.` } };
+  const found = await findWorkspaceFile(workspace, record.path, options);
+  return { full: found.real, text: (await readFound(found, options)).toString('utf8') };
 }
 
 // What rewriting recorded files would do (a status change, or an update applied in place): each file now and after,
@@ -98,20 +77,32 @@ export async function planRewrites(workspace, changes) {
 }
 // The plan as the app previews it.
 export const rewritePreview = plan => ({ rewrite: true, files: plan.files.map(({ path: relative, before, after, edited }) => ({ path: relative, before, after, edited })), sha256: plan.sha256 });
+const checkByHand = left => `${left.join(' and ')} could not be put back: check ${left.length === 1 ? 'it' : 'them'} by hand.`;
 // Rewrites the planned files: only the plan previewed, only when no file was edited outside Explore, each atomically
-// with its bytes checked again just before it is replaced. If one fails, those already written are put back. Resolves
-// the same put-back, as the action's undo for when the map cannot be saved after the files were written.
+// with its bytes checked again just before it is replaced. If one cannot be written, those already written are put back
+// and the refusal says so, naming any that could not be. Resolves an undo that puts every file back, for when the map
+// cannot be saved after the files were written.
 export async function commitRewrites(workspace, plan, previewed) {
   need(typeof previewed === 'string' && previewed === plan.sha256, 'The file changed since you previewed it. Preview it again.', 409);
   const edited = plan.files.find(file => file.edited);
   need(!edited, `${edited?.path} was edited outside Explore; nothing was written. Both versions are shown: decide what to keep there yourself.`, 409);
   const written = [];
-  const putBack = async () => { for (const file of [...written].reverse()) await atomicWrite(file.full, file.before, async () => need((await readRecord(workspace, file.record).catch(() => null))?.text === file.after, 'changed since')).catch(() => {}); };
-  try {
-    for (const file of plan.files) {
-      await atomicWrite(file.full, file.after, async () => need((await readRecord(workspace, file.record)).text === file.before, `${file.path} changed while Explore wrote it; nothing was written.`, 409));
-      written.push(file);
+  // Puts back every written file that still holds the new bytes; resolves the paths it could not.
+  const putBack = async () => {
+    const left = [];
+    for (const file of [...written].reverse()) {
+      try { await atomicWrite(file.full, file.before, async () => need((await readRecord(workspace, file.record).catch(() => null))?.text === file.after, 'changed since')); }
+      catch { left.push(file.path); }
     }
-  } catch (error) { await putBack(); throw error; }
-  return putBack;
+    return left;
+  };
+  for (const file of plan.files) {
+    try { await atomicWrite(file.full, file.after, async () => need((await readRecord(workspace, file.record)).text === file.before, `${file.path} changed while Explore wrote it; nothing was written.`, 409)); }
+    catch (error) {
+      const left = await putBack(), problem = error instanceof AdrFileProblem ? error.message : `${file.path} could not be written (${error.code ?? 'error'}); nothing was changed.`;
+      need(false, left.length ? `${problem} ${checkByHand(left)}` : problem, left.length ? 500 : 409);
+    }
+    written.push(file);
+  }
+  return async () => { const left = await putBack(); need(!left.length, `The map could not be saved, and ${checkByHand(left)}`, 500); };
 }

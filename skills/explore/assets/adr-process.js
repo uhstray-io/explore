@@ -33,6 +33,9 @@ export function draftSections(settings) {
     .map(({ entry, key }) => ({ key, heading: entry.heading, field: entry.field, required: key === entry.field && templateRequired.has(entry.field) }));
 }
 
+// The sections readiness checks: a draft's come from the settings; an update's from its own headings, since it revises a
+// file written in whatever sections it was saved in, and never used the template now set.
+export const readinessSettings = (map, proposal, item) => (proposal.type === ADR_UPDATE ? { template: { sha256: item.templateSha256 ?? null, headings: parseAdrTemplate(item.text).headings } } : adrSettingsOf(map));
 // The map's ADR settings: the folder under the workspace and the template, or F5's defaults.
 export const adrSettingsOf = map => ({ version: 1, directory: 'docs/adr', template: null, ...(isRecord(map?.adr) ? map.adr : {}) });
 // Every saved ADR: the records, and F5 saves made before records existed, shown as Proposed (derived on read; nothing

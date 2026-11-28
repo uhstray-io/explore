@@ -42,7 +42,7 @@ export function adrDialog({ map, act, api, esc, toast, live, listening, select =
       // Through the app's action pipeline on the ADR route: the same ordering, conflict handling and saved map.
       const note = adrPathNote(state.save); target.disabled = true; let refusal = '';
       if (await act(null, 'adr-save', { proposalId: state.save.proposalId, itemId: state.save.itemId, path: note.path, sha256: state.save.sha256 }, { route: 'adr-file', onError: message => { refusal = message; toast(message); } })) { toast(`Saved to ${note.path}.`); state.save = null; ctx.render(); ctx.focus(`#adr-item-${quote(data.adrWrite)} [data-adr-copy]`, '#adr-records-heading'); return; }
-      target.disabled = false;
+      target.disabled = false; ctx.render(); ctx.focus('[data-adr-write]', '#adr-number'); // Focus stays where it was, not on the page.
       if (/A file is already at/.test(refusal)) { state.save.free = false; pathChanged(ctx); } // Another tab or person took the number.
     },
     adrCopy: async ({ data }) => { // A saved record copies as it was saved, dated that day.

@@ -3,10 +3,10 @@
 // inferences and from what it could not tell. The user corrects and approves it; only then do investigations receive
 // it. The brief tracks its own files: a change shows when asked, and is never written to the map.
 import { createHash } from 'node:crypto';
-import { open, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { textField } from './fields.mjs';
-import { runtimeFolders } from './server-lock.mjs';
+import { runtimeFolders } from '../assets/runtime-folders.js';
+import { findWorkspaceFile, readFound } from './workspace-files.mjs';
 import { markdownText } from '../assets/workspace-view.js';
 import { briefFiles, briefLimits, briefSections, fileState, isRecord, projectBriefOf, PROJECT_BRIEF, STATEMENT } from '../assets/project-brief.js';
 
@@ -15,7 +15,6 @@ export class BriefProblem extends Error { constructor(message, status = 400, err
 const need = (condition, message, status) => { if (!condition) throw new BriefProblem(message, status); };
 const fail = message => need(false, message);
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
-const inside = (root, full) => { const relative = path.relative(root, full); return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative)); };
 
 // Why a path the user typed cannot be read, before touching the disk, or null. Only relative paths inside the
 // workspace, with no drive or stream; never Explore's runtime (credentials, under either name it has had) or Git's
@@ -34,40 +33,13 @@ export function pathProblem(value) {
   if (parts.some(part => secretName.test(part))) return 'This looks like a secret or credentials file, so it is never read.';
   return null;
 }
-const normalPath = value => value.split(/[\\/]+/).filter(part => part && part !== '.').join('/');
-const tooLarge = () => Object.assign(new Error(`A file must be at most ${briefLimits.fileBytes / 1024} KB.`), { grew: true });
-
-// The one way to find a file the brief may use: the file really on disk, inside the workspace even through links and
-// short names, not under a folder Explore never reads, a plain file with a single name, small enough. Resolves
-// { real, path, info }, where `path` is its name on disk with /, the same on every system.
-async function resolveBriefFile(workspace, relative) {
-  const problem = pathProblem(relative); if (problem) throw new Error(problem);
-  const root = await realpath(workspace), full = path.resolve(root, normalPath(relative));
-  if (!inside(root, full)) throw new Error('A path cannot leave the workspace.');
-  let real;
-  try { real = await realpath(full); } catch { throw new Error('No such file in the workspace.'); }
-  if (!inside(root, real)) throw new Error('This link points outside the workspace.');
-  const onDisk = path.relative(root, real).split(path.sep).join('/');
-  if (pathProblem(onDisk)) throw new Error('This link points at a file Explore never reads.');
-  const info = await stat(real, { bigint: true });
-  if (!info.isFile()) throw new Error('This is not a file.');
-  if (info.nlink > 1n) throw new Error('This file has more than one name on disk (a hard link), so Explore cannot tell where it really lives.');
-  if (info.size > BigInt(briefLimits.fileBytes)) throw tooLarge();
-  return { real, path: onDisk, info };
-}
-// Reads a resolved file: the very file checked, not one swapped in since, and never more than the limit.
-async function readResolved({ real, info }) {
-  const handle = await open(real, 'r');
-  try {
-    const now = await handle.stat({ bigint: true }), still = await realpath(real).catch(() => null);
-    if (still !== real || now.ino !== info.ino || now.dev !== info.dev) throw new Error('This file changed while Explore read it. Try again.');
-    const buffer = Buffer.alloc(briefLimits.fileBytes + 1);
-    let length = 0;
-    for (let read = 1; read && length < buffer.length; length += read) ({ bytesRead: read } = await handle.read(buffer, length, buffer.length - length, length));
-    if (length > briefLimits.fileBytes) throw tooLarge();
-    return buffer.subarray(0, length);
-  } finally { await handle.close(); }
-}
+// The brief's words for each refusal, and how it throws: a plain error naming the problem, marked when a file only grew
+// past the limit, so its status reads changed rather than missing. Files are found and read by the shared recipe.
+const briefFile = { problem: path => pathProblem(path), maxBytes: briefLimits.fileBytes, fail: (message, reason) => { throw Object.assign(new Error(message), reason === 'too-large' ? { grew: true } : {}); },
+  words: { refused: why => why, outside: 'A path cannot leave the workspace.', missing: 'No such file in the workspace.', linkOutside: 'This link points outside the workspace.', linkRefused: 'This link points at a file Explore never reads.',
+    notFile: 'This is not a file.', hardLink: 'This file has more than one name on disk (a hard link), so Explore cannot tell where it really lives.', tooLarge: `A file must be at most ${briefLimits.fileBytes / 1024} KB.`, changed: 'This file changed while Explore read it. Try again.' } };
+const resolveBriefFile = (workspace, relative) => findWorkspaceFile(workspace, relative, briefFile);
+const readResolved = found => readFound(found, briefFile);
 // One file the brief may use, as text: { path, bytes, sha256, text }, or throws a message for that path.
 export async function readBriefFile(workspace, relative) {
   const file = await resolveBriefFile(workspace, relative), bytes = await readResolved(file);
