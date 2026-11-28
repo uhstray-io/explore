@@ -22,7 +22,7 @@ import { listedMaps } from '../assets/rail.js';
 import { createStorage } from './storage.mjs';
 import { packageVersion } from './package-version.mjs';
 import { ensureRuntime, inspectLock, lockIsFree } from './server-lock.mjs';
-import { briefWithStatus } from './project-brief.mjs';
+import { briefWithStatus, BriefProblem } from './project-brief.mjs';
 import { previewMerge, applyMerge } from './merge-flow.mjs';
 
 const assets = fileURLToPath(new URL('../assets/', import.meta.url));
@@ -86,7 +86,7 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
         }
         // An accepted ADR's file (F5): what Save file would write, read only. Saving is the POST below.
         const projectBriefRoute = url.pathname.match(/^\/api\/maps\/([a-z0-9-]+)\/project-brief$/); // G2: the brief and how its files stand now; reads only.
-        if (req.method === 'GET' && projectBriefRoute) return send(res, 200, await briefWithStatus(workspace, await store.get(projectBriefRoute[1])));
+        if (req.method === 'GET' && projectBriefRoute) return send(res, 200, await briefWithStatus(store, await store.get(projectBriefRoute[1])));
         const adrRoute = url.pathname.match(/^\/api\/maps\/([a-z0-9-]+)\/adr-file$/);
         // F6: a decision record's status, and an update applied in place; previewed here, written only through POST below.
         const adrStatusRoute = url.pathname.match(/^\/api\/maps\/([a-z0-9-]+)\/adr-(status|update)$/);
@@ -187,7 +187,7 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
       const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml' };
       res.writeHead(200, { 'Content-Type': `${types[file.split('.').pop()]}; charset=utf-8`, 'Cache-Control': 'no-cache' });
       res.end(await readFile(path.join(assets, file)));
-    } catch (error) { send(res, error.status || 500, { error: error.message, ...(error instanceof Problem ? { code: error.code, errors: error.errors } : Array.isArray(error.errors) ? { errors: error.errors } : {}) }); }
+    } catch (error) { send(res, error.status || 500, { error: error.message, ...(error instanceof Problem ? { code: error.code, errors: error.errors } : error instanceof BriefProblem ? { errors: error.errors } : {}) }); }
   });
   try {
     await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve); });

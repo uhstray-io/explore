@@ -292,7 +292,7 @@ test('restarting drops the requests to look at the ideas it deletes, says so fir
   map = await f.store.action(map.id, { expectedRevision: map.revision, nodeId: permit.nodeId, type: 'complete-assignment', assignmentId: permit.id }, actor);
   const earlier = await previewRestart(f.store, map.id, { nodeId: venue.id, questionId: f.firstId });
   assert.deepEqual(earlier.peopleRemoved, { requests: 2, openRequests: 1, discussions: 0, openDiscussions: 0 }, 'every request that goes, the done one too');
-  assert.match(restartPreviewHtml(earlier, { esc: String }), /Restarting deletes 3 ideas below this branch, with 4 links and 2 requests to look at them, 1 still open\./);
+  assert.match(restartPreviewHtml(earlier, { esc: String }), /Restarting deletes 3 ideas below this branch, with 4 links and 2 requests to look at them \(1 still open\)\./);
   await ask('Hall', 'Eve');
   await assert.rejects(f.act({ type: 'restart-branch', nodeId: venue.id, questionId: f.firstId, answer: 'Indoors.', previewHash: earlier.hash }), /Preview the restart again/, 'a request asked for since the preview changes what it deletes');
   const preview = await previewRestart(f.store, map.id, { nodeId: venue.id, questionId: f.firstId });
@@ -310,7 +310,7 @@ test('restarting drops the discussions on the ideas it deletes, counts the open 
   map = await f.store.action(map.id, { expectedRevision: map.revision, nodeId: settled.nodeId, type: 'resolve-discussion', threadId: settled.id }, actor);
   const earlier = await previewRestart(f.store, map.id, { nodeId: venue.id, questionId: f.firstId });
   assert.deepEqual([earlier.peopleRemoved.discussions, earlier.peopleRemoved.openDiscussions], [2, 1], 'the resolved one goes too, and is counted');
-  assert.match(restartPreviewHtml(earlier, { esc: String }), /with 4 links and 2 discussions, 1 still open\./);
+  assert.match(restartPreviewHtml(earlier, { esc: String }), /with 4 links and 2 discussions \(1 still open\)\./);
   await say('Permit', 'A reply since.', map.discussions.threads[0].id);
   await assert.rejects(f.act({ type: 'restart-branch', nodeId: venue.id, questionId: f.firstId, answer: 'Indoors.', previewHash: earlier.hash }), /Preview the restart again/, 'a reply since the preview changes what it deletes');
   const again = await previewRestart(f.store, map.id, { nodeId: venue.id, questionId: f.firstId }), permit = (await f.refresh()).discussions.threads[0];
