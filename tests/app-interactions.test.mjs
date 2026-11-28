@@ -824,3 +824,19 @@ test('a reply typed in a discussion survives a background refresh, and a reply s
   h.state.historyStep = 0; h.render();
   assert.match(h.markup(), /Is this right\?/); assert.doesNotMatch(h.markup(), /data-reply-form|data-discussion-|id="discussion-form"/, 'history shows the thread with nothing to do');
 });
+
+test('What if opens its editor under the answer in the real inspector, and sending it starts the alternative and closes it (E3)', async () => {
+  const fields = [{ name: 'answer', value: 'Hourly.', dataset: { draft: 'what-if:q-1' } }];
+  const h = harness({ formAs: { id: '', dataset: { nodeId: 'node-a', whatIfForm: 'q-1' }, querySelectorAll: () => fields } });
+  Object.assign(h.state.visibleMap.nodes[0], { status: 'explored', questions: [{ id: 'q-1', text: 'How often?', answer: 'Daily.', answerState: 'decided' }] });
+  h.document.activeElement = null; h.render(true);
+  assert.match(h.markup(), /data-what-if="q-1" data-node-id="node-a">What if I'd answered differently\?/, 'in the saved answer\'s menu');
+  assert.doesNotMatch(h.markup(), /data-what-if-form/, 'closed until asked');
+  h.state.whatIf = 'q-1'; h.render(true);
+  assert.match(h.markup(), /<form class="what-if" data-what-if-form="q-1" data-node-id="node-a">/);
+  const saving = h.submit(); h.complete(true); await saving;
+  assert.deepEqual(h.actCalls.at(-1), ['node-a', 'fork-alternative', { questionId: 'q-1', answer: 'Hourly.' }]);
+  assert.equal(h.state.whatIf, null); assert.doesNotMatch(h.markup(), /data-what-if-form/, 'sent: it closes');
+  h.state.whatIf = 'q-1'; h.state.selected = 'node-b'; h.render(); h.state.selected = 'node-a'; h.render();
+  assert.equal(h.state.whatIf, null, 'showing another idea closes it');
+});
