@@ -31,7 +31,7 @@ import { unwrapExport, mapSummary, maxImportIdeas } from './transfer.mjs';
 import { questionFeedback } from './question-actions.mjs';
 import { linkSuffix } from './links.mjs';
 import { checkAgainstMap, existingChild } from './result-checks.mjs';
-import { assignmentLines } from './assignments.mjs';
+import { assignmentLines, discussionLines } from './people.mjs';
 import { sourceList } from './fields.mjs';
 import { reuseKey, contentKey } from './reuse.mjs';
 import { signature, signatureMatches, nearbyBrief, certaintyFields, ownFindings } from './neighbourhood.mjs';
@@ -295,6 +295,7 @@ export class Store {
         lines.push('', j.restartedAt ? '## Earlier result before this branch was restarted' : '## Earlier investigation result', '', `Job: ${j.id}${j.restartedAt ? ` | Kept from before the restart on ${j.restartedAt.slice(0, 10)}; the full branch is in its checkpoint version.` : j.stale ? ' | A premise changed while this investigation was running.' : ' | Retained history; use the current premise and findings above.'}`, '', j.result.summary, '', j.result.body);
         if (j.result.sources?.length) lines.push('', '### Evidence recorded for this result', ...j.result.sources.flatMap(evidenceLine));
       }
+      lines.push(...discussionLines(map, n)); // H6: discussions last, so they never push the answers down.
       nodes.set(n.id, lines.join('\n') + '\n');
     }
     overview.push(...glossaryLines(map));

@@ -154,6 +154,7 @@ const versionWords = {
   'answer-changed': 'Answer changed', 'outcome-recorded': 'Outcome recorded', 'disprove-if-set': 'Assumption note changed', 'thought-added': 'Thought added to the inbox', 'thought-edited': 'Thought edited', 'thought-discarded': 'Thought discarded', 'thought-placed': 'Thought placed', 'answer-reworded': 'Answer reworded', reaffirmed: 'Finding still holds', cleared: 'Finding no longer relevant',
   'branch-restarted': 'Branch restarted', 'before-restart': 'Before a restart', 'map-imported': 'Map imported', 'glossary-added': 'Glossary term added', 'guidance-changed': 'Goal and mode changed', 'glossary-edited': 'Glossary term edited', 'glossary-removed': 'Glossary term removed', 'glossary-accepted': 'Glossary term accepted', 'glossary-dismissed': 'Proposed term dismissed', 'done-when-set': 'Stopping point set', 'map-recovered': 'Recovered from a version',
   'assignment-requested': 'Someone asked to look at a branch', 'assignment-taken': 'Request taken', 'assignment-passed': 'Request passed on', 'assignment-done': 'Request marked done',
+  commented: 'Comment added', 'discussion-resolved': 'Discussion resolved', 'discussion-reopened': 'Discussion reopened',
 };
 export function versionLabel(version) {
   if (version.name) return version.name;
@@ -198,6 +199,14 @@ export function undoTarget(versions, me) {
 }
 
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+// Words in a list: "a", "a and b", "a, b and c"; `withAlso` leads with ", with" when there are any.
+const listWords = parts => (parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0] ?? '');
+export const withAlso = parts => { const shown = parts.filter(Boolean); return shown.length ? `, with ${listWords(shown)}` : ''; };
+// What a restart or a branch restore removes beside the ideas themselves: every request to look at them and every
+// discussion on them, saying how many are still open. Both previews use these words.
+export const peopleRemovedWords = removed => [
+  removed?.requests && `${count(removed.requests, 'request')} to look at them${removed.openRequests && removed.openRequests < removed.requests ? ` (${removed.openRequests} still open)` : ''}`,
+  removed?.discussions && `${count(removed.discussions, 'discussion')}${removed.openDiscussions && removed.openDiscussions < removed.discussions ? ` (${removed.openDiscussions} still open)` : ''}`];
 // Importance on an open question (B2): a text label, and a Why? disclosure with the agent's reason.
 export function importanceHtml(question, { esc }) {
   const label = importanceLabel(question.importance) ? `<span>${importanceLabel(question.importance)}</span>` : '';
@@ -216,10 +225,11 @@ export function restoreSummary({ counts, reopened, queuedCancelled = 0 }, { undo
     counts.termsChanged && `changes the glossary`,
     counts.thoughtsChanged && 'changes the inbox',
     counts.assignmentsChanged && 'changes who is asked to look at branches',
+    counts.discussionsChanged && 'changes discussions',
     counts.reviewsChanged && 'changes agents\' suggestions or your reviews of them',
     counts.guidanceChanged && 'changes the goal and mode',
   ].filter(Boolean);
-  const changes = parts.length ? `${verb} ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]}.` : `${verb} changes no ideas or connections.`;
+  const changes = parts.length ? `${verb} ${listWords(parts)}.` : `${verb} changes no ideas or connections.`;
   const reopens = reopened.length ? ` It reopens ${count(reopened.length, 'finished branch', 'finished branches')}.` : '';
   const cancels = queuedCancelled ? ` It cancels ${count(queuedCancelled, 'queued exploration')}.` : '';
   return `${changes}${reopens}${cancels} Nothing is explored until you choose Retry, and you can undo ${undo ? 'this too' : 'the restore'}.`;
@@ -488,6 +498,13 @@ export const comparableText = value => String(value ?? '').toLowerCase().replace
 // The title of one of an idea's sources by its URL, or the URL itself when the idea no longer lists it.
 export const sourceTitle = (node, url) => node.sources?.find(source => source.url === url)?.title ?? url;
 // Text that reads as itself in Markdown, on one line.
+// People's own words in a committed Markdown view, kept literal: a name with every ASCII punctuation mark escaped, and
+// free text (a note, a comment) in a fence longer than any run of backticks inside it, so nothing in it is ever markup.
+export const markdownLiteral = value => String(value ?? '').replace(/[\r\n]+/g, ' ').replace(/[!-/:-@[-`{-~]/g, '\\$&');
+export function fencedText(value) {
+  const text = String(value ?? ''), fence = '`'.repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map(run => run[0].length + 1)));
+  return [`${fence}text`, ...text.split(/\r?\n/), fence];
+}
 export const markdownText = value => String(value ?? '').replace(/[\r\n]+/g, ' ').replace(/[\\`*_{}\[\]<>#|]/g, '\\$&');
 // A portable reference to one idea (H2): its map and node IDs first, so a title can never redirect it, then
 // the title and the repo path of its view for people reading it elsewhere. It never carries answers,
@@ -556,7 +573,7 @@ export function reviewStepHtml({ map, nodeId, index, total, esc }) {
 export function restartPreviewHtml(preview, { esc, expanded = false }) {
   const ideas = preview.deleteCount;
   const lead = ideas
-    ? `<p><strong>Restarting deletes ${count(ideas, 'idea')} below this branch${preview.linksRemoved ? `, with ${count(preview.linksRemoved, 'link')}` : ''}${preview.requestsRemoved ? `${preview.linksRemoved ? ' and' : ', with'} ${count(preview.requestsRemoved, 'open request')} to look at them` : ''}.</strong> This branch keeps its premise and answers and explores again from your new answer.</p>`
+    ? `<p><strong>Restarting deletes ${count(ideas, 'idea')} below this branch${withAlso([preview.linksRemoved && count(preview.linksRemoved, 'link'), ...peopleRemovedWords(preview.peopleRemoved)])}.</strong> This branch keeps its premise and answers and explores again from your new answer.</p>`
     : '<p><strong>Nothing below this branch is deleted.</strong> Its findings are cleared and it explores again from your new answer.</p>';
   const list = ideas ? `<details class="restart-list"${expanded ? ' open' : ''}><summary>Ideas to delete (${ideas})</summary><ul>${preview.deleted.map(node => `<li>${esc(node.title)}</li>`).join('')}</ul>${preview.nextOffset != null ? `<button type="button" class="text-button" data-restart-more="${preview.nextOffset}">Show more</button>` : ''}</details>` : '';
   const setAside = preview.superseded.length ? `<p>${preview.superseded.length === 1 ? '1 later question on this branch is' : `${preview.superseded.length} later questions on this branch are`} set aside; their answers are kept.</p>` : '';
