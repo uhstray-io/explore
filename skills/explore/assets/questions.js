@@ -91,9 +91,9 @@ export function replaceAnswer(question, { answer, answerState, actor, at, mark =
 
 // A saved question copied onto another idea (E3): everything the user wrote stays (the answer, its certainty, when and
 // by whom, a note on an Assumption, what prompted it), with `extra` (a new id, where it came from). What belongs to the
-// question on its own idea does not: its ratings, its earlier answers, and its being dismissed, replaced, deferred or
-// set aside.
-const ownIdeaFields = ['id', 'copiedFrom', 'previousAnswers', 'rating', 'ratingReason', 'ratedAt', 'ratedBy', 'dismissedAt', 'dismissedBy', 'replacedBy', 'deferredAt', 'supersededAt'];
+// question on its own idea does not: the job that asked it and the question it replaced, its ratings, its earlier
+// answers, and its being dismissed, replaced, deferred or set aside.
+const ownIdeaFields = ['id', 'copiedFrom', 'jobId', 'replaces', 'previousAnswers', 'rating', 'ratingReason', 'ratedAt', 'ratedBy', 'dismissedAt', 'dismissedBy', 'replacedBy', 'deferredAt', 'supersededAt'];
 export function copyQuestion(question, extra) {
   const copy = structuredClone(question);
   for (const field of ownIdeaFields) delete copy[field];

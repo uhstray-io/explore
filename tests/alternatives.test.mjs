@@ -8,6 +8,7 @@ import { validateMap } from '../skills/explore/scripts/map-validation.mjs';
 import { previewBranchRestore } from '../skills/explore/scripts/branch-restore.mjs';
 import { scenarioForPacket, alternativeSections } from '../skills/explore/scripts/alternatives.mjs';
 import { versionLabel } from '../skills/explore/assets/workspace-view.js';
+import { downstreamOf } from '../skills/explore/assets/graph.js';
 import { copyQuestion } from '../skills/explore/assets/questions.js';
 import { alternativeOf, scenarioGroup, scenarioOf, scenarioTag, compareAlternatives, whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml, compareHtml, alternativeClick } from '../skills/explore/assets/alternatives.js';
 
@@ -131,9 +132,9 @@ test('a superseded answer is never copied, nor can it start a what-if', async ()
 
 test('a copied question keeps what the user wrote, and leaves behind what belongs to its own idea', () => {
   const question = { id: 'q-1', text: 'How often?', why: 'W', importance: 'high', answer: 'Daily.', answerState: 'assumption', disproveIf: 'If phones die.', answeredAt: 'a', changedAt: 'c', answeredBy: { name: 'Ana' }, promptedBy: [{ id: 'f1', text: 'T' }],
-    previousAnswers: [{ answer: 'Weekly.' }], rating: 'good', ratingReason: 'R', ratedAt: 'r', ratedBy: { name: 'Ana' }, dismissedAt: 'd', dismissedBy: { name: 'Ana' }, replacedBy: 'q-9', deferredAt: 'x', supersededAt: 's', copiedFrom: { nodeId: 'n', questionId: 'q' } };
+    previousAnswers: [{ answer: 'Weekly.' }], jobId: 'job-1', replaces: 'q-0', askedAt: 't', rating: 'good', ratingReason: 'R', ratedAt: 'r', ratedBy: { name: 'Ana' }, dismissedAt: 'd', dismissedBy: { name: 'Ana' }, replacedBy: 'q-9', deferredAt: 'x', supersededAt: 's', copiedFrom: { nodeId: 'n', questionId: 'q' } };
   const copy = copyQuestion(question, { id: 'q-2', copiedFrom: { nodeId: 'node-a', questionId: 'q-1' } });
-  assert.deepEqual(copy, { id: 'q-2', text: 'How often?', why: 'W', importance: 'high', answer: 'Daily.', answerState: 'assumption', disproveIf: 'If phones die.', answeredAt: 'a', changedAt: 'c', answeredBy: { name: 'Ana' }, promptedBy: [{ id: 'f1', text: 'T' }], copiedFrom: { nodeId: 'node-a', questionId: 'q-1' } });
+  assert.deepEqual(copy, { id: 'q-2', text: 'How often?', why: 'W', importance: 'high', answer: 'Daily.', answerState: 'assumption', disproveIf: 'If phones die.', answeredAt: 'a', changedAt: 'c', answeredBy: { name: 'Ana' }, promptedBy: [{ id: 'f1', text: 'T' }], askedAt: 't', copiedFrom: { nodeId: 'node-a', questionId: 'q-1' } });
   copy.promptedBy[0].text = 'changed'; assert.equal(question.promptedBy[0].text, 'T', 'a copy, not a shared object');
 });
 
@@ -197,6 +198,7 @@ const nested = () => {
   return { nodes: [
     node('root', null, { questions: [q('q-who', 'Who edits notes?', 'The field team.'), q('q-often', 'How often?', 'Once a day.')] }),
     node('alt-who', 'root', { alternativeOf: { nodeId: 'root', questionId: 'q-who' }, questions: [q('c-1', 'Who edits notes?', 'Everyone.', ['root', 'q-who'])] }),
+    node('alt-who-2', 'root', { alternativeOf: { nodeId: 'root', questionId: 'q-who' }, questions: [q('c-5', 'Who edits notes?', 'Nobody.', ['root', 'q-who'])] }),
     node('alt-often', 'root', { alternativeOf: { nodeId: 'root', questionId: 'q-often' }, questions: [q('c-2', 'Who edits notes?', 'The field team.', ['root', 'q-who']), q('c-3', 'How often?', 'Every hour.', ['root', 'q-often'])] }),
     node('conflicts', 'alt-often', { questions: [q('q-merge', 'How to merge?', 'Last write wins.')] }),
     node('alt-merge', 'alt-often', { alternativeOf: { nodeId: 'conflicts', questionId: 'q-merge' }, questions: [q('c-4', 'How to merge?', 'Ask the user.', ['conflicts', 'q-merge'])] }),
@@ -220,13 +222,14 @@ test('each alternative is read for what it differs on: nested groups, two questi
 
 test('what-if fields from map.json are read only when well formed, and a malformed one is reported', () => {
   const map = nested();
-  map.nodes[1].alternativeOf = true; map.nodes[2].alternativeOf = { nodeId: 'alt-often', questionId: 'q-often' };
-  assert.equal(alternativeOf(map.nodes[1]), null); assert.equal(alternativeOf(map.nodes[2]), null, 'never its own alternative');
+  map.nodes[1].alternativeOf = true; map.nodes[2].alternativeOf = true; map.nodes[3].alternativeOf = { nodeId: 'alt-often', questionId: 'q-often' };
+  assert.equal(alternativeOf(map.nodes[1]), null); assert.equal(alternativeOf(map.nodes[3]), null, 'never its own alternative');
   assert.equal(alternativeOf({ id: 'x', alternativeOf: { nodeId: 'root' } }), null, 'it names the question it answers differently');
   assert.equal(scenarioOf(map, map.nodes[1]), null); assert.equal(scenarioGroup(map, map.nodes[0]), null, 'the first idea has no alternatives left');
   const store = { nodes: [], ...map, id: 'map-1', title: 'T', revision: 1, updatedAt: 'x', rootId: 'root', edges: [], jobs: [], history: [], schemaVersion: 1 };
   const shaped = node => ({ ...node, alternativeOf: { nodeId: 'gone', questionId: 'q' } });
-  const report = validateMap({ ...store, nodes: [map.nodes[0], { ...map.nodes[1], alternativeOf: true }, shaped(map.nodes[2]), { ...map.nodes[3], scenarioPreference: { preferred: 5 } }] });
+  const report = validateMap({ ...store, nodes: [{ ...map.nodes[0], questions: [{ ...map.nodes[0].questions[0], copiedFrom: 5 }] }, { ...map.nodes[1], alternativeOf: true }, shaped(map.nodes[3]), { ...map.nodes[4], scenarioPreference: { preferred: 5 } }] });
+  assert.ok(report.errors.some(error => error.at === 'nodes[0].questions[0].copiedFrom'), 'a malformed copy is reported');
   assert.ok(report.errors.some(error => error.at === 'nodes[1].alternativeOf'), 'a malformed alternative is reported'); assert.ok(report.errors.some(error => error.at === 'nodes[3].scenarioPreference'));
   assert.ok(report.warnings.some(warning => warning.code === 'missing-original' && warning.at === 'nodes[2].alternativeOf'), 'an original no longer there is a warning');
 });
@@ -314,4 +317,51 @@ test('later answers are never copied, a choice naming an idea no longer there co
   assert.equal(child.parentId, storage.id); assert.equal(child.status, 'suggested');
   assert.deepEqual(map.history.filter(event => event.nodeId === child.id).map(event => event.type), ['revision-suggested']);
   assert.ok(map.growth.batches.at(-1).nodeIds.includes(child.id), 'one growth batch');
+});
+
+test('preferring a what-if of the first idea marks only that idea\'s own work; a sibling alternative still follows its parent', async () => {
+  const ctx = await setup();
+  let map = await whatIf(ctx);
+  const alternative = map.nodes.find(node => node.alternativeOf), storage = map.nodes.find(node => node.title === 'Storage');
+  map = await ctx.act({ type: 'prefer-alternative', nodeId: ctx.map.rootId, preferred: alternative.id, reason: 'Hourly.' });
+  assert.equal(scenarioForPacket(map, map.nodes[0]).scenario.role, 'unchosen', 'the first idea\'s own work');
+  assert.deepEqual(scenarioForPacket(map, storage), {}, 'a direction below it is not the road not chosen');
+  map = await ctx.act({ type: 'prefer-alternative', nodeId: ctx.map.rootId, preferred: alternative.id, reason: 'Hourly fits the team.' });
+  assert.equal(map.nodes[0].scenarioPreference.reason, 'Hourly fits the team.', 'a new reason for the same choice is kept');
+  const graph = { nodes: [{ id: 'root' }, { id: 'storage', parentId: 'root' }, { id: 'alt', parentId: 'root', alternativeOf: { nodeId: 'storage', questionId: 'q' } }, { id: 'own', parentId: 'root', alternativeOf: { nodeId: 'root', questionId: 'q' } }, { id: 'odd', parentId: 'root', alternativeOf: { nodeId: 'root' } }],
+    edges: ['storage', 'alt', 'own', 'odd'].map(to => ({ from: 'root', to, type: 'contains' })) };
+  assert.deepEqual([...downstreamOf(graph, 'root')].sort(), ['alt', 'odd', 'root', 'storage'], 'a sibling alternative follows the first idea; its own does not; a malformed record is an ordinary child');
+  assert.deepEqual([...downstreamOf(graph, 'storage')], ['storage'], 'nor does its original reach it');
+});
+
+test('the scenario names the preferred alternative, shortens a long question, and has no answer for a copy that is gone', async () => {
+  const ctx = await setup();
+  let { map, storage } = await exploreStorage(ctx);
+  map = await ctx.act({ type: 'fork-alternative', nodeId: storage.id, questionId: storage.questions[0].id, answer: 'A month of notes.' });
+  map = await ctx.act({ type: 'fork-alternative', nodeId: storage.id, questionId: storage.questions[0].id, answer: 'A year of notes.' });
+  const second = map.nodes.find(node => node.title === 'What if: A year of notes.');
+  map = await ctx.act({ type: 'prefer-alternative', nodeId: storage.id, preferred: second.id });
+  const cache = map.nodes.find(node => node.title === 'Cache');
+  assert.equal(scenarioForPacket(map, cache).scenario.alternativeAnswer, 'A year of notes.', 'the one preferred');
+  const long = structuredClone(map), origin = long.nodes.find(node => node.id === storage.id);
+  origin.questions[0].text = 'How much? '.repeat(100);
+  long.nodes.find(node => node.id === second.id).questions = [];
+  const scenario = scenarioForPacket(long, long.nodes.find(node => node.id === second.id)).scenario;
+  assert.equal(scenario.question.length, 300); assert.equal(scenario.alternativeAnswer, null, 'no copy, no answer: null, not empty');
+});
+
+test('restoring a branch keeps the choice as it is now, even when that is none', async () => {
+  const ctx = await setup();
+  let { map, storage } = await exploreStorage(ctx);
+  map = await ctx.act({ type: 'fork-alternative', nodeId: storage.id, questionId: storage.questions[0].id, answer: 'A month of notes.' });
+  const alternative = map.nodes.find(node => node.alternativeOf?.nodeId === storage.id);
+  map = await ctx.act({ type: 'prefer-alternative', nodeId: storage.id, preferred: alternative.id });
+  const [version, before] = (await ctx.store.versions.list(map.id)).versions;
+  map = await ctx.act({ type: 'restore-version', version: before.id, undo: true }); // Undo: no choice at all now.
+  assert.equal('scenarioPreference' in map.nodes.find(node => node.id === storage.id), false);
+  map = await ctx.act({ type: 'suggest', nodeId: storage.id, title: 'Late idea', body: 'Added after the version.' });
+  const preview = await previewBranchRestore(ctx.store, map.id, version.id, { nodeId: storage.id });
+  map = await ctx.act({ type: 'restore-branch', nodeId: storage.id, version: version.id, previewHash: preview.hash });
+  assert.equal(map.nodes.some(node => node.title === 'Late idea'), false);
+  assert.equal('scenarioPreference' in map.nodes.find(node => node.id === storage.id), false, 'the version\'s choice does not come back');
 });

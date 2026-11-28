@@ -33,11 +33,17 @@ export function treeOrder(map) {
 }
 // The links along which a change spreads, by the idea it starts from: to its `contains` children, and from a
 // prerequisite to each idea linked as depending on it. Each is { to, dependency }, sorted by `to`.
+// What an idea is a what-if alternative of (E3): the original's id and the question it answers differently. The only
+// reader of the field: map.json may come from someone else, so only a well-formed record naming another idea counts.
+export function alternativeOf(node) {
+  const value = node?.alternativeOf;
+  return value && typeof value === 'object' && typeof value.nodeId === 'string' && typeof value.questionId === 'string' && value.nodeId !== node.id ? value : null;
+}
 export function changeLinks(map) {
   const links = new Map(), add = (from, to, dependency) => { if (!links.has(from)) links.set(from, []); links.get(from).push({ to, dependency }); };
-  // A what-if alternative (E3) is a snapshot of its original, so a change to the original never reaches it.
-  const snapshots = new Set(map.nodes.filter(node => typeof node.alternativeOf?.nodeId === 'string' && node.alternativeOf.nodeId !== node.id).map(node => `${node.alternativeOf.nodeId}\u0000${node.id}`));
-  for (const edge of map.edges ?? []) { if (edge.type === 'contains') { if (!snapshots.has(`${edge.from}\u0000${edge.to}`)) add(edge.from, edge.to, false); } else if (edge.type === 'depends_on') add(edge.to, edge.from, true); }
+  const byId = new Map(map.nodes.map(node => [node.id, node]));
+  // A what-if alternative is a snapshot of its original, so a change to the original never reaches it.
+  for (const edge of map.edges ?? []) { if (edge.type === 'contains') { if (alternativeOf(byId.get(edge.to))?.nodeId !== edge.from) add(edge.from, edge.to, false); } else if (edge.type === 'depends_on') add(edge.to, edge.from, true); }
   for (const list of links.values()) list.sort((a, b) => (a.to < b.to ? -1 : a.to > b.to ? 1 : 0));
   return links;
 }

@@ -1,18 +1,13 @@
 // "What if" alternatives (E3): an alternative answer kept beside the original as its own idea. Which ideas form a
 // scenario group and what each alternative differs on, what a job on one is told, and how two compare. Shared by the
 // Store and the app; reads only.
-import { branchIds, presentation } from './graph.js';
+import { alternativeOf, branchIds, presentation } from './graph.js';
 import { cssQuote } from './dialog-focus.js';
 
 export const alternativeLimit = 5;
 export const clip = (text, length) => { const value = String(text ?? ''); return value.length > length ? `${value.slice(0, length - 1)}…` : value; };
 
-// What an idea is an alternative of: the original's id and the question it answers differently. Always read through
-// here: map.json may come from someone else, so only a well-formed record naming another idea counts. Null otherwise.
-export function alternativeOf(node) {
-  const value = node?.alternativeOf;
-  return value && typeof value === 'object' && typeof value.nodeId === 'string' && typeof value.questionId === 'string' && value.nodeId !== node.id ? value : null;
-}
+export { alternativeOf }; // From graph.js, which needs it too: the only reader of the field.
 // What one alternative differs on: the question, the original's answer to it, and the alternative's own.
 function difference(origin, alternative) {
   const { questionId } = alternativeOf(alternative);
@@ -31,14 +26,15 @@ export function scenarioGroup(map, node) {
   return { origin, alternatives, entries, preferred: chosen === origin.id || alternatives.some(other => other.id === chosen) ? chosen : null };
 }
 // The scenario a piece of work is in, from the nearest group on its way up: on or below an alternative (`role`
-// 'alternative'), or on or below an original whose group prefers one of its alternatives ('unchosen'). The question,
-// both answers and the group's current direction; null outside both.
+// 'alternative'), or on or below an original whose group prefers one of its alternatives ('unchosen'). The first idea
+// has everything else on the map below it, so for it only its own work is the road not chosen. The question, both
+// answers and the group's current direction; null outside both.
 export function scenarioOf(map, node) {
   const byId = new Map(map.nodes.map(other => [other.id, other])), seen = new Set();
   for (let at = node; at && !seen.has(at.id); at = byId.get(at.parentId)) {
     seen.add(at.id);
     const group = scenarioGroup(map, at); if (!group) continue;
-    const role = alternativeOf(at) ? 'alternative' : group.preferred && group.preferred !== at.id ? 'unchosen' : null; if (!role) continue;
+    const role = alternativeOf(at) ? 'alternative' : group.preferred && group.preferred !== at.id && (at === node || at.parentId) ? 'unchosen' : null; if (!role) continue;
     const { node: alternative, question, originalAnswer, alternativeAnswer } = group.entries.find(entry => entry.node.id === (role === 'alternative' ? at.id : group.preferred));
     return { role, origin: group.origin, alternative, question, originalAnswer, alternativeAnswer, preferred: group.preferred };
   }
@@ -118,5 +114,5 @@ export async function alternativeClick(event, { state, act, toast, renderDetail,
   return false;
 }
 // The action a submitted what-if form asks for, or null for any other form. Sent, the editor closes and focus goes to
-// the new Compare button.
+// the newest Compare button, the last one (`focus` names what to focus; its last match takes it).
 export const whatIfRequest = (form, data) => (form.dataset?.whatIfForm ? { type: 'fork-alternative', input: { questionId: form.dataset.whatIfForm, answer: data.answer }, closes: 'whatIf', focus: '[data-compare]' } : null);

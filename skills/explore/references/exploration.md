@@ -109,7 +109,7 @@ When you cite a source, say whether it `supports` the finding, `challenges` it o
 
 ## Explore a what-if as a hypothetical
 
-A packet with `scenario` is a road not taken: the user kept their original answer and asked what would follow from another. Reason from `alternativeAnswer` as given, and say where it leads differently from `originalAnswer`, but never write as if it were the user's decision, and never carry its conclusions into other branches as settled. Context ideas marked `unchosen` are alternatives the user did not pick; `preferred` is their current direction.
+A packet with `scenario` says which road the work is on. With `role: "alternative"` it is a road not taken: the user kept their original answer and asked what would follow from another. Reason from `alternativeAnswer` as given, and say where it leads differently from `originalAnswer`, but never write as if it were the user's decision, and never carry its conclusions into other branches as settled. With `role: "unchosen"` the work rests on `originalAnswer`, which the user no longer prefers: explore as asked from `originalAnswer`, say where the work depends on it, and never present it as their current direction, which is `alternativeAnswer`. Context ideas marked `unchosen` are alternatives the user did not pick; `preferred` is their current direction.
 
 ## Use the project brief
 
