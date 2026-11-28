@@ -160,3 +160,24 @@ test('What if, Cancel, the current direction and Compare act through the app', a
     assert.equal(await click({ explore: 'x' }), false);
   } finally { delete globalThis.document; }
 });
+
+test('later answers are never copied, a choice naming an idea no longer there counts as none, and fork-revision is unchanged', async () => {
+  const ctx = await setup();
+  await ctx.act({ type: 'answer', nodeId: ctx.map.rootId, questionId: ctx.phones.id, answer: 'Older Android phones.' });
+  let map = await whatIf(ctx);
+  const alternative = map.nodes.find(node => node.alternativeOf);
+  assert.deepEqual(alternative.questions.map(q => q.text), ['Who edits notes?', 'How often do teams sync?'], 'the answer to a later question stays with the original');
+  const two = { nodes: [{ id: 'a', questions: [], scenarioPreference: { preferred: 'gone' } }, { id: 'b', alternativeOf: { nodeId: 'a', questionId: 'q' }, questions: [] }] };
+  assert.equal(scenarioGroup(two, two.nodes[1]).preferred, null, 'a choice naming an idea no longer there is no choice');
+  // fork-revision still flags the original and records its own event, through the shared placement step.
+  map = await ctx.act({ type: 'activate', nodeId: map.nodes.find(node => node.title === 'Storage').id });
+  let run = await ctx.store.claim('agent', map.id);
+  while (run && run.selected.title !== 'Storage') { await ctx.store.complete(map.id, run.jobId, run.claimKey, { summary: 'Done.', body: 'Fixture.' }); run = await ctx.store.claim('agent', map.id); }
+  map = await ctx.store.complete(map.id, run.jobId, run.claimKey, { summary: 'A week fits.', body: 'Fixture.' });
+  const storage = map.nodes.find(node => node.title === 'Storage');
+  map = await ctx.act({ type: 'fork-revision', nodeId: storage.id, body: 'Store a month instead.' });
+  const child = map.nodes.find(node => node.revises === storage.id);
+  assert.equal(child.parentId, storage.id); assert.equal(child.status, 'suggested');
+  assert.deepEqual(map.history.filter(event => event.nodeId === child.id).map(event => event.type), ['revision-suggested']);
+  assert.ok(map.growth.batches.at(-1).nodeIds.includes(child.id), 'one growth batch');
+});

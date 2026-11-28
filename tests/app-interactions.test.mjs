@@ -840,3 +840,12 @@ test('What if opens its editor under the answer in the real inspector, and sendi
   h.state.whatIf = 'q-1'; h.state.selected = 'node-b'; h.render(); h.state.selected = 'node-a'; h.render();
   assert.equal(h.state.whatIf, null, 'showing another idea closes it');
 });
+
+test('an idea in a what-if group says what it is in the inspector, and only shows in history (E3)', () => {
+  const h = harness();
+  h.state.visibleMap.nodes.push({ ...h.state.visibleMap.nodes[1], id: 'node-c', alternativeOf: { nodeId: 'node-a', questionId: 'q-1' }, questions: [] });
+  h.document.activeElement = null; h.render(true);
+  assert.match(h.markup(), /<section class="scenario" aria-label="What if"><p><strong>The original<\/strong> · no current direction chosen yet\.<\/p>[\s\S]*data-compare="node-a" data-with="node-c"/);
+  h.state.historyStep = 0; h.render();
+  assert.match(h.markup(), /<strong>The original<\/strong>/); assert.doesNotMatch(h.markup(), /data-compare|data-prefer/);
+});
