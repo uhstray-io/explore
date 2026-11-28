@@ -7,7 +7,7 @@ import { Store } from '../skills/explore/scripts/store.mjs';
 import { previewMerge, applyMerge, settleMerged } from '../skills/explore/scripts/merge-flow.mjs';
 import { mergeMaps } from '../skills/explore/scripts/merge.mjs';
 import { isAncestor } from '../skills/explore/scripts/merge-sources.mjs';
-import { validateMap, readProblem } from '../skills/explore/scripts/map-validation.mjs';
+import { validateMap, readProblem, isMergedEntry } from '../skills/explore/scripts/map-validation.mjs';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { mergeHtml, mergeDialog, nameFormHtml } from '../skills/explore/assets/merge-dialog.js';
 import { recoverHtml, recoverDialog } from '../skills/explore/assets/recover-dialog.js';
@@ -742,4 +742,28 @@ test('an apply refused because something changed starts over, as a refused previ
     await click(button);
     assert.match(page.element('merge-body').innerHTML, /data-merge-apply/, 'the view stays'); assert.equal(button.disabled, false);
   } finally { delete globalThis.document; }
+});
+
+test('no warning when the branch took in a third person\'s work that this side does not have', async () => {
+  // Bob takes in Carol's work; this side never had Carol's commit, so nothing of its own can come back.
+  const r = await repository();
+  run(r.workspace, 'branch', 'carol');
+  r.checkout('carol'); await r.explore('Sync'); r.commit('C1');
+  const carol = run(r.workspace, 'rev-parse', 'HEAD');
+  r.checkout('teammate');
+  let store = r.store(); await apply(store, r.mapId, await previewMerge(store, r.mapId, { ref: 'carol' })); r.commit('B1: took Carol in');
+  assert.deepEqual((await r.store().get(r.mapId)).merged.map(entry => entry.commit), [carol]);
+  r.checkout('main'); await r.act({ type: 'position', nodeId: r.rootId, x: 5, y: 5 }); r.commit('A1');
+  store = r.store();
+  const preview = await previewMerge(store, r.mapId, { ref: 'teammate' });
+  assert.deepEqual([preview.bothWays, preview.source.head], [false, run(r.workspace, 'rev-parse', 'HEAD')], 'Carol\'s commit is not in this side\'s history');
+});
+
+test('a merged entry needs a full object ID and its time, and a record holds at most 20', () => {
+  const at = '2026-01-01T00:00:00.000Z';
+  assert.deepEqual([isMergedEntry({ commit: 'a'.repeat(40), at }), isMergedEntry({ commit: 'b'.repeat(64), at })], [true, true], 'SHA-1 and SHA-256');
+  for (const commit of ['abc1234', 'a'.repeat(39), 'a'.repeat(41), 'A'.repeat(40), `${'a'.repeat(40)}\n`]) assert.equal(isMergedEntry({ commit, at }), false, JSON.stringify(commit));
+  const entries = count => Array.from({ length: count }, (_, i) => ({ commit: (i + 1).toString(16).padStart(40, '0'), at }));
+  const problems = count => validateMap(version([idea('root')], { merged: entries(count) })).errors.filter(error => error.at === 'merged');
+  assert.deepEqual([problems(20).length, problems(21).length], [0, 1], 'more than 20 is reported');
 });
