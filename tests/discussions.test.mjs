@@ -100,14 +100,16 @@ test('HTML and Markdown in a comment stay literal in the app and in the idea\'s 
   const { store, map, act } = await setup();
   const tricky = 'Look <img src=x onerror=alert(1)> & *this*\n\n# not a heading\nTitle\n===\n- item\n1. step\n~~strike~~ &copy; &lt;b&gt;\n```js\ncode\n```';
   await act({ type: 'comment', text: tricky }, { name: 'Ben <b> & [x](y)' });
+  await act({ type: 'comment', text: 'Second.' }, { name: 'Odd {a|b}~\nname' });
   const saved = await store.get(map.id), node = saved.nodes[0];
   const html = discussionHtml(saved, node, { esc, live: true });
   assert.ok(html.includes(`<p class="discussion-text">${esc(tricky)}</p>`)); assert.match(html, /<p class="discussion-meta">Ben &lt;b&gt; &amp; \[x\]\(y\) · /);
   const doc = await readFile(path.join(store.directory, map.id, 'nodes', `${map.rootId}.md`), 'utf8');
   const day = new Date().toISOString().slice(0, 10), fence = '````';
   assert.ok(doc.includes('## Discussion (not answers)\n\n### Open, started ' + day + '\n\n**Ben \\<b\\> \\& \\[x\\]\\(y\\)**, ' + day + ':\n\n' + fence + 'text\n' + tricky + '\n' + fence + '\n'), 'every message whole, in a fence longer than any inside it; every name escaped');
+  assert.ok(doc.includes('**Odd \\{a\\|b\\}\\~ name**'), 'every punctuation mark escaped, a line break flattened');
   assert.ok(doc.indexOf('## Discussion (not answers)') > doc.indexOf('## Questions and answers'), 'after the answers, never above them');
-  assert.equal(doc.trimEnd().endsWith(fence), true, 'the last section');
+  assert.match(doc.trimEnd(), /Second\.\n`{3}$/, 'the last section');
 });
 
 test('a limit too far is refused with a clear error, and nothing is saved', async () => {
@@ -180,6 +182,8 @@ test('the section lists open threads first with a reply box each, resolved ones 
   assert.ok(html.indexOf('Open one.') < html.indexOf('<details class="discussion-resolved"'), 'open first');
   assert.match(html, /<p class="discussion-meta">Someone · [^<]+<\/p><p class="discussion-text">Reply\.<\/p>/, 'no name: Someone');
   assert.match(html, /<form class="discussion-reply" data-reply-form="thread-new" data-node-id="node-a"><label for="reply-thread-new">Reply to Ana<\/label><textarea id="reply-thread-new" name="text" rows="2" maxlength="4000" required data-draft="discussion-reply:thread-new">Half &lt;typed&gt;<\/textarea>[\s\S]*data-discussion-action="resolve" data-thread="thread-new" data-node-id="node-a" aria-label="Resolve the discussion Ana started">Resolve<\/button>/);
+  assert.match(html, /^<section class="discussion" aria-labelledby="discussion-heading-node-a">/, 'the section is named by its heading');
+  assert.match(html, /<article class="discussion-thread" data-thread="thread-new" aria-label="Discussion Ana started">/, 'each open thread is named');
   assert.ok(html.includes('<h3 class="section-label" id="discussion-heading-node-a" tabindex="-1">Discussion</h3>') && discussionFocus({}, 'node-a') === '#discussion-heading-node-a', 'the heading Resolve focuses is there, and focusable');
   assert.match(html, /<label for="discussion-text">Comment<\/label><textarea id="discussion-text" name="text" rows="3" maxlength="4000" required/);
   assert.match(discussionHtml(map, { id: 'node-z' }, { esc, live: true }), /<details data-editor="discussion"><summary>Start a discussion<\/summary>/, 'an idea with no discussion yet can start one');
@@ -228,7 +232,7 @@ test('Undo and restore name discussion changes; a restart drops threads on the i
   assert.match(restoreSummary({ counts: { ...counts, assignmentsChanged: 1, termsChanged: 1 }, reopened: [] }), /^Restoring changes the glossary, changes who is asked to look at branches and changes discussions\./);
   assert.equal((await store.versions.list(map.id)).versions[0].labels[0], 'commented');
   const preview = removed => restartPreviewHtml({ deleteCount: 2, deleted: [], linksRemoved: 3, peopleRemoved: removed, superseded: [], flagged: [], checkpointName: 'c' }, { esc });
-  assert.match(preview({ requests: 1, openRequests: 1, discussions: 3, openDiscussions: 1 }), /Restarting deletes 2 ideas below this branch, with 3 links, 1 request to look at them and 3 discussions, 1 still open\./);
+  assert.match(preview({ requests: 1, openRequests: 1, discussions: 3, openDiscussions: 1 }), /Restarting deletes 2 ideas below this branch, with 3 links, 1 request to look at them and 3 discussions \(1 still open\)\./);
   assert.match(preview({ requests: 2, openRequests: 0, discussions: 1, openDiscussions: 1 }), /with 3 links, 2 requests to look at them and 1 discussion\./, 'every one removed is counted, open or not');
   assert.deepEqual(discussionLines({ discussions: { version: 1, threads: [] } }, { id: 'x' }), []);
 });

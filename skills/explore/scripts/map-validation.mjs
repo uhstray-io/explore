@@ -78,7 +78,7 @@ const messages = {
   'invalid-growth': 'Growth history is malformed.',
   'invalid-assignments': 'Assignments must be version 1 with a list of items; a newer Explore may have written them.',
   'duplicate-open-assignment': 'Someone else is already asked to look at this idea.',
-  'invalid-brief': 'The project brief is malformed: the README reads its facts, inferences and statements as text.',
+  'invalid-brief': 'The project brief is malformed: it must be version 1, and the README reads its facts, inferences and statements as text.',
   'invalid-discussions': 'Discussions must be version 1 with a list of threads; a newer Explore may have written them.',
   'invalid-position': 'A saved position must be a pair of numbers.',
   'contains-parent': "A containment link disagrees with the idea's parent.",
@@ -91,8 +91,10 @@ const httpUrl = value => { try { return ['http:', 'https:'].includes(new URL(val
 const textOf = (value, keys) => isRecord(value) && keys.every(key => isText(value[key]));
 const isBriefVersion = value => value == null || (isRecord(value) && Array.isArray(value.files) && value.files.every(file => textOf(file, ['path', 'sha256']) && Number.isSafeInteger(file.bytes))
   && Array.isArray(value.facts) && value.facts.every(fact => textOf(fact, ['id', 'section', 'text', 'file', 'quote'])) && Array.isArray(value.inferences) && value.inferences.every(item => textOf(item, ['id', 'section', 'text']) && Array.isArray(item.basedOn))
-  && Array.isArray(value.unknowns) && value.unknowns.every(item => textOf(item, ['section', 'text'])));
-const isBrief = value => isRecord(value) && isBriefVersion(value.draft) && isBriefVersion(value.approved) && (value.statements === undefined || (Array.isArray(value.statements) && value.statements.every(item => textOf(item, ['id', 'text']))));
+  && Array.isArray(value.unknowns) && value.unknowns.every(item => textOf(item, ['section', 'text'])) && Array.isArray(value.statements) && value.statements.every(item => textOf(item, ['id', 'text'])));
+const isBrief = value => isRecord(value) && (newer(value) || (value.version === 1 && isBriefVersion(value.draft) && isBriefVersion(value.approved)));
+// What prompted a question, as the inspector draws it: each item's text, and a fact's file and hash.
+const isPromptedBy = value => Array.isArray(value) && value.length <= 3 && value.every(item => textOf(item, ['id', 'text']) && ['file', 'sha256'].every(key => item[key] === undefined || isText(item[key])));
 // A block a newer Explore wrote: reported as that, so the map waits for it rather than being repaired or recovered.
 const newer = value => Number.isSafeInteger(value?.version) && value.version > 1;
 const isGrowth = value => isRecord(value) && value.version === 1 && Array.isArray(value.batches);
@@ -127,7 +129,7 @@ const shapes = {
   assignmentEvent: { at: text(), type: text(), by: rule(value => isRecord(value) && isText(value.name), { optional: true, unreadable: true }), to: text({ optional: true }), note: text({ optional: true }) },
   note: { text: text() },
   hypothesis: { test: text(), outcome: oneOf(new Set(hypothesisOutcomes), { nullable: true }), history: list() },
-  question: { id: anId(), text: text(), answer: text({ optional: true, nullable: true }), disproveIf: text({ optional: true }) },
+  question: { id: anId(), text: text(), answer: text({ optional: true, nullable: true }), disproveIf: text({ optional: true }), promptedBy: rule(isPromptedBy, { optional: true, unreadable: true }) },
   assumption: { statement: text(), wouldChangeIf: text() },
   term: { id: anId(), term: text({ unreadable: true }), definition: text({ unreadable: true }), status: oneOf(new Set(['agreed', 'proposed'])) },
   source: { title: text({ unreadable: true }), url: rule(httpUrl, { code: 'source-url' }), stance: oneOf(new Set(Object.keys(stanceWords)), { optional: true, nullable: true }) },
@@ -161,6 +163,7 @@ export function validateMap(map, { folderId } = {}) {
   if (isRecord(map.assignments) && newer(map.assignments)) report('unsupported-version', 'assignments.version', true);
   const assignments = isRecord(map.assignments) && map.assignments.version === 1 && Array.isArray(map.assignments.items) ? map.assignments.items : [];
   if (isRecord(map.discussions) && newer(map.discussions)) report('unsupported-version', 'discussions.version', true);
+  if (isRecord(map.projectBrief) && newer(map.projectBrief)) report('unsupported-version', 'projectBrief.version', true);
   const threads = isRecord(map.discussions) && map.discussions.version === 1 && Array.isArray(map.discussions.threads) ? map.discussions.threads : [];
   threads.forEach((thread, i) => { if (check(thread, shapes.thread, `discussions.threads[${i}]`, { unreadable: true }) && Array.isArray(thread.messages)) thread.messages.forEach((message, j) => check(message, shapes.message, `discussions.threads[${i}].messages[${j}]`, { unreadable: true })); });
   assignments.forEach((item, i) => { if (check(item, shapes.assignment, `assignments.items[${i}]`, { unreadable: true }) && Array.isArray(item.events)) item.events.forEach((event, j) => check(event, shapes.assignmentEvent, `assignments.items[${i}].events[${j}]`, { unreadable: true })); });
