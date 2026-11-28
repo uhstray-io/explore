@@ -8,6 +8,8 @@ README.md        generated overview with source revision and links
 nodes/<id>.md    generated readable node detail with source revision
 ```
 
+Maps are shared through Git, with one Explore writer per checkout. Two branches' versions of one map merge record by record (H4): ideas, agent reviews, thoughts, glossary terms, requests and discussions by `id`; links by `(from, to, type)`; jobs by `id`; history as a union in time order; growth as the base's batches then the others, renumbered; positions with this side's winning. A record both sides changed differently, or one deleted while the other changed it or added a direction under it, is a conflict the user settles by keeping one side's whole version. Nothing is ever merged inside a record. After a merge nothing is left running, no idea keeps two open jobs of one kind, and an idea whose premise or answers changed on one side flags the findings the other side changed below it.
+
 Shared settings for every map live beside them in `ideas/settings.json` (`{ version: 1, revision, ...fields }`). Like the maps, the file is meant to be committed.
 
 The JSON snapshot is the only source of truth. Markdown files are readable projections and can be rebuilt by restarting the server. If a generated file's revision differs from `map.json`, treat it as stale. Do not write generated files expecting the UI to ingest the edit.

@@ -7,6 +7,9 @@ import { Store } from '../skills/explore/scripts/store.mjs';
 import { previewMerge, applyMerge } from '../skills/explore/scripts/merge-flow.mjs';
 import { mergeMaps } from '../skills/explore/scripts/merge.mjs';
 import { validateMap, readProblem } from '../skills/explore/scripts/map-validation.mjs';
+import { startServer } from '../skills/explore/scripts/server.mjs';
+import { mergeHtml, mergeDialog } from '../skills/explore/assets/merge-dialog.js';
+import { recoverHtml } from '../skills/explore/assets/recover-dialog.js';
 
 // Merging one map across two Git branches (H4, #33), in real repositories under .test-output; never ideas/.
 // The fixtures use Git write commands to build history; Explore itself only ever reads.
@@ -139,4 +142,63 @@ test('a Git conflict on map.json becomes a readable map with regenerated views; 
   const view = await readFile(path.join(r.folder, 'nodes', `${r.rootId}.md`), 'utf8');
   assert.doesNotMatch(view, /^<<<<<<< /m); assert.match(view, /The whole team\./, 'views regenerated');
   assert.deepEqual(state(r.workspace).index, before.index, 'staging is left to the user');
+});
+
+test('the dialog shows what merges by itself, one conflict at a time with both whole versions, nothing chosen until you choose', () => {
+  const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
+  const node = (answer, title = 'Field <notebook>') => ({ id: 'root', title, prompt: 'Notes that work offline.', summary: 'S', status: 'explored', reviewState: 'unreviewed', questions: [{ text: 'Who edits?', answer }] });
+  const preview = { counts: { local: 1, incoming: 2, both: 0 }, flagged: [{ id: 'a', title: 'Storage <x>' }], dropped: [{ from: 'a', to: 'b', type: 'supports' }], cancelled: ['job-i'],
+    conflicts: [{ key: 'nodes:root', kind: 'nodes', label: 'idea', local: node('Only the lead.'), incoming: node('The whole <team>.') }, { key: 'field:title', kind: 'field', label: 'title', local: 'Mine', incoming: null }] };
+  let html = mergeHtml(preview, { esc });
+  assert.match(html, /^<p>2 changes from the incoming side and 1 from this side merge by themselves\.<\/p><p class="form-note">Flagged for review[^<]*Storage &lt;x&gt;\.<\/p><p class="form-note">1 link dropped[\s\S]*1 queued piece of work cancelled/);
+  assert.match(html, /Conflict 1 of 2: idea/); assert.match(html, /<h4>Field &lt;notebook&gt;<\/h4>[\s\S]*<dt>Who edits\?<\/dt><dd>Only the lead\.<\/dd>[\s\S]*<dd>The whole &lt;team&gt;\.<\/dd>/);
+  assert.equal((html.match(/aria-pressed="false"/g) ?? []).length, 2, 'nothing preselected'); assert.match(html, /data-merge-apply disabled>Apply the merge<\/button><span class="form-note">2 conflicts left to choose\./);
+  html = mergeHtml(preview, { esc, index: 1, choices: { 'nodes:root': 'incoming' } });
+  assert.match(html, /Conflict 2 of 2: title/); assert.match(html, /<pre class="merge-value">Mine<\/pre>/); assert.match(html, /Deleted on this side/); assert.match(html, /1 conflict left to choose/);
+  html = mergeHtml(preview, { esc, index: 0, choices: { 'nodes:root': 'incoming', 'field:title': 'local' } });
+  assert.match(html, /merge-side chosen"><h3>The incoming side<\/h3>[\s\S]*aria-pressed="true"/); assert.match(html, /data-merge-apply>Apply the merge/);
+  assert.match(mergeHtml({ ...preview, conflicts: [] }, { esc }), /<p>No conflicts\.<\/p><div class="brief-actions"><button type="button" class="primary" data-merge-apply>/);
+  assert.match(recoverHtml({ problem: 'conflict-markers', versions: [] }, { esc }), /data-recover-merge>Resolve the Git conflict<\/button>/);
+  assert.doesNotMatch(recoverHtml({ problem: 'invalid-map', versions: [] }, { esc }), /data-recover-merge/, 'only for a Git conflict');
+});
+
+test('the dialog previews the name typed, applies with every choice made, and resolves a conflict straight away', async () => {
+  const elements = new Map(), calls = [], merged = [], toasts = [];
+  const element = id => { if (!elements.has(id)) { const handlers = {}; elements.set(id, { id, innerHTML: '', textContent: '', open: false, addEventListener: (type, fn) => { (handlers[type] ??= []).push(fn); }, fire: (type, event = {}) => Promise.all((handlers[type] ?? []).map(fn => fn(event))), showModal() { this.open = true; }, close() { this.open = false; }, focus() {}, querySelector: selector => (selector === '#merge-ref' ? { value: ' teammate ', focus() {} } : { focus() {} }) }); } return elements.get(id); };
+  globalThis.document = { querySelector: selector => element(selector.replace(/^#/, '')) };
+  const preview = { source: { mode: 'branch', ref: 'teammate', commit: 'c'.repeat(40), base: 'b'.repeat(40) }, fingerprint: 'f', revision: 7, counts: { local: 0, incoming: 1, both: 0 }, flagged: [], dropped: [], cancelled: [], conflicts: [{ key: 'nodes:root', kind: 'nodes', label: 'idea', local: null, incoming: null }] };
+  const api = async (route, body) => { calls.push([route, body]); return route.endsWith('/preview') ? preview : { map: { id: 'map-1' }, conflictMode: body.source.mode === 'conflict' }; };
+  const dialog = mergeDialog({ api, esc: String, toast: message => toasts.push(message), currentMap: () => ({ id: 'map-1', title: 'Notebook' }), onMerged: map => merged.push(map.id) });
+  const click = dataset => element('merge-body').fire('click', { target: { closest: () => ({ dataset, disabled: false }) } });
+  try {
+    await element('merge-open').fire('click');
+    assert.equal(element('merge-dialog').open, true); assert.match(element('merge-body').innerHTML, /id="merge-ref"/); assert.equal(calls.length, 0, 'nothing read before a name');
+    await click({ mergePreview: '' });
+    assert.deepEqual(calls.at(-1), ['/maps/map-1/merge/preview', { ref: 'teammate' }]);
+    await click({ mergeChoose: 'incoming' });
+    await click({ mergeApply: '' });
+    assert.deepEqual(calls.at(-1), ['/maps/map-1/merge/apply', { source: preview.source, choices: { 'nodes:root': 'incoming' }, expectedRevision: 7, expectedFingerprint: 'f' }]);
+    assert.deepEqual([merged, toasts.at(-1), element('merge-dialog').open], [['map-1'], 'Merged.', false]);
+    dialog.open({ mode: 'conflict', mapId: 'map-2', title: 'Broken' }); await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(calls.at(-1), ['/maps/map-2/merge/preview', { conflict: true }], 'a conflict is previewed at once');
+    assert.match(element('merge-title').textContent, /Resolve the Git conflict in Broken/);
+  } finally { delete globalThis.document; }
+});
+
+test('the server previews and applies a merge, and refuses one it did not preview', async () => {
+  const r = await repository();
+  r.checkout('teammate'); await r.explore('Storage'); r.commit('there');
+  r.checkout('main');
+  const app = await startServer({ workspace: r.workspace, port: 0 });
+  try {
+    const { token } = await (await fetch(`${app.address}/api/session`)).json(), headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+    const post = (route, body) => fetch(`${app.address}/api/maps/${r.mapId}/merge/${route}`, { method: 'POST', headers, body: JSON.stringify(body) });
+    let response = await post('preview', { ref: 'teammate' });
+    assert.equal(response.status, 200);
+    const preview = await response.json();
+    response = await post('apply', { source: { ...preview.source, commit: 'not-a-commit' }, choices: {}, expectedRevision: preview.revision, expectedFingerprint: preview.fingerprint });
+    assert.equal(response.status, 400, 'a source Explore did not pin');
+    response = await post('apply', { source: preview.source, choices: {}, expectedRevision: preview.revision, expectedFingerprint: preview.fingerprint });
+    assert.equal(response.status, 200); assert.equal((await response.json()).map.nodes.find(node => node.title === 'Storage').summary, 'Storage: found.');
+  } finally { await app.close(); }
 });
