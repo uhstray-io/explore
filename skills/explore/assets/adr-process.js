@@ -1,7 +1,7 @@
 // The full ADR process (F6), on top of the lightweight record (F5): the repository's own template and folder, a record of
 // every saved ADR with its status (proposed, accepted, deprecated, superseded), readiness before saving, and the sources
 // each ADR rests on, so a changed answer shows. Pure rules, shared by the Store and the app.
-import { ADR_DRAFT, adrSections, adrToday } from './adr.js';
+import { ADR_DRAFT, adrSections, adrToday, adrFileText } from './adr.js';
 
 export const ADR_QUESTIONS = 'adr-questions', ADR_UPDATE = 'adr-update';
 export const adrStatuses = ['proposed', 'accepted', 'deprecated', 'superseded'];
@@ -35,7 +35,11 @@ export function draftSections(settings) {
 
 // The sections readiness checks: a draft's come from the settings; an update's from its own headings, since it revises a
 // file written in whatever sections it was saved in, and never used the template now set.
-export const readinessSettings = (map, proposal, item) => (proposal.type === ADR_UPDATE ? { template: { sha256: item.templateSha256 ?? null, headings: parseAdrTemplate(item.text).headings } } : adrSettingsOf(map));
+export function readinessSettings(map, proposal, item) {
+  if (proposal.type !== ADR_UPDATE) return adrSettingsOf(map);
+  const headings = parseAdrTemplate(item.text).headings;
+  return { template: { sha256: item.templateSha256 ?? null }, sections: headings.length ? draftSections({ template: { headings } }) : [] };
+}
 // The map's ADR settings: the folder under the workspace and the template, or F5's defaults.
 export const adrSettingsOf = map => ({ version: 1, directory: 'docs/adr', template: null, ...(isRecord(map?.adr) ? map.adr : {}) });
 // Every saved ADR: the records, and F5 saves made before records existed, shown as Proposed (derived on read; nothing
@@ -58,15 +62,25 @@ export const statusLine = (entry, numberOf = id => id) => `Status: ${entry.statu
 // own day, and nothing else changed. The footer is a `## Status history` heading at the very end followed only by dated
 // entries: an earlier heading of that name is the record's own text and stays.
 export function withStatus(text, history, numberOf) {
-  const lines = String(text).replace(/\r\n/g, '\n').replace(/\n+$/, '').split('\n');
+  const lines = withoutStatusHistory(text).replace(/\n+$/, '').split('\n');
   const at = lines.findIndex(line => /^Status:/.test(line));
   if (at >= 0) lines[at] = statusLine(history.at(-1), numberOf);
+  return `${[...lines, '', '## Status history', '', ...history.map(entry => `- ${adrToday(new Date(entry.at))}: ${statusLine(entry, numberOf).slice(8)}`)].join('\n')}\n`;
+}
+// The file without the footer Explore keeps, so an update or a successor never carries the history of the record it
+// revises. Only a trailing heading followed by dated entries is the footer.
+export function withoutStatusHistory(text) {
+  const lines = String(text).replace(/\r\n/g, '\n').replace(/\n+$/, '').split('\n');
   let footer = lines.length;
   for (let i = lines.length - 1; i >= 0; i--) { if (lines[i] === '## Status history') { footer = i; break; } if (lines[i].trim() && !/^- \d{4}-\d\d-\d\d: /.test(lines[i])) break; }
   const kept = lines.slice(0, footer);
   while (kept.length && !kept.at(-1).trim()) kept.pop();
-  return `${[...kept, '', '## Status history', '', ...history.map(entry => `- ${adrToday(new Date(entry.at))}: ${statusLine(entry, numberOf).slice(8)}`)].join('\n')}\n`;
+  return `${kept.join('\n')}\n`;
 }
+
+// The exact bytes a draft or update is saved as, and copied as: dated `day`, and an update without any status history
+// it carried, so a successor starts its own.
+export const recordBytes = ({ proposal, item }, day) => adrFileText(proposal.type === ADR_UPDATE ? withoutStatusHistory(item.text) : item.text, day);
 
 // The text under each `##` heading of a Markdown record, by heading.
 export function textByHeading(text) {
@@ -82,7 +96,7 @@ export function textByHeading(text) {
 // not accepted or flagged, and answers that are not Decided.
 export function adrReadiness(map, { proposal, item }, { settings = adrSettingsOf(map), outdated = [] } = {}) {
   const blockers = [], advisories = [], sections = textByHeading(item.text);
-  for (const section of draftSections(settings).filter(entry => entry.required)) {
+  for (const section of (settings.sections ?? draftSections(settings)).filter(entry => entry.required)) {
     const body = sections.get(section.heading);
     if (!body || /^not recorded\.?$/i.test(body)) blockers.push({ kind: 'empty-section', text: `The ${section.heading} section is empty.` });
   }

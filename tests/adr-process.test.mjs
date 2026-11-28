@@ -4,6 +4,7 @@ import { parseAdrTemplate, fieldOf, draftSections, adrRecordsOf, withStatus, sta
 import { adrSections, adrToday, ADR_DRAFT } from '../skills/explore/assets/adr.js';
 import fs from 'node:fs';
 import { mkdtemp, mkdir, readFile, writeFile, rm, symlink, link } from 'node:fs/promises';
+import { createRequire, syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { startServer } from '../skills/explore/scripts/server.mjs';
@@ -14,7 +15,7 @@ import { adrSettingsOf as adrSettingsOfMap } from '../skills/explore/assets/adr-
 import { publicMap } from '../skills/explore/scripts/store.mjs';
 import { readProblem } from '../skills/explore/scripts/map-validation.mjs';
 import { mergeMaps } from '../skills/explore/scripts/merge.mjs';
-import { undoTarget } from '../skills/explore/assets/workspace-view.js';
+import { undoTarget, versionLabel } from '../skills/explore/assets/workspace-view.js';
 import { adrDialogHtml } from '../skills/explore/assets/adr-view.js';
 
 // The full ADR process (F6, #28): the pure rules. Illustrative fixtures only, never ideas/.
@@ -494,9 +495,18 @@ test('an update is checked against its own headings, not the template set since,
     await assert.rejects(w.call('adr-update', { ...update, sha256: preview.sha256 }), /already applied/);
     await w.status(record.id, 'accepted');
     await w.act({ type: 'change-answer', nodeId: w.rootId, questionId: w.questions[0].id, answer: 'Every three hours.', rerun: false });
-    const later = await proposed(w, record, revised('Sync every three hours.'));
+    assert.match(await w.file(record.path), /## Status history\n\n- [\d-]+: Proposed\n- [\d-]+: Accepted\n$/);
+    await w.act({ type: 'request-map-job', jobType: 'adr-update', adrId: record.id });
+    const run = await w.store.claim('agent', w.mapId);
+    assert.doesNotMatch(run.current, /Status history/, 'the agent revises the record, not its history');
+    const echoed = `${revised('Sync every three hours.')}\n## Status history\n\n- 2026-11-01: Proposed\n- 2026-11-02: Accepted\n`; // An agent that kept it anyway.
+    map = await w.store.complete(w.mapId, run.jobId, run.claimKey, { markdown: echoed, refs: [{ nodeId: w.rootId, questionId: w.questions[0].id }] });
+    const later = { proposalId: map.proposals.at(-1).id, itemId: map.proposals.at(-1).items[0].id };
+    await w.act({ type: 'review-proposal', ...later, decision: 'accepted' });
     const successor = await w.save({ proposal: { id: later.proposalId }, item: { id: later.itemId } });
     assert.deepEqual(successor.sources.map(source => source.questionId).sort(), [w.questions[0].id, w.questions[1].id].sort(), 'a successor keeps the source the update did not read');
+    const written = await w.file(successor.path);
+    assert.match(written, /Sync every three hours\./); assert.doesNotMatch(written, /Status history/, 'a new record starts without the old one\'s history');
   } finally { await w.app.close(); }
 });
 
@@ -513,6 +523,40 @@ test('a rewrite checks each file again as it writes, puts back what it wrote whe
     assert.deepEqual([await w.file(a.path), await w.file(b.path)], [aBefore, bByHand], 'the first file is put back; the second is as its editor left it');
     await writeFile(path.join(w.workspace, a.path), 'x'.repeat(64 * 1024 + 1));
     await assert.rejects(w.call(`adr-status?adr=${a.id}&status=accepted`), /larger than a decision record can be/);
+  } finally { await w.app.close(); }
+});
+
+// Makes renaming onto a file `fails(target)` names fail as a disk would (EIO, never retried); every other rename is real.
+const fsp = createRequire(import.meta.url)('node:fs/promises');
+async function withRename(fails, run) {
+  const real = fsp.rename;
+  fsp.rename = (from, to) => (fails(String(to)) ? Promise.reject(Object.assign(new Error('i/o error'), { code: 'EIO' })) : real(from, to));
+  syncBuiltinESMExports();
+  try { return await run(); } finally { fsp.rename = real; syncBuiltinESMExports(); }
+}
+
+test('a file that cannot be written puts back what was written, and any file that cannot be put back is named to check by hand', async () => {
+  const w = await workspaceWithServer();
+  try {
+    const first = await w.save(await w.draft()), second = await w.save(await w.draft({ titleHint: 'Second' }));
+    const records = (await w.store.get(w.mapId)).adrs, [a, b] = [first.id, second.id].map(id => records.find(record => record.id === id));
+    const before = [await w.file(a.path), await w.file(b.path)], named = file => to => path.basename(to) === path.basename(file.path);
+    const plan = () => planRewrites(w.workspace, [{ record: a, after: text => `${text}\nA.\n` }, { record: b, after: text => `${text}\nB.\n` }]);
+    let planned = await plan();
+    await withRename(named(b), () => assert.rejects(commitRewrites(w.workspace, planned, planned.sha256), error => error.status === 409 && error.message === `${b.path} could not be written (EIO); nothing was changed.`));
+    assert.deepEqual([await w.file(a.path), await w.file(b.path)], before, 'the first file is put back');
+    planned = await plan();
+    let renamesOfA = 0;
+    const alsoA = to => named(b)(to) || (named(a)(to) && renamesOfA++ > 0); // a is written, then cannot be put back.
+    await withRename(alsoA, () => assert.rejects(commitRewrites(w.workspace, planned, planned.sha256), error => error.status === 500 && error.message === `${b.path} was not written, and ${a.path} could not be put back: check it by hand.`));
+    assert.match(await w.file(a.path), /\nA\.\n$/, 'left as it was written, and said so');
+    await writeFile(path.join(w.workspace, a.path), before[0]);
+    planned = await plan();
+    const undo = await commitRewrites(w.workspace, planned, planned.sha256);
+    await writeFile(path.join(w.workspace, b.path), 'Edited by hand.\n'); // Before the map could not be saved.
+    await assert.rejects(undo(), error => error.status === 500 && error.message === `The map could not be saved, and ${b.path} could not be put back: check it by hand.`);
+    assert.deepEqual([await w.file(a.path), await w.file(b.path)], [before[0], 'Edited by hand.\n'], 'what can be put back is, and never over an edit');
+    assert.equal(versionLabel({ labels: ['proposal-reviewed'] }), 'Agent work reviewed');
   } finally { await w.app.close(); }
 });
 

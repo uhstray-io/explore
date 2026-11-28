@@ -98,7 +98,15 @@ test('an update is reviewed, then applied in place to a Proposed record or saved
   map.proposals[0].items[0].review = 'accepted';
   assert.match(adrDialogHtml({ map, esc, listening: false }), /Update to 0001 Sync &lt;daily&gt;[\s\S]*data-adr-save="item-u" data-proposal="proposal-u">Save as a successor/);
   map.adrs[0].status = 'proposed';
-  assert.match(adrDialogHtml({ map, esc, listening: false }), /data-adr-save="item-u" data-proposal="proposal-u">Preview the update/);
+  map.adr = { version: 1, directory: 'docs/adr', template: { path: 'docs/templates/adr.md', sha256: 'a'.repeat(64), headings: [{ heading: 'Context and Problem Statement', field: 'context' }, { heading: 'Decision Outcome', field: 'decision' }] } };
+  assert.match(adrDialogHtml({ map, esc, listening: false }), /data-adr-save="item-u" data-proposal="proposal-u">Preview the update/, 'ready by its own headings');
+  delete map.adr;
+  map.proposals[0].changed = [{ nodeId: 'root', questionId: 'q-1' }];
+  assert.match(adrDialogHtml({ map, esc, listening: false }), /Before you can save:[\s\S]*data-adr-save="item-u" data-proposal="proposal-u" disabled>Preview the update/, 'blocked in place too');
+  delete map.proposals[0].changed;
+  map.adrs[0].updates = ['item-u'];
+  assert.doesNotMatch(adrDialogHtml({ map, esc, listening: false }), /data-adr-save="item-u"/, 'applied: no longer pending');
+  delete map.adrs[0].updates;
   map.adrs[0].status = 'deprecated';
   assert.match(adrDialogHtml({ map, esc, listening: false }), /The record is deprecated now, so this update is not applied\./);
   map.adrs[0].status = 'proposed';
@@ -251,6 +259,32 @@ test('the dialog changes the folder and template, shows a refusal where it was t
   } finally { delete globalThis.document; }
 });
 
+test('Copy of an update gives the file as it would be saved, without any status history it carried', async () => {
+  const map = baseMap();
+  map.adrs[0].status = 'accepted';
+  map.proposals.push({ id: 'proposal-u', type: ADR_UPDATE, items: [{ id: 'item-u', title: 'Sync hourly', adrId: 'adr-1', refs: [{ nodeId: 'root', questionId: 'q-1' }], text: '# Sync hourly\n\nStatus: Proposed\n\n## Context\n\nC\n\n## Decision\n\nD\n\n## Consequences\n\nE\n\n## Status history\n\n- 2026-11-01: Proposed\n- 2026-11-02: Accepted\n', review: 'accepted' }] });
+  const copied = [], io = fakeDialog({ map: () => map, act: async () => true, api: async () => ({}) });
+  Object.defineProperty(globalThis, 'navigator', { value: { clipboard: { writeText: async text => copied.push(text) } }, configurable: true });
+  try {
+    await io.element('adr-open').fire('click');
+    await io.click({ adrCopy: 'item-u' });
+    assert.match(copied[0], /## Consequences\n\nE\n$/); assert.equal(io.toasts.at(-1), 'Copied.');
+  } finally { delete globalThis.document; delete globalThis.navigator; }
+});
+
+test('a refused Save keeps focus on Save, never on the page', async () => {
+  const map = withDraft(baseMap()), toasts = [];
+  const act = async (nodeId, type, input, options = {}) => { options.onError?.('The disk is full.'); return false; };
+  const io = fakeDialog({ map: () => map, act, api: async () => ({ path: 'docs/adr/0002-sync-nightly.md', free: true, text: '# Sync', sha256: 'abc' }) });
+  try {
+    await io.element('adr-open').fire('click');
+    await io.click({ adrSave: 'item-1', proposal: 'proposal-1' });
+    assert.equal(io.focused.at(-1), '#adr-number');
+    await io.click({ adrWrite: 'item-1', proposal: 'proposal-1' });
+    assert.equal(io.toasts.at(-1), 'The disk is full.'); assert.equal(io.focused.at(-1), '[data-adr-write]');
+  } finally { delete globalThis.document; }
+});
+
 test('Draft again waits for an answer to a gap question', () => {
   const map = withDraft(baseMap(), { gapQuestions: [{ id: 'gap-1', text: 'Why?' }] });
   assert.doesNotMatch(adrDialogHtml({ map, esc, listening: false }), /data-adr-redraft/, 'nothing answered yet');
@@ -263,11 +297,18 @@ test('a saved update is no longer pending, history shows checkboxes disabled, an
   map.nodes[0].questions[0].text = 'How <often>?';
   map.proposals.push({ id: 'proposal-u', type: ADR_UPDATE, items: [{ id: 'item-u', title: 'Sync <daily>', adrId: 'adr-1', text: '# T', review: 'accepted' }] });
   map.adrs[0].status = 'accepted'; map.adrChanges = { 'adr-1': [{ nodeId: 'root', questionId: 'q-1' }] };
-  assert.match(adrDialogHtml({ map, esc, listening: false }), /Update to 0001[\s\S]*Before you can save:[\s\S]*Save as a successor/, 'saved as a successor only once ready');
-  assert.doesNotMatch(adrDialogHtml({ map, esc, listening: false }), /data-adr-propose/, 'an update already waiting');
+  let html = adrDialogHtml({ map, esc, listening: false });
+  assert.match(html, /Update to 0001[\s\S]*Check these before you save:[\s\S]*data-proposal="proposal-u" disabled>Save as a successor/, 'saved as a successor only once ready');
+  assert.doesNotMatch(html, /Before you can save:/, 'an update with no ## headings requires no section');
+  assert.doesNotMatch(html, /data-adr-propose/, 'an update already waiting');
+  map.proposals[0].changed = [{ nodeId: 'root', questionId: 'q-1' }];
+  html = adrDialogHtml({ map, esc, listening: false });
+  assert.match(html, /Before you can save:<\/p><ul class="adr-checks"><li>Your answer to “How &lt;often&gt;\?” changed since this draft was written\./);
+  assert.match(html, /data-adr-propose="adr-1"/, 'an accepted update gone stale no longer holds the record');
+  delete map.proposals[0].changed;
   assert.match(adrDialogHtml({ map: { ...map, proposals: [] }, esc, listening: false }), /data-adr-propose="adr-1"/, 'none waiting: offered');
   map.adrs.push(record({ id: 'adr-2', number: 2, path: 'docs/adr/0002-sync.md', proposalId: 'proposal-u', itemId: 'item-u', supersedes: 'adr-1' }));
-  const html = adrDialogHtml({ map, esc, listening: false });
+  html = adrDialogHtml({ map, esc, listening: false });
   assert.doesNotMatch(html, /Update to 0001/, 'saved as a successor: no longer pending');
   assert.match(html, /<li>How &lt;often&gt;\? <button/, 'escaped');
   const drafted = withDraft(baseMap(), { refs: [{ nodeId: 'root' }] });

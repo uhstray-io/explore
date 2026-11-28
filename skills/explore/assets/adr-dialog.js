@@ -1,6 +1,6 @@
-import { adrSlug, adrFileText, adrToday, ADR_DRAFT } from './adr.js';
+import { adrSlug, adrToday, ADR_DRAFT } from './adr.js';
 import { adrDialogHtml, adrPathNote } from './adr-view.js';
-import { ADR_QUESTIONS, ADR_UPDATE, adrSettingsOf, adrRecordsOf } from './adr-process.js';
+import { ADR_QUESTIONS, ADR_UPDATE, adrSettingsOf, adrRecordsOf, recordBytes } from './adr-process.js';
 import { draftsOf } from './record-drafts.js';
 import { recordDraftDialog } from './record-draft-dialog.js';
 import { cssQuote as quote } from './dialog-focus.js';
@@ -46,8 +46,8 @@ export function adrDialog({ map, act, api, esc, toast, live, listening, select =
       if (/A file is already at/.test(refusal)) { state.save.free = false; pathChanged(ctx); } // Another tab or person took the number.
     },
     adrCopy: async ({ data }) => { // A saved record copies as it was saved, dated that day.
-      const copied = entryOf(data.adrCopy)?.item;
-      try { await navigator.clipboard.writeText(adrFileText(copied?.text ?? '', adrToday(copied?.file ? new Date(copied.file.savedAt) : undefined))); toast('Copied.'); } catch { toast('Copying is not available here.'); }
+      const entry = entryOf(data.adrCopy), saved = entry?.item.file;
+      try { await navigator.clipboard.writeText(entry ? recordBytes(entry, adrToday(saved ? new Date(saved.savedAt) : undefined)) : ''); toast('Copied.'); } catch { toast('Copying is not available here.'); }
     },
     // Accept or deprecate: every file it changes, before and after, then the guarded change.
     adrStatus: async ({ data, state, ctx }) => {

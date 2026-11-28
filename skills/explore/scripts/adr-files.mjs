@@ -99,8 +99,9 @@ export async function commitRewrites(workspace, plan, previewed) {
   for (const file of plan.files) {
     try { await atomicWrite(file.full, file.after, async () => need((await readRecord(workspace, file.record)).text === file.before, `${file.path} changed while Explore wrote it; nothing was written.`, 409)); }
     catch (error) {
-      const left = await putBack(), problem = error instanceof AdrFileProblem ? error.message : `${file.path} could not be written (${error.code ?? 'error'}); nothing was changed.`;
-      need(false, left.length ? `${problem} ${checkByHand(left)}` : problem, left.length ? 500 : 409);
+      const left = await putBack();
+      need(left.length, error instanceof AdrFileProblem ? error.message : `${file.path} could not be written (${error.code ?? 'error'}); nothing was changed.`, error.status ?? 409);
+      need(false, `${file.path} was not written, and ${checkByHand(left)}`, 500);
     }
     written.push(file);
   }

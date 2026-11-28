@@ -128,12 +128,17 @@ export function adrDialogHtml({ map, esc, listening, live = true, chosen = [], p
   }).join('');
   // Accepted updates not yet applied: in place for a Proposed record (after a preview), or saved as its successor.
   const applied = entry => !!records.find(record => record.id === entry.item.adrId)?.updates?.includes(entry.item.id) || !!savedRecord(map, entry.proposal, entry.item);
-  const waiting = new Set(updates.items.filter(entry => entry.item.review === 'unreviewed' || (entry.item.review === 'accepted' && !applied(entry))).map(entry => entry.item.adrId)); // An update already proposed.
+  const blocked = entry => adrReadiness(map, entry, { settings: readinessSettings(map, entry.proposal, entry.item), outdated: entry.proposal.changed ?? [] }).blockers.length > 0;
+  // An update already proposed waits for the user while it can still be used; a stale one leaves Propose an update offered.
+  const waiting = new Set(updates.items.filter(entry => entry.item.review === 'unreviewed' || (entry.item.review === 'accepted' && !applied(entry) && !blocked(entry))).map(entry => entry.item.adrId));
   const pendingUpdates = updates.items.filter(entry => entry.item.review === 'accepted' && !applied(entry)).map(entry => {
     const { proposal, item } = entry, record = records.find(other => other.id === item.adrId), open = live && rewrite?.kind === 'update' && rewrite.itemId === item.id;
     let body = '';
     if (record?.status === 'accepted') { const { readiness, body: saving } = saveable(entry, 'Save as a successor'); body = readiness.html + saving; }
-    else if (record?.status === 'proposed') body = open ? rewriteHtml(rewrite, { esc, verb: 'Apply update', note: `The update replaces <code>${esc(record.path)}</code>, a Proposed record.` }) : live ? `<div class="brief-actions"><button type="button" class="secondary" data-adr-save="${esc(item.id)}" data-proposal="${esc(proposal.id)}">Preview the update</button></div>` : '';
+    else if (record?.status === 'proposed') {
+      const readiness = readinessHtml(map, entry, { esc, live, acknowledged });
+      body = readiness.html + (open ? rewriteHtml(rewrite, { esc, verb: 'Apply update', note: `The update replaces <code>${esc(record.path)}</code>, a Proposed record.` }) : live ? `<div class="brief-actions"><button type="button" class="secondary" data-adr-save="${esc(item.id)}" data-proposal="${esc(proposal.id)}"${readiness.ready ? '' : ' disabled'}>Preview the update</button></div>` : '');
+    }
     else if (record) body = `<p class="form-note">The record is ${record.status} now, so this update is not applied.</p>`;
     return `<li class="adr-item" id="adr-item-${esc(item.id)}"><p class="adr-title"><strong>Update to ${record ? `${four(record.number)} ` : ''}${esc(item.title)}</strong></p>${body}</li>`;
   }).join('');

@@ -9,8 +9,8 @@ import { proposalOutdated, outdatedRecords } from './map-jobs.mjs';
 import { chosenRecords, recordsPacket, citedRecords, editableReview, oneLine } from './record-drafts.mjs';
 import { readBriefFile } from './project-brief.mjs';
 import { sha256, adrFolder, adrFolderProblem, adrTarget, nextNumber, exists, createRecordFile, readRecord, planRewrites, rewritePreview, commitRewrites } from './adr-files.mjs';
-import { ADR_DRAFT, maxAdrRecords, adrTitleMax, adrSectionMax, adrFileMax, renderAdr, adrFileText, adrSlug, adrToday } from '../assets/adr.js';
-import { ADR_QUESTIONS, ADR_UPDATE, adrSettingsOf, adrRecordsOf, savedRecord, draftSections, parseAdrTemplate, withStatus, adrReadiness, readinessSettings } from '../assets/adr-process.js';
+import { ADR_DRAFT, maxAdrRecords, adrTitleMax, adrSectionMax, adrFileMax, renderAdr, adrSlug, adrToday } from '../assets/adr.js';
+import { ADR_QUESTIONS, ADR_UPDATE, adrSettingsOf, adrRecordsOf, savedRecord, draftSections, parseAdrTemplate, withStatus, withoutStatusHistory, recordBytes, adrReadiness, readinessSettings } from '../assets/adr-process.js';
 
 class AdrProblem extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
 const need = (condition, message, status) => { if (!condition) throw new AdrProblem(message, status); };
@@ -110,7 +110,7 @@ export const adrJobTypes = {
       need(sha256(text) === record.sha256, `${record.path} was edited outside Explore, so Explore cannot propose an update to it.`, 409);
       const changed = changedSources(map, record.sources);
       need(changed.length, 'Nothing this ADR rests on changed.', 409);
-      const job = { input: { adrId: record.id, text, selection: changed.map(({ nodeId, questionId }) => ({ nodeId, ...(questionId ? { questionId } : {}) })).filter(ref => map.nodes.some(node => node.id === ref.nodeId)) } };
+      const job = { input: { adrId: record.id, text: withoutStatusHistory(text), selection: changed.map(({ nodeId, questionId }) => ({ nodeId, ...(questionId ? { questionId } : {}) })).filter(ref => map.nodes.some(node => node.id === ref.nodeId)) } };
       updatePacket({ map, job, budget: packetBudget(map) }); // A file or records too long for one update are refused now.
       return job.input;
     },
@@ -171,6 +171,7 @@ function needReady(map, proposal, item) {
   const { blockers } = adrReadiness(map, { proposal, item }, { settings: readinessSettings(map, proposal, item), outdated: outdatedRecords(map, proposal) });
   need(!blockers.length, `Before you can save: ${blockers.map(blocker => blocker.text).join(' ')}`, 409);
 }
+const fileBytes = (proposal, item) => recordBytes({ proposal, item }, adrToday());
 const fourDigits = (map, id) => String(adrRecordsOf(map).find(record => record.id === id)?.number ?? 0).padStart(4, '0');
 
 // A status change: the record's Status line and history, and on accepting a successor, its predecessor's too.
@@ -191,7 +192,7 @@ function updateChange(map, input) {
   need(!(record.updates ?? []).includes(item.id), 'This update was already applied.', 409);
   need(record.status === 'proposed', 'Only a Proposed ADR is updated in place; save the update as a successor instead.', 409);
   needReady(map, proposal, item);
-  return { proposal, item, record, after: () => adrFileText(item.text, adrToday()) };
+  return { proposal, item, record, after: () => fileBytes(proposal, item) };
 }
 
 export const adrActions = {
@@ -227,7 +228,7 @@ export const adrActions = {
     need(!saved, `This record was already saved to ${saved?.path}.`, 409);
     const earlier = proposal.type === ADR_UPDATE ? recordOf(map, item.adrId) : null, supersedes = item.supersedes ?? earlier?.id ?? null;
     if (earlier) need(earlier.status === 'accepted', 'A Proposed ADR is updated in place, not saved as a new one.', 409);
-    const { directory } = adrSettingsOf(map), bytes = adrFileText(item.text, adrToday());
+    const { directory } = adrSettingsOf(map), bytes = fileBytes(proposal, item);
     await adrFolder(file.workspace, directory); // The folder's own refusal first: it is the same for every draft.
     need(Buffer.byteLength(bytes, 'utf8') <= adrFileMax, 'The record must be at most 64 KiB.');
     needReady(map, proposal, item);
@@ -274,7 +275,7 @@ export async function adrFilePreview(store, workspace, mapId, { proposalId, item
   need(item.review === 'accepted', 'Accept the draft before saving it.', 409);
   if (item.adrId && recordOf(map, item.adrId).status === 'proposed') return rewritePreview(await planRewrites(workspace, [updateChange(map, { proposalId, itemId })]));
   needReady(map, proposal, item);
-  const { directory } = adrSettingsOf(map), folder = await adrFolder(workspace, directory), text = adrFileText(item.text, adrToday());
+  const { directory } = adrSettingsOf(map), folder = await adrFolder(workspace, directory), text = fileBytes(proposal, item);
   const suggested = `${directory}/${String(await nextNumber(folder)).padStart(4, '0')}-${adrSlug(item.title)}.md`, chosen = asked ?? suggested;
   return { path: chosen, suggested, free: !(await exists(adrTarget(folder, chosen, directory))), text, sha256: sha256(text), bytes: Buffer.byteLength(text, 'utf8') };
 }
