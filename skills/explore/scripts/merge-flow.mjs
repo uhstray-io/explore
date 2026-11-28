@@ -74,8 +74,7 @@ async function plan(store, mapId, request) {
   need(sameMap(base, local, incoming), 'These are not versions of one map: their ID, first idea or creation time differ.', 409, 'different-maps');
   // Like restoring a version, a merge from a branch waits for this side's running work: it is the user's own agent.
   need(source.mode === 'conflict' || !listOf(local.jobs).some(job => job.status === 'running'), 'Your agent is working on this map. Wait for it to finish, or stop it, before merging from a branch.', 409, 'running');
-  const choices = Object.fromEntries(Object.entries(isRecord(request.choices) ? request.choices : {}).filter(([, side]) => side === 'local' || side === 'incoming'));
-  const result = mergeMaps(base, local, incoming, { choices });
+  const result = mergeMaps(base, local, incoming, { choices: isRecord(request.choices) ? request.choices : {} });
   const { cancelled, flagged } = settleMerged(store, result.map, { base, local, incoming });
   // Only what the merge itself breaks stops it: a problem either side already had is not new.
   const known = new Set([local, incoming].flatMap(version => validateMap(version, { folderId: mapId }).errors.map(problem => problemKey(version, problem))));

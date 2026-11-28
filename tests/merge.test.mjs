@@ -260,16 +260,23 @@ test('records, whole values, counts, jobs and growth merge by the one three-way 
   local.nodes[1].summary = 'Same on both.'; incoming.nodes[1].summary = 'Same on both.';
   local.nodes[2].summary = 'Mine.'; incoming.title = 'Theirs';
   incoming.jobs = incoming.jobs.filter(job => job.id !== 'job-1'); incoming.jobs.find(job => job.id === 'job-2').error = 'Theirs.';
+  base.jobs.push({ id: 'job-3', nodeId: 'b', status: 'queued', type: 'investigate' }); local.jobs.push({ id: 'job-3', nodeId: 'b', status: 'completed', type: 'investigate' }); incoming.jobs.push({ id: 'job-3', nodeId: 'b', status: 'failed', type: 'investigate' });
   incoming.growth = { version: 1, batches: [...base.growth.batches, { sequence: 7, at: '3', nodeIds: ['b'], edges: [] }] };
   local.growth = { version: 1, batches: [...base.growth.batches, { sequence: 2, at: '2', nodeIds: ['a'], edges: [] }] };
   const result = mergeMaps(base, local, incoming);
   assert.deepEqual(result.conflicts, [], 'the same edit on both sides is no conflict');
   assert.deepEqual(result.counts, { local: 1, incoming: 1, both: 1 }, 'each change counted once, on its side');
   assert.equal(result.map.title, 'Theirs'); assert.equal(result.map.nodes.find(n => n.id === 'b').summary, 'Mine.');
-  assert.deepEqual(result.map.jobs.map(job => [job.id, job.error ?? null]), [['job-2', 'Theirs.']], 'a job removed on one side goes; one changed only there is taken from there');
+  assert.deepEqual(result.map.jobs.map(job => [job.id, job.error ?? null, job.status]), [['job-2', 'Theirs.', 'completed'], ['job-3', null, 'completed']], 'a job removed on one side goes; one changed only there is taken from there; one both changed keeps this side\'s, with no conflict');
   assert.deepEqual(result.map.growth.batches.map(batch => [batch.at, batch.sequence]), [['1', 1], ['2', 2], ['3', 3]], 'new batches numbered on, by time');
   assert.equal('assignments' in result.map || 'discussions' in result.map || 'inbox' in result.map, false, 'no empty lists added');
-  assert.doesNotThrow(() => mergeMaps(base, local, { ...incoming, growth: { version: 1, batches: 'not a list' } }), 'a malformed growth history is read as none');
+  const junk = { version: 1, batches: 'not a list' };
+  assert.deepEqual(mergeMaps({ ...base, growth: junk }, { ...local, growth: junk }, { ...incoming, growth: junk }).map.growth.batches, [], 'a malformed growth history is read as none');
+  const renumbered = structuredClone(local); renumbered.growth.batches[1] = { ...renumbered.growth.batches[1], sequence: 9 };
+  const again = structuredClone(incoming); again.growth.batches.push({ ...local.growth.batches[1], sequence: 4 });
+  assert.deepEqual(mergeMaps(base, renumbered, again).map.growth.batches.map(batch => batch.at), ['1', '2', '3'], 'a batch merged before under another number is the same batch');
+  const orphaned = structuredClone(incoming); orphaned.nodes.push(idea('z', { parentId: 'gone' }));
+  assert.deepEqual(broken(mergeMaps(base, local, orphaned).map), [], 'an idea that cannot reach the first one does not survive');
   for (const field of ['title', 'originalIdea', 'objective', 'projectBrief']) {
     const one = { ...structuredClone(base), [field]: field === 'projectBrief' ? { statements: [{ id: 's', text: 'One.' }] } : 'One' };
     const two = { ...structuredClone(base), [field]: field === 'projectBrief' ? { statements: [{ id: 's', text: 'Two.' }] } : 'Two' };
@@ -305,12 +312,14 @@ test('findings resting on a premise or answer one side changed, which the other 
   const incoming = structuredClone(base); incoming.nodes[2].body = 'Findings a1, updated.'; incoming.nodes[4].title = 'Renamed'; incoming.nodes[1].summary = 'Summary a, revisited.'; incoming.revision = 12; incoming.view.positions = { a: { x: 5, y: 5 }, a1: { x: 2, y: 2 } };
   const result = mergeMaps(base, local, incoming), { flagged } = settleMerged(store, result.map, { base, local, incoming });
   assert.deepEqual(flagged, ['a1'], 'a1 rests on the changed answer and changed there; a2 was not touched; a3 has no findings; a itself changed the premise');
+  const already = structuredClone(incoming); already.nodes[2].stale = true;
+  assert.deepEqual(settleMerged(store, mergeMaps(base, local, already).map, { base, local, incoming: already }).flagged, [], 'flagged already: not again');
   const a1 = result.map.nodes.find(n => n.id === 'a1');
   assert.deepEqual([a1.stale, a1.reviewCauses.map(cause => [cause.sourceId, cause.kind])], [true, [['a', 'merged']]]);
   assert.equal(result.map.nodes.find(n => n.id === 'a').questions[0].answer, 'No.', 'answers untouched');
   assert.deepEqual(result.map.view.positions, { a: { x: 1, y: 1 }, a1: { x: 2, y: 2 } }, 'this side wins, the other fills the gaps'); assert.equal(result.map.revision, 12, 'from the higher side');
   // Research finishing on one side is no change of premise.
-  const explored = structuredClone(base); explored.nodes[4] = { ...explored.nodes[4], status: 'explored', body: 'Found.', summary: 'Found.' };
+  const explored = structuredClone(base); explored.nodes[1] = { ...explored.nodes[1], body: 'Findings a, researched again.', summary: 'Found again.' };
   const touched = structuredClone(base); touched.nodes[2].summary = 'Changed.';
   const quiet = mergeMaps(base, explored, touched);
   assert.deepEqual(settleMerged(store, quiet.map, { base, local: explored, incoming: touched }).flagged, []);
@@ -324,7 +333,7 @@ test('the preview shows what apply does with the choices made, and only rules th
   map.edges.push({ from: map.rootId, to: map.nodes.find(node => node.title === 'Storage').id, type: 'loves' }); // Readable, but not valid: already so there.
   await writeFile(file, JSON.stringify(map, null, 2) + '\n'); run(r.workspace, 'commit', '-q', '-am', 'A hand-edited link');
   await r.act({ type: 'assign', nodeId: await byTitle('Sync'), to: 'Ana' }); r.commit('Asked Ana');
-  r.checkout('main');
+  r.checkout('main'); await r.explore('Storage', { summary: 'Storage: found.', body: 'Findings.', suggestions: [{ title: 'Cache', body: 'What to keep.' }] }); r.commit('A link here moves theirs along the list');
   let store = r.store(), preview = await previewMerge(store, r.mapId, { ref: 'teammate' });
   assert.deepEqual(preview.problems, [], 'a problem the incoming side already had is not new');
   await apply(store, r.mapId, preview);
@@ -445,4 +454,28 @@ test('a Git conflict that cannot be previewed offers Try again, never the name f
     await page.element('recover-body').fire('click', { target: { closest: selector => (selector === '[data-recover-merge]' ? {} : null) } });
     assert.deepEqual([opened, page.element('recover-dialog').open], [[{ id: 'map-3', title: 'Notes' }], false]);
   } finally { delete globalThis.document; }
+});
+
+test('the version both sides last shared: a record either side keeps, never one earlier than Git\'s merge base', async () => {
+  // The teammate merged main through Explore; main then merges the teammate from the commit they took in.
+  let r = await repository();
+  await r.explore('Sync'); r.commit('Sync explored');
+  const synced = run(r.workspace, 'rev-parse', 'HEAD');
+  r.checkout('teammate');
+  let store = r.store(), preview = await previewMerge(store, r.mapId, { ref: 'main' });
+  await apply(store, r.mapId, preview); r.commit('Took main in');
+  await r.explore('Storage'); r.commit('Storage explored');
+  r.checkout('main');
+  store = r.store(); preview = await previewMerge(store, r.mapId, { ref: 'teammate' });
+  assert.equal(preview.source.base, synced, 'the commit the teammate took in'); assert.deepEqual(preview.conflicts, []);
+  // A recorded commit older than Git's merge base is not used.
+  r = await repository();
+  r.checkout('teammate'); await r.explore('Storage'); r.commit('C1'); r.checkout('main');
+  store = r.store(); preview = await previewMerge(store, r.mapId, { ref: 'teammate' });
+  await apply(store, r.mapId, preview); r.commit('Took C1 in');
+  r.checkout('teammate'); await r.explore('Sync'); r.commit('C1b'); const later = run(r.workspace, 'rev-parse', 'HEAD'); r.checkout('main');
+  run(r.workspace, 'merge', '-q', '-s', 'ours', '--no-edit', 'teammate'); // Git now records C1b as shared.
+  r.checkout('teammate'); await r.act({ type: 'position', nodeId: r.rootId, x: 3, y: 4 }); r.commit('C2'); r.checkout('main');
+  preview = await previewMerge(r.store(), r.mapId, { ref: 'teammate' });
+  assert.equal(preview.source.base, later, 'Git\'s later merge base wins over the older record');
 });
