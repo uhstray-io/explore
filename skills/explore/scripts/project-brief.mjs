@@ -34,7 +34,8 @@ const normalPath = value => value.split(/[\\/]+/).filter(part => part && part !=
 
 // Reads one file the brief may use: inside the workspace even through links, a plain file of at most 256 KB, and text.
 // Resolves { path, bytes, sha256, text } or throws a message for that path.
-async function readBriefFile(workspace, relative) {
+// Shared with the ADR template (F6): the one safe way Explore reads a file from the user's project.
+export async function readBriefFile(workspace, relative) {
   const problem = pathProblem(relative); if (problem) throw new Error(problem);
   const root = await realpath(workspace), full = path.resolve(root, normalPath(relative));
   if (!inside(root, full)) throw new Error('A path cannot leave the workspace.');
