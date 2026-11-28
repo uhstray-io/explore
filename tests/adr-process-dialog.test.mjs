@@ -292,6 +292,14 @@ test('a refused Save keeps focus on Save, never on the page', async () => {
   } finally { delete globalThis.document; }
 });
 
+test('Sources changed on a record no longer revised says nothing about proposing an update', () => {
+  const map = baseMap(); map.adrs[0].status = 'deprecated'; map.adrChanges = { 'adr-1': [{ nodeId: 'root', questionId: 'q-1' }] };
+  const html = adrDialogHtml({ map, esc, listening: false });
+  assert.match(html, /Sources changed: a record this rests on has changed since it was saved\.<\/p>/); assert.doesNotMatch(html, /propose an update/);
+  map.adrs[0].status = 'accepted';
+  assert.match(adrDialogHtml({ map, esc, listening: false }), /changed since it was saved\. Nothing is asked of your agent until you propose an update\.<\/p>/);
+});
+
 test('Draft again waits for an answer to a gap question', () => {
   const map = withDraft(baseMap(), { gapQuestions: [{ id: 'gap-1', text: 'Why?' }] });
   assert.doesNotMatch(adrDialogHtml({ map, esc, listening: false }), /data-adr-redraft/, 'nothing answered yet');
