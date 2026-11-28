@@ -34,7 +34,7 @@ export function scenarioOf(map, node) {
   for (let at = node; at && !seen.has(at.id); at = byId.get(at.parentId)) {
     seen.add(at.id);
     const group = scenarioGroup(map, at); if (!group) continue;
-    const role = alternativeOf(at) ? 'alternative' : group.preferred && group.preferred !== at.id && (at === node || at.parentId) ? 'unchosen' : null; if (!role) continue;
+    const role = alternativeOf(at) ? 'alternative' : group.preferred && group.preferred !== at.id && (at === node || at.id !== map.rootId) ? 'unchosen' : null; if (!role) continue;
     const { node: alternative, question, originalAnswer, alternativeAnswer } = group.entries.find(entry => entry.node.id === (role === 'alternative' ? at.id : group.preferred));
     return { role, origin: group.origin, alternative, question, originalAnswer, alternativeAnswer, preferred: group.preferred };
   }

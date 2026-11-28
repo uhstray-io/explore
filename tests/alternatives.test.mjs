@@ -192,10 +192,10 @@ test('compare reads saved data only, each side shows what it answered, and brief
 });
 
 // Two alternatives of one original on different questions, and a second group whose original sits below the first alternative.
-const nested = () => {
+const nested = () => { // The first idea is `root`.
   const q = (id, text, answer, from) => ({ id, text, answer, ...(from ? { copiedFrom: { nodeId: from[0], questionId: from[1] } } : {}) });
   const node = (id, parentId, extra) => ({ id, parentId, title: id, kind: 'idea', status: 'explored', reviewState: 'unreviewed', summary: `S ${id}`, prompt: `P ${id}`, body: `P ${id}`, questions: [], sources: [], ...extra });
-  return { nodes: [
+  return { rootId: 'root', nodes: [
     node('root', null, { questions: [q('q-who', 'Who edits notes?', 'The field team.'), q('q-often', 'How often?', 'Once a day.')] }),
     node('alt-who', 'root', { alternativeOf: { nodeId: 'root', questionId: 'q-who' }, questions: [q('c-1', 'Who edits notes?', 'Everyone.', ['root', 'q-who'])] }),
     node('alt-who-2', 'root', { alternativeOf: { nodeId: 'root', questionId: 'q-who' }, questions: [q('c-5', 'Who edits notes?', 'Nobody.', ['root', 'q-who'])] }),

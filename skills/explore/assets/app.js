@@ -903,7 +903,7 @@ $('#detail').addEventListener('submit', async event => {
     }
     if (form.id === 'suggest-form') success = await act(node, 'suggest', suggestPayload(data));
     const asked = assignmentRequest(form, data) ?? discussionRequest(form, data) ?? whatIfRequest(form, data); if (asked) success = await act(node, asked.type, asked.input); // Ask someone or pass it on (H7), comment (H6), or what if (E3).
-    if (success && asked?.closes) { state[asked.closes] = null; if (asked.focus) { renderDetail(true); [...($('#detail').querySelectorAll?.(asked.focus) ?? [])].at(-1)?.focus(); } } // Its inline editor closes; focus goes where it says.
+    if (success && asked?.closes) { state[asked.closes] = null; if (asked.focus) { renderDetail(true); [...$('#detail').querySelectorAll(asked.focus)].at(-1)?.focus(); } } // Its inline editor closes; focus goes where it says.
     if ('outcomeForm' in form.dataset) success = await act(node, 'record-outcome', outcomePayload(data));
     if (form.id === 'guidance-form') {
       const edits = goalEdits(state.map, data);

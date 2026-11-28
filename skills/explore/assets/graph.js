@@ -31,14 +31,14 @@ export function treeOrder(map) {
   for (const node of map.nodes) walk(node);
   return out;
 }
-// The links along which a change spreads, by the idea it starts from: to its `contains` children, and from a
-// prerequisite to each idea linked as depending on it. Each is { to, dependency }, sorted by `to`.
 // What an idea is a what-if alternative of (E3): the original's id and the question it answers differently. The only
 // reader of the field: map.json may come from someone else, so only a well-formed record naming another idea counts.
 export function alternativeOf(node) {
   const value = node?.alternativeOf;
   return value && typeof value === 'object' && typeof value.nodeId === 'string' && typeof value.questionId === 'string' && value.nodeId !== node.id ? value : null;
 }
+// The links along which a change spreads, by the idea it starts from: to its `contains` children, and from a
+// prerequisite to each idea linked as depending on it. Each is { to, dependency }, sorted by `to`.
 export function changeLinks(map) {
   const links = new Map(), add = (from, to, dependency) => { if (!links.has(from)) links.set(from, []); links.get(from).push({ to, dependency }); };
   const byId = new Map(map.nodes.map(node => [node.id, node]));
