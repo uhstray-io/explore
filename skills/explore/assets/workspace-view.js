@@ -205,8 +205,8 @@ export const withAlso = parts => { const shown = parts.filter(Boolean); return s
 // What a restart or a branch restore removes beside the ideas themselves: every request to look at them and every
 // discussion on them, saying how many are still open. Both previews use these words.
 export const peopleRemovedWords = removed => [
-  removed?.requests && `${count(removed.requests, 'request')} to look at them${removed.openRequests && removed.openRequests < removed.requests ? `, ${removed.openRequests} still open` : ''}`,
-  removed?.discussions && `${count(removed.discussions, 'discussion')}${removed.openDiscussions && removed.openDiscussions < removed.discussions ? `, ${removed.openDiscussions} still open` : ''}`];
+  removed?.requests && `${count(removed.requests, 'request')} to look at them${removed.openRequests && removed.openRequests < removed.requests ? ` (${removed.openRequests} still open)` : ''}`,
+  removed?.discussions && `${count(removed.discussions, 'discussion')}${removed.openDiscussions && removed.openDiscussions < removed.discussions ? ` (${removed.openDiscussions} still open)` : ''}`];
 // Importance on an open question (B2): a text label, and a Why? disclosure with the agent's reason.
 export function importanceHtml(question, { esc }) {
   const label = importanceLabel(question.importance) ? `<span>${importanceLabel(question.importance)}</span>` : '';
