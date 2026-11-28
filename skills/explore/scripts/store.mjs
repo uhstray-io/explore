@@ -6,6 +6,7 @@ import { applyDoneWhen } from './done-when.mjs';
 import { normalizeDoneWhen, doneWhenMax } from '../assets/done-when.js';
 import { atomicWrite, atomicJson } from './files.mjs';
 import { renderViews } from './views.mjs';
+import { adrChanges } from './adr.mjs';
 import { fileStatus, projectForPacket, projectInstruction, promptedBy } from './project-brief.mjs';
 import { hasContent, mapGitStatus } from './git.mjs';
 import { topicProfiles, topicProfileLabel } from '../assets/workspace-view.js';
@@ -944,5 +945,6 @@ export function publicMap(map, { resultIsStale = () => false, jobType = type => 
     proposal.stale = !!proposal.stale || changed?.length > 0;
     if (changed?.length) proposal.changed = changed;
   }
+  const adrChanged = adrChanges(map); if (Object.keys(adrChanged).length) clone.adrChanges = adrChanged; // F6: Sources changed, by ADR.
   return clone;
 }

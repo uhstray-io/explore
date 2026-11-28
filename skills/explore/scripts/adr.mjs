@@ -12,7 +12,7 @@ import { proposalOutdated, outdatedRecords, answerKey } from './map-jobs.mjs';
 import { chosenRecords, recordsPacket, citedRecords, editableReview, oneLine } from './record-drafts.mjs';
 import { readBriefFile } from './project-brief.mjs';
 import { ADR_DRAFT, maxAdrRecords, adrTitleMax, adrSectionMax, adrFileMax, adrSections, adrName, renderAdr, adrFileText, adrSlug, adrToday } from '../assets/adr.js';
-import { ADR_QUESTIONS, ADR_UPDATE, adrSettingsOf, adrRecordsOf, draftSections, parseAdrTemplate, withStatus, changedSources } from '../assets/adr-process.js';
+import { ADR_QUESTIONS, ADR_UPDATE, adrSettingsOf, adrRecordsOf, draftSections, parseAdrTemplate, withStatus, changedSources, sourcesOf } from '../assets/adr-process.js';
 
 class AdrProblem extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
 const need = (condition, message, status) => { if (!condition) throw new AdrProblem(message, status); };
@@ -87,7 +87,7 @@ export const adrJobTypes = {
     label: 'Propose an ADR update', target: 'map',
     reason: 'The records an ADR rests on changed, and the user asked for a proposed update.',
     prepare: async ({ map, input, store }) => {
-      const record = recordOf(map, input.adrId), text = (await readFile(path.join(store.workspace, record.path), 'utf8').catch(() => fail(`${record.path} cannot be read.`)));
+      const record = recordOf(map, input.adrId), text = await readFile(await recordFile(store.workspace, record), 'utf8');
       need(sha256(text) === record.sha256, `${record.path} was edited outside Explore, so Explore cannot propose an update to it.`, 409);
       const changed = changedSources(map, record.sources, answerKey);
       need(changed.length, 'Nothing this ADR rests on changed.', 409);
@@ -153,18 +153,29 @@ async function nextNumber(folder) {
   return Math.min(9999, Math.max(0, ...names.map(name => /^(\d{4})-/.exec(name)?.[1]).filter(Boolean).map(Number)) + 1);
 }
 const exists = file => lstat(file).then(() => true, () => false);
-// A folder the settings may name: relative, inside the workspace, never Explore's runtime or Git's folder.
+// A folder an ADR may live in: relative, inside the workspace, never Explore's runtime (under either name), Git's folder
+// or ideas/, however their names are cased or end.
+const plainFolder = value => /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/.test(value) && !value.split('/').some(part => part === '.' || part === '..');
+const ownFolder = value => value.split('/').some((part, i) => /^(\.explore|\.grill-my-mind|\.git)$/i.test(part.replace(/[. ]+$/, '')) || (i === 0 && /^ideas$/i.test(part.replace(/[. ]+$/, ''))));
 function directoryOf(value) {
   const directory = oneLine(value ?? 'docs/adr', 'The ADR folder', 120, fail).replace(/\\/g, '/').replace(/\/+$/, '');
-  need(/^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/.test(directory) && !directory.split('/').some(part => part === '.' || part === '..'), 'Name a folder inside the workspace, such as docs/adr.');
-  need(!/^(\.explore|\.git|ideas)(\/|$)/i.test(directory), 'Decision records live outside Explore\'s own folders and Git\'s.');
+  need(plainFolder(directory), 'Name a folder inside the workspace, such as docs/adr.');
+  need(!ownFolder(directory), 'Decision records live outside Explore\'s own folders and Git\'s.');
   return directory;
+}
+// A recorded ADR's file. Its path comes from map.json, which a collaborator may have written, so it is checked as a save
+// is: NNNN-name.md directly in a folder an ADR may live in, through plain folders, and a plain file. Resolves its full path.
+async function recordFile(workspace, record) {
+  const directory = typeof record.path === 'string' ? record.path.split('/').slice(0, -1).join('/') : '';
+  const name = plainFolder(directory) && !ownFolder(directory) ? adrName(record.path, directory) : null;
+  need(name, `${String(record.path).slice(0, 120)} is not where Explore saves decision records, so it is never read or changed.`, 409);
+  const full = path.join(await adrFolder(workspace, directory), name), info = await lstat(full).catch(() => null);
+  need(info?.isFile() && !info.isSymbolicLink(), `${record.path} is not there any more; nothing was written.`, 409);
+  return full;
 }
 // A guarded write over a file Explore created: only while it still hashes to `expected`, and only the given bytes.
 async function guardedWrite(workspace, record, expected, bytes) {
-  const file = path.join(workspace, record.path), info = await lstat(file).catch(() => null);
-  need(info?.isFile() && !info.isSymbolicLink(), `${record.path} is not there any more; nothing was written.`, 409);
-  const current = await readFile(file, 'utf8');
+  const file = await recordFile(workspace, record), current = await readFile(file, 'utf8');
   need(sha256(current) === expected, `${record.path} was edited outside Explore; nothing was written. Both versions are shown: decide what to keep there yourself.`, 409);
   await writeFile(file, bytes, 'utf8');
 }
@@ -216,7 +227,7 @@ export const adrActions = {
     const at = new Date().toISOString();
     item.file = { path: input.path, sha256: input.sha256, savedAt: at };
     map.adrs = [...(map.adrs ?? []), { id: `adr-${proposal.id.slice(9)}-${item.id.slice(5)}`, number: Number(/(\d{4})-[^/]*\.md$/.exec(input.path)[1]), title: item.title, path: input.path, sha256: input.sha256, status: 'proposed',
-      statusHistory: [{ status: 'proposed', at }], sources: (proposal.included ?? []).map(({ nodeId, questionId, contentRevision, answer }) => ({ nodeId, ...(questionId ? { questionId } : {}), contentRevision, ...(answer ? { fingerprint: answer } : {}) })),
+      statusHistory: [{ status: 'proposed', at }], sources: sourcesOf(proposal.included),
       proposalId: proposal.id, ...(supersedes ? { supersedes } : {}) }];
     store.event(map, 'adr-saved', null, input.path);
     return takeBack;
@@ -239,7 +250,7 @@ export const adrActions = {
     // Every file is checked before any is written, so a refusal writes nothing.
     const planned = [];
     for (const change of changes) {
-      const current = await readFile(path.join(file.workspace, change.record.path), 'utf8').catch(() => fail(`${change.record.path} is not there any more; nothing was written.`));
+      const current = await readFile(await recordFile(file.workspace, change.record), 'utf8');
       need(sha256(current) === change.record.sha256, `${change.record.path} was edited outside Explore; nothing was written. Both versions are shown: decide what to keep there yourself.`, 409);
       const history = [...(change.record.statusHistory ?? []), { status: change.status, at, ...change.extra }];
       planned.push({ ...change, history, bytes: withStatus(current, change.status, history, change.extra) });
@@ -260,18 +271,25 @@ export const adrActions = {
     const bytes = adrFileText(item.text, adrToday());
     need(input.sha256 === sha256(bytes), 'The update changed since you previewed it. Preview it again.', 409);
     await guardedWrite(file.workspace, record, record.sha256, bytes);
-    Object.assign(keptRecord(map, record), { sha256: sha256(bytes), sources: (map.proposals.find(proposal => proposal.items.includes(item))?.included ?? []).map(({ nodeId, questionId, contentRevision, answer }) => ({ nodeId, ...(questionId ? { questionId } : {}), contentRevision, ...(answer ? { fingerprint: answer } : {}) })) });
+    Object.assign(keptRecord(map, record), { sha256: sha256(bytes), sources: sourcesOf(map.proposals.find(proposal => proposal.items.includes(item))?.included) });
     item.file = { path: record.path, sha256: sha256(bytes), savedAt: new Date().toISOString() };
     store.event(map, 'adr-updated', null, record.path);
   } },
 };
 
+// Which records each ADR rests on changed since it was saved, by ADR id, for the app's "Sources changed".
+export const adrChanges = map => Object.fromEntries(adrRecordsOf(map).map(record => [record.id, changedSources(map, record.sources, answerKey).map(({ nodeId, questionId }) => ({ nodeId, ...(questionId ? { questionId } : {}) }))]).filter(([, changed]) => changed.length));
+
 // What Save file would write: the suggested path (or the one asked about), whether it is free, the exact bytes and their
 // SHA-256. Read-only; the folder is not created.
+// An accepted update to a Proposed record is applied in place instead: the file now, the file after, and whether it was
+// edited outside Explore (then nothing can be written to it).
 export async function adrFilePreview(store, workspace, mapId, { proposalId, itemId, path: asked }) {
   const map = await store.get(mapId), { item } = findItem(map, { proposalId, itemId }, { types: [ADR_DRAFT, ADR_UPDATE] });
   need(item.review === 'accepted', 'Accept the draft before saving it.', 409);
-  const { directory } = adrSettingsOf(map), folder = await adrFolder(workspace, directory), text = adrFileText(item.text, adrToday());
+  const text = adrFileText(item.text, adrToday()), record = item.adrId ? recordOf(map, item.adrId) : null;
+  if (record?.status === 'proposed') { const before = await readFile(await recordFile(workspace, record), 'utf8'); return { path: record.path, inPlace: true, before, edited: sha256(before) !== record.sha256, text, sha256: sha256(text), bytes: Buffer.byteLength(text, 'utf8') }; }
+  const { directory } = adrSettingsOf(map), folder = await adrFolder(workspace, directory);
   const suggested = `${directory}/${String(await nextNumber(folder)).padStart(4, '0')}-${adrSlug(item.title)}.md`, chosen = asked ?? suggested;
   return { path: chosen, suggested, free: !(await exists(adrTarget(folder, chosen, directory))), text, sha256: sha256(text), bytes: Buffer.byteLength(text, 'utf8'), ...(item.file ? { saved: item.file } : {}) };
 }
@@ -279,8 +297,7 @@ export async function adrFilePreview(store, workspace, mapId, { proposalId, item
 // outside Explore is reported with both versions, and nothing can be written to it.
 export async function adrStatusPreview(store, workspace, mapId, { adrId, status }) {
   const map = await store.get(mapId), record = recordOf(map, adrId);
-  const before = await readFile(path.join(workspace, record.path), 'utf8').catch(() => null);
-  need(before !== null, `${record.path} is not there any more.`, 409);
+  const before = await readFile(await recordFile(workspace, record), 'utf8');
   const history = [...(record.statusHistory ?? []), { status, at: new Date().toISOString() }], after = withStatus(before, status, history);
   return { path: record.path, before, after, sha256: sha256(after), edited: sha256(before) !== record.sha256 };
 }

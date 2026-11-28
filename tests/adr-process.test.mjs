@@ -7,6 +7,8 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { answerKey } from '../skills/explore/scripts/map-jobs.mjs';
+import { publicMap } from '../skills/explore/scripts/store.mjs';
+import { readProblem } from '../skills/explore/scripts/map-validation.mjs';
 
 // The full ADR process (F6, #28): the pure rules. Illustrative fixtures only, never ideas/.
 const madr = '# {short title of solved problem and solution}\n\n## Status\n\n{proposed | accepted}\n\n## Context and Problem Statement\n\n{Describe the context in two or three sentences. Example text.}\n\n## Decision Drivers\n\n* {driver 1}\n\n## Considered Options\n\n* {option 1}\n\n## Decision Outcome\n\nChosen option: "{option}"\n\n## Consequences\n\n* Good, because {x}\n\n## Team notes\n\nAnything else.\n';
@@ -183,6 +185,7 @@ test('a changed source shows, an update is proposed only when asked, and an acce
     await w.act({ type: 'change-answer', nodeId: w.rootId, questionId: w.questions[0].id, answer: 'Every hour.', rerun: false });
     let map = await w.store.get(w.mapId);
     assert.equal(changedSources(map, map.adrs[0].sources, answerKey).length, 1, 'Sources changed');
+    assert.deepEqual(publicMap(map).adrChanges, { [record.id]: [{ nodeId: w.rootId, questionId: w.questions[0].id }] }, 'the app is told which');
     assert.equal(map.jobs.length, jobs, 'nothing is queued until the user asks');
     await w.act({ type: 'request-map-job', jobType: 'adr-update', adrId: record.id });
     const packet = await w.store.claim('agent', w.mapId);
@@ -216,5 +219,34 @@ test("changing a source idea's premise shows Sources changed, with nothing queue
     const map = await w.act({ type: 'fork-revision', nodeId: w.rootId, body: 'Notes that work offline and on paper.' });
     assert.ok(changedSources(map, map.adrs[0].sources, answerKey).some(source => source.nodeId === w.rootId && !source.questionId), 'the findings it rests on are flagged for review');
     assert.equal(map.jobs.length, jobs, 'no update is queued until the user asks');
+  } finally { await w.app.close(); }
+});
+
+test('a record path in map.json that is not where Explore saves records is never read or changed', async () => {
+  const w = await workspaceWithServer();
+  try {
+    const record = await w.save(await w.draft());
+    await writeFile(path.join(w.workspace, 'README.md'), '# Notebook\n\nStatus: Draft\n');
+    const readme = await w.file('README.md'), hash = createHash('sha256').update(readme, 'utf8').digest('hex');
+    for (const bad of ['README.md', 'docs/adr/../../README.md', '.explore/0001-x.md', 'ideas/0001-x.md', '.Explore./0001-x.md', 'docs/.git/0001-x.md', '../outside/0001-x.md']) {
+      const file = w.store.file(w.mapId), saved = JSON.parse(await readFile(file, 'utf8'));
+      Object.assign(saved.adrs[0], { path: bad, sha256: hash }); // As a collaborator might commit it, with the hash of a real file.
+      await writeFile(file, JSON.stringify(saved, null, 2));
+      await assert.rejects(w.call(`adr-status?adr=${record.id}&status=accepted`), /not where Explore saves decision records/, bad);
+      await assert.rejects(w.call('adr-status', { adrId: record.id, status: 'accepted' }), /not where Explore saves decision records/, bad);
+      await assert.rejects(w.act({ type: 'request-map-job', jobType: 'adr-update', adrId: record.id }), /not where Explore saves decision records/, bad);
+    }
+    assert.equal(await w.file('README.md'), readme, 'nothing was written');
+  } finally { await w.app.close(); }
+});
+
+test('the folder and template settings carry version 1; a newer one waits for a newer Explore', async () => {
+  const w = await workspaceWithServer();
+  try {
+    const map = await w.act({ type: 'set-adr-settings', directory: 'docs/decisions' });
+    assert.deepEqual(map.adr, { version: 1, directory: 'docs/decisions', template: null });
+    for (const directory of ['.Explore./adr', '.grill-my-mind/adr', 'IDEAS/adr', 'docs/.git']) await assert.rejects(w.act({ type: 'set-adr-settings', directory }), /outside Explore's own folders and Git's/, directory);
+    assert.equal(readProblem({ ...map, adr: { version: 2 } }), 'unsupported-version');
+    assert.equal(readProblem({ ...map, adr: { directory: 'docs/adr', template: null } }), 'invalid-map', 'without a version');
   } finally { await w.app.close(); }
 });

@@ -29,6 +29,8 @@ export const requiredFields = new Set(['context', 'decision']);
 
 // The map's ADR settings: the folder under the workspace and the template, or F5's defaults.
 export const adrSettingsOf = map => ({ version: 1, directory: 'docs/adr', template: null, ...(isRecord(map?.adr) ? map.adr : {}) });
+// The sources an ADR rests on, from the records its draft read: each idea's revision, and an answer's fingerprint.
+export const sourcesOf = included => (included ?? []).map(({ nodeId, questionId, contentRevision, answer }) => ({ nodeId, ...(questionId ? { questionId } : {}), contentRevision, ...(answer ? { fingerprint: answer } : {}) }));
 // Every saved ADR: the records, and F5 saves made before records existed, shown as Proposed (derived on read; nothing
 // is written to load them).
 export function adrRecordsOf(map) {
@@ -36,7 +38,7 @@ export function adrRecordsOf(map) {
   const known = new Set(records.map(record => record.proposalId));
   const legacy = (map?.proposals ?? []).filter(proposal => proposal.type === ADR_DRAFT && !known.has(proposal.id)).flatMap(proposal => proposal.items.filter(item => item.file).map(item => ({
     id: `legacy-${proposal.id}`, number: Number(/(\d{4})-/.exec(item.file.path)?.[1] ?? 0), title: item.title, path: item.file.path, sha256: item.file.sha256, status: 'proposed',
-    statusHistory: [{ status: 'proposed', at: item.file.savedAt }], sources: proposal.included ?? [], proposalId: proposal.id, derived: true })));
+    statusHistory: [{ status: 'proposed', at: item.file.savedAt }], sources: sourcesOf(proposal.included), proposalId: proposal.id, derived: true })));
   return [...records, ...legacy].sort((a, b) => a.number - b.number);
 }
 // The words a record's status reads as in its file, and the footer that keeps its history.

@@ -78,7 +78,7 @@ const messages = {
   'invalid-growth': 'Growth history is malformed.',
   'invalid-assignments': 'Assignments must be version 1 with a list of items; a newer Explore may have written them.',
   'duplicate-open-assignment': 'Someone else is already asked to look at this idea.',
-  'invalid-adr': 'The decision record settings or records are malformed: each record needs its id, number, title, path, status and sources.',
+  'invalid-adr': 'The decision record settings or records are malformed: the settings must be version 1, and each record needs its id, number, title, path, status and sources.',
   'invalid-brief': 'The project brief is malformed: the README reads its facts, inferences and statements as text.',
   'invalid-discussions': 'Discussions must be version 1 with a list of threads; a newer Explore may have written them.',
   'invalid-position': 'A saved position must be a pair of numbers.',
@@ -110,8 +110,8 @@ const shapes = {
     library: rule(value => isRecord(value) && ['pinned', 'archived'].every(key => value[key] === undefined || typeof value[key] === 'boolean'), { optional: true }),
     rootId: anId(), nodes: rule(value => Array.isArray(value) && value.length > 0, { unreadable: true }), edges: list({ unreadable: true }), jobs: list({ unreadable: true }),
     history: list({ unreadable: true }), view: rule(isRecord, { optional: true }), inbox: list({ optional: true }), assignments: rule(value => isRecord(value) && (newer(value) || (value.version === 1 && Array.isArray(value.items))), { code: 'invalid-assignments', optional: true, unreadable: true }),
-    adr: rule(value => isRecord(value) && isText(value.directory) && (value.template === null || value.template === undefined || (isRecord(value.template) && isText(value.template.path) && Array.isArray(value.template.headings))), { code: 'invalid-adr', optional: true }),
-    adrs: rule(value => Array.isArray(value) && value.every(record => isRecord(record) && isText(record.id) && Number.isSafeInteger(record.number) && isText(record.title) && isText(record.path) && ['proposed', 'accepted', 'deprecated', 'superseded'].includes(record.status) && Array.isArray(record.sources)), { code: 'invalid-adr', optional: true }),
+    adr: rule(value => isRecord(value) && (newer(value) || value.version === 1) && isText(value.directory) && (value.template === null || value.template === undefined || (isRecord(value.template) && isText(value.template.path) && Array.isArray(value.template.headings))), { code: 'invalid-adr', optional: true, unreadable: true }),
+    adrs: rule(value => Array.isArray(value) && value.every(record => isRecord(record) && isText(record.id) && Number.isSafeInteger(record.number) && isText(record.title) && isText(record.path) && ['proposed', 'accepted', 'deprecated', 'superseded'].includes(record.status) && Array.isArray(record.sources)), { code: 'invalid-adr', optional: true, unreadable: true }),
     projectBrief: rule(isBrief, { code: 'invalid-brief', optional: true, unreadable: true }),
     discussions: rule(value => isRecord(value) && (newer(value) || (value.version === 1 && Array.isArray(value.threads))), { code: 'invalid-discussions', optional: true, unreadable: true }),
     mode: oneOf(new Set(Object.keys(modes)), { optional: true }), objective: rule(value => isText(value) && value.length <= goalMax, { optional: true }), successCriteria: rule(value => isText(value) && value.length <= goalMax, { optional: true }), guidanceUpdatedAt: text({ optional: true }), glossary: list({ optional: true, unreadable: true }), growth: rule(isGrowth, { code: 'invalid-growth', optional: true }) },
@@ -164,6 +164,7 @@ export function validateMap(map, { folderId } = {}) {
   if (isRecord(map.assignments) && newer(map.assignments)) report('unsupported-version', 'assignments.version', true);
   const assignments = isRecord(map.assignments) && map.assignments.version === 1 && Array.isArray(map.assignments.items) ? map.assignments.items : [];
   if (isRecord(map.discussions) && newer(map.discussions)) report('unsupported-version', 'discussions.version', true);
+  if (isRecord(map.adr) && newer(map.adr)) report('unsupported-version', 'adr.version', true);
   const threads = isRecord(map.discussions) && map.discussions.version === 1 && Array.isArray(map.discussions.threads) ? map.discussions.threads : [];
   threads.forEach((thread, i) => { if (check(thread, shapes.thread, `discussions.threads[${i}]`, { unreadable: true }) && Array.isArray(thread.messages)) thread.messages.forEach((message, j) => check(message, shapes.message, `discussions.threads[${i}].messages[${j}]`, { unreadable: true })); });
   assignments.forEach((item, i) => { if (check(item, shapes.assignment, `assignments.items[${i}]`, { unreadable: true }) && Array.isArray(item.events)) item.events.forEach((event, j) => check(event, shapes.assignmentEvent, `assignments.items[${i}].events[${j}]`, { unreadable: true })); });

@@ -6,7 +6,8 @@ import { createRequire, syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { mapBrief } from '../skills/explore/scripts/brief.mjs';
-import { adrDialogHtml, adrFileText, adrSlug, adrName, adrToday, renderAdr, ADR_DRAFT } from '../skills/explore/assets/adr.js';
+import { adrFileText, adrSlug, adrName, adrToday, renderAdr, ADR_DRAFT } from '../skills/explore/assets/adr.js';
+import { adrDialogHtml } from '../skills/explore/assets/adr-view.js';
 import { adrDialog } from '../skills/explore/assets/adr-dialog.js';
 import { controlKey } from '../skills/explore/assets/dialog-focus.js';
 
