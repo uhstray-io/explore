@@ -59,6 +59,7 @@ export const adrJobTypes = {
     prepare: ({ map, input }) => {
       const selection = chosenRecords(map, input.selection, { max: maxAdrRecords }), titleHint = oneLine(input.titleHint, 'Title', adrTitleMax, fail, { optional: true });
       const notes = input.fromItem === undefined ? [] : answeredGaps(map, input.fromItem), supersedes = input.supersedes === undefined ? null : recordOf(map, input.supersedes).id;
+      if (supersedes) needSupersedable(map, recordOf(map, supersedes));
       adrPacket({ map, job: { input: { selection, titleHint, notes } }, budget: packetBudget(map) }); // Refuses a choice that cannot fit, before anything is queued.
       return { selection, ...(titleHint ? { titleHint } : {}), ...(notes.length ? { notes } : {}), ...(supersedes ? { supersedes } : {}) };
     },
@@ -178,10 +179,15 @@ function needCurrent(map, proposal, item) {
   need(!updateRetired(map, { proposal, item }), 'A newer update to this record was used since, so this one never is. Propose another if it still needs one.', 409);
   needNoSuccessor(map, recordOf(map, item.adrId));
 }
-// One revision of a record at a time: while a successor of it is still Proposed, updates go to that successor.
+// One revision of a record at a time: while a successor of it is still Proposed, revisions go to that successor.
 function needNoSuccessor(map, record) {
   const successor = pendingSuccessor(map, record);
-  need(!successor, `${String(successor?.number).padStart(4, '0')} already supersedes this record and is still Proposed: propose updates to that one instead.`, 409);
+  need(!successor, `${String(successor?.number).padStart(4, '0')} already supersedes this record and is still Proposed: revise that one instead.`, 409);
+}
+// A drafted successor is saved only for an Accepted record, and only while no other successor of it is still Proposed.
+function needSupersedable(map, record) {
+  need(record.status === 'accepted', `${String(record.number).padStart(4, '0')} is ${record.status}, so it gets no successor.`, 409);
+  needNoSuccessor(map, record);
 }
 const fileBytes = (proposal, item) => recordBytes({ proposal, item }, adrToday());
 const fourDigits = (map, id) => String(adrRecordsOf(map).find(record => record.id === id)?.number ?? 0).padStart(4, '0');
@@ -241,6 +247,7 @@ export const adrActions = {
     need(!saved, `This record was already saved to ${saved?.path}.`, 409);
     const earlier = proposal.type === ADR_UPDATE ? recordOf(map, item.adrId) : null, supersedes = item.supersedes ?? earlier?.id ?? null;
     if (earlier) { need(earlier.status === 'accepted', 'A Proposed ADR is updated in place, not saved as a new one.', 409); needCurrent(map, proposal, item); }
+    else if (supersedes) needSupersedable(map, recordOf(map, supersedes));
     const { directory } = adrSettingsOf(map), bytes = fileBytes(proposal, item);
     await adrFolder(file.workspace, directory); // The folder's own refusal first: it is the same for every draft.
     need(Buffer.byteLength(bytes, 'utf8') <= adrFileMax, 'The record must be at most 64 KiB.');
@@ -288,6 +295,7 @@ export async function adrFilePreview(store, workspace, mapId, { proposalId, item
   need(item.review === 'accepted', 'Accept the draft before saving it.', 409);
   if (item.adrId && recordOf(map, item.adrId).status === 'proposed') return rewritePreview(await planRewrites(workspace, [updateChange(map, { proposalId, itemId })]));
   if (proposal.type === ADR_UPDATE) needCurrent(map, proposal, item);
+  else if (item.supersedes) needSupersedable(map, recordOf(map, item.supersedes));
   needReady(map, proposal, item);
   const { directory } = adrSettingsOf(map), folder = await adrFolder(workspace, directory), text = fileBytes(proposal, item);
   const suggested = `${directory}/${String(await nextNumber(folder)).padStart(4, '0')}-${adrSlug(item.title)}.md`, chosen = asked ?? suggested;

@@ -73,7 +73,7 @@ function recordsHtml(map, { esc, live, rewrite, updating, waiting }) {
     const relation = [record.supersedes && byId.has(record.supersedes) ? `supersedes ${four(byId.get(record.supersedes).number)}` : '', record.supersededBy && byId.has(record.supersededBy) ? `superseded by ${four(byId.get(record.supersededBy).number)}` : ''].filter(Boolean).join(', ');
     const sources = (record.sources ?? []).map(source => `<li>${esc(sourceLabel(map, source))}${changed.some(other => sameSource(other, source)) ? ' <span class="warning">(changed)</span>' : ''}${showIdea(map, esc, source.nodeId, 'Show')}</li>`).join('');
     const canChange = live && !open && (record.status === 'proposed' || record.status === 'accepted');
-    const buttons = !canChange ? '' : `<div class="brief-actions">${record.status === 'proposed' ? `<button type="button" class="secondary" data-adr-status="accepted" data-adr-record="${id}">Accept</button>` : `<button type="button" class="secondary" data-adr-successor="${id}">Draft a successor</button>`}`
+    const buttons = !canChange ? '' : `<div class="brief-actions">${record.status === 'proposed' ? `<button type="button" class="secondary" data-adr-status="accepted" data-adr-record="${id}">Accept</button>` : successor ? '' : `<button type="button" class="secondary" data-adr-successor="${id}">Draft a successor</button>`}`
       + `<button type="button" class="text-button" data-adr-status="deprecated" data-adr-record="${id}">Deprecate</button>${changed.length && !updating && !waiting.has(record.id) && !successor ? `<button type="button" class="secondary" data-adr-propose="${id}">Propose an update</button>` : ''}</div>`;
     const preview = open ? rewriteHtml(rewrite, { esc, verb: rewrite.status === 'accepted' ? 'Accept' : 'Deprecate', note: `Only the Status line and the status history change${rewrite.files.length > 1 ? `, here and in ${esc(rewrite.files.slice(1).map(file => file.path).join(', '))}, which it supersedes` : ''}.` }) : '';
     return `<li class="adr-record" id="adr-record-${id}"><p class="adr-title"><strong>${four(record.number)} ${esc(record.title)}</strong> · <span class="adr-status">${statusWord(record.status)}</span>${relation ? ` · ${relation}` : ''}</p><p class="form-note"><code>${esc(record.path)}</code></p>`
@@ -124,7 +124,10 @@ export function adrDialogHtml({ map, esc, listening, live = true, chosen = [], p
   };
   const accepted = drafts.items.filter(entry => entry.item.review === 'accepted').map(entry => {
     const { item } = entry, earlier = item.supersedes ? records.find(record => record.id === item.supersedes) : null, { saved, readiness, body } = saveable(entry, `Save to ${esc(directory)}/`);
-    return `<li class="adr-item" id="adr-item-${esc(item.id)}"><p class="adr-title"><strong>${esc(item.title)}</strong>${earlier ? ` · supersedes ${four(earlier.number)}` : ''}</p>${readiness.html}${saved ? '' : gapsHtml(entry, { esc, live, gapAnswers, asking: !!gaps.pending })}${body}</li>`;
+    const rival = !saved && earlier ? pendingSuccessor(map, earlier) : null, closed = !saved && earlier && earlier.status !== 'accepted';
+    const end = rival ? `<p class="form-note">${four(rival.number)} already supersedes ${four(earlier.number)} and is still Proposed, so this draft is not saved as its successor.</p>`
+      : closed ? `<p class="form-note">${four(earlier.number)} is ${earlier.status} now, so this draft is not saved as its successor.</p>` : body;
+    return `<li class="adr-item" id="adr-item-${esc(item.id)}"><p class="adr-title"><strong>${esc(item.title)}</strong>${earlier ? ` · supersedes ${four(earlier.number)}` : ''}</p>${readiness.html}${saved ? '' : gapsHtml(entry, { esc, live, gapAnswers, asking: !!gaps.pending })}${end}</li>`;
   }).join('');
   // Accepted updates not yet used: in place for a Proposed record (after a preview), or saved as its successor. One older
   // than a used update to the same record is retired, and gone.

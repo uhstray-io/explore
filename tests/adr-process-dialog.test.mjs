@@ -320,6 +320,12 @@ test('a saved update is no longer pending, history shows checkboxes disabled, an
   assert.match(html, /<li>How &lt;often&gt;\? <button/, 'escaped');
   // 0002 supersedes 0001 and is still Proposed: no update to 0001 is proposed or saved meanwhile.
   assert.match(html, /Its successor 0002 is still Proposed: propose updates to that one\./); assert.doesNotMatch(html, /data-adr-propose="adr-1"/);
+  assert.doesNotMatch(html, /data-adr-successor="adr-1"/, 'nor a second successor drafted');
+  assert.match(adrDialogHtml({ map: withDraft(structuredClone(map), { supersedes: 'adr-1' }), esc, listening: false }), /0002 already supersedes 0001 and is still Proposed, so this draft is not saved as its successor\./);
+  const deprecated = withDraft(baseMap(), { supersedes: 'adr-1' }); deprecated.adrs[0].status = 'deprecated';
+  assert.match(adrDialogHtml({ map: deprecated, esc, listening: false }), /0001 is deprecated now, so this draft is not saved as its successor\./);
+  const open = withDraft(baseMap(), { supersedes: 'adr-1' }); open.adrs[0].status = 'accepted';
+  assert.match(adrDialogHtml({ map: open, esc, listening: false }), /data-adr-save="item-1" data-proposal="proposal-1">Save to docs\/adr\//, 'an Accepted record with no successor yet: saved');
   map.proposals[0].createdAt = '2026-11-02T00:00:00.000Z';
   map.proposals.push({ id: 'proposal-w', type: ADR_UPDATE, createdAt: '2026-11-03T00:00:00.000Z', items: [{ id: 'item-w', title: 'Sync <again>', adrId: 'adr-1', refs: [{ nodeId: 'root', questionId: 'q-1' }], text: '# Again', review: 'accepted' }] });
   assert.match(adrDialogHtml({ map, esc, listening: false }), /Update to 0001 Sync &lt;again&gt;<\/strong><\/p><p class="form-note">0002 already supersedes it and is still Proposed, so this update is not saved\.<\/p>/);
