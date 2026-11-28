@@ -55,6 +55,11 @@ export function adrRecordsOf(map) {
 // The record saved from this draft or update item, if any: the one record of "saved", which neither Undo nor a merge
 // can make disagree with the file on disk.
 export const savedRecord = (map, proposal, item) => adrRecordsOf(map).find(record => record.proposalId === proposal.id && (record.itemId ?? item.id) === item.id) ?? null;
+// An update is used once applied in place or saved as a successor. One proposed before a used update to the same record
+// is retired: never applied or saved over the newer text, and no longer listed.
+export const updateUsed = (map, { proposal, item }) => !!adrRecordsOf(map).find(record => record.id === item.adrId)?.updates?.includes(item.id) || !!savedRecord(map, proposal, item);
+export const updateRetired = (map, { proposal, item }) => (map.proposals ?? []).some(other => other.type === ADR_UPDATE && other.createdAt > proposal.createdAt
+  && other.items.some(later => later.adrId === item.adrId && updateUsed(map, { proposal: other, item: later })));
 
 // A Status line, and the status-history footer. A superseded record names its successor's number (`numberOf(id)`).
 export const statusLine = (entry, numberOf = id => id) => `Status: ${entry.status === 'superseded' && entry.supersededBy ? `Superseded by ${numberOf(entry.supersededBy)}` : entry.status[0].toUpperCase() + entry.status.slice(1)}`;

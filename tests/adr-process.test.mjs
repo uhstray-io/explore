@@ -484,7 +484,7 @@ test('an update is checked against its own headings, not the template set since,
     await w.act({ type: 'set-adr-settings', directory: 'docs/adr', templatePath: 'docs/templates/adr.md' }); // MADR, set later.
     await w.act({ type: 'change-answer', nodeId: w.rootId, questionId: w.questions[0].id, answer: 'Every hour.', rerun: false });
     const empty = await proposed(w, record, revised('Not recorded.'));
-    await assert.rejects(w.call(`adr-file?proposal=${empty.proposalId}&item=${empty.itemId}`), /Before you can save: The Decision section is empty\./, 'its own required section, empty');
+    await assert.rejects(w.call(`adr-file?proposal=${empty.proposalId}&item=${empty.itemId}`), /Before you can apply it: The Decision section is empty\./, 'its own required section, empty');
     await w.act({ type: 'change-answer', nodeId: w.rootId, questionId: w.questions[0].id, answer: 'Every two hours.', rerun: false });
     const update = await proposed(w, record, revised('Sync every hour.'));
     const preview = await w.call(`adr-file?proposal=${update.proposalId}&item=${update.itemId}`);
@@ -493,6 +493,9 @@ test('an update is checked against its own headings, not the template set since,
     assert.deepEqual(map.adrs[0].updates, [update.itemId]);
     // Applying changed nothing a restore takes back: the record alone says the update was applied, so it never applies twice.
     await assert.rejects(w.call('adr-update', { ...update, sha256: preview.sha256 }), /already applied/);
+    // The older update is retired, refused before anything else: never applied over the newer text, and not listed.
+    await assert.rejects(w.call(`adr-file?proposal=${empty.proposalId}&item=${empty.itemId}`), /A newer update to this record was used since/);
+    assert.doesNotMatch(adrDialogHtml({ map: publicMap(await w.store.get(w.mapId)), esc: String, listening: false }), new RegExp(`data-adr-save="${empty.itemId}"`));
     await w.status(record.id, 'accepted');
     await w.act({ type: 'change-answer', nodeId: w.rootId, questionId: w.questions[0].id, answer: 'Every three hours.', rerun: false });
     assert.match(await w.file(record.path), /## Status history\n\n- [\d-]+: Proposed\n- [\d-]+: Accepted\n$/);
@@ -507,6 +510,9 @@ test('an update is checked against its own headings, not the template set since,
     assert.deepEqual(successor.sources.map(source => source.questionId).sort(), [w.questions[0].id, w.questions[1].id].sort(), 'a successor keeps the source the update did not read');
     const written = await w.file(successor.path);
     assert.match(written, /Sync every three hours\./); assert.doesNotMatch(written, /Status history/, 'a new record starts without the old one\'s history');
+    // Nor is a retired update saved as a successor of the Accepted record: neither previewed nor written.
+    await assert.rejects(w.call(`adr-file?proposal=${empty.proposalId}&item=${empty.itemId}`), /A newer update to this record was used since/);
+    await assert.rejects(w.call('adr-file', { ...empty, path: 'docs/adr/0009-sync.md', sha256: 'x' }), /A newer update to this record was used since/);
   } finally { await w.app.close(); }
 });
 

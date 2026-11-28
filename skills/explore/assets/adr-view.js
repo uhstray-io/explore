@@ -3,7 +3,7 @@
 // folder and template, and a new draft's choices. In history, read-only.
 import { draftsOf, draftStatusHtml, draftReviewHtml, draftAskHtml, readsWords } from './record-drafts.js';
 import { ADR_DRAFT, maxAdrRecords, adrTitleMax, adrName, adrPath } from './adr.js';
-import { ADR_QUESTIONS, ADR_UPDATE, adrSettingsOf, adrRecordsOf, adrReadiness, savedRecord, draftSections, readinessSettings } from './adr-process.js';
+import { ADR_QUESTIONS, ADR_UPDATE, adrSettingsOf, adrRecordsOf, adrReadiness, savedRecord, draftSections, readinessSettings, updateUsed, updateRetired } from './adr-process.js';
 
 const four = value => String(value).padStart(4, '0');
 const statusWord = status => status[0].toUpperCase() + status.slice(1);
@@ -27,11 +27,11 @@ export function adrPathNote({ number, slug, free, directory = 'docs/adr' }) {
 
 // Readiness before Save (F6): blockers keep Save disabled; each advisory is acknowledged before Save. Both link to the
 // idea they are about. `ready` says whether Save may be pressed. The Store refuses a save while a blocker stands, too.
-export function readinessHtml(map, entry, { esc, live, acknowledged = [] }) {
+export function readinessHtml(map, entry, { esc, live, acknowledged = [], verb = 'save' }) {
   const { blockers, advisories } = adrReadiness(map, entry, { settings: readinessSettings(map, entry.proposal, entry.item), outdated: entry.proposal.changed ?? [] });
   const ack = advisory => acknowledged.includes(advisoryKey(entry.item.id, advisory));
-  const blocked = blockers.length ? `<div class="state-note warning"><p>Before you can save:</p><ul class="adr-checks">${blockers.map(item => `<li>${esc(item.text)}${showIdea(map, esc, item.nodeId)}</li>`).join('')}</ul></div>` : '';
-  const advised = advisories.length ? `<div class="state-note"><p>Check these before you save:</p><ul class="adr-checks">${advisories.map(item => `<li><label class="tools-choice"><input type="checkbox" data-adr-ack="${esc(advisoryKey(entry.item.id, item))}"${ack(item) ? ' checked' : ''}${live ? '' : ' disabled'}> ${esc(item.text)}</label>${showIdea(map, esc, item.nodeId)}</li>`).join('')}</ul></div>` : '';
+  const blocked = blockers.length ? `<div class="state-note warning"><p>Before you can ${verb}:</p><ul class="adr-checks">${blockers.map(item => `<li>${esc(item.text)}${showIdea(map, esc, item.nodeId)}</li>`).join('')}</ul></div>` : '';
+  const advised = advisories.length ? `<div class="state-note"><p>Check these before you ${verb}:</p><ul class="adr-checks">${advisories.map(item => `<li><label class="tools-choice"><input type="checkbox" data-adr-ack="${esc(advisoryKey(entry.item.id, item))}"${ack(item) ? ' checked' : ''}${live ? '' : ' disabled'}> ${esc(item.text)}</label>${showIdea(map, esc, item.nodeId)}</li>`).join('')}</ul></div>` : '';
   return { html: blocked + advised, ready: !blockers.length && advisories.every(ack) };
 }
 
@@ -126,17 +126,18 @@ export function adrDialogHtml({ map, esc, listening, live = true, chosen = [], p
     const { item } = entry, earlier = item.supersedes ? records.find(record => record.id === item.supersedes) : null, { saved, readiness, body } = saveable(entry, `Save to ${esc(directory)}/`);
     return `<li class="adr-item" id="adr-item-${esc(item.id)}"><p class="adr-title"><strong>${esc(item.title)}</strong>${earlier ? ` · supersedes ${four(earlier.number)}` : ''}</p>${readiness.html}${saved ? '' : gapsHtml(entry, { esc, live, gapAnswers, asking: !!gaps.pending })}${body}</li>`;
   }).join('');
-  // Accepted updates not yet applied: in place for a Proposed record (after a preview), or saved as its successor.
-  const applied = entry => !!records.find(record => record.id === entry.item.adrId)?.updates?.includes(entry.item.id) || !!savedRecord(map, entry.proposal, entry.item);
+  // Accepted updates not yet used: in place for a Proposed record (after a preview), or saved as its successor. One older
+  // than a used update to the same record is retired, and gone.
+  const settled = entry => updateUsed(map, entry) || updateRetired(map, entry);
   const blocked = entry => adrReadiness(map, entry, { settings: readinessSettings(map, entry.proposal, entry.item), outdated: entry.proposal.changed ?? [] }).blockers.length > 0;
   // An update already proposed waits for the user while it can still be used; a stale one leaves Propose an update offered.
-  const waiting = new Set(updates.items.filter(entry => entry.item.review === 'unreviewed' || (entry.item.review === 'accepted' && !applied(entry) && !blocked(entry))).map(entry => entry.item.adrId));
-  const pendingUpdates = updates.items.filter(entry => entry.item.review === 'accepted' && !applied(entry)).map(entry => {
+  const waiting = new Set(updates.items.filter(entry => entry.item.review === 'unreviewed' || (entry.item.review === 'accepted' && !settled(entry) && !blocked(entry))).map(entry => entry.item.adrId));
+  const pendingUpdates = updates.items.filter(entry => entry.item.review === 'accepted' && !settled(entry)).map(entry => {
     const { proposal, item } = entry, record = records.find(other => other.id === item.adrId), open = live && rewrite?.kind === 'update' && rewrite.itemId === item.id;
     let body = '';
     if (record?.status === 'accepted') { const { readiness, body: saving } = saveable(entry, 'Save as a successor'); body = readiness.html + saving; }
     else if (record?.status === 'proposed') {
-      const readiness = readinessHtml(map, entry, { esc, live, acknowledged });
+      const readiness = readinessHtml(map, entry, { esc, live, acknowledged, verb: 'apply it' });
       body = readiness.html + (open ? rewriteHtml(rewrite, { esc, verb: 'Apply update', note: `The update replaces <code>${esc(record.path)}</code>, a Proposed record.` }) : live ? `<div class="brief-actions"><button type="button" class="secondary" data-adr-save="${esc(item.id)}" data-proposal="${esc(proposal.id)}"${readiness.ready ? '' : ' disabled'}>Preview the update</button></div>` : '');
     }
     else if (record) body = `<p class="form-note">The record is ${record.status} now, so this update is not applied.</p>`;

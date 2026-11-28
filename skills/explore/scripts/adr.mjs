@@ -10,7 +10,7 @@ import { chosenRecords, recordsPacket, citedRecords, editableReview, oneLine } f
 import { readBriefFile } from './project-brief.mjs';
 import { sha256, adrFolder, adrFolderProblem, adrTarget, nextNumber, exists, createRecordFile, readRecord, planRewrites, rewritePreview, commitRewrites } from './adr-files.mjs';
 import { ADR_DRAFT, maxAdrRecords, adrTitleMax, adrSectionMax, adrFileMax, renderAdr, adrSlug, adrToday } from '../assets/adr.js';
-import { ADR_QUESTIONS, ADR_UPDATE, adrSettingsOf, adrRecordsOf, savedRecord, draftSections, parseAdrTemplate, withStatus, withoutStatusHistory, recordBytes, adrReadiness, readinessSettings } from '../assets/adr-process.js';
+import { ADR_QUESTIONS, ADR_UPDATE, adrSettingsOf, adrRecordsOf, savedRecord, draftSections, parseAdrTemplate, withStatus, withoutStatusHistory, recordBytes, adrReadiness, readinessSettings, updateRetired } from '../assets/adr-process.js';
 
 class AdrProblem extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
 const need = (condition, message, status) => { if (!condition) throw new AdrProblem(message, status); };
@@ -167,9 +167,12 @@ const sourcesFrom = (map, included) => (included ?? []).map(record => ({ ...reco
 const sourceKey = source => `${source.nodeId}\n${source.questionId ?? ''}`;
 const refreshed = (sources, fresh) => [...(sources ?? []).map(source => fresh.find(other => sourceKey(other) === sourceKey(source)) ?? source), ...fresh.filter(other => !(sources ?? []).some(source => sourceKey(source) === sourceKey(other)))];
 // Readiness as the Store enforces it: no blocker may stand when a draft or update is saved or applied.
-function needReady(map, proposal, item) {
+function needReady(map, proposal, item, verb = 'save') {
   const { blockers } = adrReadiness(map, { proposal, item }, { settings: readinessSettings(map, proposal, item), outdated: outdatedRecords(map, proposal) });
-  need(!blockers.length, `Before you can save: ${blockers.map(blocker => blocker.text).join(' ')}`, 409);
+  need(!blockers.length, `Before you can ${verb}: ${blockers.map(blocker => blocker.text).join(' ')}`, 409);
+}
+function needCurrent(map, proposal, item) {
+  need(!updateRetired(map, { proposal, item }), 'A newer update to this record was used since, so this one never is. Propose another if it still needs one.', 409);
 }
 const fileBytes = (proposal, item) => recordBytes({ proposal, item }, adrToday());
 const fourDigits = (map, id) => String(adrRecordsOf(map).find(record => record.id === id)?.number ?? 0).padStart(4, '0');
@@ -191,7 +194,8 @@ function updateChange(map, input) {
   need(item.review === 'accepted', 'Accept the update before applying it.', 409);
   need(!(record.updates ?? []).includes(item.id), 'This update was already applied.', 409);
   need(record.status === 'proposed', 'Only a Proposed ADR is updated in place; save the update as a successor instead.', 409);
-  needReady(map, proposal, item);
+  needCurrent(map, proposal, item);
+  needReady(map, proposal, item, 'apply it');
   return { proposal, item, record, after: () => fileBytes(proposal, item) };
 }
 
@@ -227,7 +231,7 @@ export const adrActions = {
     const saved = savedRecord(map, proposal, item);
     need(!saved, `This record was already saved to ${saved?.path}.`, 409);
     const earlier = proposal.type === ADR_UPDATE ? recordOf(map, item.adrId) : null, supersedes = item.supersedes ?? earlier?.id ?? null;
-    if (earlier) need(earlier.status === 'accepted', 'A Proposed ADR is updated in place, not saved as a new one.', 409);
+    if (earlier) { need(earlier.status === 'accepted', 'A Proposed ADR is updated in place, not saved as a new one.', 409); needCurrent(map, proposal, item); }
     const { directory } = adrSettingsOf(map), bytes = fileBytes(proposal, item);
     await adrFolder(file.workspace, directory); // The folder's own refusal first: it is the same for every draft.
     need(Buffer.byteLength(bytes, 'utf8') <= adrFileMax, 'The record must be at most 64 KiB.');
@@ -274,6 +278,7 @@ export async function adrFilePreview(store, workspace, mapId, { proposalId, item
   const map = await store.get(mapId), { proposal, item } = findItem(map, { proposalId, itemId }, [ADR_DRAFT, ADR_UPDATE]);
   need(item.review === 'accepted', 'Accept the draft before saving it.', 409);
   if (item.adrId && recordOf(map, item.adrId).status === 'proposed') return rewritePreview(await planRewrites(workspace, [updateChange(map, { proposalId, itemId })]));
+  if (proposal.type === ADR_UPDATE) needCurrent(map, proposal, item);
   needReady(map, proposal, item);
   const { directory } = adrSettingsOf(map), folder = await adrFolder(workspace, directory), text = fileBytes(proposal, item);
   const suggested = `${directory}/${String(await nextNumber(folder)).padStart(4, '0')}-${adrSlug(item.title)}.md`, chosen = asked ?? suggested;
