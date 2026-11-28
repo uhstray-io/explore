@@ -54,9 +54,9 @@ async function sharedBase(folder, local, incomingCommit, splitAt) {
 
 // Whether the other side has also taken in this side's work with Explore's merge: its own record lists a commit in this
 // side's history that the base does not have, so a record this side removed since may come back. The incoming record is
-// read only for this warning; it never chooses the base. `baseCommit` is null when the base is Git's stage 1.
-async function sharedBothWays(folder, incoming, baseCommit) {
-  const head = await commitOf(folder, 'HEAD');
+// read only for this warning; it never chooses the base. `head` is this side's commit, as the source resolved it, or
+// null; `baseCommit` is null when the base is Git's stage 1.
+async function sharedBothWays(folder, incoming, head, baseCommit) {
   for (const entry of head ? takenIn(incoming) : []) {
     if (await isAncestor(folder, entry.commit, head) && !(baseCommit && await isAncestor(folder, entry.commit, baseCommit))) return true;
   }
@@ -71,7 +71,7 @@ export async function branchSource(folder, ref) {
   need(commit, `No branch, tag or commit named “${ref.trim().slice(0, 80)}” here.`, 409, 'unknown-ref');
   const head = await commitOf(folder, 'HEAD');
   need(head, 'This folder has no commit yet, so there is nothing to merge into.', 409, 'no-base');
-  return { mode: 'branch', ref: ref.trim(), commit, split: await mergeBase(folder, head, commit) };
+  return { mode: 'branch', ref: ref.trim(), commit, head, split: await mergeBase(folder, head, commit) };
 }
 // A Git conflict on this map.json: the index holds its base, ours and theirs as stages 1, 2 and 3. When Git is merging
 // a commit (MERGE_HEAD), that commit too, so a commit this side took in earlier can serve as the base.
@@ -85,7 +85,7 @@ export async function conflictSource(folder) {
   }
   need(stages.base && stages.local && stages.incoming, 'Git lists no conflict for this map with all three versions, so there is nothing to resolve here.', 409, 'no-conflict');
   const [head, merging] = await Promise.all([commitOf(folder, 'HEAD'), commitOf(folder, 'MERGE_HEAD')]);
-  return { mode: 'conflict', stages, ...(head && merging ? { commit: merging, split: await mergeBase(folder, head, merging).catch(() => null) } : {}) };
+  return { mode: 'conflict', stages, head, ...(head && merging ? { commit: merging, split: await mergeBase(folder, head, merging).catch(() => null) } : {}) };
 }
 // The three versions a source names, read the same way in both modes, and the working file's bytes. The base is
 // settled once this side is read; the source returned names it (`base`, a commit or the conflict's stage 1) and says
@@ -101,6 +101,6 @@ export async function readVersions(folder, mapId, source) {
   const shared = source.commit && source.split ? await sharedBase(folder, parsed.map, source.commit, source.split) : { base: source.stages.base, baseFrom: 'git' };
   const pinned = { ...source, ...shared };
   const base = await versionAt(folder, mapId, pinned.baseFrom === 'git' ? pinned.base : `${pinned.base}:./map.json`, words.base);
-  const bothWays = await sharedBothWays(folder, incoming, pinned.baseFrom === 'git' ? source.split ?? null : pinned.base);
+  const bothWays = await sharedBothWays(folder, incoming, objectId(source.head) ? source.head : null, pinned.baseFrom === 'git' ? source.split ?? null : pinned.base);
   return { base, local: parsed.map, incoming, bytes, source: pinned, bothWays };
 }
