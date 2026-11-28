@@ -247,6 +247,8 @@ export class Store {
     }
     return map;
   }
+  // A map built here rather than loaded (a merge, H4) is saved only over the file whose bytes have this fingerprint.
+  track(map, fingerprint) { this.basis.set(map, fingerprint); this.eventsAtLoad.set(map, map.history.length); }
   // The readable views of a map (scripts/views.mjs), with this Store's rule for a stale result.
   renderViews(map) { return renderViews(map, { resultIsStale: (shown, job) => this.resultIsStale(shown, job) }); }
   async project(map, views = this.renderViews(map)) {

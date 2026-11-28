@@ -23,6 +23,7 @@ import { createStorage } from './storage.mjs';
 import { packageVersion } from './package-version.mjs';
 import { ensureRuntime, inspectLock, lockIsFree } from './server-lock.mjs';
 import { briefWithStatus } from './project-brief.mjs';
+import { previewMerge, applyMerge } from './merge-flow.mjs';
 
 const assets = fileURLToPath(new URL('../assets/', import.meta.url));
 export async function startServer({ workspace = process.cwd(), port = 4317, dataDirectory, registry } = {}) {
@@ -158,6 +159,10 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
         if (url.pathname === '/api/storage/preview') return send(res, 200, await storage.preview(body));
         if (url.pathname === '/api/storage/clean') return send(res, 200, await storage.clean(body));
         if (url.pathname === '/api/recover-copy') return send(res, 200, await store.recoverCopy(body.mapId, body.version));
+        // Merge a map across two Git branches (H4): read-only Git to preview, then one save through the Store.
+        const mergeRoute = url.pathname.match(/^\/api\/maps\/(map-[a-z0-9-]+)\/merge\/(preview|apply)$/);
+        if (mergeRoute?.[2] === 'preview') return send(res, 200, await previewMerge(store, mergeRoute[1], body));
+        if (mergeRoute?.[2] === 'apply') return send(res, 200, await applyMerge(store, mergeRoute[1], body, { actor: await contributor() }));
         if (url.pathname === '/api/import') return send(res, 200, await store.importMap(body.data, { asCopy: body.asCopy === true }));
         if (match?.[2] === 'action') return send(res, 200, store.view(await store.action(match[1], body, { actor: await contributor() })));
         // The only write into the project: an accepted ADR to docs/adr/, with the workspace given here alone.
