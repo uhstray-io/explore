@@ -40,7 +40,7 @@ async function mergeBase(folder, one, other) {
   return found[0];
 }
 // Whether `older` is `newer` or one of its ancestors. Only object IDs are ever passed to Git here.
-async function isAncestor(folder, older, newer) {
+export async function isAncestor(folder, older, newer) {
   if (!objectId(older) || !objectId(newer)) return false;
   return (await git(['merge-base', '--is-ancestor', '--end-of-options', older, newer], { cwd: folder })).outcome === 'ok';
 }

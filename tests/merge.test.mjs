@@ -6,6 +6,7 @@ import path from 'node:path';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { previewMerge, applyMerge, settleMerged } from '../skills/explore/scripts/merge-flow.mjs';
 import { mergeMaps } from '../skills/explore/scripts/merge.mjs';
+import { isAncestor } from '../skills/explore/scripts/merge-sources.mjs';
 import { validateMap, readProblem } from '../skills/explore/scripts/map-validation.mjs';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { mergeHtml, mergeDialog, nameFormHtml } from '../skills/explore/assets/merge-dialog.js';
@@ -154,6 +155,10 @@ test('a second merge from the same branch measures from the first, so nothing ta
   assert.equal(map.nodes.find(node => node.title === 'Cache').summary, 'Cache: found.'); assert.equal(map.merged.length, 2);
   const content = map.growth.batches.map(({ sequence, ...batch }) => JSON.stringify(batch));
   assert.equal(new Set(content).size, content.length, 'no growth batch twice'); assert.deepEqual(map.growth.batches.map(batch => batch.sequence), map.growth.batches.map((batch, i) => i + 1));
+  // A third merge measures from the second commit taken in, the newest one the branch has.
+  r.commit('Took the second in'); r.checkout('teammate'); await r.explore('Sync'); r.commit('Sync explored'); r.checkout('main');
+  const third = await previewMerge(r.store(), r.mapId, { ref: 'teammate' });
+  assert.equal(third.source.base, map.merged.at(-1).commit, 'the newest commit taken in');
   const { versions } = await r.store().versions.list(r.mapId), before = versions.find(entry => entry.revision === first.revision);
   const restored = await r.act({ type: 'restore-version', version: before.id });
   assert.deepEqual(restored.merged, first.merged, 'restoring a version brings back its record of what was taken in');
@@ -504,10 +509,13 @@ test('only this side\'s own record of what it took in picks the base: never the 
   assert.deepEqual([preview.source.base, preview.source.baseFrom], [later, 'split'], 'Git\'s later merge base wins over the older record');
   // A malformed record is reported and ignored; the map still opens and merges.
   const mine = JSON.parse(await readFile(path.join(r.folder, 'map.json'), 'utf8'));
-  mine.merged = [{ commit: '--output=x', at: 'x' }, ...mine.merged];
+  mine.merged = [null, { commit: '--output=x', at: 'x' }, ...mine.merged];
   assert.ok(validateMap(mine).errors.some(error => error.at === 'merged')); assert.equal(readProblem(mine), null);
   await writeFile(path.join(r.folder, 'map.json'), JSON.stringify(mine, null, 2) + '\n');
   assert.equal((await previewMerge(r.store(), r.mapId, { ref: 'teammate' })).source.base, later);
+  // Git is asked about ancestry only with object IDs: a name, even one Git knows, is never passed.
+  const tip = run(r.workspace, 'rev-parse', 'HEAD');
+  assert.deepEqual([await isAncestor(r.workspace, later, tip), await isAncestor(r.workspace, 'HEAD', tip), await isAncestor(r.workspace, later, 'HEAD')], [true, false, false]);
 });
 
 test('three people: taking in Bob, then Carol, then Bob again measures from Bob\'s commit, so a deletion he made applies', async () => {
@@ -568,7 +576,7 @@ test('the dialog drops an answer that arrives late, starts over when what it rea
   const page = fakePage(), calls = [], pending = [];
   const answer = (choices = {}) => ({ source: { mode: 'branch', ref: 'teammate', commit: 'c'.repeat(40), split: 'b'.repeat(40), base: 'b'.repeat(40), baseFrom: 'split' }, fingerprint: 'f', counts: { local: 0, incoming: 0, both: 0 }, flagged: [], dropped: [], cancelled: [], problems: [],
     conflicts: ['nodes:root', 'nodes:a', 'nodes:b'].map(key => ({ key, kind: 'nodes', label: 'idea', local: null, incoming: null, ...(choices[key] ? { choice: choices[key] } : {}) })) });
-  const api = (route, body) => { calls.push([route, body]); return new Promise((resolve, reject) => pending.push({ resolve: () => resolve(answer(body.choices)), reject })); };
+  const api = (route, body) => { calls.push([route, body]); const n = calls.length; return new Promise((resolve, reject) => pending.push({ resolve: () => resolve({ ...answer(body.choices), counts: { local: 0, incoming: n, both: 0 }, fingerprint: `f${n}` }), reject })); };
   mergeDialog({ api, esc: String, toast: () => {}, currentMap: () => ({ id: 'map-1', title: 'Notebook' }), onMerged: () => {} });
   const click = dataset => page.element('merge-body').fire('click', { target: { closest: () => ({ dataset, disabled: false }) } });
   try {
@@ -577,20 +585,59 @@ test('the dialog drops an answer that arrives late, starts over when what it rea
     const one = click({ mergeChoose: 'incoming' }), two = click({ mergeChoose: 'local' });
     const [early, late] = pending.splice(0); late.resolve(); await two; early.resolve(); await one;
     assert.deepEqual(calls.slice(1).map(([, body]) => body.choices), [{ 'nodes:root': 'incoming' }, { 'nodes:root': 'local' }]);
-    assert.match(page.element('merge-body').innerHTML, /Conflict 2 of 3/, 'the newest answer stands; the late one is dropped');
-    const third = click({ mergeChoose: 'local' }); pending.shift().reject(new Error('What you are merging from changed since the preview. Preview the merge again.')); await third;
+    assert.match(page.element('merge-body').innerHTML, /^[\s\S]*3 changes from the incoming side[\s\S]*Conflict 2 of 3/, 'the newest answer stands; the late one is dropped');
+    assert.deepEqual(calls.slice(1).map(([, body]) => body.pinned.fingerprint), ['f1', 'f1'], 'every later preview carries what the first one read');
+    const third = click({ mergeChoose: 'local' });
+    assert.equal(calls.at(-1)[1].pinned.fingerprint, 'f1', 'after answers came back, the pin is still from the first preview');
+    pending.shift().reject(new Error('What you are merging from changed since the preview. Preview the merge again.')); await third;
     assert.equal(page.element('merge-status').textContent, 'What you are merging from changed since the preview. Preview the merge again.');
     assert.match(page.element('merge-body').innerHTML, /id="merge-ref"[^>]*value="teammate"/, 'start over with the name kept'); assert.equal(page.focused.at(-1), '#merge-ref');
     const restart = click({ mergePreview: '' }); pending.shift().resolve(); await restart;
     assert.equal('pinned' in calls.at(-1)[1], false, 'a fresh preview pins afresh');
-    // A Git conflict that cannot be previewed: focus on Try again.
+    // In a Git conflict, a refusal clears the pin too, so Try again pins afresh. A page of its own: one dialog per page.
+    const there = fakePage(), clickThere = dataset => there.element('merge-body').fire('click', { target: { closest: () => ({ dataset, disabled: false }) } });
+    const conflicted = mergeDialog({ api, esc: String, toast: () => {}, currentMap: () => null, onMerged: () => {} });
+    conflicted.open({ mode: 'conflict', mapId: 'map-2', title: 'Broken' }); pending.shift().resolve(); await new Promise(resolve => setImmediate(resolve));
+    const choose = clickThere({ mergeChoose: 'incoming' }); pending.shift().reject(new Error('This map changed since the merge preview.')); await choose;
+    assert.equal(there.focused.at(-1), '[data-merge-retry]', 'Try again, not Close');
+    const retry = clickThere({ mergeRetry: '' }); pending.shift().resolve(); await retry;
+    assert.deepEqual([calls.at(-1)[1].conflict, 'pinned' in calls.at(-1)[1], pending.length], [true, false, 0]);
+    // A Git conflict that cannot be previewed at all: focus on Try again.
+    const last = fakePage();
     const failing = mergeDialog({ api: async () => { throw new Error('Git lists no conflict.'); }, esc: String, toast: () => {}, currentMap: () => null, onMerged: () => {} });
     failing.open({ mode: 'conflict', mapId: 'map-2', title: 'Broken' }); await new Promise(resolve => setImmediate(resolve));
-    assert.equal(page.focused.at(-1), '[data-merge-retry]');
+    assert.equal(last.focused.at(-1), '[data-merge-retry]');
   } finally { delete globalThis.document; }
 });
 
 test('a finding the merge flagged says a merge from Git brought the change in', () => {
   const map = { nodes: [{ id: 'a', title: 'Storage', stale: true, reviewState: 'unreviewed', questions: [], reviewCauses: [{ sourceId: 'b', kind: 'merged', at: '2026-11-28T10:00:00.000Z' }] }, { id: 'b', title: 'Sync <x>', questions: [] }], history: [] };
   assert.match(reviewStepHtml({ map, nodeId: 'a', index: 0, total: 1, esc }), /Sync &lt;x&gt;<\/button> changed on another branch, and a merge from Git brought the change in on/);
+});
+
+test('this side keeps one entry per commit taken in, and only the last 20', async () => {
+  const r = await repository();
+  const file = path.join(r.folder, 'map.json'), mine = JSON.parse(await readFile(file, 'utf8'));
+  mine.merged = Array.from({ length: 20 }, (_, i) => ({ commit: (i + 1).toString(16).padStart(40, 'a'), at: '2026-01-01T00:00:00.000Z' }));
+  await writeFile(file, JSON.stringify(mine, null, 2) + '\n'); r.commit('An old record');
+  r.checkout('teammate'); await r.explore('Storage'); r.commit('there'); r.checkout('main');
+  let store = r.store(), preview = await previewMerge(store, r.mapId, { ref: 'teammate' });
+  await apply(store, r.mapId, preview);
+  let map = await r.store().get(r.mapId);
+  assert.deepEqual([map.merged.length, map.merged.at(-1).commit, map.merged[0].commit], [20, preview.source.commit, (2).toString(16).padStart(40, 'a')], 'the oldest goes');
+  store = r.store(); preview = await previewMerge(store, r.mapId, { ref: 'teammate' }); await apply(store, r.mapId, preview);
+  map = await r.store().get(r.mapId);
+  assert.equal(map.merged.filter(entry => entry.commit === preview.source.commit).length, 1, 'taking in the same commit again keeps one entry');
+});
+
+test('an idea this side once had and removed, which the other side still has, is asked about rather than brought back', () => {
+  // This side added x, the teammate took it in, this side removed x; now this side merges the teammate again.
+  const base = version([idea('root'), idea('a')]);
+  const local = version([idea('root'), idea('a')], { growth: { version: 1, batches: [{ sequence: 1, at: '1', nodeIds: ['x'], edges: [] }] } });
+  const incoming = version([idea('root'), idea('a'), idea('x', { parentId: 'a' })]);
+  const result = mergeMaps(base, local, incoming);
+  assert.deepEqual(result.conflicts.map(conflict => [conflict.key, conflict.reason]), [['nodes:x', 'deleted on this side, and worked on below it on the other']]);
+  assert.deepEqual(ids(result.map), ['a', 'root'], 'unchosen: this side\'s removal stands');
+  assert.deepEqual(ids(mergeMaps(base, local, incoming, { choices: { 'nodes:x': 'incoming' } }).map), ['a', 'root', 'x']);
+  assert.deepEqual(mergeMaps(base, version([idea('root'), idea('a')]), incoming).conflicts, [], 'an idea this side never had is simply new');
 });
