@@ -53,10 +53,10 @@ test('a status change shows the whole file before and after; an edited file show
 test('Save stays disabled while a blocker stands or an advisory is unacknowledged, and each links to its idea', () => {
   let map = withDraft(baseMap(), { decision: '' });
   let html = adrDialogHtml({ map, esc, listening: false });
-  assert.match(html, /Before you can save:<\/p><ul><li>The Decision section is empty\.<\/li>/); assert.match(html, /data-adr-save="item-1" data-proposal="proposal-1" disabled>Save to docs\/adr\//);
+  assert.match(html, /Before you can save:<\/p><ul class="adr-checks"><li>The Decision section is empty\.<\/li>/); assert.match(html, /data-adr-save="item-1" data-proposal="proposal-1" disabled>Save to docs\/adr\//);
   map = withDraft(baseMap()); map.proposals[0].changed = [{ nodeId: 'root', questionId: 'q-1' }];
   html = adrDialogHtml({ map, esc, listening: false });
-  assert.match(html, /A record this draft rests on changed since it was written\. <button type="button" class="text-button" data-adr-goto="root">Show the idea<\/button>/);
+  assert.match(html, /Your answer to “How often\?” changed since this draft was written\. <button type="button" class="text-button" data-adr-goto="root">Show the idea<\/button>/);
   assert.match(html, /data-adr-save="item-1"[^>]* disabled>/);
   map = withDraft(baseMap(), { refs: [{ nodeId: 'root' }] }); // Only findings: advised, not blocked.
   html = adrDialogHtml({ map, esc, listening: false });

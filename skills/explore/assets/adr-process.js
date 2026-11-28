@@ -84,7 +84,11 @@ export function adrReadiness(map, { proposal, item }, { settings = adrSettingsOf
     const body = sections.get(section.heading);
     if (!body || /^not recorded\.?$/i.test(body)) blockers.push({ kind: 'empty-section', text: `The ${section.heading} section is empty.` });
   }
-  for (const source of outdated) blockers.push({ kind: 'source-changed', text: 'A record this draft rests on changed since it was written.', nodeId: source.nodeId, ...(source.questionId ? { questionId: source.questionId } : {}) });
+  for (const source of outdated) {
+    const node = map.nodes.find(other => other.id === source.nodeId), question = source.questionId ? node?.questions.find(other => other.id === source.questionId) : null;
+    const what = source.questionId ? (question ? `Your answer to “${question.text}”` : 'An answer it rests on') : node ? `The findings of “${node.title}”` : 'An idea it rests on';
+    blockers.push({ kind: 'source-changed', text: `${what} changed since this draft was written.`, nodeId: source.nodeId, ...(source.questionId ? { questionId: source.questionId } : {}) });
+  }
   if ((item.templateSha256 ?? null) !== (settings.template?.sha256 ?? null)) blockers.push({ kind: 'template-changed', text: 'The ADR template changed since this draft was written. Ask for a new draft.' });
   const open = (item.gapQuestions ?? []).filter(question => !question.answer);
   if (open.length) advisories.push({ kind: 'gap-questions', text: `${open.length} question${open.length === 1 ? '' : 's'} about gaps in the reasoning ${open.length === 1 ? 'is' : 'are'} unanswered.` });

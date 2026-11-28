@@ -30,8 +30,8 @@ export function adrPathNote({ number, slug, free, directory = 'docs/adr' }) {
 export function readinessHtml(map, entry, { esc, live, acknowledged = [] }) {
   const { blockers, advisories } = adrReadiness(map, entry, { outdated: entry.proposal.changed ?? [] });
   const ack = advisory => acknowledged.includes(advisoryKey(entry.item.id, advisory));
-  const blocked = blockers.length ? `<div class="state-note warning"><p>Before you can save:</p><ul>${blockers.map(item => `<li>${esc(item.text)}${showIdea(map, esc, item.nodeId)}</li>`).join('')}</ul></div>` : '';
-  const advised = advisories.length ? `<div class="state-note"><p>Check these before you save:</p><ul>${advisories.map(item => `<li><label><input type="checkbox" data-adr-ack="${esc(advisoryKey(entry.item.id, item))}"${ack(item) ? ' checked' : ''}${live ? '' : ' disabled'}> ${esc(item.text)}</label>${showIdea(map, esc, item.nodeId)}</li>`).join('')}</ul></div>` : '';
+  const blocked = blockers.length ? `<div class="state-note warning"><p>Before you can save:</p><ul class="adr-checks">${blockers.map(item => `<li>${esc(item.text)}${showIdea(map, esc, item.nodeId)}</li>`).join('')}</ul></div>` : '';
+  const advised = advisories.length ? `<div class="state-note"><p>Check these before you save:</p><ul class="adr-checks">${advisories.map(item => `<li><label class="tools-choice"><input type="checkbox" data-adr-ack="${esc(advisoryKey(entry.item.id, item))}"${ack(item) ? ' checked' : ''}${live ? '' : ' disabled'}> ${esc(item.text)}</label>${showIdea(map, esc, item.nodeId)}</li>`).join('')}</ul></div>` : '';
   return { html: blocked + advised, ready: !blockers.length && advisories.every(ack) };
 }
 
