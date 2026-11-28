@@ -70,7 +70,8 @@ function contestedDeletions(base, local, incoming) {
       for (let at = kept.get(id), seen = new Set(); at && !seen.has(at.id); seen.add(at.id), at = kept.get(at.parentId)) if (deleted(at.id)) top = at.id;
       if (top) tops.add(top);
     }
-    for (const id of tops) contests.push({ id, deleting, keeping, ids: new Set([...branchOf(base, id), ...branchOf(sides[keeping], id)]) });
+    // The branch as the base had it; new ideas below it follow their parents through the usual rule and the survival pass.
+    for (const id of tops) contests.push({ id, deleting, keeping, ids: branchOf(base, id) });
   }
   return contests;
 }

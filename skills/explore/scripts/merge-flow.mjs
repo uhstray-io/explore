@@ -62,7 +62,7 @@ async function plan(store, mapId, request) {
   const folder = path.dirname(store.file(mapId));
   need(await access(path.join(folder, 'map.json')).then(() => true, () => false), 'Map not found.', 404, 'no-map');
   const asked = request.conflict === true ? await conflictSource(folder) : await branchSource(folder, request.ref);
-  const { base, local, incoming, bytes, source } = await readVersions(folder, mapId, asked);
+  const { base, local, incoming, bytes, source, bothWays } = await readVersions(folder, mapId, asked);
   const fingerprint = fingerprintOf(bytes);
   if (request.pinned !== undefined) {
     need(isRecord(request.pinned) && request.pinned.fingerprint === fingerprint, 'This map changed since the merge preview. Preview the merge again.', 409, 'changed');
@@ -76,14 +76,14 @@ async function plan(store, mapId, request) {
   // Only what the merge itself breaks stops it: a problem either side already had, on the same record, is not new.
   const known = new Set([local, incoming].flatMap(version => validateMap(version, { folderId: mapId }).errors.map(problem => problem.key)));
   const problems = validateMap(result.map, { folderId: mapId }).errors.filter(problem => !known.has(problem.key));
-  return { source, fingerprint, local, result, cancelled, flagged, problems };
+  return { source, fingerprint, local, result, cancelled, flagged, problems, bothWays };
 }
-// What the merge would do with the choices made so far, exactly as apply would: what it compares with, changes from
-// each side, conflicts (each with both whole versions and any choice), ideas flagged for review, links dropped, work
+// What the merge would do with the choices made so far, exactly as apply would: what it compares with, whether the
+// other side has also taken in this side's work (`bothWays`), changes from each side, conflicts (each with both whole versions and any choice), ideas flagged for review, links dropped, work
 // cancelled, and any rule it would break. Writes nothing.
 export async function previewMerge(store, mapId, request = {}) {
-  const { source, fingerprint, result, cancelled, flagged, problems } = await plan(store, mapId, request);
-  return { mapId, source, fingerprint, counts: result.counts,
+  const { source, fingerprint, result, cancelled, flagged, problems, bothWays } = await plan(store, mapId, request);
+  return { mapId, source, fingerprint, bothWays, counts: result.counts,
     conflicts: result.conflicts.map(({ key, kind, label, local, incoming, reason, choice }) => ({ key, kind, label, local, incoming, ...(reason ? { reason } : {}), ...(choice ? { choice } : {}) })),
     flagged: flagged.map(id => ({ id, title: title(result.map, id) })), dropped: result.dropped, cancelled, problems: problems.map(({ code, at, message }) => ({ code, at, message })) };
 }

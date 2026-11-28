@@ -87,6 +87,9 @@ const messages = {
 
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isText = value => typeof value === 'string';
+export const isObjectId = value => isText(value) && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(value);
+// One commit a merge from a branch took in (H4): its object ID and when. The merge reads only entries that pass this.
+export const isMergedEntry = entry => isRecord(entry) && isObjectId(entry.commit) && isText(entry.at);
 const httpUrl = value => { try { return ['http:', 'https:'].includes(new URL(value).protocol); } catch { return false; } };
 // The project brief (G2): what the README reads must be text, so a malformed one makes the map unreadable.
 const textOf = (value, keys) => isRecord(value) && keys.every(key => isText(value[key]));
@@ -114,7 +117,7 @@ const shapes = {
     history: list({ unreadable: true }), view: rule(isRecord, { optional: true }), inbox: list({ optional: true }), assignments: rule(value => isRecord(value) && (newer(value) || (value.version === 1 && Array.isArray(value.items))), { code: 'invalid-assignments', optional: true, unreadable: true }),
     // The commits this side took in with merges from a branch (H4), newest last. A malformed entry is reported and
     // ignored by the merge; the map still opens.
-    merged: rule(value => Array.isArray(value) && value.length <= 20 && value.every(entry => isRecord(entry) && typeof entry.commit === 'string' && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(entry.commit) && isText(entry.at)), { optional: true }),
+    merged: rule(value => Array.isArray(value) && value.length <= 20 && value.every(isMergedEntry), { optional: true }),
     projectBrief: rule(isBrief, { code: 'invalid-brief', optional: true, unreadable: true }),
     discussions: rule(value => isRecord(value) && (newer(value) || (value.version === 1 && Array.isArray(value.threads))), { code: 'invalid-discussions', optional: true, unreadable: true }),
     mode: oneOf(new Set(Object.keys(modes)), { optional: true }), objective: rule(value => isText(value) && value.length <= goalMax, { optional: true }), successCriteria: rule(value => isText(value) && value.length <= goalMax, { optional: true }), guidanceUpdatedAt: text({ optional: true }), glossary: list({ optional: true, unreadable: true }), growth: rule(isGrowth, { code: 'invalid-growth', optional: true }) },
@@ -144,111 +147,122 @@ const shapes = {
   batch: { sequence: rule(Number.isSafeInteger, { code: 'invalid-growth' }), at: text({ code: 'invalid-growth' }), nodeIds: list({ code: 'invalid-growth' }), edges: list({ code: 'invalid-growth' }) },
 };
 
-// A problem by what it is about rather than its place in a list (`key`), so the same problem in two versions of a map
-// reads the same: a merge (H4) is stopped only by problems neither version had.
-function problemKey(map, code, at) {
-  const about = String(at ?? '').replace(/^([a-zA-Z]+(?:\.[a-zA-Z]+)?)\[(\d+)\]/, (whole, list, index) => {
-    const record = list.split('.').reduce((value, name) => value?.[name], map)?.[index];
-    return `${list}:${!isRecord(record) ? `#${index}` : list === 'edges' ? `${record.from} ${record.type} ${record.to}` : record.id ?? `#${index}`}`;
-  });
-  return `${code} ${about}`;
-}
 export function validateMap(map, { folderId } = {}) {
   const errors = [], warnings = [];
-  const report = (code, at, unreadable = false) => errors.push({ code, at, key: problemKey(map, code, at), message: messages[code], ...(unreadable ? { unreadable: true } : {}) });
+  // A problem's place (`at`, such as nodes[3].title) and what it is about (`key`, such as nodes:node-ab12.title): the
+  // records it is in by their IDs, not their places, so the same problem in two versions of a map has one key and a
+  // merge (H4) is stopped only by problems neither version had. Each place below is [at, subject]; nothing is parsed.
+  const report = (code, [at, subject], unreadable = false) => errors.push({ code, at, key: `${code} ${subject}`, message: messages[code], ...(unreadable ? { unreadable: true } : {}) });
+  const top = at => [at, at];
+  const field = ([at, subject], name) => [at ? `${at}.${name}` : name, subject ? `${subject}.${name}` : name];
+  const keyOf = (list, record, i) => (!isRecord(record) ? `#${i}` : isText(record.id) ? record.id : list === 'edges' ? `${record.from} ${record.type} ${record.to}` : `#${i}`);
+  const place = (list, i, record) => [`${list}[${i}]`, `${list}:${keyOf(list, record, i)}`];
+  const inside = ([at, subject], list, i, record) => [`${at}.${list}[${i}]`, `${subject}.${list}:${keyOf(list, record, i)}`];
   // Each field of a record against its table; false when the record itself is missing.
-  const check = (value, shape, at, { unreadable = false } = {}) => {
-    if (!isRecord(value)) { report('invalid-field', at || 'map', unreadable); return false; }
-    for (const [key, field] of Object.entries(shape)) {
+  const check = (value, shape, where = ['', ''], { unreadable = false } = {}) => {
+    if (!isRecord(value)) { report('invalid-field', where[0] ? where : top('map'), unreadable); return false; }
+    for (const [key, spec] of Object.entries(shape)) {
       const item = value[key];
-      if ((item === undefined && field.optional) || (item === null && field.nullable) || field.test(item)) continue;
-      report(field.code, at ? `${at}.${key}` : key, typeof field.unreadable === 'function' ? field.unreadable(item) : field.unreadable);
+      if ((item === undefined && spec.optional) || (item === null && spec.nullable) || spec.test(item)) continue;
+      report(spec.code, field(where, key), typeof spec.unreadable === 'function' ? spec.unreadable(item) : spec.unreadable);
     }
     return true;
   };
-  if (!isRecord(map)) { report('invalid-field', 'map', true); return { errors, warnings }; }
-  if (map.schemaVersion !== 1) { report('unsupported-version', 'schemaVersion', true); return { errors, warnings }; }
+  if (!isRecord(map)) { report('invalid-field', top('map'), true); return { errors, warnings }; }
+  if (map.schemaVersion !== 1) { report('unsupported-version', top('schemaVersion'), true); return { errors, warnings }; }
 
   // Shapes.
-  check(map, shapes.map, '');
-  if (folderId && isText(map.id) && map.id !== folderId) report('id-mismatch', 'id', true);
+  check(map, shapes.map);
+  if (folderId && isText(map.id) && map.id !== folderId) report('id-mismatch', top('id'), true);
   const nodes = Array.isArray(map.nodes) ? map.nodes : [], edges = Array.isArray(map.edges) ? map.edges : [], jobs = Array.isArray(map.jobs) ? map.jobs : [];
-  if (Array.isArray(map.glossary)) map.glossary.forEach((entry, i) => check(entry, shapes.term, `glossary[${i}]`, { unreadable: true }));
-  if (Array.isArray(map.inbox)) map.inbox.forEach((thought, i) => check(thought, shapes.thought, `inbox[${i}]`));
-  if (isRecord(map.assignments) && newer(map.assignments)) report('unsupported-version', 'assignments.version', true);
+  if (Array.isArray(map.glossary)) map.glossary.forEach((entry, i) => check(entry, shapes.term, place('glossary', i, entry), { unreadable: true }));
+  if (Array.isArray(map.inbox)) map.inbox.forEach((thought, i) => check(thought, shapes.thought, place('inbox', i, thought)));
+  if (isRecord(map.assignments) && newer(map.assignments)) report('unsupported-version', top('assignments.version'), true);
   const assignments = isRecord(map.assignments) && map.assignments.version === 1 && Array.isArray(map.assignments.items) ? map.assignments.items : [];
-  if (isRecord(map.discussions) && newer(map.discussions)) report('unsupported-version', 'discussions.version', true);
-  if (isRecord(map.projectBrief) && newer(map.projectBrief)) report('unsupported-version', 'projectBrief.version', true);
+  if (isRecord(map.discussions) && newer(map.discussions)) report('unsupported-version', top('discussions.version'), true);
+  if (isRecord(map.projectBrief) && newer(map.projectBrief)) report('unsupported-version', top('projectBrief.version'), true);
   const threads = isRecord(map.discussions) && map.discussions.version === 1 && Array.isArray(map.discussions.threads) ? map.discussions.threads : [];
-  threads.forEach((thread, i) => { if (check(thread, shapes.thread, `discussions.threads[${i}]`, { unreadable: true }) && Array.isArray(thread.messages)) thread.messages.forEach((message, j) => check(message, shapes.message, `discussions.threads[${i}].messages[${j}]`, { unreadable: true })); });
-  assignments.forEach((item, i) => { if (check(item, shapes.assignment, `assignments.items[${i}]`, { unreadable: true }) && Array.isArray(item.events)) item.events.forEach((event, j) => check(event, shapes.assignmentEvent, `assignments.items[${i}].events[${j}]`, { unreadable: true })); });
-  nodes.forEach((node, i) => {
-    if (!check(node, shapes.node, `nodes[${i}]`, { unreadable: true })) return;
-    if (Array.isArray(node.questions)) node.questions.forEach((question, j) => check(question, shapes.question, `nodes[${i}].questions[${j}]`));
-    if (Array.isArray(node.sources)) node.sources.forEach((source, j) => check(source, shapes.source, `nodes[${i}].sources[${j}]`));
-    if (Array.isArray(node.notes)) node.notes.forEach((note, j) => check(note, shapes.note, `nodes[${i}].notes[${j}]`));
-    if (isRecord(node.hypothesis)) check(node.hypothesis, shapes.hypothesis, `nodes[${i}].hypothesis`);
-    if (Array.isArray(node.assumptions)) node.assumptions.forEach((item, j) => check(item, shapes.assumption, `nodes[${i}].assumptions[${j}]`));
+  threads.forEach((thread, i) => {
+    const where = place('discussions.threads', i, thread);
+    if (check(thread, shapes.thread, where, { unreadable: true }) && Array.isArray(thread.messages)) thread.messages.forEach((message, j) => check(message, shapes.message, inside(where, 'messages', j, message), { unreadable: true }));
   });
-  edges.forEach((edge, i) => check(edge, shapes.edge, `edges[${i}]`, { unreadable: true }));
-  jobs.forEach((job, i) => check(job, shapes.job, `jobs[${i}]`, { unreadable: true }));
-  if (isGrowth(map.growth)) map.growth.batches.forEach((batch, i) => check(batch, shapes.batch, `growth.batches[${i}]`));
+  assignments.forEach((item, i) => {
+    const where = place('assignments.items', i, item);
+    if (check(item, shapes.assignment, where, { unreadable: true }) && Array.isArray(item.events)) item.events.forEach((event, j) => check(event, shapes.assignmentEvent, inside(where, 'events', j, event), { unreadable: true }));
+  });
+  nodes.forEach((node, i) => {
+    const where = place('nodes', i, node);
+    if (!check(node, shapes.node, where, { unreadable: true })) return;
+    if (Array.isArray(node.questions)) node.questions.forEach((question, j) => check(question, shapes.question, inside(where, 'questions', j, question)));
+    if (Array.isArray(node.sources)) node.sources.forEach((source, j) => check(source, shapes.source, inside(where, 'sources', j, source)));
+    if (Array.isArray(node.notes)) node.notes.forEach((note, j) => check(note, shapes.note, inside(where, 'notes', j, note)));
+    if (isRecord(node.hypothesis)) check(node.hypothesis, shapes.hypothesis, field(where, 'hypothesis'));
+    if (Array.isArray(node.assumptions)) node.assumptions.forEach((item, j) => check(item, shapes.assumption, inside(where, 'assumptions', j, item)));
+  });
+  edges.forEach((edge, i) => check(edge, shapes.edge, place('edges', i, edge), { unreadable: true }));
+  jobs.forEach((job, i) => check(job, shapes.job, place('jobs', i, job), { unreadable: true }));
+  if (isGrowth(map.growth)) map.growth.batches.forEach((batch, i) => check(batch, shapes.batch, place('growth.batches', i, batch)));
 
   // References.
   const ids = new Map(), questionIds = new Set(), jobIds = new Set(), open = new Set();
   nodes.forEach((node, i) => {
     if (!isRecord(node) || !isText(node.id)) return;
-    if (ids.has(node.id)) report('duplicate-id', `nodes[${i}].id`); else ids.set(node.id, node);
+    const where = place('nodes', i, node);
+    if (ids.has(node.id)) report('duplicate-id', field(where, 'id')); else ids.set(node.id, node);
     if (Array.isArray(node.questions)) node.questions.forEach((question, j) => {
       if (!isRecord(question) || !isText(question.id)) return;
-      if (questionIds.has(question.id)) report('duplicate-id', `nodes[${i}].questions[${j}].id`); else questionIds.add(question.id);
+      if (questionIds.has(question.id)) report('duplicate-id', field(inside(where, 'questions', j, question), 'id')); else questionIds.add(question.id);
     });
   });
   const missing = id => isText(id) && !ids.has(id);
-  if (nodes.length && missing(map.rootId)) report('missing-node', 'rootId');
+  if (nodes.length && missing(map.rootId)) report('missing-node', top('rootId'));
   nodes.forEach((node, i) => {
     if (!isRecord(node) || !isText(node.parentId)) return;
+    const where = place('nodes', i, node);
     if (isRecord(node.alternativeOf) && isText(node.alternativeOf.nodeId) && !ids.has(node.alternativeOf.nodeId)) warnings.push({ code: 'missing-original', at: `nodes[${i}].alternativeOf`, message: messages['missing-original'] });
-    if (missing(node.parentId)) { report('missing-node', `nodes[${i}].parentId`); return; }
+    if (missing(node.parentId)) { report('missing-node', field(where, 'parentId')); return; }
     // Walking up must reach the top; meeting this idea again means its parents form a loop.
     for (let at = ids.get(node.parentId), steps = 0; at; at = isText(at.parentId) ? ids.get(at.parentId) : null) {
-      if (at === node || ++steps > nodes.length) { report('parent-cycle', `nodes[${i}].parentId`); break; }
+      if (at === node || ++steps > nodes.length) { report('parent-cycle', field(where, 'parentId')); break; }
     }
   });
   edges.forEach((edge, i) => {
     if (!isRecord(edge)) return;
-    for (const end of ['from', 'to']) if (missing(edge[end])) report('missing-node', `edges[${i}].${end}`);
+    for (const end of ['from', 'to']) if (missing(edge[end])) report('missing-node', field(place('edges', i, edge), end));
     if (edge.type === 'contains' && ids.has(edge.to) && ids.get(edge.to).parentId !== edge.from) warnings.push({ code: 'contains-parent', at: `edges[${i}]`, message: messages['contains-parent'] });
   });
   jobs.forEach((job, i) => {
     if (!isRecord(job)) return;
-    if (isText(job.id)) { if (jobIds.has(job.id)) report('duplicate-id', `jobs[${i}].id`); jobIds.add(job.id); }
+    const where = place('jobs', i, job);
+    if (isText(job.id)) { if (jobIds.has(job.id)) report('duplicate-id', field(where, 'id')); jobIds.add(job.id); }
     // Work covering the whole map has no idea; unknown job types belong to newer versions and are kept.
-    if (missing(job.nodeId)) report('missing-node', `jobs[${i}].nodeId`);
-    if (isOpenJob(job)) { const key = openJobKey(job); if (open.has(key)) report('duplicate-open-job', `jobs[${i}]`); open.add(key); }
+    if (missing(job.nodeId)) report('missing-node', field(where, 'nodeId'));
+    if (isOpenJob(job)) { const key = openJobKey(job); if (open.has(key)) report('duplicate-open-job', where); open.add(key); }
   });
   const assignmentIds = new Set(), asked = new Set();
   assignments.forEach((item, i) => {
     if (!isRecord(item)) return;
-    if (isText(item.id)) { if (assignmentIds.has(item.id)) report('duplicate-id', `assignments.items[${i}].id`); assignmentIds.add(item.id); }
-    if (missing(item.nodeId)) report('missing-node', `assignments.items[${i}].nodeId`);
-    if (isText(item.nodeId) && (item.status === 'requested' || item.status === 'taken')) { if (asked.has(item.nodeId)) report('duplicate-open-assignment', `assignments.items[${i}]`); asked.add(item.nodeId); }
+    const where = place('assignments.items', i, item);
+    if (isText(item.id)) { if (assignmentIds.has(item.id)) report('duplicate-id', field(where, 'id')); assignmentIds.add(item.id); }
+    if (missing(item.nodeId)) report('missing-node', field(where, 'nodeId'));
+    if (isText(item.nodeId) && (item.status === 'requested' || item.status === 'taken')) { if (asked.has(item.nodeId)) report('duplicate-open-assignment', where); asked.add(item.nodeId); }
   });
   const threadIds = new Set();
   threads.forEach((thread, i) => {
     if (!isRecord(thread)) return;
-    if (isText(thread.id)) { if (threadIds.has(thread.id)) report('duplicate-id', `discussions.threads[${i}].id`); threadIds.add(thread.id); }
-    if (missing(thread.nodeId)) report('missing-node', `discussions.threads[${i}].nodeId`);
+    const where = place('discussions.threads', i, thread);
+    if (isText(thread.id)) { if (threadIds.has(thread.id)) report('duplicate-id', field(where, 'id')); threadIds.add(thread.id); }
+    if (missing(thread.nodeId)) report('missing-node', field(where, 'nodeId'));
     const messageIds = new Set();
-    (Array.isArray(thread.messages) ? thread.messages : []).forEach((message, j) => { if (isRecord(message) && isText(message.id)) { if (messageIds.has(message.id)) report('duplicate-id', `discussions.threads[${i}].messages[${j}].id`); messageIds.add(message.id); } });
+    (Array.isArray(thread.messages) ? thread.messages : []).forEach((message, j) => { if (isRecord(message) && isText(message.id)) { if (messageIds.has(message.id)) report('duplicate-id', field(inside(where, 'messages', j, message), 'id')); messageIds.add(message.id); } });
   });
   // Folds (Z6): a list of idea IDs; anything else is reported, and shownNodes ignores it.
-  if (isRecord(map.view) && map.view.collapsed !== undefined && !(Array.isArray(map.view.collapsed) && map.view.collapsed.every(validId))) report('invalid-field', 'view.collapsed');
+  if (isRecord(map.view) && map.view.collapsed !== undefined && !(Array.isArray(map.view.collapsed) && map.view.collapsed.every(validId))) report('invalid-field', top('view.collapsed'));
   const positions = map.view?.positions;
-  if (isRecord(map.view) && positions !== undefined && !isRecord(positions)) report('invalid-field', 'view.positions');
+  if (isRecord(map.view) && positions !== undefined && !isRecord(positions)) report('invalid-field', top('view.positions'));
   for (const [key, point] of Object.entries(isRecord(positions) ? positions : {})) {
-    if (!validId(key)) report('invalid-id', 'view.positions');
-    else if (!isRecord(point) || !Number.isFinite(point.x) || !Number.isFinite(point.y)) report('invalid-position', `view.positions.${key}`);
+    if (!validId(key)) report('invalid-id', top('view.positions'));
+    else if (!isRecord(point) || !Number.isFinite(point.x) || !Number.isFinite(point.y)) report('invalid-position', top(`view.positions.${key}`));
   }
   return { errors, warnings };
 }

@@ -5,17 +5,16 @@
 import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { git } from './git.mjs';
-import { readMapFile } from './map-validation.mjs';
+import { readMapFile, isObjectId as objectId, isMergedEntry } from './map-validation.mjs';
 import { Problem } from './store.mjs';
 
 // The merge's one refusal: a Problem, so its status and code reach the app.
 export const need = (condition, message, status = 409, code) => { if (!condition) throw new Problem(message, status, code); };
-export const objectId = value => typeof value === 'string' && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(value);
 const gitNeeded = outcome => need(outcome.outcome !== 'missing', 'Merging needs Git, and Git is not installed here.', 409, 'no-git');
 export const mergedLimit = 20;
-// The commits this side took in with earlier merges from a branch (`map.merged`), newest last; a malformed entry is
-// ignored (validation reports it). Only this side's own record is ever read: never the incoming side's.
-export const takenIn = map => (Array.isArray(map?.merged) ? map.merged.filter(entry => objectId(entry?.commit)) : []);
+// The commits a version's map took in with earlier merges from a branch (`map.merged`), newest last, as validation
+// accepts them; a malformed entry is ignored, and validation reports it. Only this side's own record picks the base.
+export const takenIn = map => (Array.isArray(map?.merged) ? map.merged.filter(isMergedEntry) : []);
 
 // One version of map.json from Git, by a revision expression or an object ID; parsed and checked like any map file.
 async function versionAt(folder, mapId, spec, what) {
@@ -51,6 +50,17 @@ async function sharedBase(folder, local, incomingCommit, splitAt) {
     if (await isAncestor(folder, entry.commit, incomingCommit) && await isAncestor(folder, splitAt, entry.commit)) return { base: entry.commit, baseFrom: 'taken-in' };
   }
   return { base: splitAt, baseFrom: 'split' };
+}
+
+// Whether the other side has also taken in this side's work with Explore's merge: its own record lists a commit in this
+// side's history that the base does not have, so a record this side removed since may come back. The incoming record is
+// read only for this warning; it never chooses the base. `baseCommit` is null when the base is Git's stage 1.
+async function sharedBothWays(folder, incoming, baseCommit) {
+  const head = await commitOf(folder, 'HEAD');
+  for (const entry of head ? takenIn(incoming) : []) {
+    if (await isAncestor(folder, entry.commit, head) && !(baseCommit && await isAncestor(folder, entry.commit, baseCommit))) return true;
+  }
+  return false;
 }
 
 // A branch, tag or commit to merge from: its commit, and the merge base it shares with HEAD. The name is one short
@@ -91,5 +101,6 @@ export async function readVersions(folder, mapId, source) {
   const shared = source.commit && source.split ? await sharedBase(folder, parsed.map, source.commit, source.split) : { base: source.stages.base, baseFrom: 'git' };
   const pinned = { ...source, ...shared };
   const base = await versionAt(folder, mapId, pinned.baseFrom === 'git' ? pinned.base : `${pinned.base}:./map.json`, words.base);
-  return { base, local: parsed.map, incoming, bytes, source: pinned };
+  const bothWays = await sharedBothWays(folder, incoming, pinned.baseFrom === 'git' ? source.split ?? null : pinned.base);
+  return { base, local: parsed.map, incoming, bytes, source: pinned, bothWays };
 }

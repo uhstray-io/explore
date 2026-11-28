@@ -74,7 +74,7 @@ function toast(message) {
   $('#toast').textContent = message; $('#toast').classList.add('visible'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('#toast').classList.remove('visible'), 6500); }
 async function api(route, body) {
   const response = await fetch(`/api${route}`, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${state.token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
-  const data = await response.json(); if (!response.ok) throw Object.assign(new Error(data.error || 'The request could not be saved.'), { errors: data.errors }); return data;
+  const data = await response.json(); if (!response.ok) throw Object.assign(new Error(data.error || 'The request could not be saved.'), { errors: data.errors, code: data.code }); return data;
 }
 function prose(value) {
   return String(value || '').split(/\n\s*\n/).map(block => {

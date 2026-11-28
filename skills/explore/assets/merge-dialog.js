@@ -30,9 +30,11 @@ function baseHtml({ base, baseFrom }, { esc }) {
   return `<p class="form-note" id="merge-base">Compared with <code>${short}</code>, ${baseFrom === 'taken-in' ? 'the version of this branch you last took in' : 'where the branches split'}.</p>`;
 }
 // What merges by itself, and what the merge would do with the choices made so far.
-function summaryHtml({ source = {}, counts, flagged, dropped, cancelled, problems = [] }, { esc }) {
+// When the other side has also taken in this side's work, a removal can be undone without a question.
+const bothWaysHtml = ({ bothWays, source = {} }) => (bothWays ? `<p class="state-note warning" role="note">This branch has also taken in your work, so something you removed may come back.${source.mode === 'conflict' ? '' : ' Use <code>git merge</code> and <strong>Resolve the Git conflict</strong> to share both ways.'}</p>` : '');
+function summaryHtml({ source = {}, bothWays = false, counts, flagged, dropped, cancelled, problems = [] }, { esc }) {
   const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-  return baseHtml(source, { esc }) + `<p>${plural(counts.incoming, 'change')} from the incoming side and ${counts.local} from this side merge by themselves${counts.both ? `; ${counts.both} made the same on both` : ''}.</p>`
+  return baseHtml(source, { esc }) + bothWaysHtml({ bothWays, source }) + `<p>${plural(counts.incoming, 'change')} from the incoming side and ${counts.local} from this side merge by themselves${counts.both ? `; ${counts.both} made the same on both` : ''}.</p>`
     + (flagged.length ? `<p class="form-note">Flagged for review, because what they rest on changed on the other side: ${flagged.map(entry => esc(entry.title)).join(', ')}.</p>` : '')
     + (dropped.length ? `<p class="form-note">${plural(dropped.length, 'link')} dropped: an idea at one end did not survive the merge.</p>` : '')
     + (cancelled.length ? `<p class="form-note">${plural(cancelled.length, 'queued piece', 'queued pieces')} of work cancelled: both sides had queued the same work.</p>` : '')
@@ -53,7 +55,7 @@ export function mergeHtml(preview, { esc, index = 0, choices = {} }) {
 }
 // Before a preview: the name to merge from, with what this kind of merge is for.
 export const nameFormHtml = ({ esc, ref = '' }) => `<label for="merge-ref">Branch, tag or commit to merge from</label><input id="merge-ref" autocomplete="off" spellcheck="false" placeholder="teammate/notes" value="${esc(ref)}">`
-  + '<p class="form-note">This takes another branch\'s changes into this one: a one-way pull. Explore reads it with Git and changes nothing until you apply, and never fetches: fetch or pull in Git first if the branch is elsewhere. To share work both ways with someone, use <code>git merge</code>, then <strong>Resolve the Git conflict</strong> here if Git stops on this map.</p>'
+  + '<p class="form-note">This takes another branch\'s changes into this one: a one-way pull. Explore reads it with Git and changes nothing until you apply, and never fetches: fetch or pull in Git first if the branch is elsewhere. To share work both ways with someone, use <code>git merge</code>, then <strong>Resolve the Git conflict</strong> here if Git stops on this map: used both ways, this merge can bring back something one of you removed. Only ideas are always asked about.</p>'
   + '<button type="button" class="primary" data-merge-preview>Preview the merge</button>';
 
 // The dialog in the page. `open({ mode, mapId, title })`: mode 'branch' asks for a name first; 'conflict' previews the
@@ -69,6 +71,12 @@ export function mergeDialog({ api, esc, toast, currentMap, onMerged }) {
     // For a Git conflict, only a way to try again: never the name form.
     body.innerHTML = state.mode === 'conflict' ? '<button type="button" class="secondary" data-merge-retry>Try again</button>' : nameFormHtml({ esc, ref: state.request?.ref ?? '' });
   };
+  // Back to the start, with why: the name form (kept), or Try again for a Git conflict.
+  function startOver(message) {
+    Object.assign(state, { preview: null, pinned: null, choices: {}, index: 0 });
+    status.textContent = message; render();
+    body.querySelector(state.mode === 'conflict' ? '[data-merge-retry]' : '#merge-ref')?.focus();
+  }
   // Previews with the choices made so far. Only the newest request's answer is shown; a refusal starts over.
   async function preview() {
     const asked = ++state.asked;
@@ -80,10 +88,7 @@ export function mergeDialog({ api, esc, toast, currentMap, onMerged }) {
       status.textContent = ''; render(); return true;
     } catch (error) {
       if (asked !== state.asked) return false;
-      Object.assign(state, { preview: null, pinned: null, choices: {}, index: 0 });
-      status.textContent = error.message; render();
-      body.querySelector(state.mode === 'conflict' ? '[data-merge-retry]' : '#merge-ref')?.focus();
-      return false;
+      startOver(error.message); return false;
     }
   }
   function open({ mode, mapId, title }) {
@@ -116,7 +121,11 @@ export function mergeDialog({ api, esc, toast, currentMap, onMerged }) {
         const flagged = result.flagged?.length ? ` ${result.flagged.length} idea${result.flagged.length === 1 ? ' is' : 's are'} flagged for review.` : '';
         toast(result.conflictMode ? `Merged.${flagged} Review the map, then stage map.json and its views in Git and finish the merge there.` : `Merged.${flagged}`);
         onMerged(result.map);
-      } catch (error) { status.textContent = error.message; button.disabled = false; }
+      } catch (error) {
+        // What was previewed is gone: Apply would only fail again.
+        if (error.code === 'changed') { startOver(error.message); return; }
+        status.textContent = error.message; button.disabled = false;
+      }
     },
   };
   body.addEventListener('click', async event => {
