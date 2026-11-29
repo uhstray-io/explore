@@ -58,7 +58,7 @@ export function nearbyIdeas(map, node) {
   return contextNodes(map, node).filter(n => n.id !== node.id).sort((a, b) => order(a) - order(b));
 }
 
-const clip = (s, length) => s.length > length ? s.slice(0, length) + '\n[Shortened; read the linked node for detail.]' : s;
+const clip = (s, length) => s.length > length ? s.slice(0, length) + '\n[Shortened; read --node ID for detail.]' : s;
 // How sure a saved answer is, as packets state it.
 export function certaintyFields(question) {
   const certainty = effectiveAnswerState(question);

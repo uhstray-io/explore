@@ -12,6 +12,9 @@ const args = process.argv.slice(2);
 const command = args[0] || 'help';
 // A mistake in the command line itself (AGENT-5): exit 2, so a loop can tell "fix my call" from "the world changed" (exit 1).
 const usageError = message => Object.assign(new Error(message), { code: 'usage', usage: true });
+// `next --until-work` exits with the idle reply after at most this long, under Claude Code's 30-minute default for a
+// background command (#449).
+const untilWorkLimitMs = 25 * 60 * 1000;
 const failure = (message, code, extra = {}) => Object.assign(new Error(message), { code, ...extra });
 const option = (name, fallback) => {
   const i = args.indexOf(`--${name}`);
@@ -43,7 +46,7 @@ const discard = 'Discard the result and run next for new work.';
 const nextSteps = {
   usage: 'Fix the command line; run help for every command and its options.',
   'revision-conflict': reread, 'changed-outside': reread,
-  'result-checks': fixFields, 'invalid-field': fixFields,
+  'result-checks': fixFields, 'invalid-field': fixFields, 'invalid-result': fixFields,
   'already-completed': 'The saved result stays. Run next for new work.',
   'list-changed': 'Restart the read at offset 0, then continue with its new revision.',
   missing: doctorStep, invalid: doctorStep, 'workspace-mismatch': doctorStep,
@@ -54,6 +57,7 @@ const nextSteps = {
   'claim-mismatch': discard, 'job-cancelled': discard, 'job-failed': discard, 'job-not-running': discard,
   'job-unknown': 'Check --job against the packet next returned, or run next for new work.',
   'job-interrupted': 'Tell the user the work needs Retry in the browser, then run next.',
+  'user-only-action': 'Nothing was sent. Tell the user what to do in Explore in the browser, if they asked for it.',
   'stop-slow': 'Run doctor to see whether the server has stopped.',
   'server-unreachable': 'Run doctor; if it reports unreachable or not-started, start the server with its start command, then retry this command. A claimed job\'s claim file is still on disk.',
 };
@@ -66,8 +70,9 @@ function inFormat(output, format, name) {
   if (typeof output.markdown !== 'string') throw new Error(`The server did not provide a Markdown ${name}.`);
   return output.markdown;
 }
-const usage = `Explore agent bridge (Node 20+)\n\nCommands:\n  doctor                                 Read-only setup/reconnection diagnostics; server optional\n  doctor --support [--out FILE]          A redacted report to attach to a bug report; --out writes a new file\n  status [--query TEXT] [--offset N --revision ID] [--limit 20] [--archived include|only]\n                                         Launch link to open (once, within 10 minutes), bridge status, first map page\n  stop                                   Stop this workspace's server cleanly, when the user is done with the app\n  maps [--query TEXT] [--offset N --revision ID] [--limit 20]\n  maps --query TEXT --content          Search every map's ideas, answers and sources\n  maps --archived include|only           List archived maps too, or only them\n  create --file idea.json                 {title, idea, mode?, objective?, successCriteria?}\n  export --map ID --out FILE               Complete map as JSON (no claim data); refuses to overwrite\n  export --map ID --out FILE --format mermaid|canvas|svg|print [--node ID]\n                                         A diagram or printable page of the map, or of one idea and all below it\n  import --file FILE [--as-copy]          Import an export or map.json; prints a conflict instead of choosing\n  next [--wait 25] --worker codex [--map ID]   Waits up to --wait seconds (0-300, default 25) for activated work\n  result --job ID --file findings.json     {summary, body, questions?, suggestions?, sources?, links?, options?, recommendation?, limitations?, claims?, assumptions?, glossary?, hypothesis?}\n  result --job ID --file F --check        Check a result against the exploration rules without saving it\n  fail --job ID --reason "..."\n  read --map ID [--query TEXT] [--offset N --revision N] [--limit 20]\n  read --map ID --node ID [--section summary|premise|findings|questions|sources|options|limitations|claims|assumptions|notes|discussion|relationships]\n       [--query TEXT | --question ID] [--offset N --revision N] [--limit 4000]\n  brief --map ID [--node ID] [--format json|markdown]\n  usage [--map ID]                        Recorded CLI output sizes, not model tokens; server optional\n  usage --features [--archived include]   Which features the saved maps have used, as JSON; reads only, server optional\n  act --map ID --file action.json         Requires expectedRevision\n  answers export --map ID --out FILE      The map's open questions as a Markdown file to answer in any editor\n  answers import --map ID --file FILE [--apply]\n                                         Preview the answers in a file; --apply saves each ready one. Only when the user asks\n\nAll commands accept --workspace PATH. Commands other than doctor/help/usage require an active server.\nOnly user-activated jobs are returned. Claims are saved locally for result delivery.\nList pages return at most 40 entries. Continue with nextOffset and revision using the same query.\nNode section reads return bounded text excerpts; --limit counts characters there.`;
+const usage = `Explore agent bridge (Node 20+)\n\nCommands:\n  doctor                                 Read-only setup/reconnection diagnostics; server optional\n  doctor --support [--out FILE]          A redacted report to attach to a bug report; --out writes a new file\n  status [--query TEXT] [--offset N --revision ID] [--limit 20] [--archived include|only]\n                                         Launch link to open (once, within 10 minutes), bridge status, first map page\n  stop                                   Stop this workspace's server cleanly, when the user is done with the app\n  maps [--query TEXT] [--offset N --revision ID] [--limit 20]\n  maps --query TEXT --content          Search every map's ideas, answers and sources\n  maps --archived include|only           List archived maps too, or only them\n  create --file idea.json                 {title, idea, mode?, objective?, successCriteria?}\n  export --map ID --out FILE               Complete map as JSON (no claim data); refuses to overwrite\n  export --map ID --out FILE --format mermaid|canvas|svg|print [--node ID]\n                                         A diagram or printable page of the map, or of one idea and all below it\n  import --file FILE [--as-copy]          Import an export or map.json; prints a conflict instead of choosing\n  next [--wait 25] --worker <your-host-name> [--map ID]\n                                         Waits up to --wait seconds (0-300, default 25) for activated work\n  next --until-work [--wait 25] [--worker NAME] [--map ID]\n                                         Polls silently until work arrives or the listening window closes; for a background command\n                                         Stops after 25 minutes at most; rerun it while keepListening is true. --wait 1-300\n  pending [--map ID] [--quiet]            Work queued here and waiting for an agent; claims nothing, server optional.\n                                         With --quiet: nothing when none is waiting, and no map titles\n  result --job ID --file findings.json     {summary, body, questions?, suggestions?, sources?, links?, options?, recommendation?, limitations?, claims?, assumptions?, glossary?, hypothesis?}\n  result --job ID --file F --check        Check a result against the exploration rules without saving it\n  fail --job ID --reason "..."\n  read --map ID [--query TEXT] [--offset N --revision N] [--limit 20]\n  read --map ID --node ID [--section summary|premise|findings|questions|sources|options|limitations|claims|assumptions|notes|discussion|relationships]\n       [--query TEXT | --question ID] [--offset N --revision N] [--limit 4000]\n  brief --map ID [--node ID] [--format json|markdown] [--all-sections]\n                                         JSON leaves empty sections out and names them in emptySections\n  usage [--map ID]                        Recorded CLI output sizes, not model tokens; server optional\n  usage --features [--archived include]   Which features the saved maps have used, as JSON; reads only, server optional\n  act --map ID --file action.json         Agent actions only: suggest, fork-revision, cancel, cancel-job, position. Requires expectedRevision\n  answers export --map ID --out FILE      The map's open questions as a Markdown file to answer in any editor\n  answers import --map ID --file FILE     Preview the answers in a file; the user saves them in the browser. Only when they ask\n\nAll commands accept --workspace PATH. Commands other than doctor/help/usage/pending require an active server.\nOnly user-activated jobs are returned. Claims are saved locally for result delivery.\nList pages return at most 40 entries. Continue with nextOffset and revision using the same query.\nNode section reads return bounded text excerpts; --limit counts characters there.`;
 const secrets = [];
+let logFailure = null;
 // `fields` are searched word by word; an item's ID only as the whole query, since a random hex ID would hold any short word.
 const page = (items, revision, fields = ['title']) => {
   const integer = (name, fallback, min, max) => {
@@ -90,11 +95,11 @@ const page = (items, revision, fields = ['title']) => {
 const commandOptions = {
   help: [], doctor: ['support', 'out'], status: ['query', 'offset', 'revision', 'limit', 'archived'], stop: [],
   maps: ['query', 'offset', 'revision', 'limit', 'content', 'archived'], create: ['file'], export: ['map', 'out', 'format', 'node'],
-  import: ['file', 'as-copy'], next: ['wait', 'worker', 'map'], result: ['job', 'file', 'check'], fail: ['job', 'reason'],
-  read: ['map', 'node', 'section', 'query', 'question', 'offset', 'revision', 'limit'], brief: ['map', 'node', 'format'],
-  usage: ['map', 'features', 'archived'], act: ['map', 'file'], answers: ['map', 'out', 'file', 'apply'],
+  import: ['file', 'as-copy'], next: ['wait', 'worker', 'map', 'until-work'], pending: ['map', 'quiet'], result: ['job', 'file', 'check'], fail: ['job', 'reason'],
+  read: ['map', 'node', 'section', 'query', 'question', 'offset', 'revision', 'limit'], brief: ['map', 'node', 'format', 'all-sections'],
+  usage: ['map', 'features', 'archived'], act: ['map', 'file'], answers: ['map', 'out', 'file'],
 };
-const switches = new Set(['help', 'support', 'content', 'as-copy', 'check', 'features', 'apply']); // Options that take no value.
+const switches = new Set(['help', 'support', 'content', 'as-copy', 'check', 'features', 'until-work', 'quiet', 'all-sections']); // Options that take no value.
 const globalOptions = ['workspace', 'help'];
 const distance = (a, b) => { // Edit distance, for "did you mean".
   let row = [...Array(b.length + 1).keys()];
@@ -125,9 +130,31 @@ try {
     const { stdout, stderr } = await runDoctor({ workspace, support: args.includes('--support'), out: option('out') });
     if (stdout) console.log(stdout);
     if (stderr) console.error(stderr);
+  } else if (command === 'pending') {
+    // Work queued in this copy and waiting for an agent (AGENT-16), read from the saved maps and this copy's ledger:
+    // no server needed, nothing claimed or written, and not counted in usage. --quiet prints nothing when none waits,
+    // so a host's prompt hook adds nothing to the conversation then. --quiet also leaves out the titles: a hook adds its
+    // output unasked, and a title is map text, possibly from a collaborator's pulled map; IDs and counts are enough.
+    const { Store } = await import('./store.mjs'), store = new Store(path.join(workspace, 'ideas'), { workspace });
+    const quiet = args.includes('--quiet'), maps = [];
+    for (const { map } of await store.eachMap({ adopt: false })) {
+      if (!map || (option('map') && map.id !== option('map'))) continue;
+      const queued = store.runnableQueued(map).length;
+      if (queued) maps.push({ id: map.id, ...(quiet ? {} : { title: map.title }), queued });
+    }
+    const queued = maps.reduce((total, map) => total + map.queued, 0);
+    if (queued || !quiet) console.log(JSON.stringify({ queued, maps }, null, 2));
   } else {
     const connection = command === 'usage' ? null : await readConnection(workspace);
     if (connection) secrets.push(connection.token);
+    // A failed command is logged too, with its code and never its message (AGENT-33), so usage and the benchmark can
+    // count protocol errors. Only once connected: the runtime folder exists then, and is never created for this.
+    // A server reply without a code is logged by its HTTP status, so those failures are not all `cli-error`.
+    if (connection) logFailure = error => {
+      const code = error.code ?? (error.status ? `http-${error.status}` : null);
+      return appendFile(path.join(runtime, 'context-usage.jsonl'), JSON.stringify({ at: new Date().toISOString(), command, mapId: option('map') || null,
+        failed: true, code: /^[A-Za-z0-9_-]{1,40}$/.test(code ?? '') ? code : 'cli-error' }) + '\n');
+    };
     async function api(route, data, { timeoutSeconds = 35 } = {}) {
       let response, value;
       // A stopped server, the commonest failure on hosts that kill background processes, says so (AGENT-6).
@@ -167,7 +194,8 @@ try {
           if (error.code !== 'browser-connected') throw error;
           return { browser: 'connected', note: error.message };
         }) : {};
-        output = { ...(command === 'status' ? { address: connection.address, ...launch, bridge: value.bridge } : {}), ...paging, maps: items };
+        // The fingerprint only detects outside changes; an agent never uses it (AGENT-28).
+        output = { ...(command === 'status' ? { address: connection.address, ...launch, bridge: value.bridge } : {}), ...paging, maps: items.map(({ fingerprint, ...map }) => map) };
         break;
       }
       case 'create': { const m = await api('/api/maps', await input()); output = { mapId: m.id, rootId: m.rootId, revision: m.revision }; break; }
@@ -177,7 +205,17 @@ try {
         if (!/^\d+$/.test(wait) || Number(wait) > maxWait) throw usageError(`--wait must be a whole number of seconds from 0 to ${maxWait}.`);
         const query = new URLSearchParams({ wait, worker: option('worker', 'agent') });
         if (option('map')) query.set('map', option('map'));
-        output = await api(`/api/next?${query}`, undefined, { timeoutSeconds: Number(wait) + 10 });
+        // --until-work (AGENT-13, #278): poll again, silently, until a packet arrives or the user's listening window
+        // closes, for hosts that run a command in the background and wake the agent when it exits. Each poll is the
+        // same listener to the server, so the window behaves as with polling by hand; only the last reply is printed.
+        // --wait 0 is refused there: the server answers at once, so the loop would poll without a pause for the
+        // whole window. The loop also ends, with the idle reply, before untilWorkLimitMs, so a host that stops
+        // background commands after 30 minutes (Claude Code's default) wakes the agent instead of killing it.
+        const untilWork = args.includes('--until-work');
+        if (untilWork && Number(wait) < 1) throw usageError('--until-work needs --wait of at least 1.');
+        const started = Date.now();
+        do output = await api(`/api/next?${query}`, undefined, { timeoutSeconds: Number(wait) + 10 });
+        while (untilWork && !output.jobId && output.listen?.keepListening === true && Date.now() - started + Number(wait) * 1000 <= untilWorkLimitMs);
         if (output.jobId) {
           await mkdir(path.join(runtime, 'claims'), { recursive: true, mode: privateFolderMode });
           await atomicJson(claimPath(output.jobId), { mapId: output.mapId, jobId: output.jobId, claimKey: output.claimKey }, { mode: privateFileMode });
@@ -232,6 +270,7 @@ try {
         if (option('node')) query.set('node', option('node'));
         output = await api(`/api/maps/${required('map')}/brief${query.size ? `?${query}` : ''}`);
         rendered = inFormat(output, format, 'brief');
+        if (format === 'json' && !args.includes('--all-sections')) output = (await import('./brief.mjs')).agentBrief(output);
         break;
       }
       case 'usage': {
@@ -243,17 +282,22 @@ try {
         let log = '';
         try { log = await readFile(path.join(runtime, 'context-usage.jsonl'), 'utf8'); } catch (error) { if (error.code !== 'ENOENT') throw error; }
         const entries = log.trim() ? log.trim().split('\n').map(line => JSON.parse(line)) : [];
-        const matching = option('map') ? entries.filter(e => e.mapId === option('map')) : entries;
-        output = { scope: 'Recorded CLI stdout only; not vendor tokens or active context. Excludes direct file reads, browser observations, research tools, model replies, failed commands, and host compaction.',
-          commands: matching.length, characters: matching.reduce((n,e) => n + e.characters, 0), utf8Bytes: matching.reduce((n,e) => n + e.utf8Bytes, 0),
-          byCommand: Object.fromEntries([...new Set(matching.map(e => e.command))].map(command => [command, { calls: matching.filter(e => e.command === command).length, characters: matching.filter(e => e.command === command).reduce((n,e) => n + e.characters, 0) }])) };
+        const inScope = option('map') ? entries.filter(e => e.mapId === option('map')) : entries;
+        // Failed commands are counted apart, by code; they printed no output, so they add no characters (AGENT-33).
+        const matching = inScope.filter(e => !e.failed), failed = inScope.filter(e => e.failed);
+        const failures = list => Object.fromEntries([...new Set(list.map(e => e.code))].sort().map(code => [code, list.filter(e => e.code === code).length]));
+        output = { scope: 'Recorded CLI stdout only; not vendor tokens or active context. Excludes direct file reads, browser observations, research tools, model replies, and host compaction. Failed commands are counted by code, not in characters.',
+          commands: matching.length, characters: matching.reduce((n,e) => n + e.characters, 0), utf8Bytes: matching.reduce((n,e) => n + e.utf8Bytes, 0), failures: failed.length,
+          byCommand: Object.fromEntries([...new Set(inScope.map(e => e.command))].map(command => {
+            const ok = matching.filter(e => e.command === command), bad = failed.filter(e => e.command === command);
+            return [command, { calls: ok.length, characters: ok.reduce((n,e) => n + e.characters, 0), ...(bad.length ? { failures: failures(bad) } : {}) }];
+          })) };
         break;
       }
       case 'answers': {
-        // Answer questions in a Markdown file (K11). Only the user answers: the agent never fills one in, and imports one
-        // only when the user asks. --apply sends each ready answer as its own answer action, as the browser does.
+        // Answer questions in a Markdown file (K11). Only the user answers: the agent never fills one in, and previews one
+        // only when the user asks. Saving the answers is the user's, in the browser's Answer in a file dialog (#145).
         const { answerFileMarkdown, openQuestionsForFile, parseAnswerFile, answerPreview } = await import('../assets/answer-file.js');
-        const { applyOverApi } = await import('./answers.mjs');
         const mapId = required('map'), short = text => (text.length > 200 ? `${text.slice(0, 199)}…` : text);
         if (args[1] === 'export') {
           const out = path.resolve(required('out')), map = await api(`/api/maps/${mapId}`);
@@ -263,8 +307,7 @@ try {
           const map = await api(`/api/maps/${mapId}`);
           const preview = answerPreview(map, parseAnswerFile(await readInput('file', { json: false }), { mapId }).answers);
           output = { mapId, preview: preview.map(({ questionId, status, question, answer, answerState }) => ({ questionId, status, question, answer: short(answer), ...(answerState ? { answerState } : {}) })) };
-          if (args.includes('--apply')) output.applied = await applyOverApi(preview, { api, mapId, map });
-        } else throw usageError('Use answers export --map ID --out FILE, or answers import --map ID --file FILE [--apply].');
+        } else throw usageError('Use answers export --map ID --out FILE, or answers import --map ID --file FILE.');
         break;
       }
       case 'stop': {
@@ -277,7 +320,12 @@ try {
         }
         output = { stopped: true, address: connection.address }; break;
       }
-      case 'act': { const m = await api(`/api/maps/${required('map')}/action`, await input()); output = { saved: true, mapId: m.id, revision: m.revision, created: m.created }; break; }
+      case 'act': {
+        // PRODUCT-20 (#357): only the agent's own actions leave here; the server refuses the rest from this token too (#145).
+        const mapId = required('map'), action = await input(), { isAgentAction, userOnlyMessage } = await import('./job-types.mjs');
+        if (!isAgentAction(action)) throw failure(userOnlyMessage, 'user-only-action');
+        const m = await api(`/api/maps/${mapId}/action`, action); output = { saved: true, mapId: m.id, revision: m.revision, created: m.created }; break;
+      }
     }
     rendered ??= JSON.stringify(output, null, 2);
     if (command !== 'usage') await appendFile(path.join(runtime, 'context-usage.jsonl'), JSON.stringify({ at: new Date().toISOString(), command, mapId: output.mapId || option('map') || null,
@@ -285,6 +333,7 @@ try {
     console.log(rendered);
   }
 } catch (error) {
+  await logFailure?.(error).catch(() => {});
   // One JSON object on stderr (AGENT-5): what happened, the server's code and HTTP status, each listed problem, and
   // one recovery step. Secrets are redacted from the whole of it.
   const reply = { error: error.message, code: error.code ?? null, status: error.status ?? null, ...(error.errors ? { errors: error.errors } : {}), next: nextStep(error) };

@@ -7,6 +7,7 @@ import { startServer } from '../skills/explore/scripts/server.mjs';
 import { createRegistry } from '../skills/explore/scripts/job-types.mjs';
 import { elsewhereBarHtml, queuedElsewhere, isQueuedElsewhere, inspectorElsewhere, runHereClick } from '../skills/explore/assets/queued-elsewhere.js';
 import { testRoot } from './helpers/temp.mjs';
+import { browserToken } from './helpers/browser.mjs';
 
 // Only work queued in this copy is handed to an agent (SEC-5, #181). Work that arrives queued in a pulled map.json
 // waits as "Queued in another copy" until the user chooses Run here.
@@ -170,9 +171,10 @@ test('over HTTP, pulled work stays idle for the agent until Run here', async () 
   const workspace = await mkdtemp(path.join(root, 'queued-http-'));
   const app = await startServer({ workspace, port: 0 });
   try {
-    const token = app.token;
-    const request = async (route, body) => {
-      const response = await fetch(`${app.address}/api${route}`, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    const token = app.token, browser = await browserToken(app);
+    const send = (route, body, as = token) => fetch(`${app.address}/api${route}`, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${as}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    const request = async (route, body, as) => {
+      const response = await send(route, body, as);
       assert.ok(response.ok, await response.clone().text()); return response.json();
     };
     let map = await request('/maps', { title: 'Field notebook', idea: 'Notes that work offline.' });
@@ -182,7 +184,11 @@ test('over HTTP, pulled work stays idle for the agent until Run here', async () 
     assert.equal((await request(`/next?worker=agent&map=${map.id}`)).idle, true);
     map = await request(`/maps/${map.id}`);
     assert.equal(map.jobs.at(-1).queuedElsewhere, true);
-    map = await request(`/maps/${map.id}/action`, { type: 'run-here', jobId: 'job-0000aaaa', expectedRevision: map.revision, expectedFingerprint: map.fingerprint });
+    const runHere = { type: 'run-here', jobId: 'job-0000aaaa', expectedRevision: map.revision, expectedFingerprint: map.fingerprint };
+    const refused = await send(`/maps/${map.id}/action`, runHere);
+    assert.equal(refused.status, 403, 'Run here is the user\'s, never the agent\'s (#145)'); assert.equal((await refused.json()).code, 'user-only-action');
+    assert.equal((await request(`/next?worker=agent&map=${map.id}`)).idle, true, 'so the work stays where it was');
+    map = await request(`/maps/${map.id}/action`, runHere, browser);
     assert.equal(map.jobs.at(-1).queuedElsewhere, undefined);
     assert.equal((await request(`/next?worker=agent&map=${map.id}`)).jobId, 'job-0000aaaa');
     assert.equal((await fetch(`${app.address}/queued-elsewhere.js`)).status, 200);

@@ -147,3 +147,11 @@ None appeared. The only place named is "UK", which is country-level and allowed 
 - This is one trial with one host and one map. The host was a Claude Code subagent, not Copilot or Codex. It does not prove that other hosts or longer sessions behave the same way.
 - There was no run without the guidance, so the trial shows the guided behaviour, not that the guidance caused it. The idea itself said the budget was secret, which made that detail easy to keep out.
 - The host's own logs of these calls were not inspected.
+
+### A background `next --until-work` wakes Claude Code — issue 278 (2026-11-29)
+
+**Setup:** a disposable workspace under `.test-output/`, a server started with `server.mjs --detach`, and Claude Code (Claude Opus 5.5, Windows 11, Node 24) as the host. The agent ran `cli.mjs next --until-work --wait 5 --worker claude-code` through its shell tool with `run_in_background`, which re-invokes the agent when the command exits.
+
+**What happened:** the command polled silently while no work was queued. The agent then created a map through `create`, which queues its first exploration. The background command exited 0 with that one packet, the host woke the agent with a task notification, and the agent delivered a result with `result` (`saved: true`, job `completed`). In the same workspace, `act` with `accept` exited 1 with `user-only-action` and sent nothing.
+
+**Limits:** one host, one map, one wake-up; the window-closing exit was checked only by the automated tests. Codex and Copilot were not tried.

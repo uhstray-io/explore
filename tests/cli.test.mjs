@@ -56,21 +56,34 @@ test('the public CLI claims work, delivers results, and gives compact idle outpu
     await assert.rejects(cli(['result', '--job', job.jobId, '--file', resultFile]), error => error.code === 1 && error.stdout === ''
       && /already completed with a different result; this one was not saved/.test(error.stderr));
     const idle = await cli(['next', '--wait', '0']); assert.equal(idle.idle, true); assert.ok(JSON.stringify(idle).length < 200);
+    assert.match(idle.message, /^No work is waiting\./, 'true of map jobs too, not only branches');
     const read = await cli(['read', '--map', created.mapId]); assert.equal(read.nodes[0].summary, 'Scope clarified.');
     const excerpt = await cli(['read', '--map', created.mapId, '--node', created.rootId, '--section', 'findings']);
     assert.match(excerpt.excerpt, /explicit ownership/); assert.equal(excerpt.nextOffset, null);
     const actionFile = path.join(workspace, 'action.json');
     await writeFile(actionFile, JSON.stringify({ expectedRevision: read.revision, nodeId: created.rootId, type: 'activate' }));
-    await assert.rejects(cli(['act', '--map', created.mapId, '--file', actionFile]), /branch is complete/);
+    await assert.rejects(cli(['act', '--map', created.mapId, '--file', actionFile]), error => JSON.parse(error.stderr).code === 'user-only-action');
     await writeFile(actionFile, JSON.stringify({ expectedRevision: read.revision, nodeId: created.rootId, type: 'fork-revision', body: 'New scope to investigate separately.' }));
     await cli(['act', '--map', created.mapId, '--file', actionFile]);
+    await writeFile(actionFile, JSON.stringify({ expectedRevision: read.revision + 1, nodeId: 'node-00000000', type: 'position', x: 1, y: 2 }));
+    await assert.rejects(cli(['act', '--map', created.mapId, '--file', actionFile]), /Node not found/);
     const branches = await cli(['read', '--map', created.mapId]);
     assert.equal(branches.nodes[0].summary, 'Scope clarified.'); assert.equal(branches.nodes[1].status, 'suggested');
     const usage = await cli(['usage', '--map', created.mapId]);
-    const records = (await readFile(path.join(workspace, '.explore/context-usage.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse).filter(e => e.mapId === created.mapId);
+    const records = (await readFile(path.join(workspace, '.explore/context-usage.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse).filter(e => e.mapId === created.mapId && !e.failed);
     assert.equal(usage.characters, records.reduce((n,e) => n + e.characters, 0));
     assert.equal(usage.commands, records.length); assert.equal(usage.byCommand.read.calls, 3);
     assert.ok(records.every(e => !('claimKey' in e) && !('excerpt' in e)));
+    // The refused deliveries, activation and move above are logged with a code and no text, and counted apart from output
+    // (AGENT-33); the move's reply has no code, so it is logged by its HTTP status.
+    const all = await cli(['usage']), lines = (await readFile(path.join(workspace, '.explore/context-usage.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse);
+    assert.deepEqual(lines.filter(e => e.failed).map(({ command, failed, code, mapId }) => ({ command, failed, code, mapId })),
+      [{ command: 'result', failed: true, code: 'claim-missing', mapId: null }, { command: 'result', failed: true, code: 'already-completed', mapId: null },
+        { command: 'act', failed: true, code: 'user-only-action', mapId: created.mapId }, { command: 'act', failed: true, code: 'http-404', mapId: created.mapId }]);
+    assert.ok(lines.filter(e => e.failed).every(e => !('characters' in e) && Object.keys(e).length === 5));
+    assert.equal(all.failures, 4); assert.deepEqual(all.byCommand.result.failures, { 'already-completed': 1, 'claim-missing': 1 }); assert.equal(all.byCommand.result.calls, 2, 'the two that succeeded');
+    assert.equal((await cli(['usage', '--map', created.mapId])).failures, 2);
+    assert.equal(all.commands, lines.filter(e => !e.failed).length);
   } finally { await app.close(); }
 });
 
@@ -200,6 +213,106 @@ test('act and result print the IDs of the ideas and questions they created, and 
   } finally { await app.close(); }
 });
 
+test('next --until-work polls silently until work is queued, then prints the packet and saves the claim (AGENT-13, #278)', async () => {
+  const workspace = await testDirectory('cli-until-work-');
+  const app = await startServer({ workspace, port: 0 });
+  try {
+    const waiting = exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), 'next', '--until-work', '--wait', '1', '--worker', 'background', '--workspace', workspace]);
+    await new Promise(resolve => setTimeout(resolve, 2500)); // At least two idle polls first.
+    const map = await app.store.create({ title: 'Queued later', idea: 'Work that arrives while the agent waits.' });
+    const { stdout } = await waiting;
+    const packet = JSON.parse(stdout);
+    assert.equal(packet.mapId, map.id); assert.equal(packet.jobType, 'investigate'); assert.equal(packet.claimKey, undefined);
+    const claim = JSON.parse(await readFile(path.join(workspace, '.explore/claims', `${packet.jobId}.json`), 'utf8'));
+    assert.equal(claim.jobId, packet.jobId); assert.equal(typeof claim.claimKey, 'string');
+    const log = (await readFile(path.join(workspace, '.explore/context-usage.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse);
+    assert.equal(log.filter(entry => entry.command === 'next').length, 1, 'one usage line for the final output, not one per poll');
+  } finally { await app.close(); }
+});
+
+test('next --until-work stops when the window closes or the server stops, and prints a packet exactly as next does (AGENT-13, #278)', async () => {
+  const workspace = await testDirectory('cli-until-work-fake-');
+  // A server whose replies the test chooses, one per poll.
+  let replies = [], polls = 0;
+  const server = http.createServer((req, res) => {
+    polls++;
+    const reply = replies.shift();
+    if (reply === 'drop') { req.socket.destroy(); return; }
+    res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(reply));
+  });
+  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
+  const address = `http://127.0.0.1:${server.address().port}`;
+  await mkdir(path.join(workspace, '.explore'), { recursive: true });
+  await writeFile(path.join(workspace, '.explore/connection.json'), JSON.stringify({ address, token: 'e'.repeat(64), workspace }), { mode: 0o600 });
+  // The fake server answers at once whatever --wait says; 1 is the least --until-work takes.
+  const run = (args, node = []) => exec(process.execPath, [...node, path.join(skill, 'scripts/cli.mjs'), ...args, '--wait', '1', '--workspace', workspace]).then(({ stdout }) => ({ code: 0, stdout }), error => error);
+  const idle = keepListening => ({ idle: true, message: 'No activated branches.', listen: { windowMinutes: 2, idleSeconds: keepListening ? 30 : 121, keepListening }, waitedSeconds: 0 });
+  try {
+    replies = [idle(true), idle(true), idle(false)]; polls = 0;
+    const closed = await run(['next', '--until-work']);
+    assert.equal(closed.code, 0); assert.equal(polls, 3); assert.deepEqual(JSON.parse(closed.stdout), idle(false), 'only the last reply is printed');
+    replies = [{ idle: true, message: 'No activated branches.', waitedSeconds: 0 }]; polls = 0; // An older server sends no window: stop, as by hand.
+    assert.equal((await run(['next', '--until-work'])).code, 0); assert.equal(polls, 1);
+    replies = [idle(true), 'drop']; polls = 0;
+    const stopped = await run(['next', '--until-work']);
+    assert.equal(stopped.code, 1); assert.equal(JSON.parse(stopped.stderr).code, 'server-unreachable'); assert.equal(stopped.stdout, '');
+    const packet = { mapId: 'map-00000001', jobId: 'job-0000beef', claimKey: 'k'.repeat(64), jobType: 'investigate', selected: { id: 'node-00000001', title: 'Same bytes' } };
+    replies = [packet]; const plain = await run(['next']);
+    replies = [idle(true), packet]; const looped = await run(['next', '--until-work']);
+    assert.equal(looped.stdout, plain.stdout, 'the packet is printed byte for byte as next prints it');
+    // Under Claude Code's 30-minute background limit: after at most 25 minutes it exits with the idle reply, even
+    // while the window is open. A clock that runs 1000 times fast stands in for the 25 minutes.
+    const fastClock = `data:text/javascript,${encodeURIComponent('const real = Date.now, start = real(); Date.now = () => start + (real() - start) * 1000;')}`;
+    const open = idle(true); open.listen.windowMinutes = 60;
+    replies = Array.from({ length: 10000 }, () => open); polls = 0;
+    const capped = await run(['next', '--until-work'], ['--import', fastClock]);
+    assert.equal(capped.code, 0); assert.deepEqual(JSON.parse(capped.stdout), open, 'it exits with the idle reply, still saying keepListening');
+    assert.ok(polls > 1 && polls < 10000, `it polled more than once and then stopped (${polls} polls)`);
+  } finally { server.close(); }
+});
+
+test('next --until-work refuses --wait 0 against a real server, which would answer at once and be polled without a pause (#449)', async () => {
+  const workspace = await testDirectory('cli-until-work-wait-');
+  const app = await startServer({ workspace, port: 0 });
+  try {
+    const map = await app.store.create({ title: 'Queued', idea: 'Work that a refused call must not claim.' });
+    const failed = await exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), 'next', '--until-work', '--wait', '0', '--workspace', workspace]).then(() => null, error => error);
+    assert.ok(failed, 'it exits non-zero'); assert.equal(failed.code, 2, 'a usage error');
+    assert.match(failed.stderr, /--until-work needs --wait of at least 1/); assert.equal(failed.stdout, '');
+    assert.equal((await app.store.claim('after'))?.mapId, map.id, 'the queued job was not claimed');
+  } finally { await app.close(); }
+});
+
+test('act sends only the agent actions; a user action exits non-zero and changes nothing (PRODUCT-20, #357)', async () => {
+  const workspace = await testDirectory('cli-agent-actions-');
+  const app = await startServer({ workspace, port: 0 });
+  const run = args => exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), ...args, '--workspace', workspace]);
+  try {
+    const map = await app.store.create({ title: 'Agent actions', idea: 'Only the user accepts.' });
+    const job = await app.store.claim('fixture');
+    await app.store.complete(map.id, job.jobId, job.claimKey, { summary: 'Done.', body: 'Finished.' });
+    const before = await app.store.get(map.id), action = path.join(workspace, 'action.json');
+    const user = [{ type: 'accept' }, { type: 'activate' }, { type: 'answer', questionId: 'q', answer: 'Yes.' }, { type: 'link', to: map.rootId, relation: 'related_to' },
+      { type: 'restore-version', versionId: 'v' }, { type: 'set-guidance', objective: 'x' }, { type: 'run-here', jobId: 'job-deadbeef' }, { type: 'no-such-action' },
+      { type: 'fork-revision', body: 'Changed.', start: true }, { type: 'fork-revision', body: 'Changed.', resolveReview: true }];
+    for (const input of user) {
+      await writeFile(action, JSON.stringify({ ...input, nodeId: map.rootId, expectedRevision: before.revision }));
+      const error = await run(['act', '--map', map.id, '--file', action]).then(() => null, e => e);
+      assert.ok(error, `${input.type} is refused`); assert.equal(error.code, 1); assert.equal(error.stdout, '');
+      const reply = JSON.parse(error.stderr);
+      assert.equal(reply.code, 'user-only-action'); assert.equal(reply.status, null, 'nothing reached the server');
+      assert.equal(reply.error, "This action is the user's; ask them to do it in Explore in the browser.");
+    }
+    assert.equal((await app.store.get(map.id)).revision, before.revision, 'nothing changed');
+    await writeFile(action, JSON.stringify({ type: 'suggest', nodeId: map.rootId, title: 'Paper copy', body: 'For offline days.', expectedRevision: before.revision }));
+    assert.equal(JSON.parse((await run(['act', '--map', map.id, '--file', action])).stdout).saved, true, 'suggest needs no flag');
+    const after = await app.store.get(map.id);
+    await writeFile(action, JSON.stringify({ type: 'fork-revision', nodeId: map.rootId, body: 'A changed premise.', start: false, expectedRevision: after.revision }));
+    await run(['act', '--map', map.id, '--file', action]);
+    assert.equal((await app.store.get(map.id)).nodes.find(n => n.revises === map.rootId).status, 'suggested', 'the agent forks; the user starts it');
+  } finally { await app.close(); }
+});
+
 test('stop shuts the server down cleanly and removes its connection and lock; only the agent token can ask (AGENT-19)', async () => {
   const workspace = await testDirectory('cli-stop-');
   let stopped = 0;
@@ -236,9 +349,8 @@ test('the CLI hands out and delivers other kinds of work the same way as branch 
     const map = await app.store.create({ title: 'Typed work', idea: 'Check typed jobs through the CLI.' });
     const investigation = await app.store.claim('fixture');
     await app.store.complete(map.id, investigation.jobId, investigation.claimKey, { summary: 'Done.', body: 'Finished.', questions: ['What next?'] });
-    const action = path.join(workspace, 'action.json');
-    await writeFile(action, JSON.stringify({ type: 'request-helper', nodeId: map.rootId, expectedRevision: (await app.store.get(map.id)).revision }));
-    await cli(['act', '--map', map.id, '--file', action]);
+    // The user asks for the work in the browser; a registered action is never the agent's (#357).
+    await app.store.action(map.id, { type: 'request-helper', nodeId: map.rootId, expectedRevision: (await app.store.get(map.id)).revision });
     const job = await cli(['next', '--worker', 'test']);
     assert.equal(job.jobType, 'test-helper'); assert.equal(job.claimKey, undefined); assert.equal(job.node.id, map.rootId);
     const result = path.join(workspace, 'note.json'); await writeFile(result, JSON.stringify({ note: 'A short note.' }));
@@ -292,8 +404,8 @@ test('CLI resumes a nontechnical exploration from a real saved answer without ac
     assert.equal((await cli(['next', '--map', map.mapId, '--wait', '0'])).idle, true);
     const paused = await app.store.get(map.mapId);
     assert.equal(paused.nodes[0].status, 'awaiting-answer'); assert.equal(paused.nodes[1].status, 'suggested');
-    await writeFile(input, JSON.stringify({ type: 'answer', expectedRevision: paused.revision, nodeId: map.rootId, questionId: paused.nodes[0].questions[0].id, answer: 'Participants will bring tools; I will lend two spare sets.' }));
-    await cli(['act', '--map', map.mapId, '--file', input]);
+    // The user answers in the browser.
+    await app.store.action(map.mapId, { type: 'answer', expectedRevision: paused.revision, nodeId: map.rootId, questionId: paused.nodes[0].questions[0].id, answer: 'Participants will bring tools; I will lend two spare sets.' });
     const resumed = await cli(['next', '--map', map.mapId, '--worker', 'fixture']);
     assert.equal(resumed.selected.questions[0].answer, 'Participants will bring tools; I will lend two spare sets.');
     await writeFile(input, JSON.stringify({ summary: 'A trial can use participant tools plus two spare sets.', body: 'User preference: participants bring tools; two sets can be lent. Interpretation: attendance may depend on access to tools. That remains untested.' }));
@@ -301,6 +413,15 @@ test('CLI resumes a nontechnical exploration from a real saved answer without ac
     const brief = await cli(['brief', '--map', map.mapId]);
     assert.equal(brief.mapId, map.mapId); assert.equal(brief.counts.explored, 1); assert.equal(brief.counts.accepted, 0);
     assert.ok(JSON.stringify(brief).includes('two spare sets'));
+    // AGENT-28: empty sections are named once, not printed; --all-sections keeps the browser's shape.
+    const printed = (await run(['brief', '--map', map.mapId])).stdout;
+    assert.ok(Buffer.byteLength(printed) < 2500, `a two-idea brief stays small: ${Buffer.byteLength(printed)} bytes`);
+    const full = await cli(['brief', '--map', map.mapId, '--all-sections']);
+    assert.deepEqual([...brief.sections.map(s => s.id), ...brief.emptySections].sort(), [...full.sections.map(s => s.id), 'glossary'].sort());
+    assert.deepEqual(brief.emptySections, [...full.sections.filter(s => !s.total).map(s => s.id), 'glossary']);
+    assert.equal(brief.glossary, undefined); assert.equal(full.glossary.agreed.total, 0);
+    assert.ok(brief.sections.every(s => s.total > 0 && !('empty' in s))); assert.doesNotMatch(JSON.stringify(brief), /before this feature/);
+    for (const command of ['maps', 'status']) assert.ok((await cli([command])).maps.every(entry => !('fingerprint' in entry)), `${command} leaves out the fingerprint`);
     const rendered = (await run(['brief', '--map', map.mapId, '--format', 'markdown'])).stdout;
     assert.equal(brief.markdown, undefined, 'JSON output does not duplicate itself in Markdown');
     assert.equal(rendered, mapBrief(await app.store.get(map.mapId)).markdown + '\n');
