@@ -15,7 +15,7 @@ const { chromium } = await import(pathToFileURL(path.resolve(option('--playwrigh
 const root = fileURLToPath(new URL('../', import.meta.url));
 await mkdir(path.join(root, '.test-output'), { recursive: true });
 const workspace = await mkdtemp(path.join(root, '.test-output', 'browser-'));
-const app = await startServer({ workspace, port: 0 });
+let app = await startServer({ workspace, port: 0 });
 let browser;
 const passed = [], errors = [];
 try {
@@ -155,6 +155,18 @@ try {
     await page.waitForFunction(({ id, x }) => parseFloat(document.querySelector(`[data-node="${id}"]`).style.left) === x, { id: rootId, x: saved.x + 24 });
     await page.reload(); await page.locator('#nodes .node').first().waitFor();
     assert.equal(await node.evaluate(element => parseFloat(element.style.left)), saved.x + 24);
+  });
+  // UX-6 (#235): a restart makes a new token; the open tab reads the session again and carries on, no reload.
+  await check('an open tab reconnects after the server restarts on the same port', async () => {
+    const port = Number(new URL(app.address).port), seen = errors.length;
+    await app.close(); app = await startServer({ workspace, port });
+    await page.waitForFunction(() => ['Connect your agent', 'Agent is listening'].includes(document.querySelector('#bridge-status span').textContent), null, { timeout: 2500 + 1000 });
+    const node = page.locator(`[data-node="${rootId}"]`), x = await node.evaluate(element => parseFloat(element.style.left));
+    await node.focus(); await node.press('Alt+ArrowRight');
+    await page.waitForFunction(({ id, x }) => parseFloat(document.querySelector(`[data-node="${id}"]`).style.left) === x, { id: rootId, x: x + 24 });
+    assert.equal((await current()).view.positions[rootId].x, x + 24, 'an action after the restart is saved');
+    // The browser logs the refused poll (401), and any poll made while the server was down.
+    errors.splice(seen, Infinity, ...errors.slice(seen).filter(message => !/Failed to load resource|ERR_CONNECTION_REFUSED/.test(message)));
   });
   await check('completed findings remain complete and changed premises start inactive', async () => {
     const continuation = await app.store.claim('browser-fixture', map.id);
