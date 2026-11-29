@@ -41,7 +41,7 @@ The standalone UI snapshots passed JavaScript syntax and static dependency check
 
 Issue 08 is resolved. All 19 automated checks passed, including saved-coordinate preservation, graph state distinctions, deterministic layout without research mutations, and HTTP restart preservation. JavaScript syntax checks passed. The server serves the live UI for old variant URLs and no longer exposes the rejected prototype script.
 
-Browser/agent trial used a new, explicitly labeled `QA — Live constellation` map (`map-65608420`), separate from the owner's original map. Its fixture answer and accepted finding are validation data, not user product decisions.
+Browser/agent trial used a new, explicitly labeled `QA — Live constellation` map (`map-65608420`), separate from the owner's original map. Its fixture answer and accepted finding are validation data, not user product decisions. The map was later removed from `ideas/` under #331, so clones no longer open with it; it remains in Git history.
 
 - Created the QA map through the UI, observed queued/agent-away state, then claimed the root through the public CLI. The browser showed Researching and Agent is listening.
 - Delivered a real Codex analysis and question through the CLI; two new suggestions appeared inactive.
@@ -51,7 +51,7 @@ Browser/agent trial used a new, explicitly labeled `QA — Live constellation` m
 - Accepted the root finding as a QA fixture; work status and acceptance remained distinct. Stale-state distinctions are also covered in graph tests; invalidation is covered in store tests.
 - Restarted the server and reloaded the browser: coordinates, the fixture answer, findings, and acceptance remained. QA work is terminal; its unactivated directions remain suggestions.
 - Checked the question form in dark mode and a 390×844 viewport; there was no horizontal page overflow. Restored the normal viewport and light mode.
-- Both standalone snapshot hashes match the issue-07 record. Their browser-file verification limitation is unchanged; this trial exercised the separate live application over localhost.
+- The standalone snapshots were reported to match the issue-07 record, but that record's hash for `01-constellation.html` matched no committed version of the file. On 2026-11-28 the record was corrected to the committed file, and `node scripts/verify-prototypes.mjs` now checks both hashes. Their browser-file verification limitation is unchanged; this trial exercised the separate live application over localhost.
 
 The owner's `map-3e4d4390` remains available with its existing queued branch. This implementation trial did not claim or answer that branch. The browser still requires an active invoking agent; it does not launch an LLM on its own. Dense-map usability and conversation growth remain follow-up trials.
 

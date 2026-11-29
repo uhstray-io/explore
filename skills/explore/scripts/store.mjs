@@ -231,7 +231,7 @@ export class Store {
         throw error;
       }
       readable.push({ id: m.id, title: m.title, revision: m.revision, updatedAt: m.updatedAt, fingerprint: this.basis.get(m),
-        count: m.nodes.length, demo: !!m.demo, pending: m.jobs.filter(j => j.status === 'queued' && this.jobType(jobTypeOf(j))).length,
+        count: m.nodes.length, demo: !!m.demo, pending: this.runnableQueued(m).length,
         pinned: !!m.library?.pinned, archived: !!m.library?.archived, busy: m.jobs.some(j => j.status === 'queued' || j.status === 'running'),
         changedAt: m.history.at(-1)?.at ?? m.updatedAt });
     }
@@ -662,14 +662,29 @@ export class Store {
     packet.approximateTokens = Math.ceil(packet.contextCharacters / 4);
     return packet;
   }
+  // Queued jobs whose type this version of Explore can run; others wait for a newer version.
+  runnableQueued(map) { return map.jobs.filter(j => j.status === 'queued' && this.jobType(jobTypeOf(j))); }
+  // Maps with work this version can run, the one whose oldest queued job was created first leading, ties by map id.
+  // Not the library's order: pinning or editing a map must not move its queued work behind other maps' (CORE-11).
+  // A job saved without `createdAt` counts as oldest. Unreadable maps are skipped, as `claim` skips them.
+  async queuedOldestFirst() {
+    const waiting = [];
+    for (const { id, map, error } of await this.eachMap()) {
+      if (error) { if (unreadable(error)) continue; throw error; }
+      const queuedAt = this.runnableQueued(map).map(j => j.createdAt ?? '');
+      if (queuedAt.length) waiting.push({ id, oldest: queuedAt.sort()[0] }); // ISO timestamps sort as strings.
+    }
+    const order = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+    return waiting.sort((a, b) => order(a.oldest, b.oldest) || order(a.id, b.id));
+  }
   claim(worker, mapId) {
     return this.serial(async () => {
       text(worker, 'Worker', 100);
-      const maps = mapId ? [{ id: validId(mapId) }] : (await this.list()).filter(item => !item.unreadable).reverse();
+      const maps = mapId ? [{ id: validId(mapId) }] : await this.queuedOldestFirst();
       for (const item of maps) {
         let map;
         try { map = await this.get(item.id); }
-        catch (error) { if (error instanceof Problem && Object.hasOwn(unreadableMessages, error.code)) continue; throw error; }
+        catch (error) { if (unreadable(error)) continue; throw error; }
         for (const job of map.jobs.filter(j => j.status === 'queued')) {
           if (job.status !== 'queued') continue; // A completed repeat below can cancel later jobs.
           const investigation = isInvestigation(job);

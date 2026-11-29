@@ -5,7 +5,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { Store } from '../skills/explore/scripts/store.mjs';
-import { checkAgainstMap } from '../skills/explore/scripts/result-checks.mjs';
+import { checkAgainstMap, QUESTIONS_PER_RESULT } from '../skills/explore/scripts/result-checks.mjs';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 
 // Result checks (K3, #51). Illustrative fixtures under .test-output, never ideas/.
@@ -49,6 +49,17 @@ test('re-asking a superseded question, a compound question, an existing branch a
   assert.match(warnings[3].message, /skipped/, 'a match under the same parent is reported as skipped');
   assert.deepEqual(codes(checkAgainstMap(result({ questions: [q('What sizes, what colours?')] }), map, root).warnings), [], 'one question mark and no joined clauses');
   assert.deepEqual(codes(checkAgainstMap(result({ questions: [q('Is it rugged? Is it cheap?')] }), map, root).warnings), ['compound-question questions[0]']);
+});
+
+test('more than three questions in one result is a warning naming the fourth, never an error', () => {
+  const asks = n => ['Which phones?', 'Who pays for the radios?', 'Where do trips start?', 'When is the first trip?', 'Which language?'].slice(0, n).map(q);
+  assert.equal(QUESTIONS_PER_RESULT, 3, 'references/exploration.md: ask at most three in one result');
+  const three = checkAgainstMap(result({ questions: asks(3) }), map, root);
+  assert.deepEqual([codes(three.errors), codes(three.warnings)], [[], []]);
+  const four = checkAgainstMap(result({ questions: asks(4) }), map, root);
+  assert.deepEqual([codes(four.errors), codes(four.warnings)], [[], ['many-questions questions[3]']]);
+  assert.match(four.warnings[0].message, /asks 4 questions/); assert.match(four.warnings[0].message, /at most 3 questions in one result; the user answers them one at a time/);
+  assert.deepEqual(codes(checkAgainstMap(result({ questions: asks(5) }), map, root).warnings), ['many-questions questions[3]'], 'one warning per result');
 });
 
 async function running(questions = ['Who edits the notes?']) {
@@ -109,6 +120,8 @@ test('checking a result reports errors and warnings without saving or touching t
   await assert.rejects(store.checkResult(mapId, job.jobId, job.claimKey, { body: 'No summary.' }), error => error.status === 400 && /Summary is required/.test(error.message), 'malformed fails as on delivery');
   const fine = await store.checkResult(mapId, job.jobId, job.claimKey, { summary: 'x', body: 'b' });
   assert.deepEqual(fine, { ok: true, errors: [], warnings: [] });
+  const four = await store.checkResult(mapId, job.jobId, job.claimKey, { summary: 'x', body: 'b', questions: ['Which phones?', 'Who pays for the radios?', 'Where do trips start?', 'When is the first trip?'] });
+  assert.deepEqual([four.ok, codes(four.warnings)], [true, ['many-questions questions[3]']], 'four questions pass with a warning');
   const after = await store.get(mapId);
   assert.equal(after.revision, before.revision); assert.deepEqual(after.jobs.find(j => j.id === job.jobId), before.jobs.find(j => j.id === job.jobId));
   await assert.rejects(store.checkResult(mapId, job.jobId, 'wrong-key', { summary: 'x', body: 'b' }), error => error.status === 409);

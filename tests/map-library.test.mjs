@@ -81,6 +81,57 @@ test('search finds text only in an answer or a source note, with short excerpts 
   await assert.rejects(searchMaps(store, { query: 'x' }), error => error.status === 400);
 });
 
+test('content search matches a record holding every word, in any order; a quoted phrase must be adjacent', async () => {
+  const { store, settled, act } = await workspace();
+  const map = await settled('Field notebook sync', 'Notes that work offline.', { summary: 'Sync explored.', body: 'Findings.', questions: ['Who edits?'] });
+  await act(map, { type: 'answer', nodeId: map.rootId, questionId: map.nodes[0].questions[0].id, answer: 'Rarely; usually one volunteer per record.' });
+  let result = await searchMaps(store, { query: 'record volunteer' });
+  assert.deepEqual(result.hits.map(h => h.mapId), [map.id]);
+  assert.deepEqual(result.hits[0].matches, [{ nodeId: map.rootId, field: 'answer', excerpt: 'Rarely; usually one volunteer per record.' }]);
+  assert.equal((await searchMaps(store, { query: '"volunteer record"' })).total, 0, 'a quoted phrase still needs adjacency');
+  assert.equal((await searchMaps(store, { query: '"one volunteer" record' })).total, 1);
+  assert.equal((await searchMaps(store, { query: 'volunteer offline' })).total, 0, 'every word must be in the same record');
+  await assert.rejects(searchMaps(store, { query: '""' }), error => error.status === 400, 'a query with no words is refused');
+  for (const query of ['"x"', 'a b']) await assert.rejects(searchMaps(store, { query }), error => error.status === 400, `${query} has no word of 2 characters`);
+  assert.equal((await searchMaps(store, { query: 'a volunteer' })).total, 1, 'a short word beside a longer one is kept');
+});
+
+// CORE-11 (#202): `next` without --map serves the oldest queued work, not the library's pinned-then-recent order.
+const tick = () => new Promise(resolve => setTimeout(resolve, 5)); // Distinct createdAt stamps, so the order is not a tie.
+test('claiming takes the oldest queued work across maps, even when a newer map is pinned or edited', async () => {
+  for (const change of ['pin', 'edit']) {
+    const { store, act } = await workspace();
+    const older = await store.create({ title: 'Garden plan', idea: 'A shared allotment.' }); await tick();
+    const newer = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' }); await tick();
+    if (change === 'pin') await act(older, { type: 'pin', pinned: true });
+    else await act(older, { type: 'suggest', nodeId: older.rootId, title: 'Water rota', body: 'Who waters when.' });
+    assert.equal((await store.list())[0].id, older.id, `${change}: the library lists the older map first`);
+    assert.equal((await store.claim('qa')).mapId, older.id, `${change}: its earlier job is claimed first`);
+    assert.equal((await store.claim('qa')).mapId, newer.id, `${change}: then the newer map's`);
+    assert.equal(await store.claim('qa'), null);
+  }
+});
+
+test('--map serves only the named map', async () => {
+  const { store } = await workspace();
+  const older = await store.create({ title: 'Garden plan', idea: 'A shared allotment.' }); await tick();
+  const newer = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
+  assert.equal((await store.claim('qa', newer.id)).mapId, newer.id, 'the named map, though the other job is older');
+  assert.equal(await store.claim('qa', newer.id), null, 'nothing from another map');
+  assert.equal((await store.claim('qa')).mapId, older.id);
+});
+
+test('a queued job saved without createdAt counts as oldest', async () => {
+  const { store } = await workspace();
+  const dated = await store.create({ title: 'Garden plan', idea: 'A shared allotment.' }); await tick();
+  const undated = await store.create({ title: 'Kitchen rota', idea: 'Who cooks when.' });
+  const file = store.file(undated.id), saved = JSON.parse(await readFile(file, 'utf8'));
+  for (const job of saved.jobs) delete job.createdAt; // Saved by an older version.
+  await writeFile(file, JSON.stringify(saved, null, 2) + '\n');
+  assert.equal((await store.claim('qa')).mapId, undated.id);
+  assert.equal((await store.claim('qa')).mapId, dated.id);
+});
+
 test('a pull that only changes pin or archive state is not an outside change', async () => {
   const { store, settled } = await workspace();
   const map = await settled('Field notebook', 'Notes.');
@@ -152,6 +203,11 @@ test('a search page holds 20 maps unless a limit is given, from the server and t
     const { token } = await (await fetch(`${app.address}/api/session`)).json();
     const page = await (await fetch(`${app.address}/api/search?query=allotment`, { headers: { Authorization: `Bearer ${token}` } })).json();
     assert.equal(page.hits.length, 20); assert.equal(page.nextOffset, 20);
+    // The browser's Search all maps box calls this route: its words need not be adjacent either.
+    const words = await (await fetch(`${app.address}/api/search?query=${encodeURIComponent('notes allotment')}`, { headers: { Authorization: `Bearer ${token}` } })).json();
+    assert.equal(words.total, 21);
+    const phrase = await (await fetch(`${app.address}/api/search?query=${encodeURIComponent('"notes allotment"')}`, { headers: { Authorization: `Bearer ${token}` } })).json();
+    assert.equal(phrase.total, 0);
     const cli = JSON.parse((await promisify(execFile)(process.execPath, [path.resolve('skills/explore/scripts/cli.mjs'), 'maps', '--query', 'allotment', '--content', '--workspace', dir])).stdout);
     assert.equal(cli.hits.length, 20);
   } finally { await app.close(); }
