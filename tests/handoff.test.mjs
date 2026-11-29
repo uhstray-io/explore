@@ -7,13 +7,14 @@ import { Store, publicMap } from '../skills/explore/scripts/store.mjs';
 import { handoffDialogHtml, handoffFileText, handoffFooter, handoffFilename, HANDOFF } from '../skills/explore/assets/handoff.js';
 import { handoffDialog } from '../skills/explore/assets/handoff-dialog.js';
 import { localDay, draftStatusHtml, oneLineText } from '../skills/explore/assets/record-drafts.js';
+import { testRoot } from './helpers/temp.mjs';
 
 // Implementation handoff (F4, #26). Illustrative fixtures only, never ideas/.
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 
 // A server on a temporary workspace, with a map that has saved answers and an explored idea.
 async function setup() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'handoff-'));
   const app = await startServer({ workspace, port: 0 }), { store } = app;
   const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });

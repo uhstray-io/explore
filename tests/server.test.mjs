@@ -7,9 +7,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { Problem } from '../skills/explore/scripts/store.mjs';
 import { createRegistry } from '../skills/explore/scripts/job-types.mjs';
+import { testRoot } from './helpers/temp.mjs';
 
 test('HTTP workspace runs the complete queue/question/result/restart loop', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'http-'));
   let app = await startServer({ workspace, port: 0 });
   try {
@@ -44,7 +45,7 @@ test('HTTP workspace runs the complete queue/question/result/restart loop', asyn
 });
 
 test('one server owns a workspace at a time', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'ownership-')); const app = await startServer({ workspace, port: 0 });
   try { await assert.rejects(startServer({ workspace, port: 0 }), /already owns/); }
   finally { await app.close(); }
@@ -55,7 +56,7 @@ test('one server owns a workspace at a time', async () => {
 const exchange = (app, code) => fetch(app.address + '/api/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(code === undefined ? {} : { code }) });
 const codeOf = link => new URL(link).hash.slice(3);
 test('the browser gets its token only by trading the launch code, once', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'launch-code-'));
   const app = await startServer({ workspace, port: 0 });
   try {
@@ -87,7 +88,7 @@ test('the browser gets its token only by trading the launch code, once', async (
 });
 
 test('the agent bridge gets the unused launch link again while no browser is connected', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'launch-link-'));
   const app = await startServer({ workspace, port: 0 });
   try {
@@ -104,7 +105,7 @@ test('the agent bridge gets the unused launch link again while no browser is con
 // new agent token but accepts the browser's token, whose hash it keeps in .explore/; a server for another
 // workspace on that port refuses it.
 test('a server restarted on the same port accepts the browser token, and one for another workspace does not', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'restart-session-')), other = await mkdtemp(path.join(root, 'restart-other-'));
   let app = await startServer({ workspace, port: 0 });
   try {
@@ -121,7 +122,7 @@ test('a server restarted on the same port accepts the browser token, and one for
 });
 
 test('brief is authenticated, read-only, scoped, and does not expose worker claims', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'brief-http-'));
   const app = await startServer({ workspace, port: 0 });
   try {
@@ -148,7 +149,7 @@ test('brief is authenticated, read-only, scoped, and does not expose worker clai
 });
 
 test('shared settings are authenticated, validated, revision-checked and saved beside the maps', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'settings-http-'));
   const registry = createRegistry({ settings: { 'test-minutes': { default: 2, validate: value => { if (![2, 10].includes(value)) throw new Problem('Choose 2 or 10 minutes.'); return value; } } } });
   const app = await startServer({ workspace, port: 0, registry });
@@ -170,7 +171,7 @@ test('shared settings are authenticated, validated, revision-checked and saved b
 });
 
 test('a conflicted map no longer stops the server; it is listed as unreadable and the rest open', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'conflict-http-'));
   let app = await startServer({ workspace, port: 0 });
   const good = await app.store.create({ title: 'Still fine', idea: 'Opens normally.' });
@@ -195,7 +196,7 @@ test('a conflicted map no longer stops the server; it is listed as unreadable an
 });
 
 test('map responses name their version and report a pull; edits from the old view are refused', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'outside-http-'));
   const app = await startServer({ workspace, port: 0 });
   try {
@@ -219,7 +220,7 @@ test('map responses name their version and report a pull; edits from the old vie
 });
 
 test('HTTP saves preserve UTF-8 characters split across request chunks', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'unicode-http-'));
   const app = await startServer({ workspace, port: 0 });
   try {
@@ -252,7 +253,7 @@ test('HTTP saves preserve UTF-8 characters split across request chunks', async (
 });
 
 test('the server serves every module the browser app imports', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const app = await startServer({ workspace: await mkdtemp(path.join(root, 'assets-')), port: 0 });
   try {
     const assets = path.resolve('skills/explore/assets'), seen = new Set(), queue = ['app.js'];

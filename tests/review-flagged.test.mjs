@@ -5,10 +5,11 @@ import path from 'node:path';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { mapBrief } from '../skills/explore/scripts/brief.mjs';
 import { reviewQueue } from '../skills/explore/assets/workspace-view.js';
+import { testRoot } from './helpers/temp.mjs';
 
 // Root (finished) → Venue (finished) → Parking (finished). Revising Venue flags Venue and Parking.
 async function finishedTree() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(root, 'review-')), 'ideas'));
   let map = await store.create({ title: 'Workshop', idea: 'Plan a workshop.' });
   const act = async (input, actor) => { const current = await store.get(map.id); return store.action(map.id, { expectedRevision: current.revision, ...input }, actor ? { actor } : {}); };

@@ -11,6 +11,7 @@ import { PROJECT_BRIEF, projectBriefHtml, promptedByHtml, briefLimits } from '..
 import { projectBriefDialog } from '../skills/explore/assets/project-brief-dialog.js';
 import { versionLabel, restoreSummary } from '../skills/explore/assets/workspace-view.js';
 import { compareVersion } from '../skills/explore/scripts/versions.mjs';
+import { testRoot } from './helpers/temp.mjs';
 
 // Reviewed project brief (G2, #29). Every workspace and file is an illustrative fixture under .test-output, never ideas/.
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
@@ -18,7 +19,7 @@ const sha = text => createHash('sha256').update(text).digest('hex');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const readme = '# Field notebook\r\n\r\nNotes that work offline.\r\nBuilt with   Node 20.\r\n';
 async function setup() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'brief-'));
   await writeFile(path.join(workspace, 'README.md'), readme);
   await writeFile(path.join(workspace, 'package.json'), '{ "name": "notebook", "type": "module" }\n');
@@ -72,7 +73,7 @@ test('a brief job pulled with a path Explore never reads waits for Run here, the
 });
 
 test('a path that is outside, Explore\'s own, secret-looking, too large, binary or missing is refused by name, and nothing is queued', async () => {
-  const ctx = await setup(), outside = await mkdtemp(path.join(path.resolve('.test-output'), 'brief-outside-'));
+  const ctx = await setup(), outside = await mkdtemp(path.join(testRoot, 'brief-outside-'));
   await writeFile(path.join(outside, 'inside.txt'), 'Outside the workspace.');
   await writeFile(path.join(ctx.workspace, 'big.txt'), 'x'.repeat(briefLimits.fileBytes + 1));
   await writeFile(path.join(ctx.workspace, 'edge.txt'), 'x'.repeat(briefLimits.fileBytes));
@@ -155,7 +156,7 @@ test('a brief job whose file gained a secret before it was claimed fails when cl
 });
 
 test('the files\' state is found the way a read finds them: what Explore never reads is missing, never hashed', async () => {
-  const ctx = await setup(), outside = await mkdtemp(path.join(path.resolve('.test-output'), 'brief-outside-'));
+  const ctx = await setup(), outside = await mkdtemp(path.join(testRoot, 'brief-outside-'));
   await writeFile(path.join(outside, 'inside.txt'), 'Outside.');
   await mkdir(path.join(ctx.workspace, '.explore'), { recursive: true }); await writeFile(path.join(ctx.workspace, '.explore', 'notes.txt'), 'Runtime.');
   const aliased = await tryLink(() => symlink(path.join(ctx.workspace, '.explore'), path.join(ctx.workspace, 'alias'), 'junction'));

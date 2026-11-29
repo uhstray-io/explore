@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { readConnection } from '../skills/explore/scripts/doctor.mjs';
 import { atomicJson } from '../skills/explore/scripts/files.mjs';
+import { testRoot } from './helpers/temp.mjs';
 
 // SEC-10 (#189): .explore/ holds the token, the lock and claim keys, so on POSIX only its owner may reach them.
 // Windows ignores these modes; there the folder inherits the workspace's access list (references/bridge.md).
@@ -16,7 +17,7 @@ const exec = promisify(execFile);
 const cli = path.resolve('skills/explore/scripts/cli.mjs');
 const run = (workspace, args) => exec(process.execPath, [cli, ...args, '--workspace', workspace]);
 const temporary = async prefix => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   return mkdtemp(path.join(root, prefix));
 };
 const modeOf = async file => (await stat(file)).mode & 0o777;

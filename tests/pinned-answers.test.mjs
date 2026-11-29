@@ -5,11 +5,12 @@ import path from 'node:path';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { mapBrief } from '../skills/explore/scripts/brief.mjs';
 import { isPinned, canAddPin, resolvePins, pinnedAnswersHtml, pinMenuItem, pinnedLabel, maxPins } from '../skills/explore/assets/pinned-answers.js';
+import { testRoot } from './helpers/temp.mjs';
 
 // Pin reference answers (Z11, #69). Illustrative maps under .test-output, never ideas/.
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 async function workspace() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(root, 'pins-')), 'ideas'));
   let map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
   const job = await store.claim('test', map.id);

@@ -7,11 +7,12 @@ import { mapBrief } from '../skills/explore/scripts/brief.mjs';
 import { validateMap } from '../skills/explore/scripts/map-validation.mjs';
 import { restoreSummary } from '../skills/explore/assets/workspace-view.js';
 import { glossaryHtml } from '../skills/explore/assets/glossary-dialog.js';
+import { testRoot } from './helpers/temp.mjs';
 
 // Map glossary (K9, #55): undo, packet room, the replacement rule, validation and the brief's bound.
 // Illustrative maps under .test-output, never ideas/.
 async function workspace() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(root, 'glossary-rules-')), 'ideas'));
   const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline for a survey crew.' });
   const act = async input => store.action(map.id, { expectedRevision: (await store.get(map.id)).revision, ...input });
