@@ -6,6 +6,7 @@ import { retiredWordProblems, vocabularyProblems } from '../scripts/vocabulary.m
 import { modes } from '../skills/explore/assets/guidance.js';
 import { workLabels } from '../skills/explore/assets/graph.js';
 import { detailHtml } from '../skills/explore/assets/detail-view.js';
+import { readPage } from './helpers/markup.mjs';
 
 // UX-25 (#249): one user-facing vocabulary, published in CONTEXT.md.
 const context = await readFile(new URL('../CONTEXT.md', import.meta.url), 'utf8');
@@ -32,7 +33,7 @@ test('a term CONTEXT.md does not define is reported', () => {
 
 test('the renamed labels show in the app while stored values and element ids stay as they were', async () => {
   assert.equal(modes.challenge.label, 'Stress-test', 'the mode keeps its stored id');
-  const page = await readFile(new URL('../skills/explore/assets/index.html', import.meta.url), 'utf8');
+  const page = await readPage();
   assert.match(page, /id="project-brief-open"[^>]*><strong>Project context<\/strong>/);
   const node = { id: 'node-a', title: 'An idea', summary: '', status: 'awaiting-answer', questions: [{ id: 'q-1', text: 'Leading?', dismissedAt: 't' }, { id: 'q-2', text: 'Open?' }], sources: [] };
   const shown = { nodes: [node], edges: [], jobs: [] };

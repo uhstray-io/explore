@@ -1,5 +1,27 @@
 // Small readers for index.html and the stylesheet (TEST-13, #311), so tests check what an element or rule does rather
 // than how its source text is spelled: attribute order, spacing and line breaks do not matter.
+import { readFile } from 'node:fs/promises';
+
+// index.html as one run of markup: a line break and its indent read as one space, which is what the browser sees too.
+// Tests that match the page's source text read it through here, so wrapping a long line never changes what they check.
+// The whole page is one line, so an assertion that relies on lines, or on `.` or `[\s\S]*` staying inside one element,
+// must first cut that element out with elementHtml() (or innerHtmlById) and match inside the slice.
+export async function readPage(file = 'index.html') {
+  return (await readFile(new URL(`../../skills/explore/assets/${file}`, import.meta.url), 'utf8')).replace(/\s*\n\s*/g, ' ');
+}
+// The element that starts with this exact opening tag, through its matching closing tag (div nesting counted).
+export function elementHtml(html, openingTag) {
+  const start = html.indexOf(openingTag);
+  if (start < 0) throw new Error(`No ${openingTag} in the page`);
+  const tag = /^<([a-z][\w-]*)/i.exec(openingTag)[1];
+  const tags = new RegExp(`<(/?)${tag}(\\s[^>]*)?>`, 'gi'); tags.lastIndex = start;
+  let depth = 0;
+  for (let match; (match = tags.exec(html));) {
+    depth += match[1] ? -1 : 1;
+    if (!depth) return html.slice(start, match.index + match[0].length);
+  }
+  throw new Error(`No closing tag for ${openingTag}`);
+}
 
 // The attributes of the element with this id, as a Map of name to value ('' for a bare attribute such as `hidden`),
 // plus its tag name. Throws when no element has the id.

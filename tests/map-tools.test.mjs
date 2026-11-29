@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { mapToolsState, mapToolsLauncher, toolGroups } from '../skills/explore/assets/map-tools.js';
 import { openFromTools, backToTools } from '../skills/explore/assets/dialogs.js';
+import { readPage } from './helpers/markup.mjs';
 
 // Map tools (#351): a grouped launcher of one-line rows, each opening its own dialog, with tools that cannot apply hidden.
-const page = await readFile(new URL('../skills/explore/assets/index.html', import.meta.url), 'utf8');
+const page = await readPage();
 const toolsMarkup = page.slice(page.indexOf('<dialog id="tools-dialog"'), page.indexOf('</dialog>', page.indexOf('<dialog id="tools-dialog"')));
 const node = (id, extra = {}) => ({ id, parentId: id === 'root' ? null : 'root', kind: 'idea', title: `Idea ${id}`, summary: '', status: 'explored', reviewState: 'unreviewed', questions: [], sources: [], ...extra });
 const blank = () => ({ id: 'map-1', title: 'Field notes', revision: 3, rootId: 'root', nodes: [node('root', { status: 'awaiting-answer', questions: [{ id: 'q-1', text: 'Who decides?' }] })], edges: [], jobs: [] });

@@ -35,7 +35,7 @@ const readableFiles = [
   ...['workspace-view.js', 'text.js', 'addresses.js', 'versions-view.js', 'git-status.js', 'topic-profiles.js', 'jobs.js', 'review-items.js', 'starter-ideas.js',
     'app.js', 'app-state.js', 'detail-view.js', 'detail-panel.js', 'sync.js', 'routing.js', 'selection.js', 'canvas-view.js', 'canvas-camera.js', 'canvas-pointer.js',
     'agent-dialog.js', 'alternatives.js', 'answer-review.js', 'branch-restore.js', 'brief-dialog.js', 'change-answer.js', 'claims.js', 'discussions.js', 'done-when.js', 'export-formats.js', 'glossary-dialog.js', 'handoff.js', 'history-panel.js', 'home.js', 'import-dialog.js', 'merge-dialog.js', 'outline.js', 'project-brief-dialog.js', 'project-brief.js', 'question-clicks.js', 'rail.js', 'since-visit.js', 'usage-dialog.js',
-    'overview-panel.js', 'node-finder.js', 'item-menus.js', 'create-map.js', 'toast.js', 'app.css', 'viewer.css']
+    'overview-panel.js', 'node-finder.js', 'item-menus.js', 'create-map.js', 'toast.js', 'app.css', 'viewer.css', 'index.html']
     .map(name => `skills/explore/assets/${name}`),
 ];
 const longLines = [];

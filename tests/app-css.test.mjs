@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { servedAssets, assetsDirectory } from '../skills/explore/scripts/asset-graph.mjs';
 import { typeScaleProblems } from '../scripts/type-scale.mjs';
+import { readPage, elementHtml } from './helpers/markup.mjs';
 
 // The app's one stylesheet (#220), read as rules with the media query each sits in.
 export function cssRules(text) {
@@ -24,7 +25,7 @@ export function cssRules(text) {
 const stylesheet = () => readFile(path.join(assetsDirectory, 'app.css'), 'utf8');
 
 test('the page loads one stylesheet, app.css, and no line in it is longer than 300 characters', async () => {
-  const html = await readFile(path.join(assetsDirectory, 'index.html'), 'utf8');
+  const html = await readPage();
   assert.deepEqual([...html.matchAll(/rel="stylesheet" href="\/([\w.-]+)"/g)].map(match => match[1]), ['app.css']);
   for (const [index, line] of (await stylesheet()).split('\n').entries()) assert.ok(line.length <= 300, `app.css line ${index + 1} is ${line.length} characters`);
 });
@@ -78,8 +79,8 @@ test('workspace tool buttons keep their label on one line at every width (#157)'
 
 // #156: one bar under the canvas, a disabled button that does not look busy, and each brief keeping its own items.
 test('the canvas has one footer bar, with Focus selected beside the zoom', async () => {
-  const html = await readFile(path.join(assetsDirectory, 'index.html'), 'utf8');
-  const toolbar = html.split('\n').find(line => line.includes('<div class="canvas-toolbar">')) ?? '';
+  const html = await readPage();
+  const toolbar = elementHtml(html, '<div class="canvas-toolbar">');
   assert.match(toolbar, /<div class="canvas-key"><div class="legend">[\s\S]*<div id="canvas-instruction" class="canvas-instruction">/);
   assert.match(toolbar, /<div class="zoom-controls"><button id="focus-selected" aria-label="Focus selected idea"[^>]*data-command-label="Focus selected idea \(F\)">/);
   assert.equal(html.match(/id="canvas-instruction"/g).length, 1);

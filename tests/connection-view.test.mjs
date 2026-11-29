@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createConnectionView, connectWhenReachable, launchFragment } from '../skills/explore/assets/connection-view.js';
 import { launchCode, reconnectMessage } from '../skills/explore/assets/api.js';
+import { readPage, elementHtml } from './helpers/markup.mjs';
 
 // A minimal element: text, attributes, a class list and `hidden`.
 function element() {
@@ -51,11 +52,10 @@ test('queued work shows a status line in the canvas toolbar only while no agent 
   listening.value = true; show(); assert.equal(elements['#queued-bar'].hidden, true, 'an agent listens');
   listening.value = false; state.historyStep = 2; show(); assert.equal(elements['#queued-bar'].hidden, true, 'in history');
   state.historyStep = null; state.map = { jobs: [{ status: 'running' }] }; show(); assert.equal(elements['#queued-bar'].hidden, true, 'nothing queued');
-  const { readFile } = await import('node:fs/promises');
-  const page = await readFile(new URL('../skills/explore/assets/index.html', import.meta.url), 'utf8');
+  const page = await readPage();
   const canvas = page.slice(page.indexOf('<div id="canvas"'), page.indexOf('<div id="outline"'));
   assert.doesNotMatch(canvas, /queued|canvas-hint/, 'nothing about the queue overlays the canvas');
-  assert.match(page, /<div id="queued-bar" class="queued-bar" role="status" hidden>.*<button type="button" id="queued-connect" class="secondary">Connect your agent<\/button><\/div>/);
+  assert.match(elementHtml(page, '<div id="queued-bar"'), /^<div id="queued-bar" class="queued-bar" role="status" hidden>.*<button type="button" id="queued-connect" class="secondary">Connect your agent<\/button><\/div>$/);
   // #234: it sits in the canvas toolbar, after the legend, so it takes no height from the canvas.
   assert.match(page, /<div class="canvas-toolbar"><div class="canvas-key"><div class="legend">.*?<\/div><div id="canvas-instruction"[^>]*>[^<]*<\/div><\/div><div id="queued-bar"/); // In one bar with the keys (#156).
 });

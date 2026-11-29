@@ -11,6 +11,7 @@ import { createRegistry } from '../skills/explore/scripts/job-types.mjs';
 import { agentPrompt, restartCommand, offlineNotice } from '../skills/explore/assets/agent-dialog.js';
 import { testDirectory } from './helpers/temp.mjs';
 import { browserToken } from './helpers/browser.mjs';
+import { readPage } from './helpers/markup.mjs';
 
 // How long the agent keeps listening (K1, #49). Illustrative fixtures under .test-output, never ideas/.
 const exec = promisify(execFile);
@@ -127,7 +128,7 @@ test('the agent prompt names the open map, or asks which one', () => {
 });
 
 test('Connect your agent leads with the prompt; its settings stay folded under Agent settings (UX-29)', async () => {
-  const page = await readFile(new URL('../skills/explore/assets/index.html', import.meta.url), 'utf8');
+  const page = await readPage();
   const dialog = page.slice(page.indexOf('<dialog id="help-dialog"'), page.indexOf('</dialog>', page.indexOf('<dialog id="help-dialog"')));
   const [main, folded] = dialog.split('<details id="agent-settings" class="agent-settings"><summary>Agent settings</summary>');
   assert.ok(folded, 'the settings sit in a closed Agent settings section');
