@@ -4,7 +4,8 @@ import { randomUUID, createHash } from 'node:crypto';
 import { defaultRegistry, INVESTIGATE, isInvestigation, jobTypeOf, retiredJobTypes, retiredSettings } from './job-types.mjs';
 import { applyDoneWhen } from './done-when.mjs';
 import { normalizeDoneWhen, doneWhenMax } from '../assets/done-when.js';
-import { atomicWrite, atomicJson, removeInterruptedWrites } from './files.mjs';
+import { atomicWrite, atomicJson, replaceFile, folderRefusal, refusalText, removeInterruptedWrites } from './files.mjs';
+import { createQueuedLedger } from './queued-ledger.mjs';
 import { renderViews } from './views.mjs';
 import { canonical } from './merge.mjs';
 import { projectForPacket, projectForClaim, projectInstruction, promptedBy } from './project-brief.mjs';
@@ -42,7 +43,7 @@ const now = () => new Date().toISOString();
 const id = prefix => `${prefix}-${randomUUID().slice(0, 8)}`;
 // Packet fields for an answer's certainty; older answers say theirs was not recorded.
 // Built-in actions that cover the whole map rather than one idea.
-const mapLevelActions = new Set(['cancel-job', 'restore-version', 'name-version', 'unname-version']);
+const mapLevelActions = new Set(['cancel-job', 'run-here', 'restore-version', 'name-version', 'unname-version']);
 export { isCompleted, hasFindings } from './completion.mjs'; // Kept here too: many modules read them from the Store.
 // An idea a restart or restore deleted while work ran: a result's link to it is skipped, not refused.
 const onceExisted = (map, id) => !!map.growth?.batches.some(batch => batch.nodeIds?.includes(id));
@@ -105,6 +106,8 @@ function viewFile(folder, nodeId) {
   const file = path.join(folder, `${nodeId}.md`);
   return isExploreId(nodeId) && path.dirname(file) === folder ? file : null;
 }
+// The name of a generated idea view in nodes/: what a restart or restore removes, and what startup sweeps temporary files for.
+const viewName = /^node-[a-z0-9-]+\.md$/;
 // Whether a view file already holds exactly this text. Only a plain file of the right size is read: a cloned view that
 // is a link, a FIFO or a device (one linked to /dev/zero would never finish) counts as changed, so it is written.
 async function viewOnDisk(file, text) {
@@ -115,6 +118,7 @@ async function viewOnDisk(file, text) {
 // Why a map's views could not be written, safe to show anyone: the view that failed, named by its idea, and the
 // error's code. Never the error's message, which for a file can hold its absolute path (SEC-12).
 function viewFailure(error) {
+  if (error?.refused) return `${error.view} is ${refusalText(error.refused)}, so Explore wrote no views into it; replace it with a real folder`;
   const code = systemCode(error);
   if (error?.view) return `${error.view} could not be written${code}`;
   return code ? `a view could not be written${code}` : 'part of this map cannot be shown in its views';
@@ -139,6 +143,8 @@ export class Store {
     // that changed (project). Dropped after an outside change, a failed write, or a restart: then the files decide.
     this.viewTexts = new Map();
     this.versions = new Versions(this.directory, versionLimits);
+    // Which queued work this copy queued (SEC-5): only that is handed to an agent.
+    this.queued = createQueuedLedger(this.workspace);
     // A preview compares a version with the map as it is now; it writes nothing.
     this.versions.preview = async (mapId, id) => {
       const { version, map } = await this.versions.get(mapId, id);
@@ -161,6 +167,7 @@ export class Store {
   }
   file(mapId) { return path.join(this.directory, validId(mapId), 'map.json'); }
   async read(mapId) {
+    await this.queued.load();
     let bytes;
     try { bytes = await readFile(this.file(mapId)); }
     catch (error) { if (error.code === 'ENOENT') throw new Problem('Map not found.', 404, 'not-found'); throw error; }
@@ -270,6 +277,9 @@ export class Store {
         }
       });
       this.adopted.set(map.id, { fingerprint, bytes }); this.basis.set(map, fingerprint); this.eventsAtLoad.set(map, map.history.length);
+      // After the map, so a crash between the two leaves new work waiting for Run here, never the reverse. A ledger
+      // that cannot be written still holds the work in memory; after a restart it waits for Run here.
+      await this.queued.settle(map).catch(() => {});
       this.onSaved(map);
       // Recorded only once the change is saved, so no version ever shows content that was not.
       // A failure to record never rolls back the map; it is reported after the save.
@@ -277,7 +287,7 @@ export class Store {
     });
     // README.md carries the revision and is written last: a crash here cannot make the views authoritative.
     const viewProblem = await this.writeViews(map);
-    if (versionError) throw new Problem(`Map saved, but this version could not be recorded${systemCode(versionError)}.`, 500, 'saved');
+    if (versionError) throw new Problem(`Map saved, but this version could not be recorded${versionError.refused ? `: ${versionError.message}` : systemCode(versionError)}.`, 500, 'saved');
     if (viewProblem) throw new Problem(`Map revision ${map.revision} was saved, but readable views could not be generated: ${viewProblem}. Reopen the map before retrying.`, 500, 'saved');
     return map;
   }
@@ -300,23 +310,30 @@ export class Store {
   // alone, and a Git merge conflicts only where content does. The text last written is remembered (viewTexts);
   // without it, as on the first write since start, the file on disk is compared instead, which also replaces views
   // an older Explore stamped with a revision. README.md names the revision and is written last, every time.
+  // A map folder or nodes/ that is a link, which a collaborator can commit, is never written through: no view is
+  // written and the map is listed with the reason (SEC-2). Each view replaces its file by a rename, so a view
+  // file that is a link is replaced, not followed.
   async project(map, views = this.renderViews(map)) {
     const dir = path.dirname(this.file(map.id)), nodes = path.join(dir, 'nodes');
     const naming = view => error => { throw Object.assign(error, { view }); };
     const known = this.viewTexts.get(map.id), written = new Map();
     this.viewTexts.delete(map.id); // Until every write below succeeds, the files are the record.
+    for (const [folder, view] of [[dir, 'the map folder'], [nodes, 'the nodes folder']]) {
+      const refused = await folderRefusal(folder).catch(naming(view));
+      if (refused) throw Object.assign(new Error(`${view} is ${refused}`), { view, refused });
+    }
     await mkdir(nodes, { recursive: true }).catch(naming('the nodes folder'));
     for (const [id, text] of views.nodes) {
       const file = viewFile(nodes, id);
       if (!file) continue;
       const same = known ? known.get(id) === text : await viewOnDisk(file, text);
-      if (!same) await writeFile(file, text).catch(naming(`the view of ${id}`));
+      if (!same) await replaceFile(file, text).catch(naming(`the view of ${id}`));
       written.set(id, text);
     }
     // Views of ideas that no longer exist, after a restart or restore, are removed; map.json is the source.
     const current = new Set(map.nodes.map(n => `${n.id}.md`));
-    for (const name of await readdir(path.join(dir, 'nodes'))) if (/^node-[a-z0-9-]+\.md$/.test(name) && !current.has(name)) await rm(path.join(dir, 'nodes', name), { force: true });
-    await writeFile(path.join(dir, 'README.md'), views.readme).catch(naming('the map’s README'));
+    for (const name of await readdir(nodes)) if (viewName.test(name) && !current.has(name)) await rm(path.join(nodes, name), { force: true });
+    await replaceFile(path.join(dir, 'README.md'), views.readme).catch(naming('the map’s README'));
     this.viewTexts.set(map.id, written);
   }
   // Stops open work without running anything. An investigation leaves its idea interrupted; other kinds
@@ -382,10 +399,10 @@ export class Store {
   }
   enqueue(map, node, reason) {
     need(!isCompleted(map, node), 'This branch is complete. Add a new direction instead.', 409);
-    const existing = map.jobs.find(j => j.nodeId === node.id && isInvestigation(j) && isOpenJob(j));
+    const existing = this.unlessElsewhere(map, map.jobs.find(j => j.nodeId === node.id && isInvestigation(j) && isOpenJob(j)));
     if (existing) return existing;
     const job = { id: id('job'), nodeId: node.id, status: 'queued', reason, createdAt: now() };
-    map.jobs.push(job); node.status = 'queued';
+    map.jobs.push(job); node.status = 'queued'; this.queued.add(map.id, job);
     this.event(map, 'activated', node.id, reason);
     return job;
   }
@@ -400,12 +417,21 @@ export class Store {
     need((definition.target === 'map') === (nodeId === null), definition.target === 'map' ? 'This work covers the whole map.' : 'Choose an idea for this work.');
     if (nodeId !== null) need(map.nodes.some(n => n.id === nodeId), 'Node not found.', 404);
     if (subjectId !== null) validId(subjectId);
-    const existing = map.jobs.find(j => isOpenJob(j) && openJobKey(j) === openJobKey({ type, nodeId, subjectId }));
+    const existing = this.unlessElsewhere(map, map.jobs.find(j => isOpenJob(j) && openJobKey(j) === openJobKey({ type, nodeId, subjectId })));
     if (existing) return existing;
     const job = { id: id('job'), type, nodeId, ...(subjectId !== null ? { subjectId } : {}), status: 'queued', reason: text(reason || definition.reason || definition.label, 'Reason', 2000), ...(input !== undefined ? { input } : {}), ...(transient ? { transient: true } : {}), createdAt: now() };
-    map.jobs.push(job);
+    map.jobs.push(job); this.queued.add(map.id, job);
     this.event(map, 'job-queued', nodeId, `${definition.label}. ${job.reason}`);
     return job;
+  }
+  // The open job a request here would repeat, or null. The same work queued in another copy (SEC-5) never stands in
+  // for it: that copy's job is cancelled, and the request queues its own. Nothing is released, since the new job holds
+  // what the old one did.
+  unlessElsewhere(map, existing) {
+    if (existing?.status !== 'queued' || this.queued.has(map.id, existing)) return existing ?? null;
+    Object.assign(existing, { status: 'cancelled', finishedAt: now(), error: 'Replaced by the same work asked for in this copy.' });
+    this.event(map, 'job-cancelled', existing.nodeId ?? null, `${existing.type ?? 'investigate'}; queued in another copy, replaced by the same work asked for here`);
+    return null;
   }
   // A new idea, suggested. A hypothesis (K13) gets its record, with how to test it.
   node(title, body, kind = 'research', parentId = null, { test = '' } = {}) {
@@ -468,6 +494,16 @@ export class Store {
       const n = mapLevel ? null : map.nodes.find(node => node.id === input.nodeId);
       if (!mapLevel) need(n, 'Node not found.', 404);
       if (declared) { const undo = await declared.apply({ map, node: n, input, store: this, actor, file }); return this.save(map, { actor }).catch(async error => { if (typeof undo === 'function' && error.code !== 'saved') await undo(); throw error; }); }
+      // Run here (SEC-5): the user chooses to run work queued in another copy. Only this copy's ledger changes, so
+      // the map is not saved; a later pull that changes the job makes it work from another copy again.
+      if (input.type === 'run-here') {
+        const job = map.jobs.find(j => j.id === input.jobId);
+        need(job, 'Job not found.', 404);
+        need(job.status === 'queued', 'Only queued work can be run here.', 409);
+        need(this.jobType(jobTypeOf(job)), 'This version of Explore does not know this kind of work. Update Explore to run it.', 409);
+        if (!this.queued.has(map.id, job)) await this.queued.runHere(map.id, job);
+        return map;
+      }
       // Naming a version changes only that version's file, so the map is not saved again.
       if (input.type === 'name-version' || input.type === 'unname-version') {
         await this.withMapLock(map.id, () => this.versions.name(map.id, input.version, input.type === 'name-version' ? input.name : null));
@@ -691,7 +727,8 @@ export class Store {
     return packet;
   }
   // Queued jobs whose type this version of Explore can run; others wait for a newer version.
-  runnableQueued(map) { return map.jobs.filter(j => j.status === 'queued' && this.jobType(jobTypeOf(j))); }
+  // Work queued in another copy is not runnable here until the user chooses Run here (SEC-5).
+  runnableQueued(map) { return map.jobs.filter(j => j.status === 'queued' && this.jobType(jobTypeOf(j)) && this.queued.has(map.id, j)); }
   // Maps with work this version can run, the one whose oldest queued job was created first leading, ties by map id.
   // Not the library's order: pinning or editing a map must not move its queued work behind other maps' (CORE-11).
   // A job saved without `createdAt` counts as oldest. Unreadable maps are skipped, as `claim` skips them.
@@ -719,11 +756,10 @@ export class Store {
         let map;
         try { map = await this.get(item.id); }
         catch (error) { if (unreadable(error)) continue; throw error; }
-        for (const job of map.jobs.filter(j => j.status === 'queued')) {
+        for (const job of this.runnableQueued(map)) {
           if (job.status !== 'queued') continue; // A completed repeat below can cancel later jobs.
           const investigation = isInvestigation(job);
-          const definition = this.jobType(jobTypeOf(job));
-          if (!definition) continue; // Work from a newer Explore version waits for that version.
+          const definition = this.jobType(jobTypeOf(job)); // runnableQueued already left out work from a newer version.
           const n = job.nodeId ? map.nodes.find(node => node.id === job.nodeId) : null;
           if (definition.target === 'node' && !n) {
             Object.assign(job, { status: 'failed', finishedAt: now(), error: 'Its idea no longer exists.' });
@@ -881,11 +917,14 @@ export class Store {
   }
   // A save stopped between writing its temporary file and renaming it into place (a killed process, a power
   // loss) leaves `<file>.<uuid>.tmp` beside the file. Called only at startup, under the server lock, so no
-  // save can be in flight.
+  // save can be in flight. Views are written the same way (replaceFile), so README.md and each node view in a
+  // nodes/ that is a real folder are swept too; a nodes/ that is a link is never read (SEC-2).
   async removeInterruptedSaves() {
     await removeInterruptedWrites(this.directory, name => name === 'settings.json');
     for (const entry of await readdir(this.directory, { withFileTypes: true }).catch(() => [])) if (entry.isDirectory() && mapFolderPattern.test(entry.name)) {
-      await removeInterruptedWrites(path.join(this.directory, entry.name), name => name === 'map.json');
+      const folder = path.join(this.directory, entry.name), nodes = path.join(folder, 'nodes');
+      await removeInterruptedWrites(folder, name => name === 'map.json' || name === 'README.md');
+      if (await folderRefusal(nodes).catch(() => 'unreadable') === null) await removeInterruptedWrites(nodes, name => viewName.test(name));
       await this.versions.removeInterruptedSaves(entry.name);
     }
   }
@@ -1038,7 +1077,12 @@ export class Store {
   // The map as the browser and CLI see it. Work this version cannot run is marked so nothing waits on it.
   view(map) {
     const clone = publicMap(map, { resultIsStale: job => this.resultIsStale(map, job), jobType: type => this.jobType(type), jobTypes: Object.values(this.registry.jobTypes) });
-    for (const job of clone.jobs) if (!this.jobType(jobTypeOf(job))) job.unsupported = true;
+    const elsewhere = new Set(map.jobs.filter(job => job.status === 'queued' && !this.queued.has(map.id, job)).map(job => job.id));
+    for (const job of clone.jobs) {
+      if (!this.jobType(jobTypeOf(job))) job.unsupported = true;
+      // Shown as "Queued in another copy", with Run here (SEC-5). The label is the type's own, never the map's text.
+      if (elsewhere.has(job.id)) Object.assign(job, { queuedElsewhere: true, label: this.jobType(jobTypeOf(job))?.label ?? 'Work' });
+    }
     return Object.assign(clone, this.tracking(map.id));
   }
   // Whether a delivered result is stale: marked so when it arrived, or, for a type that asks to be rechecked,

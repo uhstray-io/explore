@@ -19,7 +19,9 @@ async function workspace() {
   const map = await store.create({ title: `${MARK} Field notebook`, idea: `${MARK} Notes that work offline.`, mode: 'decide', objective: `${MARK} objective`, successCriteria: `${MARK} criteria` });
   const act = async input => store.action(map.id, { expectedRevision: (await store.get(map.id)).revision, ...input }, { actor: { name: 'Ana' } });
   const raw = async change => { const current = JSON.parse(await readFile(store.file(map.id), 'utf8')); change(current); await writeFile(store.file(map.id), JSON.stringify(current)); };
-  return { store, map, act, raw };
+  // A job changed in map.json from outside is work from another copy (SEC-5, #181): the user chooses Run here first.
+  const runHere = async () => { for (const job of (await store.get(map.id)).jobs.filter(job => job.status === 'queued')) await act({ type: 'run-here', jobId: job.id }); };
+  return { store, map, act, raw, runHere };
 }
 
 // A map with marked text everywhere a packet can carry it: findings, questions, answers, ratings, notes, glossary,
@@ -72,8 +74,9 @@ function assertTrusted(packet, label) {
 }
 
 test('an investigation packet gives Explore\'s own reason, whatever the stored job says', async () => {
-  const { store, map, raw } = await workspace();
+  const { store, map, raw, runHere } = await workspace();
   await raw(current => { current.jobs[0].reason = injection; }); // As a pulled map.json could.
+  await runHere();
   const packet = await store.claim('agent', map.id);
   assert.equal(packet.reason, 'The user described a new idea. Identify useful directions and ask focused questions.');
   assertTrusted(packet, 'new idea');
@@ -81,9 +84,10 @@ test('an investigation packet gives Explore\'s own reason, whatever the stored j
 });
 
 test('every investigation field holding map text is listed, and the reason names only what Explore knows', async () => {
-  const { store, map, act, raw, branch, questions } = await richMap();
+  const { store, map, act, raw, runHere, branch, questions } = await richMap();
   await act({ type: 'activate', nodeId: branch.id });
   await raw(current => { current.jobs.find(job => job.nodeId === branch.id && job.status === 'queued').reason = injection; });
+  await runHere();
   const packet = await store.claim('agent', map.id);
   assert.equal(packet.selected.id, branch.id);
   assert.equal(packet.reason, 'The user chose to explore this branch. Explore only this direction.');
@@ -128,7 +132,7 @@ const removed = new Set([
 test('every other job type leads with its type and instruction, lists its map text, and gives its own reason', async () => {
   const types = Object.keys(defaultRegistry.jobTypes).filter(type => type !== 'investigate' && !removed.has(type));
   assert.deepEqual(types.sort(), ['challenge', 'check-answers', 'handoff', 'project-brief', 'question-research', 'regenerate-question']);
-  const { store, map, act, raw, questions } = await richMap();
+  const { store, map, act, raw, runHere, questions } = await richMap();
   const selection = [{ nodeId: map.rootId, questionId: questions[0].id }, { nodeId: map.rootId, questionId: questions[1].id }];
   await act({ type: 'request-map-job', jobType: 'check-answers', selection });
   await act({ type: 'request-map-job', jobType: 'challenge', selection });
@@ -137,6 +141,7 @@ test('every other job type leads with its type and instruction, lists its map te
   await act({ type: 'request-research', nodeId: map.rootId, questionId: questions[3].id });
   await act({ type: 'regenerate-question', nodeId: map.rootId, questionId: questions[2].id, reason: `${MARK} Not about us.` });
   await raw(current => { for (const job of current.jobs) if (job.status === 'queued') job.reason = injection; });
+  await runHere();
   const seen = new Set();
   for (let packet; (packet = await store.claim('agent', map.id));) {
     seen.add(packet.jobType);

@@ -70,6 +70,9 @@ test('an old map with open thoughts opens: each can be added as a direction once
   await assert.rejects(act({ type: 'add-thought', nodeId: storage.id, thoughtId: thoughtIds[0] }), error => error.status === 409, 'only once');
   await assert.rejects(act({ type: 'add-thought', nodeId: storage.id, thoughtId: thoughtIds[2] }), error => error.status === 409, 'a discarded thought');
   await assert.rejects(act({ type: 'add-thought', nodeId: storage.id, thoughtId: 'thought-ffffffff' }), error => error.status === 404);
+  await act({ type: 'suggest', nodeId: storage.id, title: 'Check whether phones encrypt local storage.', body: 'Same words.' });
+  await assert.rejects(act({ type: 'add-thought', nodeId: storage.id, thoughtId: thoughtIds[1] }), error => error.status === 409 && /already a direction/.test(error.message), 'a title the idea already has');
+  saved = await store.get(map.id);
   await assert.rejects(act({ type: 'review-proposal', proposalId: 'proposal-0000000a', itemId: 'item-0000000a', decision: 'dismissed' }), /no longer offers/, 'an old sort is history only');
   for (const type of ['inbox-add', 'inbox-edit', 'inbox-discard', 'place-thought']) await assert.rejects(act({ type, text: 'x', thoughtId: thoughtIds[1] }), undefined, type);
   await assert.rejects(act({ type: 'request-map-job', jobType: 'sort-thoughts' }), /cannot be requested/);

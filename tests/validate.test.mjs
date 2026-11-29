@@ -114,6 +114,7 @@ test('the command checks every map, reports problems without content, and change
   const bad = await store.create({ title: 'Secret strategy', idea: 'Private details here.' });
   const file = store.file(bad.id), raw = await readFile(file, 'utf8');
   await writeFile(file, raw.replace('"title": "Secret strategy"', '<<<<<<< HEAD\n"title": "Secret strategy"\n=======\n"title": "Other"\n>>>>>>> theirs'));
+  await rm(path.join(dir, '.explore'), { recursive: true, force: true }); // The Store's ledger of queued work (SEC-5); validate must not recreate it.
   const before = await snapshot(dir);
   const result = await run(['--workspace', dir], dir);
   assert.equal(result.code, 1);
@@ -281,4 +282,64 @@ test('a named path with no maps in it is a usage error', async () => {
   const { dir } = await workspace();
   await mkdir(path.join(dir, 'docs'), { recursive: true });
   assert.equal((await run(['--workspace', dir, 'docs'], dir)).code, 2);
+});
+
+// CORE-3 (#194): every list the views, the app's map, section reads and the brief go through is checked, so a map
+// whose views or app view would throw is unreadable rather than listed as readable.
+const unshowable = [
+  ['proposals that are not a list', map => { map.proposals = {}; }],
+  ['a proposal whose records read are not a list', map => { map.proposals = [{ id: 'proposal-1', type: 'check-answers', items: [], included: 'x' }]; }],
+  ['a proposal that is not a record', map => { map.proposals = [null]; }],
+  ['options that are text', map => { map.nodes[0].options = 'x'; }],
+  ['review causes that are text', map => { Object.assign(map.nodes[0], { stale: true, reviewCauses: 'x' }); }],
+  ['earlier answers that are text', map => { map.nodes[0].questions[0].previousAnswers = 'x'; }],
+  ['an option without pros', map => { map.nodes[0].options = [{ id: 'a', title: 'A', description: 'D.', fit: 'F.', cons: [] }]; }],
+  ['limitations that are a record', map => { map.nodes[0].limitations = {}; }],
+  ['a claim whose support is text', map => { map.nodes[0].claims = [{ id: 'c', text: 'T.', support: 'x' }]; }],
+  ['an answer review item without the answers it cites', map => { map.proposals = [{ id: 'proposal-1', items: [{ id: 'item-1', review: 'unreviewed' }] }]; }],
+  ['a question that is not a record', map => { map.nodes[0].questions.push(null); }],
+  ['an earlier result whose sources are text', map => { map.jobs[0].result.sources = 'x'; }],
+  ['research without its sources', map => { research(map, { sources: undefined }); }],
+  ['research whose options are text', map => { research(map, { options: 'x' }); }],
+  ['research with an option without pros', map => { research(map, { options: [{ id: 'a', title: 'A', description: 'D.', fit: 'F.', cons: [] }] }); }],
+];
+// Help me answer (B9) research on the root's first question, as the Store saves it, with `change` applied.
+function research(map, change) {
+  const option = { id: 'a', title: 'A', description: 'D.', fit: 'F.', pros: [], cons: [] };
+  const result = { options: [option], recommendation: { optionId: null, missing: 'M.' }, sources: [], ...change };
+  for (const key of Object.keys(result)) if (result[key] === undefined) delete result[key];
+  map.jobs.push({ id: 'job-0000abcd', type: 'question-research', nodeId: map.rootId, subjectId: map.nodes[0].questions[0].id, status: 'completed', reason: 'Help me answer.', createdAt: map.updatedAt, result });
+}
+test('a map with a list its views or app view cannot go through is unreadable, and start-up and validate say so', async () => {
+  const { dir, store } = await workspace();
+  const good = await fullMap(store);
+  const { readProblem } = await import('../skills/explore/scripts/map-validation.mjs');
+  for (const [name, change] of unshowable) {
+    const map = structuredClone(good); change(map);
+    assert.equal(readProblem(map, good.id), 'invalid-map', name);
+    await writeFile(store.file(good.id), JSON.stringify(map, null, 2));
+    const fresh = new Store(store.directory);
+    await fresh.recover();
+    assert.deepEqual((await fresh.list()).filter(item => item.id === good.id).map(({ unreadable, problem }) => ({ unreadable, problem })), [{ unreadable: true, problem: 'invalid-map' }], name);
+    assert.equal((await run(['--workspace', dir], dir)).code, 1, name);
+  }
+});
+
+test('lists the views read as none may be absent or null, and other reviews need not cite answers', async () => {
+  const { store } = await workspace();
+  const good = await fullMap(store);
+  const map = structuredClone(good);
+  Object.assign(map.nodes[0], { options: null, limitations: null, claims: null, reviewCauses: null });
+  map.nodes[0].questions[0].previousAnswers = [{ answer: 'Earlier.' }];
+  map.proposals = [{ id: 'proposal-1', type: 'sort-thoughts', items: [{ id: 'item-1', thoughtId: 'thought-1', review: 'unreviewed' }] },
+    { id: 'proposal-2', type: 'check-answers', included: null, items: [{ id: 'item-2', review: 'unreviewed', refs: [{ nodeId: map.rootId, questionId: map.nodes[0].questions[0].id }] }] }];
+  map.nodes[0].claims = [{ id: 'c', text: 'T.', support: null }];
+  research(map, {});
+  assert.deepEqual(validateMap(map, { folderId: map.id }).errors, []);
+  assert.match(store.renderViews(map).nodes.get(map.rootId), /agent research[\s\S]*No recommendation yet/,'research as saved is shown');
+  // Text the views escape is reported, but the map still opens.
+  map.nodes[0].options = [{ id: 'a', title: 3, description: 'D.', fit: 'F.', pros: [], cons: [] }];
+  const { readProblem } = await import('../skills/explore/scripts/map-validation.mjs');
+  assert.deepEqual(codes(validateMap(map, { folderId: map.id })), ['invalid-field nodes[0].options[0].title']);
+  assert.equal(readProblem(map, map.id), null);
 });

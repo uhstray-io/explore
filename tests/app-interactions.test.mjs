@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import { pinsOf, pinnedAnswersHtml, pinMenuItem, pinnedLabel } from '../skills/explore/assets/pinned-answers.js';
 import { doneWhenSection, doneWhenMenuItem, canExplore } from '../skills/explore/assets/done-when.js';
+import { inspectorElsewhere } from '../skills/explore/assets/queued-elsewhere.js';
 import * as questionHelpers from '../skills/explore/assets/questions.js';
 import { limitationsHtml, optionLimitationNotes } from '../skills/explore/assets/limitations.js';
 import { claimsHtml, basisHtml } from '../skills/explore/assets/claims.js';
@@ -76,7 +77,7 @@ function harness({ question = false, hypothesis = false, formAs = null } = {}) {
   const pending = new Promise(resolve => { complete = resolve; });
   const selectors = [];
   const context = vm.createContext({ state, document, $: selector => { selectors.push(selector); return detail; },
-    glyphs: { research: 'x' }, kindOf, esc: String, prose: String, notesHtml, promptedByHtml, whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml, projectBrief: { status: () => null }, assignmentCardHtml, assignFormHtml, assignmentRequest, discussionHtml, discussionRequest, discussionFocus, reconsideredHtml, hypothesisHtml, directionKindHtml, suggestPayload, outcomePayload, readOnlyNote, isInvestigationJob, presentation: () => ({ label: 'Unexplored' }), ...questionHelpers, branchComplete, limitationsHtml, optionLimitationNotes, claimsHtml, basisHtml, impactHtml, foldMenuItems, goalSectionHtml, goalEditorHtml, goalEdits, connectionsHtml, linkEditorHtml, questionHelpHtml, questionResearchHtml, researchSuggestion, questionTidyHtml, nodeMenuHtml, runNoteHtml, doneWhenSection, doneWhenMenuItem, canExplore, pinsOf, pinnedAnswersHtml, pinMenuItem, pinnedLabel, nodeReference, optionsHtml, appendSuggestion, questionMenuHtml, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml,
+    glyphs: { research: 'x' }, kindOf, esc: String, prose: String, notesHtml, promptedByHtml, whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml, projectBrief: { status: () => null }, assignmentCardHtml, assignFormHtml, assignmentRequest, discussionHtml, discussionRequest, discussionFocus, reconsideredHtml, hypothesisHtml, directionKindHtml, suggestPayload, outcomePayload, readOnlyNote, isInvestigationJob, presentation: () => ({ label: 'Unexplored' }), ...questionHelpers, branchComplete, limitationsHtml, optionLimitationNotes, claimsHtml, basisHtml, impactHtml, foldMenuItems, goalSectionHtml, goalEditorHtml, goalEdits, connectionsHtml, linkEditorHtml, questionHelpHtml, questionResearchHtml, researchSuggestion, questionTidyHtml, nodeMenuHtml, runNoteHtml, doneWhenSection, doneWhenMenuItem, canExplore, inspectorElsewhere, pinsOf, pinnedAnswersHtml, pinMenuItem, pinnedLabel, nodeReference, optionsHtml, appendSuggestion, questionMenuHtml, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml,
     act: (...args) => { actCalls.push(args); return pending; }, toast: () => {}, FormData: class {
       constructor(form) { this.entries = form.querySelectorAll().map(field => [field.name, field.value]); }
       [Symbol.iterator]() { return this.entries[Symbol.iterator](); }

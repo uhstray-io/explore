@@ -10,12 +10,13 @@ const need = (condition, message, status) => { if (!condition) throw new Thought
 
 export const thoughtActions = {
   // An old open thought becomes an inactive direction under the idea given, as Add a direction makes one: its first
-  // line is the title and the whole thought the body. The thought is then placed, so it is added only once. User-only.
+  // line is the title and the whole thought the body; a title the idea already has a direction for is refused. The
+  // thought is then placed, so it is added only once. User-only.
   'add-thought': { target: 'node', apply: ({ map, node, input, store }) => {
     const thought = (Array.isArray(map.inbox) ? map.inbox : []).find(item => item?.id === input.thoughtId);
     need(thought, 'Thought not found.', 404);
     need(openThoughts(map).includes(thought), 'This thought was already added or set aside.', 409);
-    const child = addDirection(store, map, node, { title: thoughtTitle(thought.text), body: thought.text }, { detail: 'An earlier thought became a direction; not yet activated.' });
+    const child = addDirection(store, map, node, { title: thoughtTitle(thought.text), body: thought.text }, { detail: 'An earlier thought became a direction; not yet activated.', unique: true });
     Object.assign(thought, { state: 'placed', placedAt: new Date().toISOString(), placement: { action: 'new-branch', nodeId: child.id } });
   } },
 };
