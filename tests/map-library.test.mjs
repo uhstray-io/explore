@@ -97,18 +97,24 @@ test('claiming takes the oldest queued work across maps, even when a newer map i
   }
 });
 
-test('a map named to claim is served first, and a queued job with no createdAt counts as oldest', async () => {
+test('--map serves only the named map', async () => {
   const { store } = await workspace();
   const older = await store.create({ title: 'Garden plan', idea: 'A shared allotment.' }); await tick();
-  const newer = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' }); await tick();
-  assert.equal((await store.claim('qa', newer.id)).mapId, newer.id, '--map still serves only that map');
-  assert.equal(await store.claim('qa', newer.id), null);
-  const third = await store.create({ title: 'Kitchen rota', idea: 'Who cooks when.' });
-  const file = store.file(third.id), saved = JSON.parse(await readFile(file, 'utf8'));
+  const newer = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
+  assert.equal((await store.claim('qa', newer.id)).mapId, newer.id, 'the named map, though the other job is older');
+  assert.equal(await store.claim('qa', newer.id), null, 'nothing from another map');
+  assert.equal((await store.claim('qa')).mapId, older.id);
+});
+
+test('a queued job saved without createdAt counts as oldest', async () => {
+  const { store } = await workspace();
+  const dated = await store.create({ title: 'Garden plan', idea: 'A shared allotment.' }); await tick();
+  const undated = await store.create({ title: 'Kitchen rota', idea: 'Who cooks when.' });
+  const file = store.file(undated.id), saved = JSON.parse(await readFile(file, 'utf8'));
   for (const job of saved.jobs) delete job.createdAt; // Saved by an older version.
   await writeFile(file, JSON.stringify(saved, null, 2) + '\n');
-  assert.equal((await store.claim('qa')).mapId, third.id, 'missing createdAt is treated as oldest');
-  assert.equal((await store.claim('qa')).mapId, older.id);
+  assert.equal((await store.claim('qa')).mapId, undated.id);
+  assert.equal((await store.claim('qa')).mapId, dated.id);
 });
 
 test('a pull that only changes pin or archive state is not an outside change', async () => {
