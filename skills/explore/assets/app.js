@@ -141,7 +141,7 @@ function renderMap(fit = false, preserveView = false) {
   home.hide(); $('#workspace').hidden = false;
   $('#map-title').textContent = state.map.title; $('#canvas-title').textContent = state.map.title;
   const overviewCounts = mapOverview(state.visibleMap);
-  $('#canvas-subtitle').textContent = `${state.map.library?.archived ? 'Archived · ' : ''}${modeLabel(state.visibleMap) ? `${modeLabel(state.visibleMap)} · ` : ''}${plural(overviewCounts.total, 'idea')} ·${overviewCounts.explored} explored · ${overviewCounts.accepted} accepted${overviewCounts.running ? ` · ${overviewCounts.running} researching` : ''}${state.map.demo ? ' · Example map' : ''}`;
+  $('#canvas-subtitle').textContent = `${state.map.library?.archived ? 'Archived · ' : ''}${modeLabel(state.visibleMap) ? `${modeLabel(state.visibleMap)} · ` : ''}${plural(overviewCounts.total, 'idea')} · ${overviewCounts.explored} explored · ${overviewCounts.accepted} accepted${overviewCounts.running ? ` · ${overviewCounts.running} researching` : ''}${state.map.demo ? ' · Example map' : ''}`;
   git.show();
   $('#workspace').classList.toggle('history-mode', historic);
   // A named group (UX-32, #262); what to do is its description, the line under the canvas and the keys (#246).
