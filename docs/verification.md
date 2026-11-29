@@ -41,7 +41,7 @@ The standalone UI snapshots passed JavaScript syntax and static dependency check
 
 Issue 08 is resolved. All 19 automated checks passed, including saved-coordinate preservation, graph state distinctions, deterministic layout without research mutations, and HTTP restart preservation. JavaScript syntax checks passed. The server serves the live UI for old variant URLs and no longer exposes the rejected prototype script.
 
-Browser/agent trial used a new, explicitly labeled `QA — Live constellation` map (`map-65608420`), separate from the owner's original map. Its fixture answer and accepted finding are validation data, not user product decisions.
+Browser/agent trial used a new, explicitly labeled `QA — Live constellation` map (`map-65608420`), separate from the owner's original map. Its fixture answer and accepted finding are validation data, not user product decisions. The map was later removed from `ideas/` under #331, so clones no longer open with it; it remains in Git history.
 
 - Created the QA map through the UI, observed queued/agent-away state, then claimed the root through the public CLI. The browser showed Researching and Agent is listening.
 - Delivered a real Codex analysis and question through the CLI; two new suggestions appeared inactive.
