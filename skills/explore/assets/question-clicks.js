@@ -46,7 +46,12 @@ export async function questionClick(event, app) {
     const fork = changeSave.dataset.saveChange === 'fork';
     const done = fork ? await act(changeSave.dataset.nodeId, 'fork-alternative', { questionId, answer }) // Try it beside the original (#353).
       : await act(changeSave.dataset.nodeId, 'change-answer', { questionId, answer, ...('saveWording' in changeSave.dataset ? { rerun: false } : {}) });
-    if (done) { delete state.drafts[`change-${questionId}`]; toast(fork ? (agentListening() ? 'A new idea beside the original is exploring your answer.' : 'A new idea beside the original is queued for your answer. Connect your agent to explore it.') : 'saveWording' in changeSave.dataset ? 'Wording saved.' : 'Answer changed. Findings that relied on it are flagged for review.'); }
+    if (done) {
+      delete state.drafts[`change-${questionId}`];
+      toast(fork
+        ? (agentListening() ? 'A new idea beside the original is exploring your answer.' : 'A new idea beside the original is queued for your answer. Connect your agent to explore it.')
+        : 'saveWording' in changeSave.dataset ? 'Wording saved.' : 'Answer changed. Findings that relied on it are flagged for review.');
+    }
     changeSave.disabled = false; return true;
   }
   // Restart from this answer: preview first; nothing is deleted until the user confirms.
@@ -78,7 +83,17 @@ export async function questionClick(event, app) {
   const rate = event.target.closest('[data-q-rate]');
   if (rate) { closeMenus(); if (await act(rate.dataset.nodeId, 'rate-question', { questionId: rate.dataset.questionId, rating: rate.dataset.qRate || null })) toast(rate.dataset.qRate ? 'Thanks. Your agent will ask more like this.' : 'Rating removed.'); return true; }
   const reason = event.target.closest('[data-q-reason]');
-  if (reason) { closeMenus(); const row = document.querySelector(`[data-reason-for="${cssQuote(reason.dataset.questionId)}"]`); if (row) { row.hidden = false; row.dataset.action = reason.dataset.qReason; row.querySelector('button').textContent = reason.dataset.qReason === 'regenerate' ? 'Get a new question' : 'Send'; row.querySelector('input').focus(); } return true; }
+  if (reason) {
+    closeMenus();
+    const row = document.querySelector(`[data-reason-for="${cssQuote(reason.dataset.questionId)}"]`);
+    if (row) {
+      row.hidden = false;
+      row.dataset.action = reason.dataset.qReason;
+      row.querySelector('button').textContent = reason.dataset.qReason === 'regenerate' ? 'Get a new question' : 'Send';
+      row.querySelector('input').focus();
+    }
+    return true;
+  }
   const send = event.target.closest('[data-send-reason]');
   if (send) {
     const row = send.closest('[data-reason-for]'), text = row.querySelector('input').value.trim(), questionId = send.dataset.sendReason;
@@ -115,7 +130,14 @@ export async function questionClick(event, app) {
     return true;
   }
   const dismiss = event.target.closest('[data-q-dismiss]');
-  if (dismiss) { closeMenus(); if (await act(dismiss.dataset.nodeId, 'dismiss-question', { questionId: dismiss.dataset.questionId })) { const node = state.map?.nodes.find(other => other.id === dismiss.dataset.nodeId); toast(node && canContinue(node) ? `Dismissed. ${continueText(agentListening())}` : 'Dismissed.'); } return true; }
+  if (dismiss) {
+    closeMenus();
+    if (await act(dismiss.dataset.nodeId, 'dismiss-question', { questionId: dismiss.dataset.questionId })) {
+      const node = state.map?.nodes.find(other => other.id === dismiss.dataset.nodeId);
+      toast(node && canContinue(node) ? `Dismissed. ${continueText(agentListening())}` : 'Dismissed.');
+    }
+    return true;
+  }
   const restore = event.target.closest('[data-q-restore]');
   if (restore) { if (await act(restore.dataset.nodeId, 'restore-question', { questionId: restore.dataset.questionId })) toast('The question is back.'); return true; }
   const later = event.target.closest('[data-answer-later]');
