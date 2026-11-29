@@ -9,12 +9,13 @@ import { downstreamOf } from '../skills/explore/assets/graph.js';
 import { assumptionRegister, assumptionsHtml, dependentsHtml, interpretationsOf } from '../skills/explore/assets/assumptions.js';
 import { contextExcerpt } from '../skills/explore/scripts/context.mjs';
 import { assumptionsDialog } from '../skills/explore/assets/assumptions-dialog.js';
+import { testRoot } from './helpers/temp.mjs';
 
 // The assumptions register (K6, #53). Illustrative fixtures only, never ideas/.
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 
 async function asked(questions = ['Who decides?', 'When?'], extra = {}) {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(root, 'assumptions-')), 'ideas'));
   const map = await store.create({ title: 'Shared notes', idea: 'Works offline.' });
   const job = await store.claim('test');
@@ -25,7 +26,7 @@ const act = async (store, mapId, input) => store.action(mapId, { expectedRevisio
 const answer = (store, map, question, text, answerState) => act(store, map.id, { type: 'answer', nodeId: map.rootId, questionId: question.id, answer: text, answerState });
 
 test('a result can record the agent\'s interpretations; invalid ones reject it unchanged, and a stale result keeps them on its job', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(root, 'assumptions-')), 'ideas'));
   const map = await store.create({ title: 'Shared notes', idea: 'Works offline.' });
   let job = await store.claim('test');
@@ -269,7 +270,7 @@ test('the note follows its answer: Markdown hides it once the answer is Decided,
 });
 
 test('node Markdown writes interpretations on one line each, escaped, and says when what would change one is missing', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(root, 'assumptions-')), 'ideas'));
   const map = await store.create({ title: 'Shared notes', idea: 'Works offline.' });
   const edited = structuredClone(map);

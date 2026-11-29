@@ -5,6 +5,7 @@ import path from 'node:path';
 import { Store, Problem, isCompleted, publicMap } from '../skills/explore/scripts/store.mjs';
 import { createRegistry } from '../skills/explore/scripts/job-types.mjs';
 import { mapBrief } from '../skills/explore/scripts/brief.mjs';
+import { testRoot } from './helpers/temp.mjs';
 
 // Test-only types: no user-visible job type exists yet. Feature issues register their own.
 const registry = createRegistry({
@@ -35,7 +36,7 @@ const registry = createRegistry({
 });
 
 async function fixture() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const dir = await mkdtemp(path.join(root, 'jobs-'));
   const store = new Store(path.join(dir, 'ideas'), { registry });
   const map = await store.create({ title: 'Field notebook', idea: 'Shared notes must work offline.' });

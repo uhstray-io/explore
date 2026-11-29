@@ -6,6 +6,7 @@ import { Store } from '../skills/explore/scripts/store.mjs';
 import { branchIds, downstreamOf } from '../skills/explore/assets/graph.js';
 import { impactIndex, impactOf, impactPath, impactContext, impactBands, impactHtml, impactFilter } from '../skills/explore/assets/impact.js';
 import { mapOverview } from '../skills/explore/assets/workspace-view.js';
+import { testRoot } from './helpers/temp.mjs';
 
 // Impact level and critical paths (D4, #19). Illustrative fixtures only, never ideas/.
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
@@ -15,7 +16,7 @@ const dependsOn = (dependent, prerequisite) => ({ from: dependent, to: prerequis
 const sorted = list => [...list].sort();
 
 test('a change reaches what the Store flags for review: revising an idea changes exactly the ideas impact lists, and that idea', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(root, 'impact-')), 'ideas'));
   const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
   const act = async fields => store.action(map.id, { expectedRevision: (await store.get(map.id)).revision, ...fields });

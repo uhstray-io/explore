@@ -4,10 +4,11 @@ import { mkdtemp, mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { mapBrief } from '../skills/explore/scripts/brief.mjs';
+import { testRoot } from './helpers/temp.mjs';
 
 // Map glossary (K9, #55). Illustrative maps under .test-output, never ideas/.
 async function workspace() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(root, 'glossary-')), 'ideas'));
   const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline for a survey crew.' });
   const act = async input => store.action(map.id, { expectedRevision: (await store.get(map.id)).revision, ...input });

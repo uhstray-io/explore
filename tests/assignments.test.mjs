@@ -12,6 +12,7 @@ import { readProblem } from '../skills/explore/scripts/map-validation.mjs';
 import { compareVersion } from '../skills/explore/scripts/versions.mjs';
 import { previewBranchRestore } from '../skills/explore/scripts/branch-restore.mjs';
 import { branchRestoreHtml } from '../skills/explore/assets/branch-restore.js';
+import { testRoot } from './helpers/temp.mjs';
 
 // Assign a branch to someone (H7, #36). Illustrative fixtures only, never ideas/.
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
@@ -19,7 +20,7 @@ const ben = { name: 'Ben' }, ana = { name: 'Ana' };
 
 // A map with an explored root (a question still open) and one suggested direction.
 async function setup() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(root, 'assign-')), 'ideas'));
   const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
   const first = await store.claim('agent', map.id);

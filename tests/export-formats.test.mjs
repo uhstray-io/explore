@@ -9,6 +9,7 @@ import { Store } from '../skills/explore/scripts/store.mjs';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { packageFiles } from '../skills/explore/scripts/doctor.mjs';
 import { constellationLayout, minimumSpacing } from '../skills/explore/assets/graph.js';
+import { testRoot } from './helpers/temp.mjs';
 
 // Diagram and document exports (I3, #41). Illustrative maps only, never ideas/.
 const node = (id, parentId, extra = {}) => ({ id, parentId, title: `Idea ${id}`, kind: 'research', prompt: `Premise ${id}.`, body: `Premise ${id}.`, summary: `Premise ${id}.`,
@@ -75,7 +76,7 @@ test('JSON Canvas follows the 1.0 shapes, and cards never overlap', async () => 
   }
   assert.deepEqual(canvas.edges.filter(edge => edge.label).map(edge => edge.label).sort(), ['depends on', 'supports']);
   const overlaps = cards => cards.some((a, i) => cards.slice(i + 1).some(b => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height));
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(root, 'export-')), 'ideas'));
   const demo = await store.demo();
   assert.equal(overlaps(JSON.parse(exportAs(demo, 'canvas').text).nodes), false, 'the demo map');
@@ -128,7 +129,7 @@ test('file names follow the map, or the map and branch', () => {
 });
 
 test('the CLI writes each format for a map or a branch, refuses to overwrite, and the assets are served and packaged', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const dir = await mkdtemp(path.join(root, 'export-cli-'));
   const app = await startServer({ workspace: dir, port: 0 });
   const cli = args => promisify(execFile)(process.execPath, [path.resolve('skills/explore/scripts/cli.mjs'), ...args, '--workspace', dir]);

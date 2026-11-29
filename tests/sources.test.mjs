@@ -9,6 +9,7 @@ import { sourceList } from '../skills/explore/scripts/fields.mjs';
 import { sourceLibrary, normalizeSourceUrl, sourcesHtml, matchingSources } from '../skills/explore/assets/sources.js';
 import { sourcesDialog } from '../skills/explore/assets/sources-dialog.js';
 import { readOnlyNote } from '../skills/explore/assets/history.js';
+import { testRoot } from './helpers/temp.mjs';
 
 // Map-wide source library (K10, #56). Illustrative fixtures only, never ideas/.
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
@@ -178,7 +179,7 @@ test('a pulled map with a stance that is not one is reported, and generated view
 });
 
 async function workspace() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(root, 'sources-')), 'ideas'));
   const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
   const job = await store.claim('agent', map.id);
@@ -207,7 +208,7 @@ test('Help me answer research ignores a stance, which has no meaning there', asy
   const fail = message => { throw new Error(message); };
   assert.deepEqual(sourceList([{ title: 'T', url: 'https://e.org/x', note: 'N.', stance: 'agrees' }], fail, { at: 'at', stance: false }), [{ title: 'T', url: 'https://e.org/x', note: 'N.', retrievedAt: 'at' }]);
   // Through the Store: a result that sends any stance is accepted, and none is kept.
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(root, 'sources-')), 'ideas'));
   const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
   const first = await store.claim('agent', map.id);
@@ -223,7 +224,7 @@ test('Help me answer research ignores a stance, which has no meaning there', asy
 });
 
 test('node Markdown never prints a stance that is not one', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(root, 'sources-')), 'ideas'));
   const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
   const edited = structuredClone(map);

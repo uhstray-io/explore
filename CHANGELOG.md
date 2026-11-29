@@ -33,6 +33,7 @@ Fixes
 
 Project
 - The repository is licensed under MIT, with a copy of the license in the skill package (#440).
+- Tests write their scratch files to one folder per run that is removed when the run passes, and `npm test` runs them through a single script (#441).
 - The guidance benchmark is optional tooling (#382); continuous integration runs on Linux and Windows (#383); `SECURITY.md` points to private vulnerability reporting (#384).
 
 ## 0.2.0 (pull requests #72 to #144)

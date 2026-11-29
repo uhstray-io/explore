@@ -4,10 +4,11 @@ import { mkdtemp, mkdir, readFile, readdir, writeFile, rm, symlink } from 'node:
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { Store } from '../skills/explore/scripts/store.mjs';
+import { testRoot } from './helpers/temp.mjs';
 
 // A save stopped between writing its temporary file and renaming it (CORE-12) leaves `<file>.<uuid>.tmp`.
 async function workspace() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   return path.join(await mkdtemp(path.join(root, 'interrupted-')), 'ideas');
 }
 const leftover = name => `${name}.${randomUUID()}.tmp`;

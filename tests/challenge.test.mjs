@@ -9,6 +9,7 @@ import { directionFrom, CHALLENGE } from '../skills/explore/assets/challenge.js'
 import { answerReviewHtml, answerReviewsOf } from '../skills/explore/assets/answer-review.js';
 import { reviewDialog } from '../skills/explore/assets/review-dialog.js';
 import { proposalOutdated, CHECK_ANSWERS } from '../skills/explore/scripts/map-jobs.mjs';
+import { testRoot } from './helpers/temp.mjs';
 
 // Review my answers (#354): Check answers (F1) and Challenge decisions (F2, #25) as two lenses of one dialog.
 // Illustrative fixtures only, never ideas/.
@@ -26,7 +27,7 @@ async function setup(store) {
   return { map, act, questions, raw };
 }
 async function memoryStore() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const dir = path.join(await mkdtemp(path.join(root, 'challenge-')), 'ideas');
   return { dir, store: new Store(dir) };
 }
@@ -142,7 +143,7 @@ test('keep and dismiss persist; a challenge is outdated when a challenged answer
 });
 
 test('the browser previews exactly the answers it will send', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const app = await startServer({ workspace: await mkdtemp(path.join(root, 'challenge-http-')), port: 0 });
   try {
     const { map, questions } = await setup(app.store);
