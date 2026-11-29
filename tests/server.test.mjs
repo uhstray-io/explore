@@ -175,6 +175,27 @@ test('shared settings are authenticated, validated, revision-checked and saved b
   } finally { await app.close(); }
 });
 
+// #172: one route table, every map route with the same ID part, and an unknown route or method is a 404.
+test('the API is one route table: each map route names its map the same way, and anything else is Route not found', async () => {
+  const source = await readFile(path.resolve('skills/explore/scripts/server.mjs'), 'utf8');
+  assert.doesNotMatch(source, /url\.pathname\.match\(/, 'no route is matched outside the table');
+  const paths = [...source.matchAll(/\['(?:GET|POST)', '([^']+)'/g)].map(match => match[1]);
+  assert.ok(paths.length > 30, 'the table lists the routes');
+  for (const route of paths.filter(route => route.startsWith('/api/maps/'))) assert.match(route, /^\/api\/maps\/:map(\/|$)/, route);
+  const root = testRoot; await mkdir(root, { recursive: true });
+  const app = await startServer({ workspace: await mkdtemp(path.join(root, 'routes-')), port: 0 });
+  try {
+    const token = await browserToken(app), map = await app.store.create({ title: 'Routes', idea: 'One table.' });
+    const call = (method, route, body) => fetch(app.address + '/api' + route, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    assert.equal((await call('GET', `/maps/${map.id}`)).status, 200);
+    for (const [method, route] of [['GET', `/maps/${map.id}/action`], ['POST', `/maps/${map.id}/brief`], ['GET', '/nothing'], ['DELETE', `/maps/${map.id}`]]) {
+      const response = await call(method, route, method === 'POST' ? {} : undefined);
+      assert.equal(response.status, 404, `${method} ${route}`); assert.equal((await response.json()).error, 'Route not found.');
+    }
+    assert.equal((await call('POST', '/nothing', null).then(response => response.status)), 400, 'a POST to no route is refused for its missing body first');
+  } finally { await app.close(); }
+});
+
 test('an internal fault is answered 500 with code internal and no JS message; its stack goes to the server log (CORE-8)', async () => {
   const root = testRoot; await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'internal-http-'));
