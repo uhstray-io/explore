@@ -1,7 +1,7 @@
 # Make exploration easier to navigate, resume, and review
 
 Type: task
-Status: ready for owner review
+Status: done (the owner accepted it on 2026-11-28; the exploration workspace is on `main`)
 Assignee: User (repository owner)
 Implementation support: Codex with parallel Astra agents
 Blocked by: none

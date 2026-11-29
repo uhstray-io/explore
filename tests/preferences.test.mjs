@@ -64,9 +64,8 @@ test('alerts default to the guarded preferences, so a refused storage leaves not
 });
 
 test('no file in assets/ other than preferences.js mentions localStorage', () => {
-  // The prototype.* studies are standalone snapshots, not the live app (until #343 moves them out).
   const offenders = fs.readdirSync(assets, { recursive: true })
-    .filter(name => fs.statSync(path.join(assets, name)).isFile() && name !== 'preferences.js' && !path.basename(name).startsWith('prototype.'))
+    .filter(name => fs.statSync(path.join(assets, name)).isFile() && name !== 'preferences.js')
     .filter(name => fs.readFileSync(path.join(assets, name), 'utf8').includes('localStorage'));
   assert.deepEqual(offenders, []);
 });

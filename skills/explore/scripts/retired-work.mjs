@@ -7,6 +7,9 @@ const retiredKinds = {
   // Explain this question (removed by #364, now a gloss written when a question is asked): finished explanations
   // stay under their question, read-only.
   'question-help': {},
+  // The decision record (F5, removed by #360, now a handoff format) and the full ADR process (F6, removed by #355):
+  // their proposals stay listed read-only under Earlier decision records.
+  'adr-draft': {}, 'adr-questions': {}, 'adr-update': {},
 };
 // No registry may reuse these names: an old map's jobs of these kinds would be taken for new work.
 export const retiredJobTypes = new Set(Object.keys(retiredKinds));
