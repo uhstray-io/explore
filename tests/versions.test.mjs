@@ -120,6 +120,28 @@ test('retention keeps every named version and stays within the count and byte li
   assert.equal(versions[0].revision, newest, 'and it is the newest');
 });
 
+test('versions are written as compact JSON, and older pretty-printed ones still list, preview, dedupe and restore (#200)', async () => {
+  const { store, map } = await fixture();
+  await suggest(store, map, 'Keep me');
+  const folder = path.join(store.directory, map.id, 'versions');
+  for (const name of await files(store, map.id)) {
+    const text = await readFile(path.join(folder, name), 'utf8');
+    assert.equal(text.indexOf('\n'), text.length - 1, `${name} has one newline, at the end`);
+  }
+  // Rewrite the newest version as an older Explore did: pretty-printed, same content.
+  const [newest] = (await store.versions.list(map.id)).versions, file = path.join(folder, `${newest.id}.json`);
+  await writeFile(file, JSON.stringify(JSON.parse(await readFile(file, 'utf8')), null, 2) + '\n');
+  const relisted = (await store.versions.list(map.id)).versions;
+  assert.equal(relisted[0].id, newest.id); assert.equal(relisted[0].contentHash, newest.contentHash);
+  assert.ok(relisted[0].bytes > newest.bytes, 'the pretty-printed file is larger');
+  assert.deepEqual((await store.versions.get(map.id, newest.id)).map.nodes.map(n => n.title), ['Field notebook', 'Keep me']);
+  // The same content is still recognised as already recorded, so no duplicate is written.
+  assert.equal((await store.versions.findContent(map.id, await store.get(map.id)))?.id, newest.id);
+  await suggest(store, map, 'Restore removes me');
+  const restored = await act(store, map.id, { type: 'restore-version', version: newest.id });
+  assert.deepEqual(restored.nodes.map(n => n.title), ['Field notebook', 'Keep me']);
+});
+
 test('restoring brings back the map as it was, keeps the event log and growth, and can be undone', async () => {
   const { store, map } = await fixture();
   const job = await store.claim('test');

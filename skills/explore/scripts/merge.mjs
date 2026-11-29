@@ -33,6 +33,11 @@ const collections = [
 // goal edit stamps it, so two sides that changed different goal fields would always conflict on it (#163). It is the
 // later of the two sides' times instead, once the goal fields themselves are merged.
 const wholeFields = ['title', 'originalIdea', 'mode', 'objective', 'successCriteria', 'projectBrief', 'library', 'adr'];
+// Every other top-level field this version knows: merged below, or kept from this side (what makes it this map, its
+// timestamps, and the `merged` record nothing reads any more). A field outside these came from a newer Explore, which
+// this one cannot combine: when the two sides hold it differently the user chooses, never this side silently (#201).
+const knownFields = new Set([...wholeFields, 'guidanceUpdatedAt', ...collections.map(({ name }) => name),
+  'schemaVersion', 'minReader', 'id', 'rootId', 'revision', 'createdAt', 'updatedAt', 'demo', 'importedFrom', 'recoveredFrom', 'view', 'history', 'growth', 'merged']);
 
 // The three-way choice for one record or value. `undefined` means absent (or deleted).
 function pick(base, local, incoming) {
@@ -97,10 +102,19 @@ export function mergeMaps(base, local, incoming, { choices = {} } = {}) {
     conflicts.push({ key, kind, label, base: values.base ?? null, local: values.local ?? null, incoming: values.incoming ?? null, ...(choice ? { choice } : {}) });
     apply(choice === 'incoming' ? values.incoming : values.local);
   };
-  for (const field of wholeFields) settle(`field:${field}`, 'field', field, { base: base[field], local: local[field], incoming: incoming[field] }, value => { if (value === undefined) delete map[field]; else map[field] = structuredClone(value); });
+  const setField = field => value => { if (value === undefined) delete map[field]; else map[field] = structuredClone(value); };
+  for (const field of wholeFields) settle(`field:${field}`, 'field', field, { base: base[field], local: local[field], incoming: incoming[field] }, setField(field));
+  const unknown = new Set([local, incoming].flatMap(version => Object.keys(version)).filter(field => !knownFields.has(field)));
+  for (const field of unknown) {
+    if (same(local[field], incoming[field])) continue;
+    const key = `field:${field}`, choice = chosen(key);
+    conflicts.push({ key, kind: 'field', label: field, reason: 'a field this version of Explore does not know, so it cannot combine the two',
+      base: base[field] ?? null, local: local[field] ?? null, incoming: incoming[field] ?? null, ...(choice ? { choice } : {}) });
+    setField(field)(choice === 'incoming' ? incoming[field] : local[field]);
+  }
   const stamp = pick(base.guidanceUpdatedAt, local.guidanceUpdatedAt, incoming.guidanceUpdatedAt);
   const stamped = stamp.conflict ? [local.guidanceUpdatedAt, incoming.guidanceUpdatedAt].filter(time => typeof time === 'string').sort().at(-1) : stamp.value;
-  if (stamped === undefined) delete map.guidanceUpdatedAt; else map.guidanceUpdatedAt = stamped;
+  setField('guidanceUpdatedAt')(stamped);
 
   // Deleted branches the other side worked in are settled whole: their ideas are fixed before ideas are merged one by one.
   // An idea inside two contested branches (one deleted on each side, one nested in the other) is settled by the smaller,

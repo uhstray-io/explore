@@ -68,7 +68,10 @@ export async function folderRefusal(folder) {
   if (info.isSymbolicLink()) return 'link';
   return info.isDirectory() ? null : 'not-folder';
 }
-export async function atomicJson(file, value, options) { await atomicWrite(file, JSON.stringify(value, null, 2) + '\n', undefined, options); }
+// Pretty-printed for readable diffs, unless `compact` (version files, which nobody reads by hand: CORE-9, #200).
+export async function atomicJson(file, value, { compact = false, ...options } = {}) {
+  await atomicWrite(file, (compact ? JSON.stringify(value) : JSON.stringify(value, null, 2)) + '\n', undefined, options);
+}
 
 // atomicWrite's temporary file is `<target>.<uuid>.tmp`. A process stopped between writing it and the rename
 // (killed, or the machine losing power) leaves it behind, as large as the file it was replacing.

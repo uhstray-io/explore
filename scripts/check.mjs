@@ -9,7 +9,7 @@ import { brokenReferenceLinks, brokenRepositoryLinks } from './reference-links.m
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 // One process parses and links every module without running it (see module-check.mjs): a syntax error, a missing file
-// or an import of a name that its module does not export fails here, naming the file.
+// an import of a name that its module does not export, or an imported name the module never uses fails here, naming the file.
 const modules = spawnSync(process.execPath, ['--experimental-vm-modules', '--no-warnings', path.join(root, 'scripts/module-check.mjs'), ...['scripts', 'tests', 'skills/explore'].map(dir => path.join(root, dir))], { stdio: 'inherit' });
 if (modules.error) throw modules.error;
 if (modules.status !== 0) process.exit(modules.status || 1);
@@ -25,4 +25,4 @@ const brokenElsewhere = await brokenRepositoryLinks(root);
 if (brokenElsewhere.length) throw new Error(`Broken repository links: ${brokenElsewhere.join('; ')}`);
 const versionErrors = versionProblems({ packageJson: JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')), versionJson: await readVersionFile(path.join(root, 'skills/explore')) });
 if (versionErrors.length) throw new Error(versionErrors.join(' '));
-console.log(`JavaScript syntax, skill metadata (${FRONTMATTER_RULES}), package version, and reference links in SKILL.md and references/, and links in every other Markdown file passed.`);
+console.log(`JavaScript syntax and imports, skill metadata (${FRONTMATTER_RULES}), package version, and reference links in SKILL.md and references/, and links in every other Markdown file passed.`);

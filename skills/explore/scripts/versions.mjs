@@ -183,7 +183,9 @@ export class Versions {
       const refused = await folderRefusal(folder);
       if (refused) throw Object.assign(new VersionProblem(`this map's ${name} is ${refusalText(refused)}, so Explore writes no versions into it`, 409), { refused });
     }
-    await atomicJson(this.file(mapId, id), record);
+    // Compact JSON: a version is read by Explore, not diffed by people, and smaller files keep more Undo depth
+    // within the byte limit (CORE-9, #200). Older pretty-printed versions read the same.
+    await atomicJson(this.file(mapId, id), record, { compact: true });
   }
   // A listed version's whole record, to rewrite it; one swapped for a link since the scan is not found.
   async readRecord(mapId, id) { const bytes = await this.readOwn(mapId, id); need(bytes, 'Version not found.', 404); return JSON.parse(bytes.toString('utf8')); }
@@ -205,13 +207,14 @@ export class Versions {
   }
 }
 
-// What restoring `snapshot` would change in `current`, and which finished branches it would reopen.
-// How many glossary entries differ between two maps, added or removed (an edit counts both ways).
+// How many entries of the list `field` differ between two records, added or removed (an edit counts both ways):
+// glossary terms, thoughts, requests and discussion threads.
 function entryDifference(a, b, field) {
   const entries = map => new Set((map[field] ?? []).map(entry => JSON.stringify(entry)));
   const left = entries(a), right = entries(b);
   return [...right].filter(entry => !left.has(entry)).length + [...left].filter(entry => !right.has(entry)).length;
 }
+// What restoring `snapshot` would change in `current`, and which finished branches it would reopen.
 export function compareVersion(current, snapshot, isCompleted) {
   const index = nodes => new Map(nodes.map(node => [node.id, node]));
   const now = index(current.nodes), then = index(snapshot.nodes);

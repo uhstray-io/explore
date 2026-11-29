@@ -7,24 +7,25 @@ import { effectiveAnswerState, isAssumption } from '../assets/questions.js';
 // nearby ideas and by the signature that tells whether work became stale while it ran. `reachedBy` says how each idea
 // outside the path came in: the link that touched the neighbourhood (`edge`), or the idea it is a prerequisite of
 // (`prerequisiteOf`), so a ranking can say why without walking the map again (C13).
+// Ideas are looked up by ID and the dependency links listed once per walk, not once per step (#154).
 export function neighbourhoodWalk(map, node) {
-  const ids = new Set([node.id, map.rootId]), reachedBy = new Map();
+  const ids = new Set([node.id, map.rootId]), reachedBy = new Map(), byId = new Map(map.nodes.map(n => [n.id, n]));
   let parent = node.parentId;
-  while (parent && !ids.has(parent)) { ids.add(parent); parent = map.nodes.find(n => n.id === parent)?.parentId; }
-  for (const e of map.edges.filter(e => e.type !== 'contains')) if (ids.has(e.from) || ids.has(e.to)) {
+  while (parent && !ids.has(parent)) { ids.add(parent); parent = byId.get(parent)?.parentId; }
+  for (const e of map.edges) if (e.type !== 'contains' && (ids.has(e.from) || ids.has(e.to))) {
     for (const end of [e.from, e.to]) if (!ids.has(end)) { ids.add(end); reachedBy.set(end, { edge: e }); }
   }
+  const dependencies = map.edges.filter(e => e.type === 'depends_on');
   let changed = true;
   while (changed) {
     changed = false;
-    for (const e of map.edges.filter(e => e.type === 'depends_on')) if (ids.has(e.from) && !ids.has(e.to)) { ids.add(e.to); reachedBy.set(e.to, { prerequisiteOf: e.from }); changed = true; }
+    for (const e of dependencies) if (ids.has(e.from) && !ids.has(e.to)) { ids.add(e.to); reachedBy.set(e.to, { prerequisiteOf: e.from }); changed = true; }
   }
   return { ids, reachedBy };
 }
 const neighbourhood = (map, node) => neighbourhoodWalk(map, node).ids;
 // The idea and its neighbourhood, in map order.
-export function contextNodes(map, node) {
-  const ids = neighbourhood(map, node);
+export function contextNodes(map, node, ids = neighbourhood(map, node)) {
   return map.nodes.filter(n => ids.has(n.id));
 }
 // The answers a packet sends for a nearby idea: its latest three. Ranking reads the same ones, so no reason rests on
@@ -32,30 +33,39 @@ export function contextNodes(map, node) {
 export const sentAnswers = n => n.questions.filter(q => q.answer).slice(-3);
 // Changes when any idea in the neighbourhood changes content (premise, findings or an answer), or when a link
 // touching the neighbourhood is added or removed: work reading it would then read a different map.
-export function signature(map, node) {
+// `memo`, a Map from idea ID to signature, lets one read of one unchanged map (such as building the app's view of it)
+// walk each neighbourhood once rather than once per finished job (#154). The caller makes it for that read alone.
+export function signature(map, node, memo) {
+  const remembered = memo?.get(node.id);
+  if (remembered) return remembered;
   const nodes = contextNodes(map, node), ids = new Set(nodes.map(n => n.id));
   const links = map.edges.filter(e => e.type !== 'contains' && (ids.has(e.from) || ids.has(e.to))).map(e => `${e.from} ${e.type} ${e.to}`).sort();
-  return `v2:${createHash('sha256').update(JSON.stringify([nodes.map(n => [n.id, n.contentRevision]), links])).digest('hex')}`;
+  const value = `v2:${createHash('sha256').update(JSON.stringify([nodes.map(n => [n.id, n.contentRevision]), links])).digest('hex')}`;
+  memo?.set(node.id, value);
+  return value;
 }
 // The signature before links counted (stored without a prefix by earlier versions of Explore).
 const contentSignature = (map, node) => createHash('sha256').update(JSON.stringify(contextNodes(map, node).map(n => [n.id, n.contentRevision]))).digest('hex');
 // Whether `stored` still describes the neighbourhood, compared with the formula it was made with, so results
 // saved by an earlier version are not all suddenly out of date.
-export function signatureMatches(map, node, stored) {
-  return typeof stored === 'string' && (stored.startsWith('v2:') ? stored === signature(map, node) : stored === contentSignature(map, node));
+export function signatureMatches(map, node, stored, memo) {
+  return typeof stored === 'string' && (stored.startsWith('v2:') ? stored === signature(map, node, memo) : stored === contentSignature(map, node));
 }
 // The other ideas in the neighbourhood for a packet: the root first, then nearest first by parent links and
-// connections, so trimming from the end leaves out the farthest.
+// connections, so trimming from the end leaves out the farthest. Each idea's neighbours are gathered once (#154).
 export function nearbyIdeas(map, node) {
   const ids = neighbourhood(map, node), distance = new Map([[node.id, 0]]), queue = [node.id];
-  const linked = id => [map.nodes.find(n => n.id === id)?.parentId, ...map.nodes.filter(n => n.parentId === id).map(n => n.id),
-    ...map.edges.filter(e => e.type !== 'contains' && (e.from === id || e.to === id)).map(e => e.from === id ? e.to : e.from)];
+  const parentOf = new Map(), childrenOf = new Map(), linksOf = new Map();
+  const add = (index, key, value) => { const list = index.get(key); if (list) list.push(value); else index.set(key, [value]); };
+  for (const n of map.nodes) { if (!parentOf.has(n.id)) parentOf.set(n.id, n.parentId); add(childrenOf, n.parentId, n.id); }
+  for (const e of map.edges) if (e.type !== 'contains') { add(linksOf, e.from, e.to); if (e.to !== e.from) add(linksOf, e.to, e.from); }
+  const linked = id => [parentOf.get(id), ...(childrenOf.get(id) ?? []), ...(linksOf.get(id) ?? [])];
   while (queue.length) {
     const id = queue.shift();
     for (const next of linked(id)) if (next && ids.has(next) && !distance.has(next)) { distance.set(next, distance.get(id) + 1); queue.push(next); }
   }
   const order = n => n.id === map.rootId ? -1 : distance.get(n.id) ?? Infinity;
-  return contextNodes(map, node).filter(n => n.id !== node.id).sort((a, b) => order(a) - order(b));
+  return contextNodes(map, node, ids).filter(n => n.id !== node.id).sort((a, b) => order(a) - order(b));
 }
 
 const clip = (s, length) => s.length > length ? s.slice(0, length) + '\n[Shortened; read --node ID for detail.]' : s;

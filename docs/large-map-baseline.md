@@ -137,3 +137,36 @@ Node views no longer carry the map revision, and a save writes a node view only 
 - **What is left of a `position` save** at 2,000 ideas is reading, checking, hashing and writing `map.json`, outside this issue.
 
 These are local timings, recorded rather than asserted, as the issue asks.
+
+## Checking for parent loops (CORE-16, #206)
+
+`validateMap` runs on every map read. Its parent-loop check walked every idea's ancestors to the top, so a deep map cost ideas × depth. It now remembers, for each idea, whether walking up ends at the top, so every idea is visited once. Measured 2026-11-29 with Node v24.22.1 on Windows: the median of seven `validateMap` calls on a straight chain of ideas, "before" being `main` at `2a68fe5`.
+
+| Ideas in one chain | Before | After |
+| ---: | ---: | ---: |
+| 1,000 | 12.5 ms | 2.8 ms |
+| 5,000 (the import limit) | 335.0 ms | 15.8 ms |
+
+The 5,000-idea figure after the change is the whole validation, not only the loop check. `tests/validate.test.mjs` asserts a generous 200 ms so a slow CI runner does not fail it.
+
+## Idle agent polls and the map list (CORE-4, #195)
+
+While an agent listens, `next --wait` asks the Store for work every 500 ms, and every open tab lists the maps every 2.5 seconds. Each did a full read of every map: decode, validate and hash. The Store now keeps what the list and the search for queued work need from each map, keyed by its `map.json`'s size, modification time in nanoseconds and inode, and reads a map again only when one of them changed (or after it saved the map itself). The search for queued work also runs outside the queue every change waits in, so a listening agent no longer holds up the user's actions. Measured 2026-11-29 with Node v24.22.1 on Windows: the median of five calls after the first, with no work queued, on maps whose ideas each hold a premise of about 1.9 KB. "Before" is `main` at `2a68fe5`.
+
+| Workspace | `list()` before / after | idle `claim()` before / after |
+| --- | ---: | ---: |
+| 10 maps × 500 ideas | 67.9 / 2.9 ms | 66.5 / 2.4 ms |
+| 20 maps × 250 ideas | 66.4 / 2.7 ms | 68.5 / 2.2 ms |
+
+What is left is listing the folder and one `stat` per map. A map changed on disk (a pull, a branch switch) is read and adopted on the next poll, as before.
+
+## How much Undo depth large maps keep (CORE-9, #200)
+
+Version files are now compact JSON; `map.json` stays pretty-printed for readable diffs. Unnamed versions are capped at 50 and 16 MiB per map (`versionLimits`), and on large maps the byte cap decides. Measured 2026-11-29 with Node v24.22.1: a four-child tree whose ideas each hold a premise of about 1.9 KB, saved once and then given 12 `suggest` actions. "Before" is `main` at `2a68fe5`.
+
+| Ideas | Versions kept, before / after | Newest version file, before / after |
+| ---: | ---: | ---: |
+| 500 | 6 / 7 | 2,480,615 / 2,376,018 bytes |
+| 2,000 | 2 / 2 | 9,893,117 / 9,491,520 bytes |
+
+This text-heavy fixture shrinks by about 4%, so a 2,000-idea map still keeps only two unnamed versions: Undo reaches one change back. A structure-heavy map shrinks more: the review measured 29% on the `review-demo.mjs` map. Named versions are kept whatever their size. Leaving `history` out of versions would save more, and is the owner's decision.
