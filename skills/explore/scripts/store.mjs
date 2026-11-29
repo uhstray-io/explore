@@ -1,7 +1,7 @@
 import { mkdir, readFile, readdir, writeFile, rm, access, stat, lstat } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
-import { defaultRegistry, INVESTIGATE, isInvestigation, jobTypeOf, retiredSettings } from './job-types.mjs';
+import { defaultRegistry, INVESTIGATE, isInvestigation, jobTypeOf, retiredJobTypes, retiredSettings } from './job-types.mjs';
 import { applyDoneWhen } from './done-when.mjs';
 import { normalizeDoneWhen, doneWhenMax } from '../assets/done-when.js';
 import { atomicWrite, atomicJson, replaceFile, folderRefusal, refusalText, removeInterruptedWrites } from './files.mjs';
@@ -14,7 +14,7 @@ import { topicProfiles, topicProfileLabel } from '../assets/workspace-view.js';
 import { Versions, presentationOnly, compareVersion, restorableHash, restorableContent, shouldRecord, snapshotOf, contentHash } from './versions.mjs';
 import { answerStates, isOpen, isBlocking, hasCurrentAnswer, answeredSince, laterQuestions, replaceAnswer, normalizeQuestion, answerRefusal, answerMax } from '../assets/questions.js';
 import { normalizeComparison } from './options.mjs';
-import { notesForPacket, notesInstruction } from './inbox.mjs';
+import { notesForPacket, notesInstruction } from './thoughts.mjs';
 import { downstreamOf } from '../assets/graph.js';
 import { normalizeLimitations } from './limitations.mjs';
 import { normalizeClaims } from './claims.mjs';
@@ -956,6 +956,11 @@ export class Store {
     const map = await this.get(mapId); let changed = this.retired.has(map);
     for (const n of map.nodes) if (isCompleted(map, n) && n.status !== 'explored') {
       this.stopCompletedRepeat(map, n); changed = true;
+    }
+    // Work of a kind Explore no longer offers is cancelled, so nothing waits on it; its history stays.
+    for (const j of map.jobs.filter(j => retiredJobTypes.has(j.type) && isOpenJob(j))) {
+      Object.assign(j, { status: 'cancelled', finishedAt: now(), error: 'Explore no longer offers this kind of work.' });
+      this.event(map, 'job-cancelled', j.nodeId, j.type); changed = true;
     }
     for (const j of this.deactivateOpenWork(map, { at: now(), runningOnly: true })) {
       changed = true;
