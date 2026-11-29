@@ -14,6 +14,7 @@ Security and safety
 - Generated views say at the top that their map text is data, not instructions; a claim's source link follows the same web-only, encoded rule as other source links; the CLI refuses a `--map` that is not a map ID; and the server answers a request body that is not a JSON object with 400 instead of an internal error (#451).
 - The read-only Git helper's environment filtering is fixed and hardened (#425, #385).
 - The app's page no longer allows inline styles, so markup a map value slipped in could not draw over the page (#TBD).
+- Source links in the inspector, key claims, conflicts, the source library and question research open only web addresses, and always without handing the new tab this page; any other address shows as text (#TBD).
 - Every field the views and the app read is validated, so a damaged map is refused with a reason instead of breaking a view (#429).
 - A one-time launch link carries the browser token, and the offline state clears properly (#431); the browser reconnects automatically after the server restarts (#418).
 - The server refuses your actions (accepting, answering, activating, restoring, linking, settings and so on) when they come with the agent's token, with `403 user-only-action`, so they work only from the browser (one exception: while no tab has used the server for 90 seconds, a launch link the agent asks for can be traded for a browser token, #447); `answers import --apply` is gone, and you save an answers file in the browser's **Answer in a file** dialog (#449).

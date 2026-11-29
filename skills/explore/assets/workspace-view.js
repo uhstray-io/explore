@@ -1,6 +1,6 @@
 import { treeOrder, branchComplete, branchIds } from './graph.js';
 import { isBlocking, importanceLabel, highestImportance, canResearch, questionJobs, RESEARCH, answerStateLabels, effectiveAnswerState, certaintyText, hasCurrentAnswer, isOpen, isSavedForLater, importanceLevels, importanceName } from './questions.js';
-import { escapeHtml as esc } from './html.js';
+import { escapeHtml as esc, sourceLinkHtml } from './html.js';
 import { isInvestigationJob } from './jobs.js';
 import { topicProfileLabel } from './topic-profiles.js';
 import { withAlso, peopleRemovedWords } from './versions-view.js';
@@ -209,7 +209,7 @@ export function questionResearchHtml({ question, jobs, listening, seen }) {
   if (!job) return '';
   const { summary, sources = [] } = job.result;
   const copy = option => option.suggestedAnswer ? `<button type="button" class="text-button" data-copy-answer="${esc(option.id)}" data-research-job="${esc(job.id)}" data-question-id="${esc(question.id)}"${job.stale ? ' disabled title="The question or its context changed since this research."' : ''}>Copy to my answer</button>` : '';
-  const cited = sources.length ? `<ul class="research-sources">${sources.map(s => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a> · ${esc(s.note)}</li>`).join('')}</ul>` : '';
+  const cited = sources.length ? `<ul class="research-sources">${sources.map(s => `<li>${sourceLinkHtml(s.url, esc(s.title))} · ${esc(s.note)}</li>`).join('')}</ul>` : '';
   return `<details class="question-help question-research" data-help="${esc(job.id)}" data-editor="help-${esc(job.id)}"${seen.has(job.id) ? '' : ' open'}><summary>${job.stale ? 'Earlier research' : 'Research from your agent, not your answer'}${esc(dated(job))}</summary>${job.stale ? '<p class="form-note">The question or its context changed since. Ask again for current research.</p>' : ''}${summary ? `<p class="question-help-text">${esc(summary)}</p>` : ''}${optionCardsHtml(job.result, copy)}${cited}${askAgainHtml(job, { question })}</details>`;
 }
 // The suggested answer to copy from one option of current research, or null.

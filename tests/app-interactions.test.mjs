@@ -21,7 +21,7 @@ import { changeEditorHtml } from '../skills/explore/assets/change-answer.js';
 import { reconsideredHtml } from '../skills/explore/assets/criteria.js';
 import { hypothesisHtml, directionKindHtml, suggestPayload } from '../skills/explore/assets/hypothesis.js';
 import { readOnlyNote } from '../skills/explore/assets/history.js';
-import { escapeHtml } from '../skills/explore/assets/html.js';
+import { escapeHtml, sourceLinkHtml } from '../skills/explore/assets/html.js';
 import { isInvestigationJob } from '../skills/explore/assets/jobs.js';
 import { answerSavedText, continueText } from '../skills/explore/assets/listening.js';
 import { openMapChange, unreadableLabel, outsideChangeNote } from '../skills/explore/assets/map-changes.js';
@@ -82,7 +82,7 @@ function harness({ question = false, hypothesis = false, formAs = null } = {}) {
   focusDraft('node-a-title', 'Submitted title');
   const pending = new Promise(resolve => { complete = resolve; });
   const selectors = [];
-  const context = vm.createContext({ state, document, esc: escapeHtml, $: selector => { selectors.push(selector); return detail; },
+  const context = vm.createContext({ state, document, esc: escapeHtml, sourceLinkHtml, $: selector => { selectors.push(selector); return detail; },
     glyphs: { research: 'x' }, kindOf, prose: String, notesHtml, promptedByHtml, whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml, changeEditorHtml, projectBrief: { status: () => null }, ideaEditorItems, editorShown, reviseEditorHtml, closeSavedEditor, discussionHtml, discussionRequest, discussionFocus, reconsideredHtml, hypothesisHtml, directionKindHtml, suggestPayload, readOnlyNote, isInvestigationJob, presentation: () => ({ label: 'Unexplored' }), ...questionHelpers, branchComplete, limitationsHtml, optionLimitationNotes, claimsHtml, basisHtml, impactHtml, foldMenuItems, goalSectionHtml, goalEditorHtml, goalEdits, connectionsHtml, linkEditorHtml, earlierExplanationHtml, questionResearchHtml, researchSuggestion, nodeMenuHtml, runNoteHtml, doneWhenSection, doneWhenMenuItem, canExplore, inspectorElsewhere, pinsOf, pinnedAnswersHtml, pinMenuItem, pinnedLabel, nodeReference, optionsHtml, appendSuggestion, questionMenuHtml, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml, answerSavedText, continueText,
     act: (...args) => { actCalls.push(args); return pending; }, toast: () => {}, FormData: class {
       constructor(form) { this.entries = form.querySelectorAll().map(field => [field.name, field.value]); }
