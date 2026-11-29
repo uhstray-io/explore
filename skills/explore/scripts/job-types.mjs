@@ -6,13 +6,16 @@
 //   investigate (built in): today's branch investigation. A job without `type` is one.
 //     It is the only type that may change an idea's status, findings, questions,
 //     completion or growth history.
-//   Other types: { label, target: 'node' | 'map', packet(context), validate(result, context) }
+//   Other types: { label, target: 'node' | 'map', reason, packet(context), validate(result, context) }
+//     reason  the sentence the packet gives as its `reason` (SEC-7): Explore's own words, never the stored job's.
 //     glossary: false keeps the map's agreed glossary (K9) out of this type's packets; every other type gets it.
 //     goal: false keeps the map's goal (A1: mode, objective, success criteria) out too; every other type gets it,
 //             and its packet() gets a `budget` already reduced by its size (packetBudget).
 //     packet  returns the type-specific fields of the work packet, including `instruction`. The Store adds the
-//             identifying fields and appends searchPrivacy to the instruction, so write an instruction that reads
-//             well followed by it, and keep 800 characters of `budget` free for both.
+//             identifying fields and appends searchPrivacy and untrustedUse to the instruction, so write an instruction
+//             that reads well followed by them, and keep 800 characters of `budget` free for the identifying fields
+//             and searchPrivacy. It also lists in `untrusted` every other field that carries text, as map text
+//             (packet-trust.mjs), and `budget` is already reduced by the room that takes.
 //     validate returns the normalized result kept on the job record, or throws a Problem.
 //     context is { map, job, node } (node is null for map-level jobs).
 //     isStale(context), optional, decides whether a result is stale when it arrives. With `recheck: true` it is
