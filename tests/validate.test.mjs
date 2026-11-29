@@ -230,7 +230,7 @@ test('recovery leaves a map with a foreign ID untouched, and its queued work is 
   const snapshot = async () => {
     const files = {};
     for (const entry of await readdir(folder, { withFileTypes: true, recursive: true })) {
-      const file = path.join(entry.parentPath ?? entry.path, entry.name);
+      const file = path.join(entry.parentPath, entry.name);
       if (entry.isFile()) files[path.relative(folder, file)] = createHash('sha256').update(await readFile(file)).digest('hex');
     }
     return files;

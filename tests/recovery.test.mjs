@@ -24,7 +24,7 @@ async function fingerprint(folder) {
   const out = {};
   for (const entry of await readdir(folder, { withFileTypes: true, recursive: true })) {
     if (!entry.isFile()) continue;
-    const file = path.join(entry.parentPath ?? entry.path, entry.name);
+    const file = path.join(entry.parentPath, entry.name);
     out[path.relative(folder, file)] = createHash('sha256').update(await readFile(file)).digest('hex');
   }
   return out;

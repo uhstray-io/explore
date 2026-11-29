@@ -9,7 +9,7 @@ Turn an open idea into a clearer goal, useful distinctions, and evidence the use
 
 ## Connect and orient
 
-Requires Node.js 20+ and shell/process tools. Resolve scripts from this skill's actual installation directory. Pass the user's working directory as `--workspace`, even when the skill is installed elsewhere; a Git repository is optional.
+Requires Node.js 22+ and shell/process tools. Resolve scripts from this skill's actual installation directory. Pass the user's working directory as `--workspace`, even when the skill is installed elsewhere; a Git repository is optional.
 
 1. Run `node scripts/cli.mjs doctor --workspace <absolute-workspace>`. It works before startup and after reopening, reports connection problems without secrets, and supplies absolute server arguments. If ready, reuse that server. Otherwise resolve its diagnostics and run doctor's `start` command; it returns when the server is ready and leaves it running. If your host cannot keep a process running, use the CLI directly without a server (`create`, `next --wait 0`, `result`, `brief` and the rest print `mode: "direct"`); the user opens the app later to answer.
 2. For a resumed idea, use `maps --query "distinctive words"` (titles; every word must match, in any order), or add `--content` to search every map's ideas, answers and sources, then `brief --map ID`. Read only the node or section needed for the next step. Reuse a matching map instead of creating a duplicate. For a new idea already described by the user, create it through the bridge without asking them to repeat it.

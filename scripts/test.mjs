@@ -35,7 +35,7 @@ for (const request of requested) {
   }
   if (!chosen.includes(names.get(name))) chosen.push(names.get(name));
 }
-// Explicit file paths: Node 20's `node --test` does not take glob arguments.
+// Explicit file paths, so a chosen subset and the full run take the same route.
 const tests = (chosen.length ? chosen : available).map(file => path.join(root, 'tests', file));
 // Every test makes its scratch folders in this run's folder (tests/helpers/temp.mjs). A passing run deletes it so
 // .test-output/ does not grow; a failing run keeps it and prints where. KEEP_TEST_OUTPUT=1 keeps it either way.

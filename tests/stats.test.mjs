@@ -102,7 +102,7 @@ test('the server reads every map without writing, survives a broken one, and nee
   try {
     const shown = await app.store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
     await mkdir(path.join(dir, 'ideas', 'map-0000000f')); await writeFile(path.join(dir, 'ideas', 'map-0000000f', 'map.json'), '{ not json');
-    const tree = async () => { const out = {}; for (const entry of await readdir(path.join(dir, 'ideas'), { withFileTypes: true, recursive: true })) if (entry.isFile()) { const file = path.join(entry.parentPath ?? entry.path, entry.name); out[file] = createHash('sha256').update(await readFile(file)).digest('hex'); } return out; };
+    const tree = async () => { const out = {}; for (const entry of await readdir(path.join(dir, 'ideas'), { withFileTypes: true, recursive: true })) if (entry.isFile()) { const file = path.join(entry.parentPath, entry.name); out[file] = createHash('sha256').update(await readFile(file)).digest('hex'); } return out; };
     await app.store.get(shown.id);
     const file = app.store.file(shown.id), saved = JSON.parse(await readFile(file, 'utf8'));
     // Two outside edits with a read between: the first edit is in no version, so adopting the second would keep it.
@@ -129,7 +129,7 @@ test('usage --features prints the table as JSON without a server and writes noth
   const list = async () => {
     const out = {};
     for (const entry of await readdir(dir, { withFileTypes: true, recursive: true })) {
-      const full = path.join(entry.parentPath ?? entry.path, entry.name), info = await stat(full);
+      const full = path.join(entry.parentPath, entry.name), info = await stat(full);
       out[path.relative(dir, full)] = entry.isFile() ? `${createHash('sha256').update(await readFile(full)).digest('hex')} ${info.size} ${info.mtimeMs}` : 'folder';
     }
     return out;

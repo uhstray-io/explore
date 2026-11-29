@@ -43,6 +43,6 @@ export async function strayFiles(skillDirectory = thisPackage) {
   const listed = new Set(packageFiles(skillDirectory));
   const entries = await readdir(skillDirectory, { recursive: true, withFileTypes: true });
   return entries.filter(entry => !entry.isDirectory())
-    .map(entry => path.relative(skillDirectory, path.join(entry.parentPath ?? entry.path, entry.name)).split(path.sep).join('/'))
+    .map(entry => path.relative(skillDirectory, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'))
     .filter(file => !listed.has(file)).sort();
 }

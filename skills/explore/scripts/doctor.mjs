@@ -9,6 +9,9 @@ import { packageFiles as packageFilesOf } from './package-files.mjs';
 import { open, readdir, readFile, stat, access } from 'node:fs/promises';
 
 const skillDirectory = fileURLToPath(new URL('../', import.meta.url));
+// The oldest supported Node major (#309). package.json engines, the CI matrix and every "Node N+" statement say the same;
+// tests/node-floor.test.mjs fails when they disagree.
+export const minimumNode = 22;
 
 // Never send the local bearer token to an address supplied by an unchecked file. On POSIX that includes a file
 // another user owns or could have rewritten (SEC-10): it could point the CLI at their own loopback server.
@@ -76,8 +79,8 @@ async function inspect({ workspace = process.cwd(), timeout = 2500 } = {}) {
   workspace = path.resolve(workspace);
   const checks = [];
   const add = (name, status, message) => checks.push({ name, status, message });
-  const nodeSupported = Number(process.versions.node.split('.')[0]) >= 20;
-  add('node', nodeSupported ? 'ok' : 'error', `Node ${process.versions.node}; Node 20+ is required.`);
+  const nodeSupported = Number(process.versions.node.split('.')[0]) >= minimumNode;
+  add('node', nodeSupported ? 'ok' : 'error', `Node ${process.versions.node}; Node ${minimumNode}+ is required.`);
   let workspaceExists = false;
   try { workspaceExists = (await stat(workspace)).isDirectory(); } catch { /* Report missing/inaccessible without raw errors. */ }
   add('workspace', workspaceExists ? 'ok' : 'error', workspaceExists ? 'Workspace directory is accessible.' : 'Use an existing, accessible workspace directory.');

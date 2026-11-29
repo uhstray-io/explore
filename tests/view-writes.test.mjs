@@ -30,7 +30,7 @@ async function files(dir, { age = false } = {}) {
   const found = new Map();
   for (const entry of await readdir(dir, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue;
-    const file = path.join(entry.parentPath ?? entry.path, entry.name), name = path.relative(dir, file).split(path.sep).join('/');
+    const file = path.join(entry.parentPath, entry.name), name = path.relative(dir, file).split(path.sep).join('/');
     if (age) { const past = new Date(Date.now() - 3600_000); await utimes(file, past, past); }
     found.set(name, { text: await readFile(file, 'utf8'), mtime: (await stat(file)).mtimeMs });
   }

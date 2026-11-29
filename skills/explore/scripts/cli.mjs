@@ -89,7 +89,7 @@ function inFormat(output, format, name) {
   return output.markdown;
 }
 const usage = [
-  `Explore agent bridge (Node 20+)`,
+  `Explore agent bridge (Node 22+)`,
   ``,
   `Commands:`,
   `  doctor                                 Read-only setup/reconnection diagnostics; server optional`,

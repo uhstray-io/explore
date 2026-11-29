@@ -20,7 +20,7 @@ async function snapshot(dir, skip = () => false) {
   const found = {};
   for (const entry of await readdir(dir, { withFileTypes: true, recursive: true })) {
     if (!entry.isFile()) continue;
-    const file = path.join(entry.parentPath ?? entry.path, entry.name), relative = path.relative(dir, file);
+    const file = path.join(entry.parentPath, entry.name), relative = path.relative(dir, file);
     if (skip(relative)) continue;
     found[relative] = { bytes: (await readFile(file)).toString('base64'), mtime: (await stat(file)).mtimeMs };
   }

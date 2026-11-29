@@ -23,8 +23,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        # package.json engines is ">=20": the floor, every later LTS line, and the current Active LTS (26).
-        node: [20, 22, 24, 26]
+        # package.json engines is ">=22": the floor, every later LTS line, and the current Active LTS (26).
+        node: [22, 24, 26]
     # Each check after setup runs even when an earlier one failed, so one run reports them all.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

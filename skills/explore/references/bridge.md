@@ -1,6 +1,6 @@
 # Local agent bridge
 
-All commands accept `--workspace <absolute working directory>`. A Git repository is optional. Resolve scripts from the skill directory, including when installed in another project. Requires Node 20+. The server binds only `127.0.0.1`; credentials for model providers are neither requested nor stored.
+All commands accept `--workspace <absolute working directory>`. A Git repository is optional. Resolve scripts from the skill directory, including when installed in another project. Requires Node 22+. The server binds only `127.0.0.1`; credentials for model providers are neither requested nor stored.
 
 ```text
 node scripts/server.mjs --workspace <repo> [--port 4317] [--detach]

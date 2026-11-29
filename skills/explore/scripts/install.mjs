@@ -290,7 +290,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
         uninstalled: () => [`Removed Explore ${shown(result.version)} from ${result.target}. The copy is kept at ${result.backup}.`,
           ...(hookLine ? [hookLine] : []), ...(result.stopHookProblem ? [result.stopHookProblem] : []), ...unchecked,
           "Reload your agent's skill discovery."].join('\n'),
-        installed: () => `Installed Explore ${shown(result.version)}${host ? ` for ${host}` : ''}: ${result.target}\nReload your agent's skill discovery if necessary. Requires Node.js 20+.`,
+        installed: () => `Installed Explore ${shown(result.version)}${host ? ` for ${host}` : ''}: ${result.target}\nReload your agent's skill discovery if necessary. Requires Node.js 22+.`,
         'up-to-date': () => `Already up to date: Explore ${shown(result.version)} at ${result.target}.`,
         updated: () => [`Updated Explore${host ? ` for ${host}` : ''} from ${shown(result.oldVersion)} to ${shown(result.newVersion)}: ${result.target}`,
           `The previous copy is kept at ${result.backup}.`,
