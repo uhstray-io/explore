@@ -17,7 +17,7 @@ This repository contains a portable agent skill plus its dependency-free local w
 ## Layout and checks
 
 - `scripts/store.mjs` inside the skill serializes map mutations and generates readable views.
-- `scripts/server.mjs` exposes loopback HTTP and the asset allowlist; `scripts/cli.mjs` is the agent bridge.
+- `scripts/server.mjs` exposes loopback HTTP and serves only the browser files the page loads, found by `scripts/asset-graph.mjs`; `scripts/cli.mjs` is the agent bridge.
 - `assets/` contains the live Constellation UI and shared pure graph/history helpers.
 - `references/` holds conditional agent guidance; keep `SKILL.md` concise.
 - `tests/` uses Node's built-in test runner. Run `node scripts/test.mjs`, `node scripts/check.mjs`, and `node scripts/verify-prototypes.mjs` from the repository root. `node scripts/verify.mjs` (`npm run verify`) runs all three in order and stops at the first failure. `node scripts/test.mjs merge store` runs only those test files, and any `--` flag (for example `--test-name-pattern=restart`) is passed to `node --test`. `node scripts/test.mjs --coverage` prints coverage for the repo's own code only (no `.test-output/` copies, no tests); read the branch column first, because very long lines make line coverage look better than it is. Tests make scratch folders with `tests/helpers/temp.mjs` (`testRoot`, `testDirectory(prefix)`), never `path.resolve('.test-output')`: `scripts/test.mjs` gives each run its own folder under `.test-output/tests/`, deletes it when the run passes, and keeps it (printing its path) when the run fails or `KEEP_TEST_OUTPUT=1` is set. A single file run by hand uses `.test-output/tests/adhoc`. HTTP tests need local loopback connections.

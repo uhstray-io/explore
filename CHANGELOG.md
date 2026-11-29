@@ -56,6 +56,7 @@ Added
 - `install.mjs --host claude --stop-hook` adds an opt-in Claude Code Stop hook that keeps a session working while Explore has newly queued jobs (within your listening window); it never blocks when the server is down (#444).
 
 Project
+- The server serves, and `doctor` checks, exactly the browser files the page loads, found from `index.html` and its imports instead of two hand-kept lists; `doctor` now also checks the favicon (#PRNUM).
 - The repository is licensed under MIT, with a copy of the license in the skill package (#440).
 - Tests write their scratch files to one folder per run that is removed when the run passes, and `npm test` runs them through a single script (#441).
 - The guidance benchmark is optional tooling (#382); continuous integration runs on Linux and Windows (#383); `SECURITY.md` points to private vulnerability reporting (#384).

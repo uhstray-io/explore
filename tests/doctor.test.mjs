@@ -252,17 +252,6 @@ test('the doctor checks every script and reference the skill ships, including th
   assert.deepEqual(references.filter(file => !packageFiles.includes(file)), []);
 });
 
-test('the doctor checks every module the browser app imports', async () => {
-  const assets = path.resolve('skills/explore/assets'), seen = new Set(), queue = ['app.js'];
-  while (queue.length) {
-    const file = queue.shift(); if (seen.has(file)) continue; seen.add(file);
-    // Static imports, and the dialogs loaded on first use (#229).
-    for (const [, imported] of (await readFile(path.join(assets, file), 'utf8')).matchAll(/(?:from |import\()'\.\/([\w-]+\.js)'/g)) queue.push(imported);
-  }
-  assert.ok(seen.has('glossary-dialog.js') && seen.has('merge-dialog.js'), 'dynamic imports are followed');
-  assert.deepEqual([...seen].map(file => `assets/${file}`).filter(file => !packageFiles.includes(file)), []);
-});
-
 // SEC-11 (#187): the runtime folder's own .gitignore is the only thing keeping the token out of a project that
 // does not list .explore/ itself, so a foreign one is replaced and doctor says when Git would not ignore it.
 const gitIn = (cwd, ...args) => exec('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'init.defaultBranch=main', ...args], { cwd });
