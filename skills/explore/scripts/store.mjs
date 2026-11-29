@@ -4,7 +4,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { defaultRegistry, INVESTIGATE, isInvestigation, jobTypeOf } from './job-types.mjs';
 import { applyDoneWhen } from './done-when.mjs';
 import { normalizeDoneWhen, doneWhenMax } from '../assets/done-when.js';
-import { atomicWrite, atomicJson, replaceFile, folderRefusal, removeInterruptedWrites } from './files.mjs';
+import { atomicWrite, atomicJson, replaceFile, folderRefusal, refusalText, removeInterruptedWrites } from './files.mjs';
 import { renderViews } from './views.mjs';
 import { canonical } from './merge.mjs';
 import { projectForPacket, projectForClaim, projectInstruction, promptedBy } from './project-brief.mjs';
@@ -109,7 +109,7 @@ const viewName = /^node-[a-z0-9-]+\.md$/;
 // Why a map's views could not be written, safe to show anyone: the view that failed, named by its idea, and the
 // error's code. Never the error's message, which for a file can hold its absolute path (SEC-12).
 function viewFailure(error) {
-  if (error?.refused) return `${error.view} is ${error.refused === 'link' ? 'a link to somewhere else' : 'not a folder'}, so Explore wrote no views into it; replace it with a real folder`;
+  if (error?.refused) return `${error.view} is ${refusalText(error.refused)}, so Explore wrote no views into it; replace it with a real folder`;
   const code = systemCode(error);
   if (error?.view) return `${error.view} could not be written${code}`;
   return code ? `a view could not be written${code}` : 'part of this map cannot be shown in its views';

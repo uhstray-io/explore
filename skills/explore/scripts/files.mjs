@@ -40,6 +40,8 @@ async function writeAndRename(file, contents, { sync, beforeRename, mode }) {
 // 'link' when it is a symbolic link or a Windows junction, which a collaborator can commit and Git checks out
 // as a real link: writing into it would put Explore's files wherever it points (SEC-2). 'not-folder' when
 // something else, such as a file, has its name.
+// How a refusal reads in a message, without naming any path.
+export const refusalText = refused => refused === 'link' ? 'a link to somewhere else' : 'not a folder';
 export async function folderRefusal(folder) {
   let info;
   try { info = await lstat(folder); } catch (error) { if (error.code === 'ENOENT') return null; throw error; }
