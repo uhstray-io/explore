@@ -147,6 +147,7 @@ Agent guidance and output
 
 Project
 - In this repository, `npm start` runs the isolated demo under `.test-output/` and leaves the committed maps alone; the real server on this repository's `ideas/` is `npm run start:maps` (#PR).
+- The README is down to what Explore is, requirements, trying it, installing, host support, sharing, validating and where to read more (22,965 to about 5,300 bytes); the app walkthrough, the runner and the install details moved unchanged to `docs/using-the-app.md`, `docs/runner.md` and `docs/install.md` (#PR).
 - `app.js` only wires the page together: the inspector, the poll and change queue, routing, selection, the canvas view, pointer and camera, the overview, Find an idea, ⋯ menus, Git status and the create dialog are modules that tests import instead of cutting code out of `app.js`; nothing you see changes (#469). The page's state declares every field in one sealed object, and leaving a map clears one list of them (#469).
 - `store.mjs` is split into map rules, investigation, view files, startup and settings modules, every map action (the core ones included) is a registry entry that no feature can silently replace, and the server's API is one route table; nothing you see changes, except that a merge request for an ID that is not a map is refused as "Map not found" (#462).
 - `docs/mcp-evaluation.md` compares a dependency-free MCP front end with staying CLI-only, and recommends staying CLI-only until a host test shows fewer failed deliveries (#457).
