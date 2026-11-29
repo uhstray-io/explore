@@ -1,8 +1,9 @@
-// The Project brief dialog (G2), opened from the workspace tools: choose files, ask the agent, review the draft
+// The Project brief dialog (G2), opened from Map tools: choose files, ask the agent, review the draft
 // (remove, rewrite a fact as your own statement, add one), approve it, and see when its files change. It also keeps
 // the files' last known state for the questions a fact prompted.
 import { briefFiles, projectBriefHtml, projectBriefOf, PROJECT_BRIEF } from './project-brief.js';
 import { controlKey, cssQuote } from './dialog-focus.js';
+import { openFromTools } from './dialogs.js';
 
 // `onStatus()` runs when the files' state changes, so the questions they prompted can say so.
 export function projectBriefDialog({ map, act, api, esc, toast, live, listening, onStatus = () => {} }) {
@@ -38,7 +39,7 @@ export function projectBriefDialog({ map, act, api, esc, toast, live, listening,
     return act(null, 'update-project-brief', { keep, statements: change.statements ?? base.statements.map(({ id, text }) => ({ id, text })) }).then(ok => { if (ok) done?.(); render(); return ok; });
   };
   const statementsOf = () => brief().draft.statements.map(({ id, text }) => ({ id, text }));
-  $('#project-brief-open').addEventListener('click', () => { Object.assign(state, { editing: null, editText: null, adding: null, errors: [], paths: null }); written = null; render(); dialog.showModal(); focus('#project-brief-draft', '#project-brief-approved', '#project-brief-paths'); check({ force: true }); });
+  $('#project-brief-open').addEventListener('click', () => { Object.assign(state, { editing: null, editText: null, adding: null, errors: [], paths: null }); written = null; render(); openFromTools(dialog); focus('#project-brief-draft', '#project-brief-approved', '#project-brief-paths'); check({ force: true }); });
   body.addEventListener('input', event => {
     const { id, value } = event.target;
     if (id === 'project-brief-paths') state.paths = value; else if (id === 'brief-statement') state.adding = value; else if (String(id).startsWith('brief-edit-')) state.editText = value;

@@ -209,7 +209,8 @@ test('the browser exports a file, previews an import, and saves the ready answer
   };
   io = fakeDialog({ map: () => map, act });
   try {
-    io.element('tools-dialog').open = true;
+    await io.element('answer-file-open').fire('click');
+    assert.equal(io.element('answer-file-dialog').open, true, 'Answer in a file opens its own dialog');
     await io.element('answers-export').fire('click');
     assert.equal(io.downloads[0].name, 'Field notes- offline-questions.md'); assert.equal(io.downloads[0].type, 'text/markdown');
     const text = fill(io.downloads[0].text, { 'q-aaaaaaaa': 'state: assumption\nThe lead.', 'q-later000': 'Later.', 'q-eeeeeeee': 'Sync daily.' });
@@ -218,7 +219,7 @@ test('the browser exports a file, previews an import, and saves the ready answer
     assert.equal(io.element('answers-file').clicked, 1); assert.equal(io.element('answers-file').value, '', 'the same file can be read again'); assert.equal(io.element('answers-status').textContent, '', 'an old message goes');
     map.nodes[1].questions[0].answer = 'Answered meanwhile.'; // Not ready: never sent.
     io.element('answers-file').files = [{ text: async () => text }]; await io.element('answers-file').fire('change');
-    assert.equal(io.element('answers-dialog').open, true); assert.equal(io.element('tools-dialog').open, false);
+    assert.equal(io.element('answers-dialog').open, true); assert.equal(io.element('answer-file-dialog').open, false);
     assert.match(io.element('answers-summary').textContent, /^2 answers ready to save\. 1 will not be saved\. Nothing is saved until you choose Save these answers\.$/); assert.equal(io.element('answers-save').hidden, false);
     await io.element('answers-save').fire('click');
     assert.deepEqual(calls, [['root', 'answer', { questionId: 'q-later000', answer: 'Later.' }], ['root', 'answer', { questionId: 'q-later000', answer: 'Later.' }], ['root', 'answer', { questionId: 'q-aaaaaaaa', answer: 'The lead.', answerState: 'assumption' }]],
@@ -227,10 +228,10 @@ test('the browser exports a file, previews an import, and saves the ready answer
     assert.match(io.element('answers-summary').textContent, /^Saved 1 answer\. 2 were not saved\./); assert.match(io.element('answers-body').innerHTML, /The map changed\./);
     assert.equal(io.element('answers-save').hidden, true, 'saving happens once'); assert.equal(io.element('answers-summary').focused, 1, 'focus moves to the outcome');
     io.element('answers-file').files = [{ text: async () => text.replace('map=map-1a2b3c4d', 'map=map-00000000') }]; await io.element('answers-file').fire('change');
-    assert.match(io.element('answers-status').textContent, /^Line 2: This file is for map map-00000000, not map-1a2b3c4d\. Nothing was saved\.$/, 'said in Map tools, where the user is');
+    assert.match(io.element('answers-status').textContent, /^Line 2: This file is for map map-00000000, not map-1a2b3c4d\. Nothing was saved\.$/, 'said in Answer in a file, where the user is');
     assert.equal(calls.length, 3, 'a rejected file saves nothing');
-    await io.element('tools-dialog').fire('close');
-    assert.equal(io.element('answers-status').textContent, '', 'closing Map tools clears it');
+    await io.element('answer-file-dialog').fire('close');
+    assert.equal(io.element('answers-status').textContent, '', 'closing the dialog clears it');
     for (const question of map.nodes[0].questions) if (['q-aaaaaaaa', 'q-later000'].includes(question.id)) question.answer = 'Saved.';
     io.element('answers-file').files = [{ text: async () => text }]; await io.element('answers-file').fire('change'); // Everything is answered now.
     assert.match(io.element('answers-summary').textContent, /^0 answers ready to save\. \d will not be saved\.$/, 'nothing to save promises nothing'); assert.equal(io.element('answers-save').hidden, true);

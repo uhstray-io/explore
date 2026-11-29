@@ -24,6 +24,8 @@ import { assignmentCardHtml, assignFormHtml, assignmentRequest, assignmentClick,
 import { discussionHtml, discussionRequest, discussionClick, discussionFocus, openDiscussionsFilter } from './discussions.js';
 import { branchRestorePanel } from './branch-restore.js';
 import { exportPanel } from './export-dialog.js';
+import { mapToolsLauncher } from './map-tools.js';
+import { backToTools } from './dialogs.js';
 import { createAlerts, pollDelay } from './alerts.js';
 import { createApi, launchCode } from './api.js';
 import { readPreference, writePreference, removePreference } from './preferences.js';
@@ -155,7 +157,7 @@ function renderEdges() {
 }
 function renderMap(fit = false, preserveView = false) {
   if (!state.map || gesture) return;
-  exporter.mapChanged(); glossary.mapChanged();
+  exporter.mapChanged(); glossary.mapChanged(); tools.mapChanged();
   const historic = state.historyStep !== null;
   sinceVisit.render(state.map, { historic });
   state.timeline = growthTimeline(state.historySource || state.map);
@@ -715,7 +717,7 @@ function showCreate() {
 }
 function showWelcome() {
   openVersion++; state.map = null; state.visibleMap = null; state.selected = null; state.historyStep = null; state.historySource = null; state.filter = null; state.versionPreview = null; state.versionChoice = null; state.versions = null; state.versionsOpen = false; state.reviewing = null; state.restartPreview = null; removePreference('explore-map'); navigation(false);
-  $('#welcome').classList.remove('hidden'); $('#workspace').classList.add('hidden'); $('#map-title').textContent = 'A place to think'; renderRail();
+  $('#welcome').classList.remove('hidden'); $('#workspace').classList.add('hidden'); $('#map-title').textContent = 'A place to think'; renderRail(); tools.render();
 }
 $('.brand').addEventListener('click', event => { event.preventDefault(); showWelcome(); location.hash = ''; });
 $('#create-guidance-fields').innerHTML = goalFieldsHtml({ esc, prefix: 'create' });
@@ -740,7 +742,8 @@ const glossary = glossaryDialog({ act, map: () => state.map, esc, toast });
 const jot = jotField({ $, act, esc, toast, map: () => state.visibleMap, selected: () => state.selected, live: () => state.historyStep === null }); // Jot a direction (#371).
 answersDialog({ map: () => state.map, live: () => state.historyStep === null, act, esc, download }); // Answer in a file (K11).
 const review = reviewDialog({ map: () => state.visibleMap, act, api, esc, toast, live: () => state.historyStep === null, listening: agentListening, select: focusNode, exploreAsDirection }); // Review my answers (#354).
-$('#show-tools').addEventListener('click', () => { if (state.map) { $('#tools-dialog').showModal(); exporter.render(); } });
+const tools = mapToolsLauncher({ $, map: () => state.visibleMap }); // Map tools (#351): grouped rows, each opening its own dialog.
+$('#show-tools').addEventListener('click', () => { if (state.map) { tools.render(); $('#tools-dialog').showModal(); } });
 const merge = mergeDialog({ api, esc, toast, onMerged: map => { refresh(); openMap(map.id); } }); // Resolving a Git conflict in a map (H4).
 const projectBrief = projectBriefDialog({ map: () => state.visibleMap, act, api, esc, toast, live: () => state.historyStep === null, listening: agentListening, onStatus: () => renderDetail() }); // Project brief (G2).
 const handoff = handoffDialog({ map: () => state.visibleMap, act, api, esc, toast, live: () => state.historyStep === null, listening: agentListening, download }); // Implementation handoff (F4).
@@ -795,6 +798,7 @@ $('#open-example').addEventListener('click', async event => {
 });
 document.addEventListener('click', async event => {
   if (suppressClick) { suppressClick = false; return; }
+  if (backToTools(event)) return;
   const map = event.target.closest('[data-map]'); if (map) return openMap(map.dataset.map);
   if (!event.target.closest('#node-finder')) $('#node-results').hidden = true;
   if (nextQuestion.click(event)) return;

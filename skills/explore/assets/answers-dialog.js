@@ -1,8 +1,9 @@
 import { answerFileMarkdown, parseAnswerFile, answerPreview, applyAnswers } from './answer-file.js';
 import { answerStateLabels, answerMax } from './questions.js';
 import { downloadName } from './workspace-view.js';
+import { openFromTools } from './dialogs.js';
 
-// Answer in a file (K11), from Map tools. Export open questions downloads the file; Import answers reads one, shows
+// Answer in a file (K11), its own dialog opened from Map tools. Export open questions downloads the file; Import answers reads one, shows
 // what each answer would do, and Save these answers saves the ready ones one at a time (applyAnswers), so each branch
 // continues exactly as if answered here. A failure never undoes earlier saves; the list says what happened.
 export const answerFilename = map => downloadName(map.title, '-questions.md');
@@ -25,7 +26,9 @@ export function answersDialog({ map, live, act, esc, download }) {
   const $ = selector => document.querySelector(selector), dialog = $('#answers-dialog'), body = $('#answers-body'), summary = $('#answers-summary'), save = $('#answers-save'), picker = $('#answers-file'), status = $('#answers-status');
   const count = n => `${n} ${n === 1 ? 'answer' : 'answers'}`;
   let preview = [];
-  $('#tools-dialog').addEventListener('close', () => { status.textContent = ''; });
+  const tool = $('#answer-file-dialog');
+  $('#answer-file-open').addEventListener('click', () => { status.textContent = ''; openFromTools(tool); });
+  tool.addEventListener('close', () => { status.textContent = ''; });
   $('#answers-export').addEventListener('click', () => {
     const current = map(); if (!current) return;
     download(answerFileMarkdown(current), 'text/markdown', answerFilename(current)); status.textContent = '';
@@ -43,7 +46,7 @@ export function answersDialog({ map, live, act, esc, download }) {
       : `${count(ready)} ready to save.${ready < preview.length ? ` ${preview.length - ready} will not be saved.` : ''}${ready ? ' Nothing is saved until you choose Save these answers.' : ''}`;
     body.innerHTML = preview.length ? answerPreviewHtml(preview, { esc }) : '';
     save.hidden = !ready; save.disabled = false;
-    $('#tools-dialog').close(); if (!dialog.open) dialog.showModal();
+    tool.close(); if (!dialog.open) dialog.showModal();
   });
   save.addEventListener('click', async () => {
     save.disabled = true;

@@ -1,8 +1,9 @@
 import { exportAs } from './export-formats.js';
 import { downloadName } from './workspace-view.js';
 import { viewerPicker } from './viewer-picker.js';
+import { openFromTools } from './dialogs.js';
 
-// Export in Map tools (I2, I3, I4): the complete map as JSON to import again, a diagram or printable page of the whole
+// The Export dialog, opened from Map tools (I2, I3, I4): the complete map as JSON to import again, a diagram or printable page of the whole
 // map or the selected idea's branch, or a read-only viewer of chosen ideas. Diagrams are made here from the live map,
 // never from a growth-history step; the viewer is made by the server from the saved map, after a preview.
 // `positions()` is the live map's layout when the page has it, or null to lay the map out here.
@@ -33,6 +34,7 @@ export function exportPanel({ api, map, selected, positions, download }) {
     $('#export-branch-label').textContent = idea ? `“${idea.title}” and everything below it` : 'One branch: select an idea first';
     save.disabled = !current.ready(); status.textContent = '';
   }
+  $('#export-open').addEventListener('click', () => { render(); openFromTools($('#export-dialog')); format.focus(); });
   format.addEventListener('change', render);
   save.addEventListener('click', async () => {
     const open = map(); if (!open) return;
