@@ -43,7 +43,7 @@ import { outlinePanel } from './outline.js';
 import { foldsPanel, foldMenuItems, hiddenLabel } from './folds.js';
 import { nextQuestionPanel } from './next-question.js';
 import { answerStates, answerStateLabels, isOpen, isBlocking, canContinue, isSavedForLater, effectiveAnswerState, certaintyText, answeredSince, importanceLabel } from './questions.js';
-import { mapOverview, ideaMatches, visibleSelection, starterIdeas, openMapChange, unreadableLabel, outsideChangeNote, optionsHtml, questionMenuHtml, menuFocusIndex, questionSequence, reviewQueue, reviewStepHtml, importanceHtml, nodeMenuHtml, nodeReference, parseNodeReference, nodeAddress, parseAddress, missingMapMessage, missingIdeaMessage, earlierExplanationHtml, gitStatusLabel, gitStatusDetail, gitCheckDelay, questionResearchHtml, connectionsHtml, linkEditorHtml, runNoteHtml, isInvestigationJob } from './workspace-view.js';
+import { mapOverview, ideaSearch, visibleSelection, starterIdeas, openMapChange, unreadableLabel, outsideChangeNote, optionsHtml, questionMenuHtml, menuFocusIndex, questionSequence, reviewQueue, reviewStepHtml, importanceHtml, nodeMenuHtml, nodeReference, parseNodeReference, nodeAddress, parseAddress, missingMapMessage, missingIdeaMessage, earlierExplanationHtml, gitStatusLabel, gitStatusDetail, gitCheckDelay, questionResearchHtml, connectionsHtml, linkEditorHtml, runNoteHtml, isInvestigationJob } from './workspace-view.js';
 const $ = selector => document.querySelector(selector);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const state = { map: null, visibleMap: null, maps: [], selected: null, bridge: {}, scale: 1, x: 0, y: 0, positions: {}, drafts: {}, prefilled: {}, editors: {}, refreshing: null, heldToasts: null, filter: null, historyStep: null, historySource: null, doneWhenEditing: null, whatIf: null, mutations: 0, outsideSeen: {}, helpSeen: readSeenHelp() };
@@ -296,8 +296,8 @@ function searchNodes() {
     $('#node-results').innerHTML = `<p role="status">A link to an idea</p><button type="button" data-open-reference="${esc(`${reference.mapId}/${reference.nodeId}`)}"><strong>Open referenced idea</strong></button>`;
     $('#node-results').hidden = false; return;
   }
-  const matches = ideaMatches(state.visibleMap.nodes, $('#find-node').value);
-  $('#node-results').innerHTML = `<p role="status">${matches.length ? `${matches.length} ${matches.length === 1 ? 'idea' : 'ideas'}${matches.length > 12 ? ' · showing 12, type more to narrow' : ''}` : 'No matching ideas'}</p>` + matches.slice(0, 12).map(node => `<button type="button" data-focus-node="${esc(node.id)}"><strong>${esc(node.title)}</strong><small>${esc(presentation(node).label)}${state.view.shown.has(node.id) ? '' : ' · In a hidden branch'}</small></button>`).join('');
+  const matches = ideaSearch(state.visibleMap.nodes, $('#find-node').value); // Title first; other fields say which matched (UX-12).
+  $('#node-results').innerHTML = `<p role="status">${matches.length ? `${matches.length} ${matches.length === 1 ? 'idea' : 'ideas'}${matches.length > 12 ? ' · showing 12, type more to narrow' : ''}` : 'No matching ideas'}</p>` + matches.slice(0, 12).map(({ node, field }) => `<button type="button" data-focus-node="${esc(node.id)}"><strong>${esc(node.title)}</strong><small>${esc(presentation(node).label)}${field === 'title' ? '' : ` · ${esc(field)}`}${state.view.shown.has(node.id) ? '' : ' · In a hidden branch'}</small></button>`).join('');
   $('#node-results').hidden = false;
   if (focusedIdea) ([...$('#node-results').querySelectorAll('[data-focus-node]')].find(button => button.dataset.focusNode === focusedIdea) || $('#find-node')).focus({ preventScroll: true });
 }
