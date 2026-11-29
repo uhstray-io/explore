@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { compareVersions } from '../skills/explore/scripts/package-version.mjs';
-import { versionProblems, versionBumpProblems } from '../scripts/version-check.mjs';
+import { versionProblems, versionBumpProblems, changedFiles } from '../scripts/version-check.mjs';
 import { testDirectory } from './helpers/temp.mjs';
 
 // Versions and safe updates (J4, #46). Every fixture lives under .test-output.
@@ -59,6 +59,21 @@ test('a change to the skill package must raise the version; a change outside it 
   assert.match(versionBumpProblems({ changedFiles: skillChange, baseVersion: '0.3.0', headVersion: 'next' }).join(), /must look like 1\.2\.3/);
   const many = Array.from({ length: 7 }, (_, i) => `skills/explore/assets/file-${i}.js`);
   assert.match(versionBumpProblems({ changedFiles: many, baseVersion: '0.3.0', headVersion: '0.3.0' }).join(), /file-4\.js and 2 more\)/);
+});
+
+test('a file moved out of the skill package counts as a change to it (#329)', async () => {
+  const dir = await testDirectory('version-bump-');
+  const git = (...args) => exec('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'init.defaultBranch=main', ...args], { cwd: dir });
+  await git('init', '-q');
+  await mkdir(path.join(dir, 'skills/explore/scripts'), { recursive: true }); await mkdir(path.join(dir, 'scripts'));
+  const body = Array.from({ length: 20 }, (_, i) => `export const line${i} = ${i};`).join('\n');
+  await writeFile(path.join(dir, 'skills/explore/scripts/helper.mjs'), body);
+  await git('add', '.'); await git('commit', '-q', '-m', 'base');
+  await git('mv', 'skills/explore/scripts/helper.mjs', 'scripts/helper.mjs'); await git('commit', '-q', '-m', 'move');
+  const { files } = changedFiles('HEAD~1', dir);
+  assert.deepEqual(files.sort(), ['scripts/helper.mjs', 'skills/explore/scripts/helper.mjs'], 'both sides of the rename');
+  assert.equal(versionBumpProblems({ changedFiles: files, baseVersion: '0.3.0', headVersion: '0.3.0' }).length, 1);
+  assert.match(changedFiles('no-such-ref', dir).error, /no-such-ref/);
 });
 
 test('installing over a copy still refuses without --update, names both versions and changes nothing', async () => {
