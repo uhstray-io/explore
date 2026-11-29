@@ -35,6 +35,7 @@ import { questionFeedback } from './question-actions.mjs';
 import { checkAgainstMap, existingChild } from './result-checks.mjs';
 import { sourceList, rejectUnknownFields } from './fields.mjs';
 import { reuseKey, contentKey } from './reuse.mjs';
+import { resultLimits, investigationResultFormat } from './result-format.mjs';
 import { retireRemovedWork } from './retired-work.mjs';
 import { untrustedUse, trustFields, trustOrdered, investigationReason, typedReason } from './packet-trust.mjs';
 import { signature, signatureMatches, nearbyBrief, certaintyFields, ownFindings, sentAnswers } from './neighbourhood.mjs';
@@ -77,7 +78,7 @@ export const searchPrivacy = 'Keep names, private figures and personal details o
 function investigationInstruction(node, packet, feedback, ranked = { required: [], candidates: [] }) {
   const { selected } = packet, questions = selected.questions;
   const contextAnswers = [...ranked.required, ...ranked.candidates].flatMap(({ node: n }) => sentAnswers(n));
-  const clauses = ['Explore only the selected branch. Separate evidence from inference. Ask focused questions only when needed. New directions are suggestions, never activated jobs. Return a structured result through the CLI.'];
+  const clauses = ['Explore only the selected branch. Separate evidence from inference. Ask focused questions only when needed. New directions are suggestions, never activated jobs. Return a result in resultFormat through the CLI.'];
   if (questions.some(q => q.answer) || contextAnswers.length) clauses.push('Build on Decided answers, treat Tentative ones as provisional and check Assumptions when they matter.');
   if (questions.some(q => q.supersededAt) || contextAnswers.some(q => q.supersededAt)) clauses.push('Answers marked supersededAt were given for an earlier premise; recheck whether they still apply.');
   if (questions.some(q => q.deferred)) clauses.push('Questions marked deferred are saved for later: work without them and leave them for the user, and do not ask them again.');
@@ -707,7 +708,7 @@ export class Store {
     // The path to this idea, then ranked context admitted within the budget (C13).
     const ranked = rankContext(map, node), entry = ({ node: n, reasons }) => ({ ...nearbyBrief(n), reasons, ...scenarioTag(map, n) });
     // Explore's own fields lead (AGENT-25): the type and instruction, then the notice naming the fields that hold map text.
-    const packet = { jobType: INVESTIGATE, instruction: '',
+    const packet = { jobType: INVESTIGATE, instruction: '', resultFormat: investigationResultFormat,
       dataNotice: '', untrusted: [], mapId: map.id, mapTitle: map.title, mapRevision: map.revision, jobId: job.id, claimKey,
       reason: investigationReason(map, node), ...goalForPacket(map), ...project, ...scenarioForPacket(map, node), ...glossaryForPacket(map, node), selected, context: [], omittedContext: 0, questionFeedback: [], omittedFeedback: feedback.omitted,
       retrieval: 'Use CLI read --map MAP --node NODE --section questions|sources|premise|findings|options|limitations|claims|assumptions|notes [--query TEXT or --question ID]. Pages return nextOffset and revision; pass both on continuation. Prefer excerpts over whole Markdown files.' };
@@ -853,16 +854,16 @@ export class Store {
       return fine(...items) ? items : broken;
     };
     const fields = {
-      summary: part('summary', () => text(result.summary, 'Summary', 800)), body: part('body', () => text(result.body, 'Findings', 24000)),
-      questions: list('questions', 'Questions', 5, (q, fail) => ({ id: id('q'), ...normalizeQuestion(q, fail), ...promptedBy(map, q?.factIds, message => fail(message, 'factIds')), answer: null })),
-      suggestions: list('suggestions', 'Suggestions', 8, (s, fail) => {
+      summary: part('summary', () => text(result.summary, 'Summary', resultLimits.summary)), body: part('body', () => text(result.body, 'Findings', resultLimits.body)),
+      questions: list('questions', 'Questions', resultLimits.questions, (q, fail) => ({ id: id('q'), ...normalizeQuestion(q, fail), ...promptedBy(map, q?.factIds, message => fail(message, 'factIds')), answer: null })),
+      suggestions: list('suggestions', 'Suggestions', resultLimits.suggestions, (s, fail) => {
         object(s, 'Suggestion');
         const kind = nodeKinds.has(s.kind) ? s.kind : 'research';
-        return { title: text(s.title, 'Suggestion title', 100), body: text(s.body || s.summary, 'Suggestion detail', 4000), kind, ...(kind === 'hypothesis' ? { test: hypothesisTest(s.test, message => fail(message, 'test')) } : {}) };
+        return { title: text(s.title, 'Suggestion title', resultLimits.suggestionTitle), body: text(s.body || s.summary, 'Suggestion detail', resultLimits.suggestionBody), kind, ...(kind === 'hypothesis' ? { test: hypothesisTest(s.test, message => fail(message, 'test')) } : {}) };
       }),
       sources: part('sources', fail => sourceList(result.sources, fail)),
       topicProfile: part('topicProfile', () => validTopicProfile(result.topicProfile)),
-      links: list('links', 'Links', 12, e => {
+      links: list('links', 'Links', resultLimits.links, e => {
         object(e, 'Relationship');
         const exists = map.nodes.some(n => n.id === e.to);
         need(semanticRelations.has(e.type) && (exists || onceExisted(map, e.to)) && e.to !== node.id, 'Invalid relationship.');

@@ -40,17 +40,18 @@ export function highestImportance(questions) { return importanceLevels[Math.min(
 // A rank always comes with its reason. A gloss explains, in plain words, a term the user may not know (#364).
 // `fail(message)` must throw, as in normalizeComparison.
 export const glossMax = 300;
+export const questionTextMax = 1600, whyMax = 600;
 // `fail(message, field)` also names the field that broke, for callers that report it (AGENT-4).
 export function normalizeQuestion(value, fail) {
   const asked = typeof value === 'string' ? { text: value } : value;
   if (!asked || typeof asked !== 'object' || Array.isArray(asked)) fail('A question must be text or { text, importance, why, gloss }.');
   const text = typeof asked.text === 'string' ? asked.text.trim() : '';
   if (!text) fail('A question needs its text.', 'text');
-  if (text.length > 1600) fail('A question must be at most 1,600 characters.', 'text');
+  if (text.length > questionTextMax) fail(`A question must be at most ${questionTextMax.toLocaleString('en')} characters.`, 'text');
   const question = { text };
   if (asked.why != null) {
     if (typeof asked.why !== 'string' || !asked.why.trim()) fail("A question's why must be text.", 'why');
-    if (asked.why.trim().length > 600) fail("A question's why must be at most 600 characters.", 'why');
+    if (asked.why.trim().length > whyMax) fail(`A question's why must be at most ${whyMax} characters.`, 'why');
     question.why = asked.why.trim();
   }
   if (asked.importance != null) {

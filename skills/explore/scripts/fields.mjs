@@ -64,19 +64,20 @@ export function safeUrl(value, fail) {
   if (protocol !== 'https:' && protocol !== 'http:') fail('Source URL must be a valid HTTP or HTTPS URL.');
   return url;
 }
+export const maxSources = 20, sourceTitleMax = 200, sourceNoteMax = 1500;
 // Up to 20 sources the agent read, each with the claim it supports or challenges. An optional `stance` (K10) says
 // whether the source supports the finding, challenges it or gives context (stanceWords). Left out, null or empty is
 // none, stored as nothing, as for other optional fields; any other value rejects the result. `stance` false ignores
 // it: Help me answer research has no finding for a source to support.
 export function sourceList(value, fail, { at = new Date().toISOString(), stance: keepStance = true } = {}) {
   if (value === undefined) return [];
-  if (!Array.isArray(value) || value.length > 20) fail('Sources must be an array of at most 20 items.');
+  if (!Array.isArray(value) || value.length > maxSources) fail(`Sources must be an array of at most ${maxSources} items.`);
   // `fail` is also told which item and field broke, for callers that report it (AGENT-4); others ignore it.
   return value.map((s, i) => {
     const failAt = field => message => fail(message, `[${i}]${field ? `.${field}` : ''}`);
     if (!s || typeof s !== 'object' || Array.isArray(s)) failAt('')('Source must be an object.');
     const given = keepStance && s.stance !== undefined && s.stance !== null && s.stance !== '';
     if (given && !stanceOf(s)) failAt('stance')('A source stance must be supports, challenges or context.');
-    return { title: textField(s.title, 'Source title', 200, failAt('title')), url: safeUrl(s.url, failAt('url')), note: textField(s.note, 'Evidence note', 1500, failAt('note')), ...(given ? { stance: s.stance } : {}), retrievedAt: at };
+    return { title: textField(s.title, 'Source title', sourceTitleMax, failAt('title')), url: safeUrl(s.url, failAt('url')), note: textField(s.note, 'Evidence note', sourceNoteMax, failAt('note')), ...(given ? { stance: s.stance } : {}), retrievedAt: at };
   });
 }
