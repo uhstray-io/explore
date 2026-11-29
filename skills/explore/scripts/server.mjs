@@ -21,7 +21,7 @@ import { searchMaps } from './search.mjs';
 import { listedMaps } from '../assets/rail.js';
 import { createStorage } from './storage.mjs';
 import { packageVersion } from './package-version.mjs';
-import { ensureRuntime, inspectLock, lockIsFree } from './server-lock.mjs';
+import { ensureRuntime, inspectLock, lockIsFree, privateFileMode } from './server-lock.mjs';
 import { briefWithStatus, BriefProblem } from './project-brief.mjs';
 import { previewMerge, applyMerge } from './merge-flow.mjs';
 
@@ -31,14 +31,14 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
   const runtime = await ensureRuntime(workspace);
   const lockPath = path.join(runtime, 'server.lock');
   let lock;
-  try { lock = await open(lockPath, 'wx'); }
+  try { lock = await open(lockPath, 'wx', privateFileMode); }
   catch (error) {
     if (error.code !== 'EEXIST') throw error;
     const existing = await inspectLock(workspace);
     if (existing.state === 'invalid') throw new Error('Invalid server lock. Inspect .explore/server.lock before starting another server.');
     if (!lockIsFree(existing)) throw new Error('A server already owns this workspace. Use the existing URL shown by the CLI status command.');
     await unlink(lockPath).catch(() => {}); // The recorded process is gone, or its PID now belongs to another program.
-    lock = await open(lockPath, 'wx');
+    lock = await open(lockPath, 'wx', privateFileMode);
   }
   await lock.writeFile(JSON.stringify({ pid: process.pid })); await lock.close();
   const connectionPath = path.join(runtime, 'connection.json');
@@ -192,7 +192,7 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
   try {
     await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve); });
     address = `http://127.0.0.1:${server.address().port}`;
-    await atomicJson(connectionPath, { address, token, pid: process.pid, workspace, dataDirectory: store.directory, version });
+    await atomicJson(connectionPath, { address, token, pid: process.pid, workspace, dataDirectory: store.directory, version }, { mode: privateFileMode });
   } catch (error) { server.close(); await unlink(lockPath); throw error; }
   async function close() {
     if (closing) return; closing = true;
