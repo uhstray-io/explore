@@ -29,7 +29,8 @@ test('HTTP workspace runs the complete queue/question/result/restart loop', asyn
     map = await request(`/maps/${map.id}/action`, { expectedRevision: map.revision, nodeId: map.rootId, type: 'position', x: -48.5, y: 212 });
     const publicState = await request(`/maps/${map.id}`); assert.equal(publicState.jobs[0].claimKey, undefined); assert.equal(publicState.jobs[0].claimHash, undefined);
     map = await request(`/maps/${map.id}/result`, { jobId: first.jobId, claimKey: first.claimKey, result: { summary: 'We need to understand the audience.', body: 'The target users shape recipe organization.', questions: ['Who is this for?'], suggestions: [{ title: 'Import recipes', body: 'Explore where existing recipes live.' }] } });
-    assert.equal(map.nodes[1].status, 'suggested');
+    assert.equal(map.nodes[1].status, 'suggested'); assert.equal(map.jobs[0].resultSha256, undefined);
+    assert.equal((await request(`/maps/${map.id}`)).jobs[0].resultSha256, undefined);
     assert.equal(map.jobs[0].stale, false, 'moving a node must not invalidate the running investigation');
     map = await request(`/maps/${map.id}/action`, { expectedRevision: map.revision, nodeId: map.rootId, type: 'answer', questionId: map.nodes[0].questions[0].id, answer: 'My family.' });
     const next = await request('/next?worker=integration'); assert.equal(next.selected.questions[0].answer, 'My family.');

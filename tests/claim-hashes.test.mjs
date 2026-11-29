@@ -39,6 +39,37 @@ test('retrying a delivered result is idempotent, even from a new Store', async (
   assert.equal(again.nodes.length, 2);
 });
 
+// AGENT-3: a completed job says so when it gets a different result, instead of replying as if it were saved.
+test('a completed job repeats its reply for the same result and refuses a different one', async () => {
+  const { store, map } = await fixture();
+  const packet = await store.claim('agent', map.id);
+  const a = { ...result, questions: ['Offline for days?'] }, b = { ...result, questions: ['One?', 'Two?', 'Three?', 'Four?'] };
+  const first = await store.deliver(map.id, packet.jobId, packet.claimKey, a);
+  assert.equal(first.repeat, undefined);
+  const fileBefore = await readFile(store.file(map.id), 'utf8');
+  assert.equal(JSON.parse(fileBefore).jobs[0].resultSha256, sha256(JSON.stringify({ body: result.body, questions: a.questions, summary: result.summary })), 'the raw result, keys sorted');
+  // The same result with its keys in another order is the same result.
+  const repeated = await new Store(store.directory).deliver(map.id, packet.jobId, packet.claimKey, { questions: a.questions, body: a.body, summary: a.summary });
+  assert.equal(repeated.repeat, true); assert.equal(repeated.map.revision, first.map.revision); assert.deepEqual(repeated.warnings, first.warnings);
+  await assert.rejects(store.deliver(map.id, packet.jobId, packet.claimKey, b), error => error.status === 409 && error.code === 'already-completed'
+    && /already completed with a different result; this one was not saved\. The saved result stays; for new scope, propose a child\.$/.test(error.message));
+  assert.equal(await readFile(store.file(map.id), 'utf8'), fileBefore, 'nothing saved');
+  const after = await store.get(map.id);
+  assert.equal(after.revision, first.map.revision); assert.deepEqual(after.nodes[0].questions.map(q => q.text), a.questions);
+  // A claim that does not hold is still refused first.
+  await assert.rejects(store.deliver(map.id, packet.jobId, 'not-the-key', b), error => error.status === 409 && error.code !== 'already-completed');
+});
+
+test('a job completed before results were hashed keeps the old reply to any retry', async () => {
+  const { store, map } = await fixture();
+  const packet = await store.claim('agent', map.id);
+  await store.complete(map.id, packet.jobId, packet.claimKey, result);
+  const file = store.file(map.id), legacy = JSON.parse(await readFile(file, 'utf8'));
+  delete legacy.jobs[0].resultSha256; await writeFile(file, JSON.stringify(legacy, null, 2) + '\n');
+  const reply = await new Store(store.directory).deliver(map.id, packet.jobId, packet.claimKey, { summary: 'Other.', body: 'Other.' });
+  assert.equal(reply.repeat, undefined); assert.equal(reply.map.revision, legacy.revision);
+});
+
 test('a failure needs the key too', async () => {
   const { store, map } = await fixture();
   const packet = await store.claim('agent', map.id);

@@ -23,7 +23,8 @@ try {
   const packet = await app.store.claim('browser-fixture', map.id);
   map = await app.store.complete(map.id, packet.jobId, packet.claimKey, {
     summary: 'The sharing boundary needs a decision.', body: 'Fixture analysis: privacy affects backup and sharing.',
-    questions: ['Which observations may leave a device?'],
+    // Two questions, so answering shows the second at once (one question at a time, B10).
+    questions: ['Which observations may leave a device?', 'Who reviews an export before it leaves?'],
     suggestions: [{ title: 'Lost-device recovery', body: 'Determine acceptable loss.', kind: 'risk' }, { title: 'A small pilot', body: 'Try manual export with two volunteers.', kind: 'research' }],
   });
   const rootId = map.rootId, childId = map.nodes[1].id;
@@ -100,9 +101,10 @@ try {
       if (route.request().method() === 'POST' && route.request().postDataJSON().type === type) { seen(); await gate; }
       await route.continue();
     };
-    const pattern = `**/api/maps/${map.id}/action`;
-    await page.route(pattern, handler);
-    return { started, release, remove: () => page.unroute(pattern, handler) };
+    await page.route(`**/api/maps/${map.id}/action`, handler);
+    // Let held requests finish before unrouting, so a failed check reports its own error instead of "Route is already handled".
+    const remove = async () => { release(); await page.unrouteAll({ behavior: 'wait' }); };
+    return { started, release, remove };
   };
   await check('a slow direction save preserves text entered for the next direction', async () => {
     await page.locator('details[data-editor="suggest"] summary').click();
@@ -110,7 +112,7 @@ try {
     await page.locator('#branch-body').fill('First context');
     const pending = await holdAction('suggest');
     try {
-      await page.getByRole('button', { name: 'Add suggested branch', exact: true }).click(); await pending.started;
+      await page.locator('#suggest-form button[type="submit"]').click(); await pending.started;
       await page.locator('#branch-title').fill('Next unsaved direction');
       await page.locator('#branch-body').fill('Keep this newer draft');
       const savedResponse = page.waitForResponse(response => response.url().endsWith(`/api/maps/${map.id}/action`) && response.request().postDataJSON()?.type === 'suggest');
@@ -119,7 +121,7 @@ try {
       assert.equal(await page.locator('#branch-body').inputValue(), 'Keep this newer draft');
       assert.equal((await current()).nodes.filter(node => node.title === 'First saved direction').length, 1);
       assert.equal((await current()).nodes.filter(node => node.title === 'Next unsaved direction').length, 0);
-    } finally { pending.release(); await pending.remove(); }
+    } finally { await pending.remove(); }
   });
   await check('polling preserves keyboard focus on form buttons and disclosures', async () => {
     for (const selector of ['#suggest-form button', 'details[data-editor="revise"] summary']) {
@@ -129,16 +131,32 @@ try {
       assert.equal(await page.locator(selector).evaluate(element => document.activeElement === element), true);
     }
   });
-  await check('user answer queues continuation while suggestions remain inactive', async () => {
+  await check('user answers show the next question at once and queue continuation while suggestions remain inactive', async () => {
+    const [first, second] = (await current()).nodes[0].questions;
+    const save = '#detail form[data-question] button[type="submit"]';
+    assert.equal(await page.locator('#detail .question-counter').innerText(), 'Question 1 of 2');
     const pending = await holdAction('answer');
     try {
-      await page.getByRole('button', { name: 'Save answer & continue' }).click(); await pending.started;
-      assert.equal(await page.locator('textarea[name="answer"]').evaluate(element => element.readOnly), true, 'submitted answers cannot accumulate unsavable changes');
-    } finally { pending.release(); }
+      await page.locator(save).click(); await pending.started;
+      // While the save is held, the next question is already on screen, empty and focused.
+      await page.locator(`#detail form[data-question="${second.id}"]`).waitFor();
+      assert.equal(await page.locator('#detail form[data-question]').count(), 1);
+      assert.equal(await page.locator('#detail .question-counter').innerText(), 'Question 2 of 2');
+      assert.equal(await page.locator('textarea[name="answer"]').inputValue(), '');
+      assert.equal(await page.locator('textarea[name="answer"]').evaluate(element => document.activeElement === element), true);
+      await page.locator('textarea[name="answer"]').fill('The field lead reviews each export.'); // Typed before the first save returns.
+      const savedResponse = page.waitForResponse(response => response.url().endsWith(`/api/maps/${map.id}/action`) && response.request().postDataJSON()?.questionId === first.id);
+      pending.release(); await savedResponse; await page.waitForTimeout(50);
+      assert.equal(await page.locator('textarea[name="answer"]').inputValue(), 'The field lead reviews each export.', 'the first save must not wipe the next answer');
+      assert.equal(await page.locator('textarea[name="answer"]').evaluate(element => document.activeElement === element), true);
+    } finally { await pending.remove(); }
+    assert.equal((await current()).nodes[0].questions[0].answer, 'Only explicit exports may leave the device.');
+    await page.locator(save).click();
     await page.locator('#detail .status-label').filter({ hasText: 'Queued' }).waitFor();
-    await pending.remove();
+    await page.locator('#detail .state-note').filter({ hasText: 'all for now' }).waitFor(); // The batch is complete.
+    assert.equal(await page.locator('#detail form[data-question]').count(), 0);
     const saved = await current();
-    assert.equal(saved.nodes[0].questions[0].answer, 'Only explicit exports may leave the device.');
+    assert.deepEqual(saved.nodes[0].questions.map(q => q.answer), ['Only explicit exports may leave the device.', 'The field lead reviews each export.']);
     assert.equal(saved.nodes.find(node => node.id === childId).status, 'suggested');
   });
   await check('drag and keyboard positioning retain connections and survive reload', async () => {
@@ -159,8 +177,11 @@ try {
   // UX-6 (#235): a restart makes a new token; the open tab reads the session again and carries on, no reload.
   await check('an open tab reconnects after the server restarts on the same port', async () => {
     const port = Number(new URL(app.address).port), seen = errors.length;
+    // Within one poll (2.5 s), the refused poll reads the session again and the label recovers.
+    const reread = page.waitForResponse(response => response.url().endsWith('/api/session'), { timeout: 2500 + 1000 });
     await app.close(); app = await startServer({ workspace, port });
-    await page.waitForFunction(() => ['Connect your agent', 'Agent is listening'].includes(document.querySelector('#bridge-status span').textContent), null, { timeout: 2500 + 1000 });
+    await reread;
+    await page.waitForFunction(() => ['Connect your agent', 'Agent is listening'].includes(document.querySelector('#bridge-status span').textContent), null, { timeout: 1000 });
     const node = page.locator(`[data-node="${rootId}"]`), x = await node.evaluate(element => parseFloat(element.style.left));
     await node.focus(); await node.press('Alt+ArrowRight');
     await page.waitForFunction(({ id, x }) => parseFloat(document.querySelector(`[data-node="${id}"]`).style.left) === x, { id: rootId, x: x + 24 });
@@ -168,20 +189,20 @@ try {
     // The browser logs the refused poll (401), and any poll made while the server was down.
     errors.splice(seen, Infinity, ...errors.slice(seen).filter(message => !/Failed to load resource|ERR_CONNECTION_REFUSED/.test(message)));
   });
-  await check('completed findings remain complete and changed premises start inactive', async () => {
+  await check('completed findings remain complete and a chosen changed premise starts beside them', async () => {
     const continuation = await app.store.claim('browser-fixture', map.id);
     assert.equal(continuation.selected.id, rootId);
     const complete = await app.store.complete(map.id, continuation.jobId, continuation.claimKey, { summary: 'Test a device-only pilot with deliberate exports.', body: 'Illustrative completion based on the recorded sharing preference.' });
     await waitRevision(complete.revision);
     assert.equal(await page.locator('#detail [data-explore]').count(), 0);
-    await page.getByRole('button', { name: 'Accept finding', exact: true }).click();
+    await page.locator(`#detail [data-accept="${rootId}"]`).click();
     await page.locator('#detail .status-label').filter({ hasText: 'accepted' }).waitFor();
     await page.locator('details[data-editor="revise"] summary').click();
     await page.locator('#revised-body').fill('What if field observations must be shared with a second team?');
-    await page.getByRole('button', { name: 'Add changed-premise branch', exact: true }).click();
+    await page.locator('#revise-form button[type="submit"]').click();
     await page.locator('#detail .state-note.warning').waitFor();
     const saved = await current(), fork = saved.nodes.find(node => node.revises === rootId);
-    assert.equal(fork.status, 'suggested');
+    assert.equal(fork.status, 'queued', 'choosing to explore a changed premise is the go-ahead (B8)');
     assert.equal(saved.nodes[0].status, 'explored'); assert.equal(saved.nodes[0].stale, true);
     assert.equal(saved.nodes[0].questions[0].answer, 'Only explicit exports may leave the device.');
     assert.equal(await page.locator('#detail [data-explore]').count(), 0);
@@ -201,16 +222,20 @@ try {
   });
   await check('new-map examples create one queued root', async () => {
     await page.locator('#maps-toggle').click(); await page.locator('#new-map').click();
-    await page.getByRole('button', { name: 'Personal decision', exact: true }).click();
+    await page.locator('[data-example="decision"]').click();
     assert.ok((await page.locator('#idea').inputValue()).length > 30);
-    await page.getByRole('button', { name: 'Create exploration', exact: true }).click();
+    await page.locator('#create-form button[type="submit"]').click();
     await page.waitForFunction(id => location.hash !== `#${id}`, map.id);
-    await page.locator('#nodes .node').waitFor();
+    await page.waitForFunction(() => document.querySelectorAll('#nodes .node').length === 1); // The new map replaces the old one's nodes.
     assert.equal(await page.locator('#nodes .node').count(), 1);
-    const created = await app.store.get(new URL(page.url()).hash.slice(1));
+    const created = await app.store.get(new URL(page.url()).hash.slice(1).split('/')[0]); // The address is map/node.
     assert.equal(created.jobs.filter(job => job.status === 'queued').length, 1);
   });
   await check('a listener for another map does not hide queued work or overflow a phone layout', async () => {
+    // Finish the changed-premise branch queued earlier, so the listener's own map has nothing to claim.
+    const forked = await app.store.claim('browser-fixture', map.id);
+    assert.equal((await current()).nodes.find(node => node.id === forked.selected.id).revises, rootId);
+    await app.store.complete(map.id, forked.jobId, forked.claimKey, { summary: 'Illustrative finding for the changed premise.', body: 'Fixture completion.' });
     const { token } = await (await fetch(`${app.address}/api/session`)).json();
     const response = await fetch(`${app.address}/api/next?map=${map.id}&worker=browser-scoped-fixture`, { headers: { Authorization: `Bearer ${token}` } });
     assert.equal((await response.json()).idle, true);
@@ -231,7 +256,7 @@ try {
     const handler = async route => { if (route.request().method() === 'POST') { seen(); await gate; } await route.continue(); };
     await page.route('**/api/maps', handler);
     try {
-      await page.getByRole('button', { name: 'Create exploration', exact: true }).click(); await started;
+      await page.locator('#create-form button[type="submit"]').click(); await started;
       await page.locator('#create-dialog .close-dialog').click();
       await page.locator('#new-map').click();
       await page.locator('#title').fill('New draft still being considered');

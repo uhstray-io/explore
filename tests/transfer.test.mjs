@@ -34,7 +34,7 @@ test('an export holds the whole map and nothing machine-local', async () => {
   const exported = await exportMap(store, map.id);
   assert.equal(exported.format, 'explore-map'); assert.equal(exported.version, 1); assert.match(exported.exportedAt, /^\d{4}-/);
   assert.equal(exported.map.nodes.length, map.nodes.length); assert.deepEqual(exported.map.view.positions, map.view.positions);
-  assert.doesNotMatch(JSON.stringify(exported), new RegExp(`claimKey|claimHash|inputSignature|${job.claimKey}`));
+  assert.doesNotMatch(JSON.stringify(exported), new RegExp(`claimKey|claimHash|inputSignature|resultSha256|${job.claimKey}`));
 });
 
 test('importing into an empty workspace gives the same map, with running work interrupted and views generated', async () => {
