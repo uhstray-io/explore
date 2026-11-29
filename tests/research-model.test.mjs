@@ -64,6 +64,23 @@ test('a report kept on a job from before the removal is still shown, escaped', (
   for (const execution of [{}, { delegated: true, model: { name: 'x' } }]) assert.doesNotMatch(runNoteHtml({ ...job, execution }), /reported|undefined|object Object/, 'a malformed report from a file shows nothing');
 });
 
+test('a map whose completed job kept a report opens, validates strictly and keeps the report through a save', async () => {
+  const { dir, store, map } = await workspace();
+  const job = await store.claim('agent', map.id);
+  await store.complete(map.id, job.jobId, job.claimKey, { summary: 'S.', body: 'B.', questions: ['Which phones?'] });
+  // As a map saved before #372 would have it.
+  const file = store.file(map.id), raw = JSON.parse(await readFile(file, 'utf8'));
+  raw.jobs.find(entry => entry.id === job.jobId).execution = { delegated: true, model: 'x' };
+  await writeFile(file, JSON.stringify(raw, null, 2));
+  const opened = await store.get(map.id);
+  assert.deepEqual(opened.jobs.find(entry => entry.id === job.jobId).execution, { delegated: true, model: 'x' });
+  const { execFile } = await import('node:child_process'), { promisify } = await import('node:util');
+  await promisify(execFile)(process.execPath, [path.resolve('skills/explore/scripts/validate.mjs'), '--strict', '--workspace', dir]);
+  const saved = await store.action(map.id, { expectedRevision: opened.revision, type: 'answer', nodeId: map.rootId, questionId: opened.nodes[0].questions[0].id, answer: 'Android.' });
+  assert.ok(saved.revision > opened.revision);
+  assert.deepEqual(JSON.parse(await readFile(file, 'utf8')).jobs.find(entry => entry.id === job.jobId).execution, { delegated: true, model: 'x' });
+});
+
 test('the settings route no longer returns or takes the hint, and next hands out no hint', async () => {
   const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
   const dir = await mkdtemp(path.join(root, 'model-http-'));
