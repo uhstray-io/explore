@@ -31,6 +31,9 @@ Fixes
 - Map search matches every word, not the whole phrase (#397); the installed skill loads in CommonJS repositories (#415).
 - Committed maps no longer hold plaintext claim keys, and the demo maps are gone from `ideas/` (#411, #404).
 
+Agent guidance and output
+- The brief's hand-off line now tells the agent to ask you the pending questions and record only your words, instead of "answer pending questions" (#TBD).
+
 Project
 - The repository is licensed under MIT, with a copy of the license in the skill package (#440).
 - The guidance benchmark is optional tooling (#382); continuous integration runs on Linux and Windows (#383); `SECURITY.md` points to private vulnerability reporting (#384).

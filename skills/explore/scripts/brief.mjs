@@ -107,7 +107,7 @@ export function mapBrief(map, nodeId = null) {
     }
     lines.push('', '## Continue from here', '',
       `Use the Explore skill with this workspace. Run \`brief --map ${map.id}\` to refresh this index; use \`read --map ${map.id} --node NODE --section questions|sources|findings\` for detail. These are CLI arguments; resolve the installed scripts/cli.mjs first.`,
-      'Answer pending questions using the user’s actual preferences, review stale findings, or choose an unexplored branch. Suggestions are not permission to investigate. Do not accept conclusions for the user.',
+      'Next: ask the user the pending questions and record only their own words, review stale findings with them, or let them choose an unexplored branch. Suggestions are not permission to investigate; acceptance is the user’s.',
       'Node links are relative to this map’s folder. If this brief is copied elsewhere, use its stable map/node IDs to retrieve details.');
     brief.markdown = lines.join('\n') + '\n';
   };

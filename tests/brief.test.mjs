@@ -46,6 +46,13 @@ test('large escaped briefs remain bounded and expose omissions, including late q
   assert.match(brief.markdown, /more records omitted/);
 });
 
+test('the hand-off line asks the user rather than inviting the agent to answer for them', () => {
+  const { markdown } = mapBrief(fixture());
+  assert.match(markdown, /Next: ask the user the pending questions and record only their own words/);
+  assert.match(markdown, /acceptance is the user’s\./);
+  assert.doesNotMatch(markdown, /Answer pending questions/);
+});
+
 test('exported map text is literal Markdown data rather than executable HTML or image links', () => {
   const map = fixture();
   map.originalIdea = '<img src="https://example.invalid/pixel">\n![tracking](https://example.invalid/image)';
