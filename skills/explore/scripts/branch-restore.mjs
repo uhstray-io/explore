@@ -34,7 +34,14 @@ function merge(current, historical, nodeId, then, was) {
   // Which what-if is the current direction (E3) is the user's choice about the group, not the branch's content: an idea
   // there now keeps the choice it has now.
   const now = new Map(current.nodes.map(node => [node.id, node]));
-  const restored = historical.nodes.filter(node => then.has(node.id)).map(node => { const copy = structuredClone(node), kept = now.get(node.id); if (kept) { delete copy.scenarioPreference; if (kept.scenarioPreference) copy.scenarioPreference = structuredClone(kept.scenarioPreference); } return copy; });
+  const restored = historical.nodes.filter(node => then.has(node.id)).map(node => {
+    const copy = structuredClone(node), kept = now.get(node.id);
+    if (kept) {
+      delete copy.scenarioPreference;
+      if (kept.scenarioPreference) copy.scenarioPreference = structuredClone(kept.scenarioPreference);
+    }
+    return copy;
+  });
   const outside = current.nodes.filter(node => !was.has(node.id)), at = current.nodes.findIndex(node => node.id === nodeId);
   const insertAt = at < 0 ? outside.length : current.nodes.slice(0, at).filter(node => !was.has(node.id)).length;
   const nodes = [...outside.slice(0, insertAt), ...restored, ...outside.slice(insertAt)], exists = new Set(nodes.map(node => node.id));

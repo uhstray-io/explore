@@ -59,7 +59,8 @@ export function sinceVisitHtml(summary, { when } = {}) {
     ideas(summary.stopped, 'Stopped (Retry is on the idea)'),
     summary.newDirections ? `<li>${plural(summary.newDirections, 'new direction')} suggested</li>` : '',
   ];
-  return `<section class="since-visit" aria-label="Since you were last here"><div class="since-visit-heading"><strong>Since you were last here</strong> <span>${esc(when)}</span><button type="button" class="icon-button" data-since-dismiss aria-label="Dismiss">×</button></div><ul>${lines.join('')}</ul></section>`;
+  return `<section class="since-visit" aria-label="Since you were last here"><div class="since-visit-heading"><strong>Since you were last here</strong> <span>${esc(when)}</span>`
+    + `<button type="button" class="icon-button" data-since-dismiss aria-label="Dismiss">×</button></div><ul>${lines.join('')}</ul></section>`;
 }
 
 // The card in the page and the cursor in this browser's storage.

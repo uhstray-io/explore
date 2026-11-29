@@ -30,9 +30,11 @@ if (brokenElsewhere.length) throw new Error(`Broken repository links: ${brokenEl
 // lines. A line holding a data URL or an SVG is exempt. Add a file here in the pull request that reformats it.
 const readableFiles = [
   ...['store.mjs', 'map-rules.mjs', 'investigation.mjs', 'core-actions.mjs', 'transfer.mjs', 'view-files.mjs', 'startup.mjs', 'settings.mjs',
-    'context.mjs', 'cli.mjs', 'cli-help.mjs', 'doctor.mjs', 'install.mjs', 'package-files.mjs', 'listeners.mjs'].map(name => `skills/explore/scripts/${name}`),
+    'context.mjs', 'cli.mjs', 'cli-help.mjs', 'doctor.mjs', 'install.mjs', 'package-files.mjs', 'listeners.mjs',
+    'branch-restore.mjs', 'brief.mjs', 'challenge.mjs', 'handoff.mjs', 'hypotheses.mjs', 'map-jobs.mjs', 'map-validation.mjs', 'project-brief.mjs', 'question-actions.mjs', 'relevance.mjs', 'result-checks.mjs', 'server.mjs', 'views.mjs'].map(name => `skills/explore/scripts/${name}`),
   ...['workspace-view.js', 'text.js', 'addresses.js', 'versions-view.js', 'git-status.js', 'topic-profiles.js', 'jobs.js', 'review-items.js', 'starter-ideas.js',
     'app.js', 'app-state.js', 'detail-view.js', 'detail-panel.js', 'sync.js', 'routing.js', 'selection.js', 'canvas-view.js', 'canvas-camera.js', 'canvas-pointer.js',
+    'agent-dialog.js', 'alternatives.js', 'answer-review.js', 'branch-restore.js', 'brief-dialog.js', 'change-answer.js', 'claims.js', 'discussions.js', 'done-when.js', 'export-formats.js', 'glossary-dialog.js', 'handoff.js', 'history-panel.js', 'home.js', 'import-dialog.js', 'merge-dialog.js', 'outline.js', 'project-brief-dialog.js', 'project-brief.js', 'question-clicks.js', 'rail.js', 'since-visit.js', 'usage-dialog.js',
     'overview-panel.js', 'node-finder.js', 'item-menus.js', 'create-map.js', 'toast.js', 'app.css', 'viewer.css']
     .map(name => `skills/explore/assets/${name}`),
 ];

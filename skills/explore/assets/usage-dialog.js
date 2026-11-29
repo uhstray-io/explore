@@ -11,8 +11,12 @@ export function usageHtml(stats) {
     maps.excludedMore ? `And ${plural(maps.excludedMore, 'more map')} left out.` : ''].filter(Boolean).join(' ');
   const parts = [`<p class="form-note">Which features ${plural(maps.counted, 'saved map')} ${maps.counted === 1 ? 'has' : 'have'} used, from what each map records. Nothing here is sent anywhere or changes a map.${notes ? ` ${notes}` : ''}</p>`];
   if (!maps.counted) return parts.join('');
-  const other = row => (row.types ? `<details class="usage-other"><summary>Types without a feature</summary><ul>${row.types.map(type => `<li>${esc(type.type)} · ${type.uses}</li>`).join('')}</ul>${row.moreTypes ? `<p class="form-note">And ${plural(row.moreTypes, 'more type')}.</p>` : ''}</details>` : '');
-  parts.push(features.length ? `<table class="usage-table usage-features"><thead><tr><th scope="col">Feature</th><th scope="col">Maps</th><th scope="col">Uses</th><th scope="col">Last used</th></tr></thead><tbody>${features.map(row => `<tr><th scope="row">${esc(row.feature)}${other(row)}</th><td>${row.maps} of ${maps.counted}</td><td>${row.uses}</td><td>${row.lastUsed ? esc(row.lastUsed.slice(0, 10)) : 'unknown'}</td></tr>`).join('')}</tbody></table>`
+  const other = row => (row.types ? `<details class="usage-other"><summary>Types without a feature</summary>`
+    + `<ul>${row.types.map(type => `<li>${esc(type.type)} · ${type.uses}</li>`).join('')}</ul>`
+    + `${row.moreTypes ? `<p class="form-note">And ${plural(row.moreTypes, 'more type')}.</p>` : ''}</details>` : '');
+  parts.push(features.length ? `<table class="usage-table usage-features"><thead><tr><th scope="col">Feature</th><th scope="col">Maps</th><th scope="col">Uses</th><th scope="col">Last used</th></tr></thead>`
+    + `<tbody>${features.map(row => `<tr><th scope="row">${esc(row.feature)}${other(row)}</th><td>${row.maps} of ${maps.counted}</td><td>${row.uses}</td>`
+      + `<td>${row.lastUsed ? esc(row.lastUsed.slice(0, 10)) : 'unknown'}</td></tr>`).join('')}</tbody></table>`
     : '<p class="form-note">No feature has been used yet.</p>');
   if (unused.length) parts.push('<h3 class="section-label">Not used in this workspace</h3>', `<p class="usage-unused">${unused.map(esc).join(' · ')}</p>`);
   return parts.join('');

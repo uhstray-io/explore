@@ -88,7 +88,10 @@ export function whatIfEditorHtml(node, question, { drafts = {}, open }) {
   if (!open) return '';
   const key = `what-if:${question.id}`, id = esc(question.id), nodeId = esc(node.id);
   return `<form class="what-if" data-what-if-form="${id}" data-node-id="${nodeId}"><label for="what-if-${id}">What if you had answered</label><textarea id="what-if-${id}" name="answer" rows="3" maxlength="12000" required data-draft="${esc(key)}">${esc(drafts[key] ?? '')}</textarea>`
-    + `<p class="form-note">A new idea beside this one explores that answer, starting now. This idea, its answers and findings stay exactly as they are; nothing is flagged unless you make the new one your current direction.</p><div class="question-actions"><button type="submit" class="primary">Try this answer</button><button type="button" class="text-button" data-what-if-cancel="${id}">Cancel</button></div></form>`;
+    + `<p class="form-note">A new idea beside this one explores that answer, starting now. `
+    + `This idea, its answers and findings stay exactly as they are; nothing is flagged unless you make the new one your current direction.</p>`
+    + `<div class="question-actions"><button type="submit" class="primary">Try this answer</button>`
+    + `<button type="button" class="text-button" data-what-if-cancel="${id}">Cancel</button></div></form>`;
 }
 // On an idea in a group: what it is (the original, an alternative, the current direction), Compare, and Make this the
 // current direction (or, on the current one, No current direction). Read-only when not `live`.
@@ -98,7 +101,9 @@ export function scenarioHtml(map, node, { live } = {}) {
   const role = node === group.origin ? 'The original' : 'A what-if alternative';
   const state = current ? 'your current direction' : group.preferred ? 'not your current direction' : 'no current direction chosen yet';
   const actions = live ? `<div class="detail-actions">${others.map(other => `<button type="button" class="secondary" data-compare="${esc(node.id)}" data-with="${esc(other.id)}">Compare with ${esc(clip(other.title, 40))}</button>`).join('')}`
-    + (current ? `<button type="button" class="text-button" data-prefer="" data-origin="${esc(group.origin.id)}">No current direction</button>` : `<button type="button" class="secondary" data-prefer="${esc(node.id)}" data-origin="${esc(group.origin.id)}">Make this the current direction</button>`) + '</div>' : '';
+    + (current ? `<button type="button" class="text-button" data-prefer="" data-origin="${esc(group.origin.id)}">No current direction</button>`
+      : `<button type="button" class="secondary" data-prefer="${esc(node.id)}" data-origin="${esc(group.origin.id)}">Make this the current direction</button>`)
+    + '</div>' : '';
   return `<section class="scenario${current ? ' current' : ''}" aria-label="What if"><p><strong>${role}</strong> · ${state}${own ? `: what if you had answered “${esc(clip(own.alternativeAnswer ?? '', 160))}”` : '.'}</p>${actions}</section>`;
 }
 // Two ideas side by side, in a dialog styled like the brief: two columns that stack when narrow.

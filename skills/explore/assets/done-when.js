@@ -20,10 +20,15 @@ export function doneWhenSection(node, { completed, live, editing = false, drafts
   const shown = edit => (node.doneWhen ? `<p class="done-when"><strong>Done when:</strong> ${esc(node.doneWhen)}${edit ? ` <button type="button" class="text-button" data-done-when-edit="${id}">Edit</button>` : ''}</p>` : '');
   if (!live) return shown(false);
   const editable = canSetDoneWhen(node, completed);
-  if (editing && editable) return `<div class="done-when-form"><label for="done-when-edit-${id}">Done when</label><input id="done-when-edit-${id}" data-done-when-text="${id}" data-draft="${esc(editKey(node.id))}" maxlength="${doneWhenMax}" placeholder="${placeholder}" value="${esc(drafts[editKey(node.id)] ?? saved)}"><button type="button" class="primary" data-done-when-save="${id}">Save</button><button type="button" class="secondary" data-done-when-cancel="${id}">Cancel</button></div>`;
+  if (editing && editable) return `<div class="done-when-form"><label for="done-when-edit-${id}">Done when</label>`
+    + `<input id="done-when-edit-${id}" data-done-when-text="${id}" data-draft="${esc(editKey(node.id))}" maxlength="${doneWhenMax}" placeholder="${placeholder}" value="${esc(drafts[editKey(node.id)] ?? saved)}">`
+    + `<button type="button" class="primary" data-done-when-save="${id}">Save</button>`
+    + `<button type="button" class="secondary" data-done-when-cancel="${id}">Cancel</button></div>`;
   // Under Explore and Retry: hidden until asked for, and a retry starts from the saved value.
   const field = canExplore(node, completed)
-    ? `<details class="done-when-field" data-editor="done-when"><summary>Set when it’s done (optional)</summary><label class="visually-hidden" for="done-when-${id}">Done when</label><input id="done-when-${id}" data-done-when-input="${id}" data-draft="${esc(fieldKey(node.id))}" maxlength="${doneWhenMax}" placeholder="${placeholder}" value="${esc(drafts[fieldKey(node.id)] ?? saved)}"></details>` : '';
+    ? `<details class="done-when-field" data-editor="done-when"><summary>Set when it’s done (optional)</summary>`
+      + `<label class="visually-hidden" for="done-when-${id}">Done when</label>`
+      + `<input id="done-when-${id}" data-done-when-input="${id}" data-draft="${esc(fieldKey(node.id))}" maxlength="${doneWhenMax}" placeholder="${placeholder}" value="${esc(drafts[fieldKey(node.id)] ?? saved)}"></details>` : '';
   return shown(editable) + field;
 }
 // The idea's ⋯ menu item, when the stopping point can be set now.

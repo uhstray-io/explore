@@ -52,7 +52,10 @@ export function checkAgainstMap(result, map, node) {
     (result.questions.length ? warnings : errors).push(finding);
   }
   // The first question past the guidance's number is the item named; the user answers them one at a time.
-  if (result.questions.length > QUESTIONS_PER_RESULT) warnings.push({ code: 'many-questions', field: `questions[${QUESTIONS_PER_RESULT}]`, message: `This result asks ${result.questions.length} questions. Ask at most ${QUESTIONS_PER_RESULT} questions in one result; the user answers them one at a time.` });
+  if (result.questions.length > QUESTIONS_PER_RESULT) warnings.push({
+    code: 'many-questions', field: `questions[${QUESTIONS_PER_RESULT}]`,
+    message: `This result asks ${result.questions.length} questions. ` +
+      `Ask at most ${QUESTIONS_PER_RESULT} questions in one result; the user answers them one at a time.` });
   result.suggestions.forEach((suggestion, i) => {
     const field = `suggestions[${i}]`, key = normal(suggestion.title);
     if (seenTitles.has(key)) errors.push({ code: 'duplicate-suggestion', field, message: `${quote(suggestion.title)} appears twice in this result.` });

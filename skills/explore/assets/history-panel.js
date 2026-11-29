@@ -59,7 +59,11 @@ export function historyPanel({ $, state, api, act, toast, redraw, busy, savedMap
     return `${undoing ? `<p class="history-description">${esc(`Undo “${versionLabel(shown)}”`)} · ${esc(when(shown.at))}${shown.author ? ` · ${esc(shown.author)}` : ''}</p>` : ''}`
       + `<p class="version-summary">${esc(restoreSummary(choice, { undo: !!undoing }))}${also ? ` This also undoes ${also === 1 ? 'a newer change' : `${also} newer changes`} saved after yours.` : ''}</p>`
       + `<div class="version-actions"><button class="primary" data-version-restore>${undoing ? 'Undo' : 'Restore this version'}</button></div>`
-      + (undoing ? '' : `<details class="version-name"><summary>${choice.version.name ? 'Rename this version' : 'Name this version'}</summary><form data-version-name><label class="visually-hidden" for="version-name">Version name</label><input id="version-name" name="name" maxlength="120" required value="${esc(choice.version.name || '')}" placeholder="For example: Before the workshop"><button class="secondary">Save name</button>${choice.version.name ? '<button type="button" class="text-button" data-version-unname>Remove name</button>' : ''}</form></details>`);
+      + (undoing ? '' : `<details class="version-name"><summary>${choice.version.name ? 'Rename this version' : 'Name this version'}</summary>`
+        + `<form data-version-name><label class="visually-hidden" for="version-name">Version name</label>`
+        + `<input id="version-name" name="name" maxlength="120" required value="${esc(choice.version.name || '')}" placeholder="For example: Before the workshop">`
+        + `<button class="secondary">Save name</button>`
+        + `${choice.version.name ? '<button type="button" class="text-button" data-version-unname>Remove name</button>' : ''}</form></details>`);
   }
 
   // Lists the versions. A call while a load runs gets that load's promise, so every caller waits for the same list;

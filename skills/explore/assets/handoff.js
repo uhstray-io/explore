@@ -56,12 +56,17 @@ export function handoffDialogHtml({ map, listening, live = true, chosen = [], fo
   const review = draft ? draftReviewHtml({ prefix: 'handoff', draft, edits, heading: `Draft for review: ${esc(draft.item.title)} <span class="form-note">${esc(formatName(draft.item.format))}</span>`, label: 'The handoff, as Markdown',
     warning: changedNote(draft.proposal), note: 'Edit it as you like. Copy and Download become available once you accept it.',
     after: '<button type="button" class="secondary" disabled>Copy</button><button type="button" class="secondary" disabled>Download Markdown</button>' }) : '';
-  const accepted = items.filter(entry => entry.item.review === 'accepted').map(({ proposal, item }) => `<li class="adr-item" id="handoff-item-${esc(item.id)}"><p class="adr-title"><strong>${esc(item.title)}</strong> <span class="form-note">${esc(formatName(item.format))}${item.editedByUser ? ', edited by you' : ''}</span></p>${changedNote(proposal)}`
-    + (live ? `<div class="brief-actions"><button type="button" class="secondary" data-handoff-copy="${esc(item.id)}" data-proposal="${esc(proposal.id)}">Copy</button><button type="button" class="secondary" data-handoff-download="${esc(item.id)}" data-proposal="${esc(proposal.id)}">Download Markdown</button></div>` : '') + '</li>').join('');
+  const accepted = items.filter(entry => entry.item.review === 'accepted').map(({ proposal, item }) => `<li class="adr-item" id="handoff-item-${esc(item.id)}">`
+    + `<p class="adr-title"><strong>${esc(item.title)}</strong> <span class="form-note">${esc(formatName(item.format))}${item.editedByUser ? ', edited by you' : ''}</span></p>${changedNote(proposal)}`
+    + (live ? `<div class="brief-actions"><button type="button" class="secondary" data-handoff-copy="${esc(item.id)}" data-proposal="${esc(proposal.id)}">Copy</button>`
+      + `<button type="button" class="secondary" data-handoff-download="${esc(item.id)}" data-proposal="${esc(proposal.id)}">Download Markdown</button></div>` : '')
+    + '</li>').join('');
   const formats = Object.entries(handoffFormats).map(([key, label]) => `<option value="${key}"${key === format ? ' selected' : ''}>${esc(label)}</option>`).join('');
   const ask = !live || pending || draft ? '' : draftAskHtml({ map, prefix: 'handoff', chosen, preview, heading: 'Write a new handoff', intro: `Choose up to ${maxHandoffRecords} answers or findings it rests on.`,
     before: `<label for="handoff-format">What to write</label><select id="handoff-format">${formats}</select>`,
-    reads: shown => `<p class="form-note" id="handoff-preview">Your agent will read the original idea, ${readsWords(shown)}, with the map's title, and its goal and agreed terms when it has them, and write ${esc(withArticle(formatName(shown.format).toLowerCase()))} from those alone. Nothing is executed or sent anywhere.</p>`,
+    reads: shown => `<p class="form-note" id="handoff-preview">Your agent will read the original idea, ${readsWords(shown)}, `
+      + `with the map's title, and its goal and agreed terms when it has them, and write ${esc(withArticle(formatName(shown.format).toLowerCase()))} from those alone. `
+      + `Nothing is executed or sent anywhere.</p>`,
     empty: 'Answer some questions or explore an idea first: a handoff is written from saved answers and findings.' });
   return status + review + (accepted ? `<h3 class="section-label">Accepted handoffs</h3><ul class="adr-items">${accepted}</ul>` : '') + ask + earlierRecordsHtml(map);
 }
@@ -77,7 +82,8 @@ export function earlierRecordsHtml(map) {
     return `<li class="adr-item"><p class="adr-title"><strong>${esc(clipLine(text(item.title) || 'Untitled', 120))}</strong> <span class="form-note">${esc(state)}</span></p>`
       + `<details><summary>The record</summary><pre class="adr-file" tabindex="0">${esc(text(item.text))}</pre></details></li>`;
   });
-  const records = (Array.isArray(map.adrs) ? map.adrs : []).filter(record => record && typeof record === 'object').map(record => `<li class="adr-item"><p class="adr-title"><strong>${esc(text(record.number).padStart(4, '0'))} ${esc(clipLine(text(record.title), 120))}</strong> <span class="form-note">${esc(text(record.status))}, ${esc(text(record.path))}</span></p></li>`);
+  const records = (Array.isArray(map.adrs) ? map.adrs : []).filter(record => record && typeof record === 'object').map(record => `<li class="adr-item"><p class="adr-title"><strong>${esc(text(record.number).padStart(4, '0'))} ${esc(clipLine(text(record.title), 120))}</strong> `
+    + `<span class="form-note">${esc(text(record.status))}, ${esc(text(record.path))}</span></p></li>`);
   if (!drafts.length && !records.length) return '';
   return `<h3 class="section-label">Earlier decision records</h3><p class="form-note">Drafted or saved by an earlier version of Explore, shown as they were kept. A new one is a handoff written as an Architecture decision record.</p><ul class="adr-items">${[...drafts, ...records].join('')}</ul>`;
 }

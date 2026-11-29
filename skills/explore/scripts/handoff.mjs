@@ -21,9 +21,16 @@ const perFormat = {
   plan: 'Write a plan: the proposed work in order, each step with what it depends on.',
   prompt: 'Write a prompt addressed to a future implementer: what to build, the decisions to keep, and what to ask about first.',
   tasks: 'Write a task list: proposed tasks in order, each small enough to do and check on its own.',
-  adr: 'Write an architecture decision record: a "# " title line, "Status: Proposed", then the sections "## Context", "## Decision", "## Consequences" and "## Alternatives", in that order, where a section the records do not give says "Not recorded", and last "## Open questions" when anything is unsettled. "Decisions" below means the Decision section.',
+  adr: 'Write an architecture decision record: a "# " title line, "Status: Proposed", then the sections "## Context", "## Decision", ' +
+    '"## Consequences" and "## Alternatives", in that order, where a section the records do not give says "Not recorded", ' +
+    'and last "## Open questions" when anything is unsettled. "Decisions" below means the Decision section.',
 };
-const instruction = format => `From these records alone (the user's saved answers and explored ideas' findings) and the original idea, write ${withArticle(handoffFormats[format].toLowerCase())} for whoever implements this. ${perFormat[format]} Do no new research. Owners, estimates and acceptance criteria the records never give stay "Not recorded"; never invent them. Put an answer that is not Decided, a finding that is unreviewed, stale or no longer relied on (reviewState cleared), and anything the records disagree on under "Open questions", never under "Decisions". Cite every record you rely on in refs. You only write the document: never start implementing, run commands, open issues or send it anywhere.`;
+const instruction = format => `From these records alone (the user's saved answers and explored ideas' findings) and the original idea, ` +
+  `write ${withArticle(handoffFormats[format].toLowerCase())} for whoever implements this. ${perFormat[format]} Do no new research. ` +
+  `Owners, estimates and acceptance criteria the records never give stay "Not recorded"; never invent them. ` +
+  `Put an answer that is not Decided, a finding that is unreviewed, stale or no longer relied on (reviewState cleared), ` +
+  `and anything the records disagree on under "Open questions", never under "Decisions". Cite every record you rely on in refs. ` +
+  `You only write the document: never start implementing, run commands, open issues or send it anywhere.`;
 const resultFormat = { title: `one line, at most ${handoffTitleMax} characters`, markdown: `the document, at most ${handoffTextMax.toLocaleString('en')} characters`,
   refs: [{ nodeId: 'from records', questionId: 'from records, for an answer' }], limits: 'at least one ref, each a record you were given; any other field rejects the result' };
 

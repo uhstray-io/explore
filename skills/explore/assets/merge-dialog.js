@@ -31,7 +31,8 @@ function summaryHtml({ counts, flagged, dropped, cancelled, problems = [] }) {
     + (flagged.length ? `<p class="form-note">Flagged for review, because what they rest on changed on the other side: ${flagged.map(entry => esc(entry.title)).join(', ')}.</p>` : '')
     + (dropped.length ? `<p class="form-note">${plural(dropped.length, 'link')} dropped: an idea at one end did not survive the merge.</p>` : '')
     + (cancelled.length ? `<p class="form-note">${plural(cancelled.length, 'queued piece', 'queued pieces')} of work cancelled: both sides had queued the same work.</p>` : '')
-    + (problems.length ? `<div class="state-note warning" role="alert"><p>The merged map would break ${problems.length === 1 ? 'a rule' : 'these rules'} of a valid map, so it cannot be applied:</p><ul>${problems.map(problem => `<li>${esc(problem.message)} <span class="form-note">(${esc(problem.at)})</span></li>`).join('')}</ul></div>` : '');
+    + (problems.length ? `<div class="state-note warning" role="alert"><p>The merged map would break ${problems.length === 1 ? 'a rule' : 'these rules'} of a valid map, so it cannot be applied:</p>`
+      + `<ul>${problems.map(problem => `<li>${esc(problem.message)} <span class="form-note">(${esc(problem.at)})</span></li>`).join('')}</ul></div>` : '');
 }
 // The dialog body for a preview: the summary, then one conflict at a time, nothing preselected.
 export function mergeHtml(preview, { index = 0, choices = {} } = {}) {

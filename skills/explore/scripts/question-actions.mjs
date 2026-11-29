@@ -101,7 +101,11 @@ export const questionActions = {
 
 const regenerateInstruction = 'Ask one replacement question that serves the same purpose better. Take the user\'s reason into account. Do not repeat the original or any dismissed question, and do not answer it. Return {"question": …} in resultFormat through the CLI.';
 
-const researchInstruction = 'Research this question so the user can answer it. Return options and a recommendation in resultFormat. Do not answer for the user; suggested answers are drafts they may copy. Do not ask questions or propose branches. Research only as deep as choosing needs, prefer primary sources and cite only sources you read. Compare the realistic options with their fit, pros and cons, and recommend one only when the evidence and the user\'s saved answers support it; otherwise use optionId null and say what is missing rather than force a winner. Return the result through the CLI.';
+const researchInstruction = 'Research this question so the user can answer it. Return options and a recommendation in resultFormat. ' +
+  'Do not answer for the user; suggested answers are drafts they may copy. Do not ask questions or propose branches. ' +
+  'Research only as deep as choosing needs, prefer primary sources and cite only sources you read. ' +
+  'Compare the realistic options with their fit, pros and cons, and recommend one only when the evidence and the user\'s saved answers support it; ' +
+  'otherwise use optionId null and say what is missing rather than force a winner. Return the result through the CLI.';
 const researchFields = new Set(['options', 'optionsLimit', 'recommendation', 'summary', 'sources']);
 // Research belongs to the question and its context as the agent read them: a changed premise or answer
 // nearby, or a question set aside, makes it earlier research, whether that happened before or after it arrived.

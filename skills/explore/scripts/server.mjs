@@ -310,7 +310,14 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const args = process.argv.slice(2);
   const option = (name, fallback) => { const i = args.indexOf(name); return i < 0 ? fallback : args[i + 1]; };
   if (args.includes('--help')) {
-    console.log('node server.mjs [--workspace PATH] [--port 4317] [--runner FILE] [--detach]\nStarts a local workspace. Keep this process running, or add --detach to start it in the background:\nit prints {"started": true, "address", "pid"} once the server is ready and returns.\n--runner FILE (opt-in, this machine only): a JSON file in the workspace\'s .explore/ folder (a relative path is in the workspace),\n{ "command": ["<agent program>", "<argument>", "{prompt}"], "maxConcurrent": 1 }. When work is queued here\nand no agent is listening for its map, the server starts that command to work it. See README "Runner".');
+    console.log(
+      'node server.mjs [--workspace PATH] [--port 4317] [--runner FILE] [--detach]\n' +
+      'Starts a local workspace. Keep this process running, or add --detach to start it in the background:\n' +
+      'it prints {"started": true, "address", "pid"} once the server is ready and returns.\n' +
+      '--runner FILE (opt-in, this machine only): a JSON file in the workspace\'s .explore/ folder (a relative path is in the workspace),\n' +
+      '{ "command": ["<agent program>", "<argument>", "{prompt}"], "maxConcurrent": 1 }. When work is queued here\n' +
+      'and no agent is listening for its map, the server starts that command to work it. See README "Runner".'
+    );
   } else if (args.includes('--detach')) {
     // The background server runs in the workspace, so it holds no handle on the caller's folder; the workspace and
     // the runner file are passed as absolute paths so they mean the same there.
