@@ -50,16 +50,26 @@ export function discussionHtml(map, node, { live, drafts = {}, starting = false,
     + field(thread, 'to', 'Pass on to', (attributes, value) => `<input ${attributes} name="to" maxlength="${discussionLimits.name}" required value="${esc(value)}">`)
     + field(thread, 'note', 'Note (optional)', (attributes, value) => `<textarea ${attributes} name="note" rows="2" maxlength="${discussionLimits.passNote}">${esc(value)}</textarea>`)
     + '<button type="submit" class="secondary">Pass on</button></form></details>' : '');
-  const reply = thread => (live ? `<form class="discussion-reply" data-reply-form="${esc(thread.id)}" data-node-id="${nodeId}"><label for="reply-${esc(thread.id)}">Reply to ${esc(starter(thread))}</label><textarea id="reply-${esc(thread.id)}" name="text" rows="2" maxlength="${discussionLimits.text}" required data-draft="${esc(replyKey(thread.id))}">${esc(drafts[replyKey(thread.id)] ?? '')}</textarea>`
+  const reply = thread => (live ? `<form class="discussion-reply" data-reply-form="${esc(thread.id)}" data-node-id="${nodeId}">`
+    + `<label for="reply-${esc(thread.id)}">Reply to ${esc(starter(thread))}</label>`
+    + `<textarea id="reply-${esc(thread.id)}" name="text" rows="2" maxlength="${discussionLimits.text}" required data-draft="${esc(replyKey(thread.id))}">${esc(drafts[replyKey(thread.id)] ?? '')}</textarea>`
     + `<div class="detail-actions"><button type="submit" class="secondary">Reply</button>${action(thread, 'resolve', 'Resolve')}</div></form>${pass(thread)}` : '');
-  const start = live && starting ? `<details data-editor="discussion" open><summary>Start a discussion</summary><form id="discussion-form" data-node-id="${nodeId}"><p class="form-note">For people sharing this map. A comment is never an answer, and it is never sent with your agent's work.</p>`
+  const start = live && starting ? `<details data-editor="discussion" open><summary>Start a discussion</summary><form id="discussion-form" data-node-id="${nodeId}">`
+    + `<p class="form-note">For people sharing this map. A comment is never an answer, and it is never sent with your agent's work.</p>`
     + `<label for="discussion-text">Comment</label><textarea id="discussion-text" name="text" rows="3" maxlength="${discussionLimits.text}" required data-draft="${esc(newKey(node.id))}">${esc(drafts[newKey(node.id)] ?? '')}</textarea>`
-    + `<label for="discussion-for">For (optional)</label><input id="discussion-for" name="for" maxlength="${discussionLimits.name}" data-draft="${esc(newKey(node.id))}-for" value="${esc(drafts[`${newKey(node.id)}-for`] ?? '')}"><p class="form-note">Name someone to ask them to look at this branch. Their reply takes it up; Resolve means done.</p>`
+    + `<label for="discussion-for">For (optional)</label><input id="discussion-for" name="for" maxlength="${discussionLimits.name}" `
+    + `data-draft="${esc(newKey(node.id))}-for" value="${esc(drafts[`${newKey(node.id)}-for`] ?? '')}">`
+    + `<p class="form-note">Name someone to ask them to look at this branch. Their reply takes it up; Resolve means done.</p>`
     + `<div class="detail-actions"><button type="submit" class="secondary">Comment</button>${cancelEditorHtml('discussion')}</div></form></details>` : '';
   const closed = resolved.length + requests.length;
   return `<section class="discussion" aria-labelledby="${esc(headingId(node.id))}"><h3 class="section-label" id="${esc(headingId(node.id))}" tabindex="-1">Discussion</h3>`
     + open.map(thread => `<article class="discussion-thread" data-thread="${esc(thread.id)}" aria-label="Discussion ${label(thread)}">${messages(thread)}${reply(thread)}</article>`).join('')
-    + (closed ? `<details class="discussion-resolved" data-editor="discussion-resolved"><summary>${requests.length ? 'Resolved and earlier requests' : 'Resolved'} (${closed})</summary>${resolved.map(thread => `<article class="discussion-thread resolved" data-thread="${esc(thread.id)}" aria-label="Resolved discussion ${label(thread)}">${messages(thread)}${thread.resolvedBy?.name ? `<p class="form-note">Resolved by ${esc(thread.resolvedBy.name)}.</p>` : ''}${live ? action(thread, 'reopen', 'Reopen') : ''}</article>`).join('')}${requests.map(item => formerRequestHtml(item)).join('')}</details>` : '')
+    + (closed ? `<details class="discussion-resolved" data-editor="discussion-resolved">`
+      + `<summary>${requests.length ? 'Resolved and earlier requests' : 'Resolved'} (${closed})</summary>`
+      + `${resolved.map(thread => `<article class="discussion-thread resolved" data-thread="${esc(thread.id)}" aria-label="Resolved discussion ${label(thread)}">`
+        + `${messages(thread)}${thread.resolvedBy?.name ? `<p class="form-note">Resolved by ${esc(thread.resolvedBy.name)}.</p>` : ''}`
+        + `${live ? action(thread, 'reopen', 'Reopen') : ''}</article>`).join('')}`
+      + `${requests.map(item => formerRequestHtml(item)).join('')}</details>` : '')
     + start + '</section>';
 }
 // The action a submitted discussion form asks for, or null for any other form.
@@ -94,5 +104,10 @@ export function openDiscussionsFilter(map, { me = null } = {}) {
   const openOn = node => threadsOf(map).filter(thread => thread.nodeId === node.id && isOpenThread(thread));
   const waiting = open => { const names = [...new Set(open.map(forName).filter(Boolean))].map(name => (me && name === me ? 'you' : name)); return names.length ? `; for ${names.join(', ')}` : ''; };
   return { id: 'discussions', kind: 'progress', label: 'Open discussions', empty: 'No discussion is open.', matches: node => openOn(node).length > 0,
-    lines: node => { const open = openOn(node); if (!open.length) return []; const latest = open.flatMap(thread => thread.messages).sort((a, b) => String(a.at).localeCompare(String(b.at))).at(-1) ?? {}; return [{ text: `${plural(open.length, 'open discussion')}${waiting(open)}; latest from ${messageMeta(latest)}` }]; } };
+    lines: node => {
+      const open = openOn(node);
+      if (!open.length) return [];
+      const latest = open.flatMap(thread => thread.messages).sort((a, b) => String(a.at).localeCompare(String(b.at))).at(-1) ?? {};
+      return [{ text: `${plural(open.length, 'open discussion')}${waiting(open)}; latest from ${messageMeta(latest)}` }];
+    } };
 }
