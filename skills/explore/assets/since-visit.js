@@ -1,6 +1,6 @@
 import { isWaiting } from './questions.js';
 import { plural } from './text.js';
-import { readPreference, writePreference } from './preferences.js';
+import { readPreference, writePreference, removePreference, preferenceKeys } from './preferences.js';
 import { escapeHtml as esc } from './html.js';
 
 // Since you were last here (K2): what happened on a map since this browser last showed it, read from the map's
@@ -64,6 +64,7 @@ export function sinceVisitHtml(summary, { when } = {}) {
 
 // The card in the page and the cursor in this browser's storage.
 //   open(map)               a map was opened: summarise since the stored cursor.
+//   prune(mapIds)           forgets the cursors of maps no longer listed.
 //   render(map, {historic}) every render: shows the card unless dismissed or in history. While the map is live
 //                           and the tab visible it remembers the visit, so the user's own changes never count as new.
 //                           The first render after the tab was hidden first summarises what arrived meanwhile, as of
@@ -86,6 +87,11 @@ export function sinceVisitPanel({ openFilter, focusAfterDismiss }) {
   };
   return {
     open: map => summarise(map),
+    // Forgets the cursor of every map no longer in the workspace (#153), once the full list is known.
+    prune(mapIds) {
+      const kept = new Set(mapIds.map(key));
+      for (const stored of preferenceKeys(key(''))) if (!kept.has(stored)) removePreference(stored);
+    },
     render(map, { historic }) {
       if (!historic && typeof away === 'string') summarise(map, away);
       box.hidden = !summary || dismissed || historic;

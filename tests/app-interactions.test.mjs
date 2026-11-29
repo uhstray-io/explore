@@ -50,7 +50,7 @@ function harness({ question = false, hypothesis = false, formAs = null } = {}) {
     visibleMap: { nodes: [node('node-a'), node('node-b')], edges: [], jobs: [] },
     editors: {}, drafts: { 'node-a-title': 'Submitted title', 'node-a-branch': 'Submitted body' }, bridge: {} };
   const document = { activeElement: null };
-  let writes = 0, submit, complete, markup = '';
+  let writes = 0, submit, complete, markup = '', menuOpen = false;
   const fields = new Map(), controlSpecs = [];
   let controls = [];
   const field = (key, value, name) => ({ owner: detail, dataset: { draft: key }, value, name,
@@ -63,6 +63,7 @@ function harness({ question = false, hypothesis = false, formAs = null } = {}) {
   const detail = { dataset: { nodeId: 'node-a', history: 'false' }, scrollTop: 0,
     contains: element => !!element && element.owner === detail,
     querySelectorAll: selector => selector === '[data-draft]' ? [...fields.values()] : selector === 'button, a[href], summary' ? controls : [],
+    querySelector: selector => (selector === '.item-menu:not([hidden])' && menuOpen ? { hidden: false } : null),
     addEventListener: (event, callback) => { if (event === 'submit') submit = callback; },
     focus() { document.activeElement = this; },
     set innerHTML(value) {
@@ -99,8 +100,37 @@ function harness({ question = false, hypothesis = false, formAs = null } = {}) {
   const focusControl = spec => { controlSpecs.push(spec); const current = control(spec); controls.push(current); current.focus(); return current; };
   return { state, document, detail, button, complete, focusDraft, focusControl, render: context.renderDetail, actCalls,
     clearControls: () => { controlSpecs.length = 0; }, markup: () => markup, selectors,
-    writes: () => writes, submit: () => submit({ preventDefault() {}, target: form, submitter: button }) };
+    writes: () => writes, submit: () => submit({ preventDefault() {}, target: form, submitter: button }),
+    // form.requestSubmit() and some keyboard submissions give no submitter (#153).
+    submitWithoutSubmitter: () => submit({ preventDefault() {}, target: Object.assign(form, { querySelector: selector => (selector === 'button[type="submit"]' ? button : null) }), submitter: null }),
+    openMenu: open => { menuOpen = open; } };
 }
+
+// #153: a focused select has no caret to restore, a submission may have no submitter, and a poll leaves an open ⋯ menu.
+test('a focused control without a caret is refocused without setting one', () => {
+  const h = harness(), select = h.document.activeElement;
+  select.selectionStart = select.selectionEnd = undefined; delete select.setSelectionRange;
+  h.render(true);
+  assert.equal(h.writes(), 1);
+  assert.equal(h.document.activeElement.dataset.draft, select.dataset.draft);
+  assert.equal(h.document.activeElement.selectionStart, 2, 'setSelectionRange is not called with no caret');
+});
+test('a submission without a submitter disables and restores the form\'s submit button', async () => {
+  const h = harness(), saving = h.submitWithoutSubmitter();
+  assert.equal(h.button.disabled, true);
+  h.complete(true); await saving;
+  assert.equal(h.button.disabled, false);
+  assert.equal(h.actCalls.length, 1);
+});
+test('a poll leaves an open ⋯ menu in the inspector alone, and renders once it closes', () => {
+  const h = harness(); h.document.activeElement = null; h.openMenu(true);
+  h.render();
+  assert.equal(h.writes(), 0); assert.equal(h.state.detailDeferred, true);
+  h.render(true);
+  assert.equal(h.writes(), 1, 'a forced render, after the user acts, still draws');
+  h.openMenu(false); h.render();
+  assert.equal(h.writes(), 2); assert.equal(h.state.detailDeferred, false);
+});
 
 test('polling preserves an active draft control and renders deferred detail after focus leaves', () => {
   const h = harness(), field = h.document.activeElement;
@@ -366,7 +396,7 @@ test('agent coverage changes refresh queued guidance even without a map revision
     const bridge = covered => ({ listening: true, scopes: [{ mapId: covered ? 'map-a' : 'map-b', listening: true }] });
     const state = { map: { id: 'map-a', revision: 2 }, bridge: bridge(before) };
     let renders = 0;
-    const context = vm.createContext({ state, savedMap: () => state.map, document: { hidden: false }, openVersion: 0, gesture: null, ...viewHelpers, alerts: { notice() {} },
+    const context = vm.createContext({ state, savedMap: () => state.map, document: { hidden: false }, openVersion: 0, gesture: null, ...viewHelpers, sinceVisit: { prune() {} }, alerts: { notice() {} },
       api: async () => ({ maps: [{ id: 'map-a', revision: 2 }], bridge: bridge(after) }),
       renderRail() {}, connectionView() {}, renderDetail() { renders++; } });
     vm.runInContext(between('function agentListening(', '\nfunction connectionView(') + '\n' + between('function refresh(', '\nfunction layout('), context);
@@ -378,7 +408,7 @@ test('agent coverage changes refresh queued guidance even without a map revision
 function refreshHarness({ listed, fetched, mutateDuringFetch = false }) {
   const state = { map: { id: 'map-a', revision: 5, fingerprint: 'f1', title: 'Shown' }, bridge: {}, mutations: 0, outsideSeen: {} };
   const events = { renders: 0, toasts: [], welcome: 0, noticed: [] };
-  const context = vm.createContext({ state, savedMap: () => state.map, document: { hidden: false }, openVersion: 0, gesture: null, ...viewHelpers, alerts: { notice: (before, after) => events.noticed.push([before.title, after.title]) },
+  const context = vm.createContext({ state, savedMap: () => state.map, document: { hidden: false }, openVersion: 0, gesture: null, ...viewHelpers, sinceVisit: { prune() {} }, alerts: { notice: (before, after) => events.noticed.push([before.title, after.title]) },
     api: async route => {
       if (route.startsWith('/maps?')) return { maps: listed ? [listed] : [], bridge: {} };
       if (mutateDuringFetch) state.mutations++;
@@ -507,7 +537,7 @@ test('creation errors attach only to the unchanged submitted dialog', async () =
 test('a map list that was requested before another map opened never closes the new map', async () => {
   const state = { map: { id: 'map-a', revision: 5, fingerprint: 'f1' }, bridge: {}, mutations: 0, outsideSeen: {} };
   const events = { welcome: 0, toasts: [] };
-  const context = vm.createContext({ state, savedMap: () => state.map, document: { hidden: false }, openVersion: 0, gesture: null, ...viewHelpers, alerts: { notice() {} },
+  const context = vm.createContext({ state, savedMap: () => state.map, document: { hidden: false }, openVersion: 0, gesture: null, ...viewHelpers, sinceVisit: { prune() {} }, alerts: { notice() {} },
     api: async () => {
       // While this list is in flight the user creates and opens a new map.
       context.openVersion++; state.map = { id: 'map-new', revision: 1, fingerprint: 'f9' };
@@ -523,7 +553,7 @@ test('a map list that was requested before another map opened never closes the n
 test('after an edit is refused because of a pull, the pull is not announced again later', async () => {
   const state = { map: { id: 'map-a', revision: 5, fingerprint: 'f1' }, historyStep: null, mutations: 0, outsideSeen: {} };
   const toasts = [];
-  const context = vm.createContext({ state, actionTail: Promise.resolve(), ...viewHelpers, alerts: { notice() {} },
+  const context = vm.createContext({ state, actionTail: Promise.resolve(), ...viewHelpers, sinceVisit: { prune() {} }, alerts: { notice() {} },
     api: async route => {
       if (route.endsWith('/action')) throw new Error('This map changed outside Explore, for example after a pull.');
       return { id: 'map-a', revision: 5, fingerprint: 'f2', outsideChange: { at: 't1', preserved: null } };
@@ -552,7 +582,7 @@ test('answers show how sure they are, open questions can wait, and waiting ones 
   assert.match(markup, /data-certainty="q-old"[^>]*title="Certainty not recorded"/);
   assert.match(markup, /data-answer-later="q-open"/);
   assert.doesNotMatch(markup, /data-answer-later="q-later"/);
-  assert.match(markup, /<details class="saved-for-later"><summary>Saved for later \(1\)<\/summary>.*data-question="q-later"/s);
+  assert.match(markup, /<details class="saved-for-later" data-editor="saved-for-later"><summary>Saved for later \(1\)<\/summary>.*data-question="q-later"/s);
   node.status = 'explored'; node.completed = true; h.render();
   assert.doesNotMatch(h.markup(), /data-answer-later/);
   assert.match(h.markup(), /data-certainty="q-decided"/, 'certainty can still be set on a finished branch');

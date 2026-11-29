@@ -22,7 +22,7 @@ import { discussionHtml, discussionRequest, discussionClicks, discussionFocus, o
 import { ideaEditorItems, editorShown, reviseEditorHtml, closeSavedEditor, ideaEditorClicks } from './idea-editors.js';
 import { branchRestorePanel } from './branch-restore.js';
 import { mapToolsLauncher } from './map-tools.js';
-import { backToTools, dialogRegistry, onFirstUse } from './dialogs.js';
+import { backToTools, dialogRegistry, onFirstUse, writeHtml } from './dialogs.js';
 import { createClickRegistry } from './clicks.js';
 import { createAlerts, pollDelay, liveRegion } from './alerts.js';
 import { createApi, launchCode } from './api.js';
@@ -123,7 +123,9 @@ async function refreshOnce() {
   const version = openVersion;
   const previouslyListening = agentListening();
   try {
-    const data = await api('/maps?archived=include'); state.maps = data.maps; state.mapsLoaded = true; state.bridge = data.bridge; renderRail(); connectionView();
+    const data = await api('/maps?archived=include'); state.maps = data.maps;
+    if (!state.mapsLoaded) sinceVisit.prune(data.maps.map(map => map.id)); // Once a session: forget removed maps (#153).
+    state.mapsLoaded = true; state.bridge = data.bridge; renderRail(); connectionView();
     if (!state.map && home.shown()) home.show(state.maps); // Loading ends, or the cards follow the list (UX-13, UX-14).
     // A list requested before another map opened says nothing about the map open now.
     const current = version === openVersion ? savedMap() : null;
@@ -375,7 +377,7 @@ function renderOverview() {
   const overview = mapOverview(state.visibleMap, { filters: [...(state.historyStep === null ? [impactFilter(state.visibleMap)] : []), openDiscussionsFilter(state.visibleMap, { me: state.contributor })] }), focusedFilter = document.activeElement?.dataset.filter;
   const focusedIdea = $('#overview-list').contains(document.activeElement) ? document.activeElement.dataset.focusNode : null;
   const html = progressChips(overview.groups, state.filter).map(group => `<button type="button" data-filter="${group.id}" data-command="filter" data-command-label="Show: ${group.label}" aria-expanded="${state.filter === group.id}" aria-controls="overview-panel"><span>${group.label}</span><strong>${group.nodes.length}</strong></button>`).join('');
-  if ($('#overview-filters').innerHTML !== html) $('#overview-filters').innerHTML = html;
+  writeHtml($('#overview-filters'), html); // Compared with what was written, not innerHTML read back (#153).
   if (focusedFilter) $(`[data-filter="${cssQuote(focusedFilter)}"]`)?.focus({ preventScroll: true });
   moreFilters.render(overview.groups.filter(group => group.kind !== 'progress'), state.filter);
   const group = overview.groups.find(item => item.id === state.filter);
@@ -458,6 +460,7 @@ function closeMenus(returnFocus = false) {
     toggle?.setAttribute('aria-expanded', 'false');
     if (returnFocus) toggle?.focus();
   }
+  if (state.detailDeferred && state.visibleMap) renderDetail(); // What arrived while a menu was open shows now.
 }
 document.addEventListener('keydown', event => {
   const menu = event.target.closest?.('.item-menu');
@@ -502,7 +505,8 @@ function renderDetail(force = false) {
   const historic = state.historyStep !== null;
   const active = detail.contains(document.activeElement) ? document.activeElement : null;
   // Keep the DOM control itself: copying its value/caret loses native undo and IME composition.
-  if (!force && previousNode === state.selected && detail.dataset.history === String(historic) && active?.dataset.draft) {
+  // A poll waits while the user types in a draft or has a ⋯ menu open (#153), as the rail does.
+  if (!force && previousNode === state.selected && detail.dataset.history === String(historic) && (active?.dataset.draft || detail.querySelector?.('.item-menu:not([hidden])'))) {
     state.detailDeferred = true;
     return;
   }
@@ -558,8 +562,8 @@ function renderDetail(force = false) {
     : listHtml
       + (sequence?.current && sequence.total > 1 ? '<button type="button" class="text-button show-questions" data-show-one-question>Show one at a time</button>' : '')
       + (sequence && !sequence.current && sequence.total > 1 && ['queued', 'running'].includes(n.status) ? `<p class="state-note">That’s all for now. ${continueText(n.status === 'running' || agentListening())}</p>` : ''))
-    + (waiting.length ? `<details class="saved-for-later"><summary>Saved for later (${waiting.length})</summary>${waiting.map(q => questionForm(q, true)).join('')}</details>` : '')
-    + (dismissed.length ? `<details class="saved-for-later dismissed-questions"><summary>Dismissed (${dismissed.length})</summary>${dismissed.map(q => `<div class="answer"><strong>${esc(q.text)}</strong>${q.ratingReason ? `<small class="certainty-label">${esc(q.ratingReason)}</small>` : ''}${q.replacedBy ? '<small class="certainty-label">Replaced by a new question.</small>' : ''}${canRestore(q) ? `<button type="button" class="text-button" data-q-restore data-question-id="${esc(q.id)}" data-node-id="${esc(n.id)}">Bring back</button>` : ''}</div>`).join('')}</details>` : '');
+    + (waiting.length ? `<details class="saved-for-later" data-editor="saved-for-later"><summary>Saved for later (${waiting.length})</summary>${waiting.map(q => questionForm(q, true)).join('')}</details>` : '')
+    + (dismissed.length ? `<details class="saved-for-later dismissed-questions" data-editor="dismissed-questions"><summary>Dismissed (${dismissed.length})</summary>${dismissed.map(q => `<div class="answer"><strong>${esc(q.text)}</strong>${q.ratingReason ? `<small class="certainty-label">${esc(q.ratingReason)}</small>` : ''}${q.replacedBy ? '<small class="certainty-label">Replaced by a new question.</small>' : ''}${canRestore(q) ? `<button type="button" class="text-button" data-q-restore data-question-id="${esc(q.id)}" data-node-id="${esc(n.id)}">Bring back</button>` : ''}</div>`).join('')}</details>` : '');
   // Reviewing flagged findings: one step at a time, at the top of the inspector.
   let reviewHtml = '';
   if (state.reviewing && !historic) {
@@ -605,7 +609,7 @@ function renderDetail(force = false) {
   if (focus && previousNode === n.id) {
     const control = focus.key ? [...detail.querySelectorAll('[data-draft]')].find(item => item.dataset.draft === focus.key && (item.type !== 'radio' || item.checked))
       : [...detail.querySelectorAll('button, a[href], summary')].find(item => !item.disabled && detailFocusKey(item) === focus.control);
-    if (control) { control.focus({ preventScroll: true }); if (focus.key && focus.start !== null) control.setSelectionRange(focus.start, focus.end); }
+    if (control) { control.focus({ preventScroll: true }); if (typeof focus.start === 'number' && typeof control.setSelectionRange === 'function') control.setSelectionRange(focus.start, focus.end); } // A select has no caret (#153).
     else { detail.tabIndex = -1; detail.focus({ preventScroll: true }); }
   }
   detail.scrollTop = scroll;
@@ -815,7 +819,8 @@ $('#detail').addEventListener('input', event => { if (event.target.dataset.draft
 $('#detail').addEventListener('submit', async event => {
   event.preventDefault(); if (state.historyStep !== null) return;
   const submittedMapId = state.map?.id;
-  const form = event.target; const button = event.submitter; button.disabled = true;
+  const form = event.target, button = event.submitter || form.querySelector('button[type="submit"]'); // requestSubmit() has none (#153).
+  if (button) button.disabled = true;
   const data = Object.fromEntries(new FormData(form)); const node = form.dataset.nodeId;
   const fields = [...form.querySelectorAll('[data-draft]')].filter(field => field.type !== 'radio' || field.checked);
   const submittedDrafts = new Map(fields.map(field => [field.dataset.draft, field.value]));
@@ -859,7 +864,7 @@ $('#detail').addEventListener('submit', async event => {
     }
   } finally {
     for (const [field, readOnly] of answerFields) field.readOnly = readOnly;
-    button.disabled = false;
+    if (button) button.disabled = false;
   }
 });
 // After Save, focus goes to the next open question or, when none is left, to the saved answer, so what is read next is

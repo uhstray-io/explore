@@ -11,5 +11,9 @@ export function writePreference(key, value) {
 export function removePreference(key) {
   try { globalThis.localStorage.removeItem(key); } catch {}
 }
+// The stored keys that start with `prefix`.
+export function preferenceKeys(prefix) {
+  try { const store = globalThis.localStorage; return Array.from({ length: store.length }, (_, index) => store.key(index)).filter(key => key?.startsWith(prefix)); } catch { return []; }
+}
 // The same three as a Storage-shaped object, for code that takes its storage as a parameter.
 export const preferences = { getItem: key => readPreference(key), setItem: writePreference, removeItem: removePreference };

@@ -121,7 +121,8 @@ export function importanceHtml(question) {
   const label = importanceLabel(question.importance) ? `<span>${importanceLabel(question.importance)}</span>` : '';
   if (!question.why && !question.gloss) return label ? `<p class="question-importance">${label}</p>` : '';
   const why = question.why ? `<p>${esc(question.why)}</p>` : '', gloss = question.gloss ? `<p class="question-gloss">${esc(question.gloss)}</p>` : '';
-  return `<details class="question-importance question-why"><summary>${label ? `${label} · ` : ''}<span class="why-link">Why?</span></summary>${why}${gloss}</details>`;
+  // data-editor: a poll keeps it open or closed as the user left it (#153).
+  return `<details class="question-importance question-why" data-editor="why-${esc(question.id)}"><summary>${label ? `${label} · ` : ''}<span class="why-link">Why?</span></summary>${why}${gloss}</details>`;
 }
 
 // Options the agent compared (C1), as compact cards. Only the recommended one is labelled, and the
@@ -175,7 +176,7 @@ export function questionMenuHtml(question, { nodeId, kind, completed = false, la
   ];
   const rated = question.rating ? `<p class="question-rated">You rated this ${question.rating === 'good' ? 'a good question' : 'a bad question'}${question.ratingReason ? `: ${esc(question.ratingReason)}` : ''} · <button type="button" class="text-button" data-q-rate="" data-question-id="${id}" data-node-id="${node}">Undo</button></p>` : '';
   return menuHtml(id, 'More for this question', items)
-    + `<div class="question-reason" data-reason-for="${id}" hidden><label class="visually-hidden" for="reason-${id}">What was wrong? (optional)</label><input id="reason-${id}" maxlength="600" placeholder="What was wrong? (optional)"><button type="button" class="secondary" data-send-reason="${id}" data-node-id="${node}">Send</button></div>${rated}`;
+    + `<div class="question-reason" data-reason-for="${id}" hidden><label class="visually-hidden" for="reason-${id}">What was wrong? (optional)</label><input id="reason-${id}" maxlength="600" data-draft="reason-${id}" placeholder="What was wrong? (optional)"><button type="button" class="secondary" data-send-reason="${id}" data-node-id="${node}">Send</button></div>${rated}`;
 }
 // A result's quiet footer (Z4): asking from the menu again opens a current result while nothing it read has changed;
 // Ask again always queues new work, for earlier research too.
@@ -310,12 +311,12 @@ export function reviewStepHtml({ map, nodeId, index, total }) {
     if (c.kind === 'result-during-change') return `A result arrived while this idea's premise was changing${c.at ? ` (${esc(shortDate(c.at))})` : ''}. It is kept in history, not applied.`;
     return `${source(c.sourceId)} changed.`;
   };
-  const causes = node.reviewCauses?.length ? `<ul class="review-causes">${node.reviewCauses.map(c => `<li>${cause(c)}</li>`).join('')}</ul>${node.earlierCauses ? '<p class="form-note">Earlier causes are not shown.</p>' : ''}` : '<p class="form-note">Flagged before causes were recorded.</p>';
+  const causes = node.reviewCauses?.length ? `<ul class="review-causes">${node.reviewCauses.map((c, i) => `<li>${cause(c).replace('<details class="review-more">', `<details class="review-more" data-editor="review-more-${i}">`)}</li>`).join('')}</ul>${node.earlierCauses ? '<p class="form-note">Earlier causes are not shown.</p>' : ''}` : '<p class="form-note">Flagged before causes were recorded.</p>';
   const id = esc(node.id);
   return `<section class="review-step" aria-label="Review flagged findings"><div class="review-step-head"><strong aria-live="polite">Item ${index + 1} of ${total}</strong><span class="review-nav"><button type="button" class="text-button" data-review-prev${index === 0 ? ' disabled' : ''}>Previous</button><button type="button" class="text-button" data-review-next${index >= total - 1 ? ' disabled' : ''}>Next</button><button type="button" class="text-button" data-review-exit>Done</button></span></div>`
     + `<p class="form-note">Something this finding relied on changed. Check whether it still holds.</p>${causes}`
     + `<div class="review-resolve"><button type="button" class="primary" data-resolve="reaffirm" data-node-id="${id}">Still holds</button><button type="button" class="secondary" data-resolve="reexplore" data-node-id="${id}">Re-explore</button><button type="button" class="text-button" data-resolve="clear" data-node-id="${id}">No longer relevant</button></div>`
-    + `<div class="review-reexplore" data-reexplore-for="${id}" hidden><label for="reexplore-${id}">The premise to explore (edit it if you like)</label><textarea id="reexplore-${id}" rows="3" maxlength="16000">${esc(node.prompt || node.body)}</textarea><button type="button" class="primary" data-reexplore-confirm="${id}">Re-explore</button></div></section>`;
+    + `<div class="review-reexplore" data-reexplore-for="${id}" hidden><label for="reexplore-${id}">The premise to explore (edit it if you like)</label><textarea id="reexplore-${id}" rows="3" maxlength="16000" data-draft="reexplore-${id}">${esc(node.prompt || node.body)}</textarea><button type="button" class="primary" data-reexplore-confirm="${id}">Re-explore</button></div></section>`;
 }
 
 // Restart preview (Z2): what restarting a finished branch deletes, sets aside and flags, the checkpoint

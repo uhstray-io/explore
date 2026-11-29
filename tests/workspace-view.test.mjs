@@ -186,10 +186,22 @@ test('the answer chooser lists saved, current answers by idea, with nothing chos
 test('a question’s gloss shows under Why?, with or without a reason (#364)', async () => {
   const { importanceHtml } = await import('../skills/explore/assets/workspace-view.js');
   const gloss = 'A <CRDT> merges offline edits, like a shared document.';
-  assert.equal(importanceHtml({ importance: 'high', why: 'It decides sync.', gloss }),
-    '<details class="question-importance question-why"><summary><span>High importance</span> · <span class="why-link">Why?</span></summary><p>It decides sync.</p><p class="question-gloss">A &lt;CRDT&gt; merges offline edits, like a shared document.</p></details>');
-  assert.match(importanceHtml({ gloss }), /^<details class="question-importance question-why"><summary><span class="why-link">Why\?<\/span><\/summary><p class="question-gloss">/, 'a gloss alone still sits under Why?');
+  assert.equal(importanceHtml({ id: 'q1', importance: 'high', why: 'It decides sync.', gloss }),
+    '<details class="question-importance question-why" data-editor="why-q1"><summary><span>High importance</span> · <span class="why-link">Why?</span></summary><p>It decides sync.</p><p class="question-gloss">A &lt;CRDT&gt; merges offline edits, like a shared document.</p></details>');
+  assert.match(importanceHtml({ gloss }), /^<details class="question-importance question-why" data-editor="why-"><summary><span class="why-link">Why\?<\/span><\/summary><p class="question-gloss">/, 'a gloss alone still sits under Why?');
   assert.equal(importanceHtml({ importance: 'low' }), '<p class="question-importance"><span>Low importance</span></p>', 'nothing changes without one');
+});
+
+// #153: a poll waits while the user types a reason or a premise to re-explore, as it does for every other draft, and
+// keeps each flagged cause's Show what changed open or closed.
+test('the reason and re-explore fields are drafts, and each review disclosure keeps its state', async () => {
+  const { questionMenuHtml, reviewStepHtml } = await import('../skills/explore/assets/workspace-view.js');
+  assert.match(questionMenuHtml({ id: 'q1', text: 'Budget?' }, { nodeId: 'n1', kind: 'open' }), /<input id="reason-q1" maxlength="600" data-draft="reason-q1"/);
+  const node = { id: 'n1', title: 'Idea', body: 'Premise', stale: true, questions: [{ id: 'q1', text: 'Budget?', answer: 'Now', previousAnswers: [{ answer: 'Before' }] }],
+    reviewCauses: [{ kind: 'answer-changed', sourceId: 'n1' }, { kind: 'answer-changed', sourceId: 'n1' }] };
+  const html = reviewStepHtml({ map: { nodes: [node] }, nodeId: 'n1', index: 0, total: 1 });
+  assert.match(html, /<textarea id="reexplore-n1" rows="3" maxlength="16000" data-draft="reexplore-n1">/);
+  assert.deepEqual([...html.matchAll(/<details class="review-more" data-editor="(review-more-\d)">/g)].map(match => match[1]), ['review-more-0', 'review-more-1']);
 });
 
 test('the question menu lists its items in the agreed order and is labelled for assistive technology', async () => {
