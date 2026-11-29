@@ -11,7 +11,6 @@ import { answersDialog } from './answers-dialog.js';
 import { jotField, notesHtml } from './jot.js';
 import { challengeDialog } from './challenge-dialog.js';
 import { toolsDialog } from './tools-dialog.js';
-import { adrDialog } from './adr-dialog.js';
 import { handoffDialog } from './handoff-dialog.js';
 import { projectBriefDialog } from './project-brief-dialog.js';
 import { promptedByHtml } from './project-brief.js';
@@ -162,7 +161,7 @@ function renderMap(fit = false, preserveView = false) {
   sinceVisit.render(state.map, { historic });
   state.timeline = growthTimeline(state.historySource || state.map);
   state.visibleMap = historic ? mapAtGrowthStep(state.historySource, state.historyStep) : state.map;
-  state.selected = visibleSelection(state.visibleMap, state.selected); sources.mapChanged(); assumptions.mapChanged(); jot.render(); adr.mapChanged(); challenge.mapChanged(); handoff.mapChanged(); projectBrief.mapChanged();
+  state.selected = visibleSelection(state.visibleMap, state.selected); sources.mapChanged(); assumptions.mapChanged(); jot.render(); challenge.mapChanged(); handoff.mapChanged(); projectBrief.mapChanged();
   const topologyChanged = state.layoutMap !== state.map.id || state.layoutCount !== state.map.nodes.length;
   state.layoutMap = state.map.id; state.layoutCount = state.map.nodes.length;
   $('#welcome').classList.add('hidden'); $('#workspace').classList.remove('hidden');
@@ -683,14 +682,14 @@ function renderDetail(force = false) {
   detail.scrollTop = scroll;
 }
 // `onError(message)` reports a refusal instead of the toast (a batch lists its own).
-function act(nodeId, type, extra = {}, { onError = toast, route = 'action' } = {}) {
+function act(nodeId, type, extra = {}, { onError = toast } = {}) {
   if (!state.map || state.historyStep !== null) return Promise.resolve(false);
   const mapId = state.map.id;
   const execute = async () => {
     if (state.map?.id !== mapId || state.historyStep !== null) return false;
     state.mutating = true;
     try {
-      const result = await api(`/maps/${mapId}/${route}`, { nodeId, type, expectedRevision: state.map.revision, expectedFingerprint: state.map.fingerprint ?? undefined, ...extra });
+      const result = await api(`/maps/${mapId}/action`, { nodeId, type, expectedRevision: state.map.revision, expectedFingerprint: state.map.fingerprint ?? undefined, ...extra });
       state.mutations++;
       if (state.map?.id === mapId) { state.map = result; renderMap(); checkGitStatus(); }
       return true;
@@ -741,17 +740,14 @@ const outline = outlinePanel({ $, $$: selector => [...document.querySelectorAll(
 const glossary = glossaryDialog({ act, map: () => state.map, esc, toast });
 const jot = jotField({ $, act, esc, toast, map: () => state.visibleMap, selected: () => state.selected, live: () => state.historyStep === null }); // Jot a direction (#371).
 answersDialog({ map: () => state.map, live: () => state.historyStep === null, act, esc, download }); // Answer in a file (K11).
-const challenge = challengeDialog({ map: () => state.visibleMap, act, api, esc, toast, live: () => state.historyStep === null, listening: agentListening, select: focusNode, // Challenge decisions (F2).
-  exploreAsDirection });
+const challenge = challengeDialog({ map: () => state.visibleMap, act, api, esc, toast, live: () => state.historyStep === null, listening: agentListening, select: focusNode, exploreAsDirection }); // Challenge decisions (F2).
 const tools = toolsDialog({ map: () => state.map, act, api, esc, toast, listening: agentListening, onOpen: () => exporter.render() }); // Map tools: Check answers (F1).
-const adr = adrDialog({ map: () => state.visibleMap, act, api, esc, toast, live: () => state.historyStep === null, listening: agentListening, select: selectNode }); // Decision records (F5).
 const merge = mergeDialog({ api, esc, toast, onMerged: map => { refresh(); openMap(map.id); } }); // Resolving a Git conflict in a map (H4).
 const projectBrief = projectBriefDialog({ map: () => state.visibleMap, act, api, esc, toast, live: () => state.historyStep === null, listening: agentListening, onStatus: () => renderDetail() }); // Project brief (G2).
 const handoff = handoffDialog({ map: () => state.visibleMap, act, api, esc, toast, live: () => state.historyStep === null, listening: agentListening, download }); // Implementation handoff (F4).
 const sources = sourcesDialog({ esc, map: () => state.visibleMap, note: () => readOnlyNote(state), focusNode }); // The source library (K10).
 const assumptions = assumptionsDialog({ act, map: () => state.visibleMap, note: () => readOnlyNote(state), esc, toast, focusNode }); // The register (K6).
-const showBrief = briefDialog({ api, map: () => state.map, download });
-$('#show-brief').addEventListener('click', () => showBrief());
+const showBrief = briefDialog({ api, map: () => state.map, download }); $('#show-brief').addEventListener('click', () => showBrief());
 importDialog({ api, esc, toast, refresh, openMap });
 // Restore one branch (E2) from a previewed version's inspector.
 const branchRestore = branchRestorePanel({ api, act, esc, mapId: () => state.map?.id, version: () => state.versionPreview?.version, returnLive, reopen: id => previewVersion(id), toast, rerender: () => renderDetail(true),
