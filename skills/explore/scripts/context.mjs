@@ -8,7 +8,7 @@ import { reconsiderationLines } from './reconsider.mjs';
 import { assumptionRecord } from './assumptions.mjs';
 import { interpretationsOf } from '../assets/assumptions.js';
 import { stanceOf } from '../assets/stance.js';
-import { notesOf } from '../assets/inbox.js';
+import { notesOf } from '../assets/jot.js';
 import { discussionRecords } from './discussions.mjs';
 
 // Pages are tied to a map revision so a resumed read cannot silently mix versions.
