@@ -20,9 +20,8 @@ export function historyStepWords(step) {
 // (historySource, historyStep, versionPreview, versionChoice). Whether it is open, the slider's step and the server's
 // list of versions are its own; `reset()` forgets them when another map opens. `redraw()` renders the map without
 // moving the view, and calls `render()` back; `busy()` is true while a drag or a save is in flight. `timers` lets tests
-// run the slider's debounce at once. The defaults call the timer functions unbound: a browser refuses clearTimeout
-// called as a method of another object ("Illegal invocation"), which stopped every map from opening.
-export function historyPanel({ $, state, api, act, esc, toast, redraw, busy, delay = 200, timers = { set: (run, wait) => setTimeout(run, wait), clear: id => clearTimeout(id) } }) {
+// run the slider's debounce at once.
+export function historyPanel({ $, state, api, act, esc, toast, redraw, busy, delay = 200, timers = { set: (run, ms) => setTimeout(run, ms), clear: id => clearTimeout(id) } }) {
   const panel = $('#history-panel'), button = $('#show-history'), slider = $('#history-slider');
   const when = at => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
   let timer = null, request = 0, loading = null;

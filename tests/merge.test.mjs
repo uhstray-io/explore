@@ -13,6 +13,7 @@ import { recoverHtml, recoverDialog } from '../skills/explore/assets/recover-dia
 import { versionLabel, reviewStepHtml } from '../skills/explore/assets/workspace-view.js';
 import { testRoot } from './helpers/temp.mjs';
 import { browserToken } from './helpers/browser.mjs';
+import { fakeDom } from './helpers/fake-dom.mjs';
 
 // Resolving a Git conflict on one map (H4, #33), in real repositories under .test-output; never ideas/.
 // The fixtures use Git write commands to build history and to start the merge; Explore itself only ever reads.
@@ -139,7 +140,7 @@ test('a Git conflict on map.json becomes a readable map with regenerated views; 
   const before = state(r.workspace), store = r.store();
   const preview = await previewMerge(store, r.mapId, { conflict: true });
   assert.equal(preview.source.mode, 'conflict'); assert.deepEqual(preview.conflicts.map(conflict => conflict.key), [`nodes:${r.rootId}`]);
-  await assert.rejects(applyMerge(store, r.mapId, { source: { ...preview.source, stages: { ...preview.source.stages, incoming: preview.source.stages.base } }, choices: { [`nodes:${r.rootId}`]: 'incoming' }, expectedFingerprint: preview.fingerprint }), /changed since the preview/, 'the stages Git lists, not the ones sent');
+  await assert.rejects(applyMerge(store, r.mapId, { source: { ...preview.source, stages: { ...preview.source.stages, incoming: preview.source.stages.base } }, choices: { [`nodes:${r.rootId}`]: 'incoming' }, expectedFingerprint: preview.fingerprint }), error => error.status === 409, 'the stages Git lists, not the ones sent (the wording is asserted above)');
   await apply(store, r.mapId, preview, { [`nodes:${r.rootId}`]: 'incoming' });
   const map = await r.store().get(r.mapId);
   assert.equal(readProblem(map), null); assert.equal(map.nodes[0].questions[0].answer, 'The whole team.'); assert.equal('merged' in map, false, 'Git records this merge itself');
@@ -307,6 +308,35 @@ test('records, whole values, counts, jobs and growth merge by the one three-way 
     const two = { ...structuredClone(base), [field]: field === 'projectBrief' ? { statements: [{ id: 's', text: 'Two.' }] } : field === 'library' ? { archived: true } : 'Two' };
     assert.deepEqual(mergeMaps(base, one, two).conflicts.map(conflict => conflict.key), [`field:${field}`], field);
   }
+  // Different goal fields changed on each side merge by themselves; the goal's time is the later of the two (#163).
+  const goal = { ...structuredClone(base), mode: 'explore', guidanceUpdatedAt: '2026-01-01T00:00:00.000Z' };
+  const moded = { ...structuredClone(goal), mode: 'decide', guidanceUpdatedAt: '2026-02-01T00:00:00.000Z' };
+  const aimed = { ...structuredClone(goal), objective: 'Pick one.', guidanceUpdatedAt: '2026-03-01T00:00:00.000Z' };
+  for (const [one, two] of [[moded, aimed], [aimed, moded]]) {
+    const merged = mergeMaps(goal, one, two);
+    assert.deepEqual(merged.conflicts, [], 'no conflict on the goal\'s time');
+    assert.deepEqual([merged.map.mode, merged.map.objective, merged.map.guidanceUpdatedAt], ['decide', 'Pick one.', '2026-03-01T00:00:00.000Z']);
+  }
+  assert.equal(mergeMaps(goal, moded, goal).map.guidanceUpdatedAt, '2026-02-01T00:00:00.000Z', 'one side\'s goal edit brings its time');
+});
+
+test('nested contested deletions are settled by the branch nearest each idea, whichever side deleted first (#163)', () => {
+  // The base has a with b below it. This side moved b up to the first idea and deleted a; the incoming side worked on
+  // a and deleted b. Two contests: a's branch (a and b, as the base had it) and b alone.
+  const base = version([idea('root'), idea('a'), idea('b', { parentId: 'a' })]);
+  const local = version([idea('root'), idea('b', { summary: 'Moved up.' })]);
+  const incoming = version([idea('root'), idea('a', { summary: 'Worked on.' })]);
+  for (const [first, second] of [[local, incoming], [incoming, local]]) {
+    const order = first === local ? 'mover first' : 'worker first';
+    const keys = mergeMaps(base, first, second).conflicts.map(conflict => conflict.key).sort();
+    assert.deepEqual(keys, ['nodes:a', 'nodes:b'], order);
+    // Keep a (from the side that worked on it) and keep b (from the side that moved it): both survive, b as moved.
+    const hasA = first === incoming ? 'local' : 'incoming', hasB = first === local ? 'local' : 'incoming';
+    const kept = mergeMaps(base, first, second, { choices: { 'nodes:a': hasA, 'nodes:b': hasB } }).map;
+    assert.deepEqual(ids(kept), ['a', 'b', 'root'], order);
+    assert.equal(kept.nodes.find(node => node.id === 'b').summary, 'Moved up.');
+    assert.deepEqual(broken(kept), []);
+  }
 });
 
 test('the merged map\'s work and review follow the Store\'s rules: stopped, released, cancelled once, flagged with a cause', async () => {
@@ -425,20 +455,7 @@ test('Map tools has no Merge from a branch: the merge opens only from Recover on
 });
 
 // A dialog in a fake page: elements by id, and clicks by data attributes.
-function fakePage() {
-  const elements = new Map(), page = { focused: [] };
-  page.element = id => {
-    if (!elements.has(id)) {
-      const handlers = {};
-      elements.set(id, { id, innerHTML: '', textContent: '', open: false, addEventListener: (type, fn) => { (handlers[type] ??= []).push(fn); }, fire: (type, event = {}) => Promise.all((handlers[type] ?? []).map(fn => fn(event))),
-        showModal() { this.open = true; }, close() { this.open = false; }, focus() { page.focused.push(`#${id}`); },
-        querySelector: selector => ({ focus: () => page.focused.push(selector) }) });
-    }
-    return elements.get(id);
-  };
-  globalThis.document = { querySelector: selector => page.element(selector.replace(/^#/, '')) };
-  return page;
-}
+const fakePage = fakeDom;
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
 test('the dialog previews a Git conflict at once, previews again with each choice, steps between conflicts and applies', async () => {

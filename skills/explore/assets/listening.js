@@ -11,6 +11,11 @@ export const listenSetting = { default: defaultListenMinutes, validate: value =>
   return value;
 } };
 
+// What the page says once a branch can continue (UX-23): it promises that the branch continues only while an agent
+// listens for this map. The localhost UI never runs research itself.
+export const continueText = listening => listening ? 'Your agent will continue this branch.' : 'The branch is queued; connect your agent to continue it.';
+export const answerSavedText = ({ continues, listening }) => continues ? `Answer saved. ${continueText(listening)}` : 'Answer saved.';
+
 // A listener's state, counted from its last activity: the last job handed to it, or the last saved change to
 // a map it covers. It keeps listening until a whole window passes without either.
 export function listenStatus({ windowMinutes, lastActivity, now }) {

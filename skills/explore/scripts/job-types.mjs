@@ -5,7 +5,8 @@
 // Job types
 //   investigate (built in): today's branch investigation. A job without `type` is one.
 //     It is the only type that may change an idea's status, findings, questions,
-//     completion or growth history.
+//     completion or growth history, with one exception: a regenerate-question job's
+//     store hook adds its new question to the idea. No other type changes an idea.
 //   Other types: { label, target: 'node' | 'map', reason, packet(context), validate(result, context) }
 //     reason  the sentence the packet gives as its `reason` (SEC-7): Explore's own words, never the stored job's.
 //     glossary: false keeps the map's agreed glossary (K9) out of this type's packets; every other type gets it.
@@ -19,7 +20,8 @@
 //     validate returns the normalized result kept on the job record, or throws a Problem.
 //     context is { map, job, node } (node is null for map-level jobs).
 //     isStale(context), optional, decides whether a result is stale when it arrives. With `recheck: true` it is
-//     asked again whenever the map is shown, so a delivered result can become stale later.
+//     asked again whenever the map is shown, so a delivered result can become stale later; that context also has
+//     `signatures`, a memo to pass to signatureMatches for the one read (#154).
 //     A map-level job has `nodeId: null`.
 //     Optional: release({ map, job }) when work stops without a result, and beforeSave(map) to keep the type's own
 //     invariants before every save.
@@ -64,7 +66,8 @@ const builtInSettings = { listenMinutes: listenSetting };
 // Settings Explore no longer has. An older settings file may still carry them: they are ignored on read, dropped on
 // the next save, and no registry may reuse their names. The research-model hint (Z5) was removed by #372.
 export const retiredSettings = new Set(['researchModelHint']);
-// Store.action handles these itself; a registry entry may not replace them.
+// Store.action handles these itself; a registry entry may not replace them. The list has drifted from the
+// switch in Store.action: 'set-answer-state' and 'answer-later' are handled there but missing here (#197).
 const builtInActions = new Set(['activate', 'answer', 'suggest', 'cancel', 'cancel-job', 'accept', 'revise', 'fork-revision', 'position', 'restore-version', 'name-version', 'unname-version', 'change-answer', 'reaffirm', 'clear-finding']);
 const targets = new Set(['node', 'map']);
 

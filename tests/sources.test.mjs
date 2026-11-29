@@ -10,6 +10,8 @@ import { sourceLibrary, normalizeSourceUrl, sourcesHtml, matchingSources } from 
 import { sourcesDialog } from '../skills/explore/assets/sources-dialog.js';
 import { readOnlyNote } from '../skills/explore/assets/history.js';
 import { testRoot } from './helpers/temp.mjs';
+import { fakeDom } from './helpers/fake-dom.mjs';
+import { newMap } from './helpers/maps.mjs';
 
 // Map-wide source library (K10, #56). Illustrative fixtures only, never ideas/.
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
@@ -111,25 +113,11 @@ test('the list filters by title, site, citing idea or note, keeps flagged source
   assert.match(html(entries, { query: 'nothing like it' }), /No sources match\./); assert.doesNotMatch(html(entries, { flaggedOnly: true }), /one\.org/);
 });
 
-// A small fake DOM for the dialog: elements by ID, with listeners and a modal state.
+// The shared fake DOM for the dialog: elements by ID, with listeners and a modal state.
 function fakeDialog({ map, note = () => '' }) {
-  const elements = new Map(), focused = [];
-  const element = id => {
-    if (!elements.has(id)) {
-      const handlers = {};
-      elements.set(id, { id, innerHTML: '', textContent: '', value: '', checked: false, open: false, writes: 0,
-        addEventListener(type, fn) { (handlers[type] ??= []).push(fn); }, fire(type, event = {}) { (handlers[type] || []).forEach(fn => fn(event)); },
-        showModal() { this.open = true; }, close() { this.open = false; }, focus() { focused.push(id); } });
-    }
-    return elements.get(id);
-  };
-  const body = element('sources-body');
-  let html = '';
-  Object.defineProperty(body, 'innerHTML', { get: () => html, set: value => { html = value; body.writes++; } });
-  globalThis.document = { querySelector: selector => element(selector.replace(/^#/, '')) };
-  const chosen = [];
+  const dom = fakeDom(), chosen = [];
   const dialog = sourcesDialog({ esc, map, note, focusNode: id => chosen.push(id) });
-  return { element, focused, chosen, dialog };
+  return { element: dom.element, focused: dom.focused, chosen, dialog };
 }
 
 test('the dialog opens from Map tools, filters, follows the map while open, and choosing an idea closes it and focuses that idea', () => {
@@ -138,7 +126,7 @@ test('the dialog opens from Map tools, filters, follows the map while open, and 
   try {
     io.element('tools-dialog').open = true; io.element('sources-filter').value = 'old'; io.element('sources-flagged').checked = true;
     io.element('sources-open').fire('click');
-    assert.equal(io.element('sources-dialog').open, true); assert.equal(io.element('tools-dialog').open, false); assert.deepEqual(io.focused, ['sources-filter']);
+    assert.equal(io.element('sources-dialog').open, true); assert.equal(io.element('tools-dialog').open, false); assert.deepEqual(io.focused, ['#sources-filter']);
     assert.equal(io.element('sources-filter').value, '', 'each opening starts unfiltered'); assert.equal(io.element('sources-flagged').checked, false);
     assert.match(io.element('sources-summary').textContent, /^2 sources cited across the map · 1 flagged\. Your agent's reading of its sources, not a verification\.$/);
     assert.equal(io.element('sources-count').textContent, '2 sources shown');
@@ -179,9 +167,7 @@ test('a pulled map with a stance that is not one is reported, and generated view
 });
 
 async function workspace() {
-  const root = testRoot; await mkdir(root, { recursive: true });
-  const store = new Store(path.join(await mkdtemp(path.join(root, 'sources-')), 'ideas'));
-  const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
+  const { store, map } = await newMap('sources-');
   const job = await store.claim('agent', map.id);
   return { store, map, job, deliver: sources => store.complete(map.id, job.jobId, job.claimKey, { summary: 'S.', body: 'B.', sources }) };
 }

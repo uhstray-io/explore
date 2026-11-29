@@ -288,6 +288,10 @@ export function fitView(positions, area, { pad = {}, margin = { x: 0, y: 0 }, ma
 }
 // Fit map: every idea with room for its caption, never zoomed in past 115%.
 export const overviewView = (positions, viewport) => fitView(positions, viewport, { pad: { left: 115, top: 60, right: 115, bottom: 110 }, margin: { x: 48, y: 40 }, maxScale: 1.15 });
+// How a map opens (UX-34): the whole map when it fits at 60% or more, where ideas stay legible; otherwise the view
+// centred on the chosen idea, `centred()`. Resolves { view, overview }.
+export const legibleOverviewScale = 0.6;
+export const openingView = (overview, centred) => overview.scale >= legibleOverviewScale ? { view: overview, overview: true } : { view: centred(), overview: false };
 
 export function focusedView(point, viewport, scale = 1, neighbors = []) {
   scale = Math.max(1, Math.min(3, scale));

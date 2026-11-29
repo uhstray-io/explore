@@ -1,7 +1,7 @@
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readFile, open, unlink } from 'node:fs/promises';
+import { readFile, unlink } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { Store, Problem, atomicJson, publicMap } from './store.mjs';
 import { contextExcerpt } from './context.mjs';
@@ -18,7 +18,7 @@ import { previewBranchRestore } from './branch-restore.mjs';
 import { searchMaps } from './search.mjs';
 import { listedMaps } from '../assets/rail.js';
 import { packageVersion } from './package-version.mjs';
-import { ensureRuntime, inspectLock, lockIsFree, privateFileMode } from './server-lock.mjs';
+import { ensureRuntime, acquireLock, releaseLock, privateFileMode } from './server-lock.mjs';
 import { briefWithStatus, BriefProblem } from './project-brief.mjs';
 import { createBrowserAccess, sameSecret, launchCodeMinutes, connectedSeconds } from './browser-access.mjs';
 import { previewMerge, applyMerge } from './merge-flow.mjs';
@@ -35,18 +35,8 @@ const agentWrites = /^\/api\/(?:maps|import|launch|shutdown|maps\/[a-z0-9-]+\/(?
 export async function startServer({ workspace = process.cwd(), port = 4317, dataDirectory, registry, onStopped = () => {} } = {}) {
   workspace = path.resolve(workspace);
   const runtime = await ensureRuntime(workspace);
-  const lockPath = path.join(runtime, 'server.lock');
-  let lock;
-  try { lock = await open(lockPath, 'wx', privateFileMode); }
-  catch (error) {
-    if (error.code !== 'EEXIST') throw error;
-    const existing = await inspectLock(workspace);
-    if (existing.state === 'invalid') throw new Error('Invalid server lock. Inspect .explore/server.lock before starting another server.');
-    if (!lockIsFree(existing)) throw new Error('A server already owns this workspace. Use the existing URL shown by the CLI status command.');
-    await unlink(lockPath).catch(() => {}); // The recorded process is gone, or its PID now belongs to another program.
-    lock = await open(lockPath, 'wx', privateFileMode);
-  }
-  await lock.writeFile(JSON.stringify({ pid: process.pid })); await lock.close();
+  // The lock is removed only while it is still this server's (#152): a later server may have replaced it.
+  const lockNonce = await acquireLock(workspace), releaseOwnLock = () => releaseLock(workspace, lockNonce);
   const connectionPath = path.join(runtime, 'connection.json');
   const token = randomBytes(32).toString('hex');
   const listeners = createListeners();
@@ -55,7 +45,7 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
   const contributor = gitContributor(workspace), version = await packageVersion();
   let address, worker = '', closing = false;
   const bridgeStatus = () => ({ ...listeners.status(), worker });
-  try { await store.recover(); } catch (error) { await unlink(lockPath); throw error; }
+  try { await store.recover(); } catch (error) { await releaseOwnLock(); throw error; }
   // Every answer names the Explore version, so a tab left open across an update knows to reload (UX-6).
   const send = (res, status, data) => {
     if (!res.writableEnded) { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Explore-Version': version }); res.end(JSON.stringify(data)); }
@@ -64,7 +54,11 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
     if (!req.headers['content-type']?.startsWith('application/json')) throw new Problem('Use application/json.', 415);
     const chunks = []; let bytes = 0;
     for await (const chunk of req) { bytes += chunk.length; if (bytes > limit) throw new Problem('Request is too large.', 413); chunks.push(chunk); }
-    try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new Problem('Invalid JSON.'); }
+    let body;
+    try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new Problem('Invalid JSON.'); }
+    // Every route reads fields from the body, so null, a list or a bare value is refused here, not as a 500 (#149).
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Problem('Request body must be a JSON object.');
+    return body;
   };
   // What the page shows about its workspace. Never a token.
   const workspaceInfo = () => ({ version, workspace: path.basename(workspace), workspacePath: workspace, skillPath: fileURLToPath(new URL('../SKILL.md', import.meta.url)), dataDirectory: store.directory });
@@ -217,7 +211,7 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
     await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve); });
     address = `http://127.0.0.1:${server.address().port}`;
     await atomicJson(connectionPath, { address, token, pid: process.pid, workspace, dataDirectory: store.directory, version }, { mode: privateFileMode });
-  } catch (error) { server.close(); await unlink(lockPath); throw error; }
+  } catch (error) { server.close(); await releaseOwnLock(); throw error; }
   // Every caller (a signal, a shutdown request, a test) waits for the same close.
   let closed;
   function close() {
@@ -226,7 +220,9 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
       server.closeAllConnections();
       await new Promise(resolve => server.close(resolve));
       await store.tail;
-      await unlink(connectionPath); await unlink(lockPath);
+      // Each file goes on its own: connection.json already gone still releases the lock.
+      await unlink(connectionPath).catch(error => { if (error.code !== 'ENOENT') throw error; });
+      await releaseOwnLock();
     })();
   }
   // `link` is the first launch link, printed at start; `launch()` makes a new one. `token` is the agent

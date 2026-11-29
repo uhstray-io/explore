@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile, access } from 'node:fs/promises';
+import { mkdir, writeFile, readFile, access } from 'node:fs/promises';
 import path from 'node:path';
 import http from 'node:http';
 import { execFile } from 'node:child_process';
@@ -54,7 +54,7 @@ test('the public CLI claims work, delivers results, and gives compact idle outpu
     await lostReply();
     await writeFile(resultFile, JSON.stringify({ summary: 'Revised.', body: 'Different findings.', questions: ['A new question?'] }));
     await assert.rejects(cli(['result', '--job', job.jobId, '--file', resultFile]), error => error.code === 1 && error.stdout === ''
-      && /already completed with a different result; this one was not saved/.test(error.stderr));
+      && /different result/.test(error.stderr)); // The full sentence is asserted in claim-hashes.test.mjs.
     const idle = await cli(['next', '--wait', '0']); assert.equal(idle.idle, true); assert.ok(JSON.stringify(idle).length < 200);
     assert.match(idle.message, /^No work is waiting\./, 'true of map jobs too, not only branches');
     const read = await cli(['read', '--map', created.mapId]); assert.equal(read.nodes[0].summary, 'Scope clarified.');
@@ -359,7 +359,7 @@ test('the CLI hands out and delivers other kinds of work the same way as branch 
     assert.equal(saved.job, 'completed');
     await lostReply(); assert.equal((await cli(['result', '--job', job.jobId, '--file', result])).repeat, true);
     await lostReply(); await writeFile(result, JSON.stringify({ note: 'A different note.' }));
-    await assert.rejects(cli(['result', '--job', job.jobId, '--file', result]), error => error.code === 1 && /different result; this one was not saved\.$/.test(JSON.parse(error.stderr).error));
+    await assert.rejects(cli(['result', '--job', job.jobId, '--file', result]), error => error.code === 1 && /different result/.test(JSON.parse(error.stderr).error));
     const after = await app.store.get(map.id);
     assert.deepEqual(after.jobs.find(j => j.id === job.jobId).result, { note: 'A short note.' });
     assert.equal(after.nodes[0].status, 'awaiting-answer');

@@ -120,6 +120,28 @@ test('retention keeps every named version and stays within the count and byte li
   assert.equal(versions[0].revision, newest, 'and it is the newest');
 });
 
+test('versions are written as compact JSON, and older pretty-printed ones still list, preview, dedupe and restore (#200)', async () => {
+  const { store, map } = await fixture();
+  await suggest(store, map, 'Keep me');
+  const folder = path.join(store.directory, map.id, 'versions');
+  for (const name of await files(store, map.id)) {
+    const text = await readFile(path.join(folder, name), 'utf8');
+    assert.equal(text.indexOf('\n'), text.length - 1, `${name} has one newline, at the end`);
+  }
+  // Rewrite the newest version as an older Explore did: pretty-printed, same content.
+  const [newest] = (await store.versions.list(map.id)).versions, file = path.join(folder, `${newest.id}.json`);
+  await writeFile(file, JSON.stringify(JSON.parse(await readFile(file, 'utf8')), null, 2) + '\n');
+  const relisted = (await store.versions.list(map.id)).versions;
+  assert.equal(relisted[0].id, newest.id); assert.equal(relisted[0].contentHash, newest.contentHash);
+  assert.ok(relisted[0].bytes > newest.bytes, 'the pretty-printed file is larger');
+  assert.deepEqual((await store.versions.get(map.id, newest.id)).map.nodes.map(n => n.title), ['Field notebook', 'Keep me']);
+  // The same content is still recognised as already recorded, so no duplicate is written.
+  assert.equal((await store.versions.findContent(map.id, await store.get(map.id)))?.id, newest.id);
+  await suggest(store, map, 'Restore removes me');
+  const restored = await act(store, map.id, { type: 'restore-version', version: newest.id });
+  assert.deepEqual(restored.nodes.map(n => n.title), ['Field notebook', 'Keep me']);
+});
+
 test('restoring brings back the map as it was, keeps the event log and growth, and can be undone', async () => {
   const { store, map } = await fixture();
   const job = await store.claim('test');
@@ -332,6 +354,28 @@ test('a versions folder that is a link gets no version written through it', asyn
   assert.equal(JSON.parse(await readFile(store.file(map.id), 'utf8')).nodes.at(-1).title, 'Still saved');
   await assert.rejects(store.versions.record(await store.get(map.id), { labels: ['before-restart'], name: 'Checkpoint', checkpoint: true }), /versions folder is a link/);
   assert.deepEqual((await readdir(outside)).sort(), before, 'nothing was written behind the link');
+  // Nor is a version read or named through it (#147).
+  const [id] = before.map(name => name.slice(0, -5));
+  await assert.rejects(store.versions.get(map.id, id), error => error.status === 404);
+  await assert.rejects(store.versions.name(map.id, id, 'Mine'), error => error.status === 404);
+  assert.equal(JSON.parse(await readFile(path.join(outside, `${id}.json`), 'utf8')).name, undefined, 'the file behind the link is untouched');
+});
+
+// #147: a version file that is a link (to a version kept elsewhere) is never read, listed or named.
+test('a version file that is a link is neither read nor named', async t => {
+  const { dir, store, map } = await fixture();
+  const folder = path.join(store.directory, map.id, 'versions'), [name] = await files(store, map.id), id = name.slice(0, -5);
+  const elsewhere = path.join(dir, 'elsewhere.json');
+  await rename(path.join(folder, name), elsewhere);
+  try { await symlink(elsewhere, path.join(folder, name), 'file'); } catch (error) { t.skip(`file links cannot be made here (${error.code})`); return; }
+  assert.deepEqual((await store.versions.list(map.id)).versions, []);
+  await assert.rejects(store.versions.get(map.id, id), error => error.status === 404);
+  // The scan that name() checks against is bypassed, as a swap between it and the read would be.
+  const scan = store.versions.scan;
+  store.versions.scan = async () => [{ id }];
+  await assert.rejects(store.versions.name(map.id, id, 'Mine'), error => error.status === 404);
+  store.versions.scan = scan;
+  assert.equal(JSON.parse(await readFile(elsewhere, 'utf8')).name, undefined);
 });
 
 test('a damaged or newer version file is refused instead of restored', async () => {

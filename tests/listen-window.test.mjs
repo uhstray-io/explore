@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, readdir } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -120,6 +120,21 @@ test('the agent prompt names the open map, or asks which one', () => {
   const session = { skillPath: 'skills/explore/SKILL.md', workspacePath: '/work' };
   assert.match(agentPrompt(session, { id: 'map-1', title: 'Field notebook' }), /Continue only map map-1 \(Field notebook\)/);
   assert.match(agentPrompt(session, null), /Ask me which saved map to continue/);
+  for (const prompt of [agentPrompt(session, { id: 'map-1', title: 'Field notebook' }), agentPrompt(session, null)]) {
+    assert.doesNotMatch(prompt, /activated|command bridge/, 'only words the page uses (UX-29)');
+    assert.match(prompt, /the branches I chose to explore/); assert.match(prompt, /Explore CLI \(scripts\/cli\.mjs\)/);
+  }
+});
+
+test('Connect your agent leads with the prompt; its settings stay folded under Agent settings (UX-29)', async () => {
+  const page = await readFile(new URL('../skills/explore/assets/index.html', import.meta.url), 'utf8');
+  const dialog = page.slice(page.indexOf('<dialog id="help-dialog"'), page.indexOf('</dialog>', page.indexOf('<dialog id="help-dialog"')));
+  const [main, folded] = dialog.split('<details id="agent-settings" class="agent-settings"><summary>Agent settings</summary>');
+  assert.ok(folded, 'the settings sit in a closed Agent settings section');
+  assert.doesNotMatch(dialog, /<details[^>]* open/);
+  for (const id of ['listen-minutes', 'notify-toggle', 'notify-note']) { assert.match(folded, new RegExp(`id="${id}"`)); assert.doesNotMatch(main, new RegExp(`id="${id}"`)); }
+  assert.match(main, /id="agent-prompt"[\s\S]*id="copy-prompt"/);
+  assert.equal((main.match(/class="form-note"/g) || []).length, 1, 'one note in the main path');
 });
 
 // UX-7 (#236): while the server is down nothing claims it runs; the page asks for a restart on its own port.

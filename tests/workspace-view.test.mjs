@@ -1,6 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mapOverview, visibleSelection, bridgeLabel } from '../skills/explore/assets/workspace-view.js';
+import { mapOverview, visibleSelection, bridgeLabel, ideaSearch, ideaMatches, commandResults } from '../skills/explore/assets/workspace-view.js';
+
+test('Find an idea searches findings, questions, answers and sources, title matches first, and says which field matched (UX-12)', () => {
+  const nodes = [
+    { id: 'body', title: 'Conflict handling', summary: '', body: 'Silent merging loses edits.', questions: [], sources: [] },
+    { id: 'answered', title: 'Field notes', summary: '', body: '', questions: [{ id: 'q', text: 'What may leave the device?', answer: 'Only anonymised counts may leave the device.' }], sources: [{ title: 'Offline-first guide', note: 'CRDT notes' }] },
+    { id: 'titled', title: 'Merging strategies', summary: 'How to merge', body: '', questions: [], sources: [] },
+  ];
+  assert.deepEqual(ideaSearch(nodes, 'anonymised'), [{ node: nodes[1], field: 'answer' }]);
+  assert.deepEqual(ideaSearch(nodes, 'LEAVE THE device').map(hit => hit.field), ['question'], 'the first matching field of an idea names it');
+  assert.deepEqual(ideaSearch(nodes, 'crdt').map(hit => hit.field), ['source']);
+  assert.deepEqual(ideaSearch(nodes, 'merging').map(hit => [hit.node.id, hit.field]), [['titled', 'title'], ['body', 'premise']], 'a title match ranks above a body match');
+  assert.deepEqual(ideaMatches(nodes, 'merg').map(node => node.id), ['titled', 'body'], 'the palette uses the same matcher');
+  assert.deepEqual(commandResults([], nodes, 'anonymised').ideas.map(node => node.id), ['answered']);
+  assert.equal(ideaSearch(nodes, '').length, 3, 'no text lists every idea');
+  nodes[0].body = 'Changed in place.';
+  assert.deepEqual(ideaSearch(nodes, 'silent').map(hit => hit.node.id), ['body'], 'the index is built once per list of ideas; a fetched map is a new list');
+  assert.deepEqual(ideaSearch([...nodes], 'silent'), []);
+});
 
 test('overview distinguishes awaiting input, queue, inactive ideas and stale findings without editing the map', () => {
   const map = { nodes: [

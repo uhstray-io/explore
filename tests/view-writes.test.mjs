@@ -68,6 +68,32 @@ test('a view an older Explore stamped with a revision is rewritten on the first 
   assert.equal(await readFile(view, 'utf8'), current);
 });
 
+// #152: a stale view of any Explore ID is removed, but only a file that carries the generated-view note.
+test('a stale view is removed whatever its ID, and a file without the generated-view note never is', async t => {
+  const store = new Store(path.join(await folder(), 'ideas')), map = await sixIdeas(store), dir = path.dirname(store.file(map.id));
+  const nodes = path.join(dir, 'nodes'), current = await readFile(path.join(nodes, `${map.nodes[1].id}.md`), 'utf8');
+  const generated = {
+    'legacy-idea.md': current, // An imported map's ID, not node-…
+    'node-0000dead.md': current.replace('Generated from map.json. Edit through Explore.', 'Generated from map revision 3. Edit through Explore.'),
+    'node-0000beef.md': current.replace('Generated from map.json. Edit through Explore.', 'Generated from map revision 5. Edit through Grill My Mind.'),
+  };
+  const personal = {
+    'notes.md': '# My notes\n\nWritten by hand.\n',
+    'node-0000cafe.md': '# Kept\n\nNode: node-0000cafe\nI wrote this myself.\n',
+    'quoted.md': `# Quoting\n\nSomeone pasted this:\n\n${current}`,
+    'Upper.md': current, // Not an Explore ID: never a view.
+  };
+  for (const [name, text] of Object.entries({ ...generated, ...personal })) await writeFile(path.join(nodes, name), text);
+  let linked = true;
+  try { await symlink(path.join(nodes, `${map.nodes[1].id}.md`), path.join(nodes, 'node-0000link.md'), 'file'); } catch { linked = false; }
+  await act(store, map.id, { type: 'position', nodeId: map.rootId, x: 5, y: 5 });
+  const left = await readdir(nodes);
+  for (const name of Object.keys(generated)) assert.ok(!left.includes(name), `${name} was kept`);
+  for (const [name, text] of Object.entries(personal)) assert.equal(await readFile(path.join(nodes, name), 'utf8'), text, `${name} was changed`);
+  if (linked) assert.ok(left.includes('node-0000link.md'), 'a link is never read, so never removed'); else t.diagnostic('file links cannot be made here');
+  for (const node of map.nodes) assert.ok(left.includes(`${node.id}.md`));
+});
+
 test('after a change from outside Explore, the next save compares with the files again', async () => {
   const store = new Store(path.join(await folder(), 'ideas')), map = await sixIdeas(store), dir = path.dirname(store.file(map.id));
   const view = path.join(dir, 'nodes', `${map.nodes[1].id}.md`), text = await readFile(view, 'utf8');

@@ -156,12 +156,15 @@ test('reset forgets the open map\'s history, and History is enabled only while a
   assert.equal(io.$('#show-history').disabled, false, 'a map with nothing saved yet still opens History');
 });
 
-test('the default timers call clearTimeout unbound, as a browser requires', () => {
-  const io = fakePage(), real = globalThis.clearTimeout;
-  // A browser throws "Illegal invocation" when clearTimeout runs as a method of another object.
-  globalThis.clearTimeout = function (id) { assert.ok(this === undefined || this === globalThis, 'clearTimeout called unbound'); return real(id); };
+test('the default timers work as a browser runs them, so opening a map can reset History', () => {
+  // A browser refuses clearTimeout and setTimeout called as another object's methods ("Illegal invocation"), which
+  // stopped every map from opening; Node does not, so this stands in for the browser.
+  const { clearTimeout: clear, setTimeout: set } = globalThis;
+  const strict = native => function (...args) { if (this !== undefined && this !== globalThis) throw new TypeError('Illegal invocation'); return native(...args); };
+  globalThis.clearTimeout = strict(clear); globalThis.setTimeout = strict(set);
   try {
-    const view = historyPanel({ $: io.$, state: { map: grownMap() }, api: async () => ({}), act: async () => true, esc, toast() {}, redraw() {}, busy: () => false });
-    view.reset();
-  } finally { globalThis.clearTimeout = real; }
+    const io = fakePage(), state = { map: grownMap(), historyStep: null, historySource: null, versionPreview: null, versionChoice: null };
+    const view = historyPanel({ $: io.$, state, api: async () => ({ versions: [] }), act: async () => true, esc, toast() {}, redraw() {}, busy: () => false });
+    assert.doesNotThrow(() => view.reset());
+  } finally { globalThis.clearTimeout = clear; globalThis.setTimeout = set; }
 });

@@ -6,7 +6,7 @@ import { git } from './git.mjs';
 import { toSupportReport, countUnreadableMaps, unreadableMaps, writeSupportReport, leftOut, maxReportBytes } from './support-report.mjs';
 import { fileURLToPath } from 'node:url';
 import { servedAssets } from './asset-graph.mjs';
-import { open, readFile, readdir, stat, access } from 'node:fs/promises';
+import { open, readdir, stat, access } from 'node:fs/promises';
 
 const skillDirectory = fileURLToPath(new URL('../', import.meta.url));
 

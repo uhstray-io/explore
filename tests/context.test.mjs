@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { contextExcerpt } from '../skills/explore/scripts/context.mjs';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { contextExcerpt, sections, sectionNames } from '../skills/explore/scripts/context.mjs';
+import { Store } from '../skills/explore/scripts/store.mjs';
+import { testDirectory } from './helpers/temp.mjs';
+
+const exec = promisify(execFile);
 
 function fixture() {
   return { id: 'map-test', revision: 17, jobs: [], edges: [], nodes: [{ id: 'node-test', title: 'Context fixture', status: 'explored', reviewState: 'unreviewed', prompt: 'Offline notes.', summary: 'A concise finding.', body: 'Long findings. '.repeat(2000), sources: [],
@@ -65,4 +72,18 @@ test('findings pages expose saved provenance and stale state without altering th
   assert.equal(page.contentKind, 'premise');
   assert.equal(page.stale, false);
   assert.equal(page.excerpt, 'A new user premise.');
+});
+
+test('one table names the read sections: each is read, the CLI usage and the error list them, and the packet hint offers all but discussion (#211)', async () => {
+  const map = fixture();
+  assert.deepEqual(sectionNames, Object.keys(sections));
+  for (const section of sectionNames) assert.equal(contextExcerpt(map, 'node-test', { section }).section, section);
+  assert.throws(() => contextExcerpt(map, 'node-test', { section: 'chat' }), error => sectionNames.every(name => error.message.includes(name)));
+  const { stdout } = await exec(process.execPath, [path.resolve('skills/explore/scripts/cli.mjs'), 'help']);
+  assert.ok(stdout.includes(`--section ${sectionNames.join('|')}]`), 'the usage lists every section');
+  const store = new Store(path.join(await testDirectory('context-sections-'), 'ideas'));
+  const created = await store.create({ title: 'Sections', idea: 'Which sections does the packet offer?' });
+  const packet = await store.claim('agent', created.id);
+  const hinted = packet.retrieval.match(/--section (\S+)/)[1].split('|');
+  assert.deepEqual(hinted, sectionNames.filter(name => name !== 'discussion'));
 });

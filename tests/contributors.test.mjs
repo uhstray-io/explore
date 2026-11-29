@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, readdir } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { Store } from '../skills/explore/scripts/store.mjs';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { cleanName } from '../skills/explore/scripts/contributor.mjs';
-import { testRoot } from './helpers/temp.mjs';
+import { testDirectory } from './helpers/temp.mjs';
+import { newStore } from './helpers/maps.mjs';
 import { browserToken } from './helpers/browser.mjs';
 
 const exec = promisify(execFile);
@@ -19,8 +19,7 @@ async function explored(store) {
   return store.get(map.id);
 }
 async function workspace(name) {
-  const root = testRoot; await mkdir(root, { recursive: true });
-  const dir = await mkdtemp(path.join(root, 'contributor-'));
+  const dir = await testDirectory('contributor-');
   await exec('git', ['init', '-q', dir]);
   // A repository-local value overrides any global one, so tests never depend on this machine's Git name.
   await exec('git', ['-C', dir, 'config', 'user.name', name]);
@@ -29,8 +28,7 @@ async function workspace(name) {
 }
 
 test('answers and acceptances record the contributor, and nothing extra without one', async () => {
-  const root = testRoot; await mkdir(root, { recursive: true });
-  const store = new Store(path.join(await mkdtemp(path.join(root, 'contributor-store-')), 'ideas'));
+  const { store } = await newStore('contributor-store-');
   let map = await explored(store);
   map = await store.action(map.id, { expectedRevision: map.revision, nodeId: map.rootId, type: 'answer', questionId: map.nodes[0].questions[0].id, answer: 'The owner.' }, { actor: { name: 'Ana' } });
   assert.deepEqual(map.nodes[0].questions[0].answeredBy, { name: 'Ana' });
@@ -54,8 +52,7 @@ test('names are cleaned, never contain the email, and render as literal Markdown
   assert.equal(cleanName('  Ana \n'), 'Ana');
   assert.equal(cleanName(''), null); assert.equal(cleanName('\u0007\u0000'), null);
   assert.equal(cleanName('x'.repeat(90)).length, 60);
-  const root = testRoot; await mkdir(root, { recursive: true });
-  const store = new Store(path.join(await mkdtemp(path.join(root, 'contributor-md-')), 'ideas'));
+  const { store } = await newStore('contributor-md-');
   const map = await explored(store);
   await store.action(map.id, { expectedRevision: map.revision, nodeId: map.rootId, type: 'answer', questionId: map.nodes[0].questions[0].id, answer: 'Yes.' }, { actor: { name: '<b>Ana</b>' } });
   const doc = await readFile(path.join(store.directory, map.id, 'nodes', `${map.rootId}.md`), 'utf8');

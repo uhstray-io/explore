@@ -29,8 +29,15 @@ const collections = [
   { name: 'discussions', label: 'discussion', read: threadsOf, write: (map, list) => { map.discussions = { version: 1, threads: list }; }, optional: true },
   { name: 'adrs', label: 'decision record', read: map => map.adrs, write: (map, list) => { map.adrs = list; }, optional: true },
 ];
-// Whole values: competing edits are a conflict; one side's edit is taken.
-const wholeFields = ['title', 'originalIdea', 'mode', 'objective', 'successCriteria', 'guidanceUpdatedAt', 'projectBrief', 'library', 'adr'];
+// Whole values: competing edits are a conflict; one side's edit is taken. `guidanceUpdatedAt` is not among them: every
+// goal edit stamps it, so two sides that changed different goal fields would always conflict on it (#163). It is the
+// later of the two sides' times instead, once the goal fields themselves are merged.
+const wholeFields = ['title', 'originalIdea', 'mode', 'objective', 'successCriteria', 'projectBrief', 'library', 'adr'];
+// Every other top-level field this version knows: merged below, or kept from this side (what makes it this map, its
+// timestamps, and the `merged` record nothing reads any more). A field outside these came from a newer Explore, which
+// this one cannot combine: when the two sides hold it differently the user chooses, never this side silently (#201).
+const knownFields = new Set([...wholeFields, 'guidanceUpdatedAt', ...collections.map(({ name }) => name),
+  'schemaVersion', 'minReader', 'id', 'rootId', 'revision', 'createdAt', 'updatedAt', 'demo', 'importedFrom', 'recoveredFrom', 'view', 'history', 'growth', 'merged']);
 
 // The three-way choice for one record or value. `undefined` means absent (or deleted).
 function pick(base, local, incoming) {
@@ -95,16 +102,32 @@ export function mergeMaps(base, local, incoming, { choices = {} } = {}) {
     conflicts.push({ key, kind, label, base: values.base ?? null, local: values.local ?? null, incoming: values.incoming ?? null, ...(choice ? { choice } : {}) });
     apply(choice === 'incoming' ? values.incoming : values.local);
   };
-  for (const field of wholeFields) settle(`field:${field}`, 'field', field, { base: base[field], local: local[field], incoming: incoming[field] }, value => { if (value === undefined) delete map[field]; else map[field] = structuredClone(value); });
+  const setField = field => value => { if (value === undefined) delete map[field]; else map[field] = structuredClone(value); };
+  for (const field of wholeFields) settle(`field:${field}`, 'field', field, { base: base[field], local: local[field], incoming: incoming[field] }, setField(field));
+  const unknown = new Set([local, incoming].flatMap(version => Object.keys(version)).filter(field => !knownFields.has(field)));
+  for (const field of unknown) {
+    if (same(local[field], incoming[field])) continue;
+    const key = `field:${field}`, choice = chosen(key);
+    conflicts.push({ key, kind: 'field', label: field, reason: 'a field this version of Explore does not know, so it cannot combine the two',
+      base: base[field] ?? null, local: local[field] ?? null, incoming: incoming[field] ?? null, ...(choice ? { choice } : {}) });
+    setField(field)(choice === 'incoming' ? incoming[field] : local[field]);
+  }
+  const stamp = pick(base.guidanceUpdatedAt, local.guidanceUpdatedAt, incoming.guidanceUpdatedAt);
+  const stamped = stamp.conflict ? [local.guidanceUpdatedAt, incoming.guidanceUpdatedAt].filter(time => typeof time === 'string').sort().at(-1) : stamp.value;
+  setField('guidanceUpdatedAt')(stamped);
 
   // Deleted branches the other side worked in are settled whole: their ideas are fixed before ideas are merged one by one.
-  const fixed = { nodes: new Map() };
-  for (const contest of contestedDeletions(base, local, incoming)) {
-    const key = `nodes:${contest.id}`, choice = chosen(key), keep = (choice ?? 'local') === contest.keeping;
+  // An idea inside two contested branches (one deleted on each side, one nested in the other) is settled by the smaller,
+  // nearer branch, whichever side deleted first: the choice made at that idea itself always counts (#163).
+  const fixed = { nodes: new Map() }, contests = contestedDeletions(base, local, incoming);
+  for (const contest of contests) {
+    const key = `nodes:${contest.id}`, choice = chosen(key);
     const version = side => listOf({ local, incoming }[side].nodes).find(node => node.id === contest.id) ?? null;
     conflicts.push({ key, kind: 'nodes', label: 'idea', reason: `deleted on ${contest.deleting === 'local' ? 'this side' : 'the incoming side'}, and worked on below it on the other`,
       base: listOf(base.nodes).find(node => node.id === contest.id) ?? null, local: version('local'), incoming: version('incoming'), ...(choice ? { choice } : {}) });
-    const from = byKey({ local, incoming }[contest.keeping].nodes, byId);
+  }
+  for (const contest of [...contests].sort((a, b) => a.ids.size - b.ids.size)) {
+    const keep = (chosen(`nodes:${contest.id}`) ?? 'local') === contest.keeping, from = byKey({ local, incoming }[contest.keeping].nodes, byId);
     for (const id of contest.ids) if (!fixed.nodes.has(id)) fixed.nodes.set(id, keep ? from.get(id) ?? null : null);
   }
   for (const { name, label, read, write, key = byId, mine, optional } of collections) {
