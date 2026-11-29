@@ -146,6 +146,9 @@ export class Store {
     // Per map: each node view's text as this Store last wrote or found it on disk, so a save writes only the views
     // that changed (project). Dropped after an outside change, a failed write, or a restart: then the files decide.
     this.viewTexts = new Map();
+    // Per map: what the map list and the search for queued work need from it, kept while its map.json is unchanged
+    // (CORE-4, #195), and how many times this Store has saved it, so a summary read across a save is not kept.
+    this.summaries = new Map(); this.saves = new Map();
     this.versions = new Versions(this.directory, versionLimits);
     // Which queued work this copy queued (SEC-5): only that is handed to an agent.
     this.queued = createQueuedLedger(this.workspace);
@@ -238,17 +241,44 @@ export class Store {
     }
     return out;
   }
+  // Every map folder with what the list and the search for queued work need from it (`{ id, summary }`), or why it
+  // could not be read (`{ id, error }`); `only` limits it to one map. A map whose map.json has the same size,
+  // modification time (in nanoseconds) and inode as when it was last summarised is not read again (CORE-4, #195), so
+  // an idle poll reads no file. The file is checked before it is read, and any change reads it again through get(),
+  // which adopts it, so a pull is still noticed on the next read. A summary read while this Store saved that map is
+  // not kept. Unreadable maps are never kept, so a fixed file opens at once.
+  async summarise({ only } = {}) {
+    await this.queued.load();
+    await mkdir(this.directory, { recursive: true });
+    let entries = [];
+    try { entries = await readdir(this.directory, { withFileTypes: true }); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    const out = [];
+    for (const entry of entries.filter(e => e.isDirectory() && mapFolderPattern.test(e.name) && (!only || e.name === only))) {
+      const id = entry.name, saves = this.saves.get(id) ?? 0;
+      const info = await stat(this.file(id), { bigint: true }).catch(() => null), key = info && `${info.size} ${info.mtimeNs} ${info.ino}`;
+      const kept = this.summaries.get(id);
+      if (key && kept?.key === key) { out.push({ id, summary: kept.summary }); continue; }
+      this.summaries.delete(id);
+      try {
+        const m = await this.get(id);
+        const summary = { title: m.title, revision: m.revision, updatedAt: m.updatedAt, fingerprint: this.basis.get(m), count: m.nodes.length, demo: !!m.demo,
+          pinned: !!m.library?.pinned, archived: !!m.library?.archived, busy: m.jobs.some(j => j.status === 'queued' || j.status === 'running'),
+          changedAt: m.history.at(-1)?.at ?? m.updatedAt, queued: m.jobs.filter(j => j.status === 'queued') };
+        if (key && (this.saves.get(id) ?? 0) === saves) this.summaries.set(id, { key, summary });
+        out.push({ id, summary });
+      } catch (error) { if (!(error instanceof Problem && error.code === 'not-found')) out.push({ id, error }); } // A folder left behind by a branch switch is not a map.
+    }
+    return out;
+  }
   async list() {
     const maps = [], readable = [];
-    for (const { id, map: m, error } of await this.eachMap()) {
+    for (const { id, summary, error } of await this.summarise()) {
       if (error) {
         if (unreadable(error)) { maps.push({ id, unreadable: true, problem: error.code }); continue; }
         throw error;
       }
-      readable.push({ id: m.id, title: m.title, revision: m.revision, updatedAt: m.updatedAt, fingerprint: this.basis.get(m),
-        count: m.nodes.length, demo: !!m.demo, pending: this.runnableQueued(m).length,
-        pinned: !!m.library?.pinned, archived: !!m.library?.archived, busy: m.jobs.some(j => j.status === 'queued' || j.status === 'running'),
-        changedAt: m.history.at(-1)?.at ?? m.updatedAt, ...(this.viewProblems.has(m.id) ? { viewsFailed: true, viewProblem: this.viewProblems.get(m.id) } : {}) });
+      const { queued, ...shown } = summary;
+      readable.push({ id, ...shown, pending: this.runnableOf(id, queued).length, ...(this.viewProblems.has(id) ? { viewsFailed: true, viewProblem: this.viewProblems.get(id) } : {}) });
     }
     // Pinned maps first, then the most recently changed (I1).
     return [...readable.sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.changedAt.localeCompare(a.changedAt)), ...maps];
@@ -283,6 +313,7 @@ export class Store {
         }
       });
       this.adopted.set(map.id, { fingerprint, bytes }); this.basis.set(map, fingerprint); this.eventsAtLoad.set(map, map.history.length);
+      this.saves.set(map.id, (this.saves.get(map.id) ?? 0) + 1); this.summaries.delete(map.id);
       // After the map, so a crash between the two leaves new work waiting for Run here, never the reverse. A ledger
       // that cannot be written still holds the work in memory; after a restart it waits for Run here.
       await this.queued.settle(map).catch(() => {});
@@ -724,15 +755,16 @@ export class Store {
   }
   // Queued jobs whose type this version of Explore can run; others wait for a newer version.
   // Work queued in another copy is not runnable here until the user chooses Run here (SEC-5).
-  runnableQueued(map) { return map.jobs.filter(j => j.status === 'queued' && this.jobType(jobTypeOf(j)) && this.queued.has(map.id, j)); }
+  runnableQueued(map) { return this.runnableOf(map.id, map.jobs); }
+  runnableOf(mapId, jobs) { return jobs.filter(j => j.status === 'queued' && this.jobType(jobTypeOf(j)) && this.queued.has(mapId, j)); }
   // Maps with work this version can run, the one whose oldest queued job was created first leading, ties by map id.
   // Not the library's order: pinning or editing a map must not move its queued work behind other maps' (CORE-11).
   // A job saved without `createdAt` counts as oldest. Unreadable maps are skipped, as `claim` skips them.
   async queuedOldestFirst() {
     const waiting = [];
-    for (const { id, map, error } of await this.eachMap()) {
+    for (const { id, summary, error } of await this.summarise()) {
       if (error) { if (unreadable(error)) continue; throw error; }
-      const queuedAt = this.runnableQueued(map).map(j => j.createdAt ?? '');
+      const queuedAt = this.runnableOf(id, summary.queued).map(j => j.createdAt ?? '');
       if (queuedAt.length) waiting.push({ id, oldest: queuedAt.sort()[0] }); // ISO timestamps sort as strings.
     }
     const order = (a, b) => a < b ? -1 : a > b ? 1 : 0;
@@ -744,10 +776,19 @@ export class Store {
     try { await this.save(map); return null; }
     catch (error) { if (error instanceof Problem && error.code === 'saved') return { code: 'saved-with-problem', message: error.message }; throw error; }
   }
-  claim(worker, mapId) {
+  // Looking for queued work happens outside the one queue every change waits in, and reads no map that has not
+  // changed (CORE-4, #195), so an agent listening for work no longer holds up the user's actions. Only the claim
+  // itself takes its turn, re-reading the chosen map. A named map that cannot be summarised is still tried there, so
+  // it fails as it always did.
+  async claim(worker, mapId) {
+    text(worker, 'Worker', 100);
+    let maps;
+    if (mapId) {
+      const [entry] = await this.summarise({ only: validId(mapId) });
+      if (entry?.summary ? !this.runnableOf(mapId, entry.summary.queued).length : entry && unreadable(entry.error)) return null;
+      maps = [{ id: mapId }];
+    } else if (!(maps = await this.queuedOldestFirst()).length) return null;
     return this.serial(async () => {
-      text(worker, 'Worker', 100);
-      const maps = mapId ? [{ id: validId(mapId) }] : await this.queuedOldestFirst();
       for (const item of maps) {
         let map;
         try { map = await this.get(item.id); }

@@ -32,6 +32,7 @@ Fixes
 - Map search matches every word, not the whole phrase (#397); the installed skill loads in CommonJS repositories (#415).
 - Committed maps no longer hold plaintext claim keys, and the demo maps are gone from `ideas/` (#411, #404).
 - Maps gain one forward-compatibility rule: a map marked with a higher `minReader` by a newer Explore opens as unreadable and is never rewritten, and a top-level field this version does not know is a conflict in **Resolve the Git conflict** instead of being dropped (#PR).
+- A listening agent and the map list no longer re-read every map on each poll, and an agent waiting for work no longer holds up your edits (#PR).
 - Opening and checking a very deep map is faster: the parent-loop check takes one pass (#PR).
 - Large maps show, save and zoom with less work: lit connections no longer carry a per-line shadow, wheel zoom stops re-measuring the whole map on every tick, and the map view, the Markdown views, research packets, briefs and answer reviews look ideas and jobs up once instead of scanning for each one (#PR).
 - Saved versions are written as compact JSON, so large maps keep a little more Undo depth; older versions still open (#PR).
