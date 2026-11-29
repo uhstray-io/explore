@@ -21,7 +21,7 @@ import { searchMaps } from './search.mjs';
 import { listedMaps } from '../assets/rail.js';
 import { createStorage } from './storage.mjs';
 import { packageVersion } from './package-version.mjs';
-import { ensureRuntime, inspectLock, lockIsFree } from './server-lock.mjs';
+import { ensureRuntime, inspectLock, lockIsFree, privateFileMode } from './server-lock.mjs';
 import { briefWithStatus, BriefProblem } from './project-brief.mjs';
 import { previewMerge, applyMerge } from './merge-flow.mjs';
 
@@ -31,14 +31,14 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
   const runtime = await ensureRuntime(workspace);
   const lockPath = path.join(runtime, 'server.lock');
   let lock;
-  try { lock = await open(lockPath, 'wx'); }
+  try { lock = await open(lockPath, 'wx', privateFileMode); }
   catch (error) {
     if (error.code !== 'EEXIST') throw error;
     const existing = await inspectLock(workspace);
     if (existing.state === 'invalid') throw new Error('Invalid server lock. Inspect .explore/server.lock before starting another server.');
     if (!lockIsFree(existing)) throw new Error('A server already owns this workspace. Use the existing URL shown by the CLI status command.');
-    await unlink(lockPath).catch(() => {}); // The recorded process no longer exists.
-    lock = await open(lockPath, 'wx');
+    await unlink(lockPath).catch(() => {}); // The recorded process is gone, or its PID now belongs to another program.
+    lock = await open(lockPath, 'wx', privateFileMode);
   }
   await lock.writeFile(JSON.stringify({ pid: process.pid })); await lock.close();
   const connectionPath = path.join(runtime, 'connection.json');
@@ -173,8 +173,8 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
         if (adrStatusRoute) return send(res, 200, store.view(await store.action(adrStatusRoute[1], { ...body, type: adrStatusRoute[2] === 'status' ? 'adr-status' : 'adr-apply-update' }, { actor: await contributor(), file: { workspace } })));
         if (match?.[2] === 'result') {
           if (body.check === true) return send(res, 200, await store.checkResult(match[1], body.jobId, body.claimKey, body.result));
-          const { map, warnings } = await store.deliver(match[1], body.jobId, body.claimKey, body.result);
-          return send(res, 200, { ...store.view(map), warnings });
+          const { map, warnings, repeat } = await store.deliver(match[1], body.jobId, body.claimKey, body.result);
+          return send(res, 200, { ...store.view(map), warnings, repeat });
         }
         // A read-only viewer file of chosen ideas (I4), built from the saved map.
         if (match?.[2] === 'viewer') return send(res, 200, viewerFile(await store.get(match[1]), body));
@@ -192,7 +192,7 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
   try {
     await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve); });
     address = `http://127.0.0.1:${server.address().port}`;
-    await atomicJson(connectionPath, { address, token, pid: process.pid, workspace, dataDirectory: store.directory, version });
+    await atomicJson(connectionPath, { address, token, pid: process.pid, workspace, dataDirectory: store.directory, version }, { mode: privateFileMode });
   } catch (error) { server.close(); await unlink(lockPath); throw error; }
   async function close() {
     if (closing) return; closing = true;

@@ -17,19 +17,20 @@ export async function renameWithRetry(from, to, { attempts = 6, move = rename } 
 
 // Write to a synced temporary file, then rename it into place: readers see the old or the new file,
 // never half of one. `beforeRename` runs once the new contents are synced; if it throws, the old file
-// stays untouched.
-export async function atomicWrite(file, contents, beforeRename) {
+// stays untouched. `mode` sets the new file's POSIX permissions (the umask still applies); without it, map
+// files get the usual default.
+export async function atomicWrite(file, contents, beforeRename, { mode } = {}) {
   await mkdir(path.dirname(file), { recursive: true });
-  await writeAndRename(file, contents, { sync: true, beforeRename });
+  await writeAndRename(file, contents, { sync: true, beforeRename, mode });
 }
 // Replace `file` by renaming a new file over it. A link at that name is replaced, never written through, so
 // whatever it points to is left alone (SEC-2). Unlike atomicWrite it neither syncs nor creates the folder: it
 // is for generated files, rewritten from the authoritative copy at every change, in a folder already checked
 // with `folderRefusal`.
 export async function replaceFile(file, contents) { await writeAndRename(file, contents, { sync: false }); }
-async function writeAndRename(file, contents, { sync, beforeRename }) {
+async function writeAndRename(file, contents, { sync, beforeRename, mode }) {
   const temp = `${file}.${randomUUID()}.tmp`;
-  const handle = await open(temp, 'wx');
+  const handle = await open(temp, 'wx', mode);
   try { await handle.writeFile(contents); if (sync) await handle.sync(); }
   finally { await handle.close(); }
   try { if (beforeRename) await beforeRename(); await renameWithRetry(temp, file); }
@@ -45,4 +46,4 @@ export async function folderRefusal(folder) {
   if (info.isSymbolicLink()) return 'link';
   return info.isDirectory() ? null : 'not-folder';
 }
-export async function atomicJson(file, value) { await atomicWrite(file, JSON.stringify(value, null, 2) + '\n'); }
+export async function atomicJson(file, value, options) { await atomicWrite(file, JSON.stringify(value, null, 2) + '\n', undefined, options); }
