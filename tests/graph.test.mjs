@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nodeKinds as validationKinds } from '../skills/explore/scripts/map-validation.mjs';
 import { constellationLayout, connectionPath, presentation, kindOf, workStateOf, nodeKinds, workLabels, overviewView, focusedView, detailLevel, fitView, toScreen, toWorld, viewRect, centredView } from '../skills/explore/assets/graph.js';
 
 test('saved maps lay out deterministically without moving saved nodes or modifying research', () => {
@@ -38,7 +37,6 @@ test('research completion, acceptance, stale conclusions and active work remain 
 
 test('a kind or status outside the known ones is unknown, never the raw value (SEC-3)', () => {
   const hostile = '"><b class="sec-inj">INJ</b>';
-  assert.deepEqual([...nodeKinds].sort(), [...validationKinds].sort(), 'the page and the validator know the same kinds');
   for (const kind of nodeKinds) assert.equal(kindOf({ kind }), kind);
   for (const status of Object.keys(workLabels)) assert.equal(workStateOf({ status }), status);
   for (const value of [hostile, 'constructor', '__proto__', 'toString', 7, null, undefined, ['idea']]) {

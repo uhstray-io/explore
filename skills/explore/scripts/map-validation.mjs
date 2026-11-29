@@ -2,6 +2,7 @@ import { modes, goalMax } from '../assets/guidance.js';
 import { hypothesisOutcomes } from '../assets/hypothesis.js';
 import { stanceWords } from '../assets/stance.js';
 import { adrFolderProblem, recordPathParts } from '../assets/adr-names.js';
+import { nodeKinds as kindList } from '../assets/graph.js';
 // Map validation (H1): the one place that decides what a map.json may contain. The Store reads every map
 // through decodeMap and readProblem, so it refuses exactly the problems marked `unreadable`; the validate
 // command reports all of them. Pure and dependency-free. Each problem has a code, a location such as
@@ -12,7 +13,7 @@ export const validId = value => typeof value === 'string' && /^[a-z0-9-]{1,64}$/
 // Every job Explore has queued is `job-` and eight hex digits, and the CLI names its claim file after it, so a map
 // with any other job ID is refused rather than having a job claimed that the CLI cannot record (SEC-4).
 export const validJobId = value => typeof value === 'string' && /^job-[a-f0-9]{8}$/.test(value);
-export const nodeKinds = new Set(['idea', 'question', 'research', 'decision', 'risk', 'hypothesis']);
+export const nodeKinds = new Set(kindList); // One list, shared with the page (assets/graph.js).
 export const semanticRelations = new Set(['depends_on', 'supports', 'contradicts', 'related_to']);
 export const edgeTypes = new Set(['contains', ...semanticRelations]);
 const workStates = new Set(['suggested', 'queued', 'running', 'awaiting-answer', 'explored', 'interrupted']);
