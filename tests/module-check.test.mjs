@@ -61,6 +61,18 @@ test('an import of a missing file is reported, naming the importer', async () =>
   assert.match(result.stderr, /gone\.mjs/);
 });
 
+test('an imported name the module never uses is reported; a use in code, a spread or an export counts, a comment does not (#208)', async () => {
+  const folder = await scratch({
+    'lib.mjs': 'export const a = 1, b = [2], c = 3, d = 4, e = 5;\nexport default 6;\n',
+    'unused.mjs': "import six, { a, b as list, c, d } from './lib.mjs';\nimport * as all from './lib.mjs';\n// c is only named in a comment.\n/* so is d */\nexport const sum = a + [...list].length + all.e + six.valueOf() + d.toString().length * 0 + obj().d;\nconst obj = () => ({ d: 1 });\n",
+    'clean.mjs': "import { e } from './lib.mjs';\nexport { e };\n",
+  });
+  const result = await run(folder);
+  assert.equal(result.code, 1);
+  assert.match(result.stderr, /unused\.mjs: imports c but never uses it/);
+  assert.doesNotMatch(result.stderr, /clean\.mjs/);
+});
+
 test('the repository itself links cleanly', async () => {
   const result = await exec(process.execPath, ['--experimental-vm-modules', '--no-warnings', checker, 'scripts', 'tests', 'skills/explore'], { cwd: root }).then(output => ({ code: 0, ...output }), error => error);
   assert.equal(result.code, 0, result.stderr);

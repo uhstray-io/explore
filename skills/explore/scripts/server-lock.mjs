@@ -8,9 +8,9 @@ import { atomicWrite } from './files.mjs';
 // a missing file, or one with any other content (say a collaborator committed one), is rewritten to `*`. A
 // folder named `.gitignore` there ignores nothing and is not Explore's to delete, so starting stops with an
 // error that says to remove it.
-import { runtimeFolder, legacyRuntimeFolder, runtimeFolders } from '../assets/runtime-folders.js';
+import { runtimeFolder, legacyRuntimeFolder } from '../assets/runtime-folders.js';
 
-export { runtimeFolder, legacyRuntimeFolder, runtimeFolders }; // Its name before the rename held the same credentials too.
+export { runtimeFolder, legacyRuntimeFolder }; // Its name before the rename held the same credentials too.
 export const runtimePath = workspace => path.join(path.resolve(workspace), runtimeFolder);
 // SEC-10: on POSIX only the owner may reach the folder, and the token, lock and claim files in it are created
 // owner-only. Windows ignores these modes: there the folder inherits the workspace's access list (see

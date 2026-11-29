@@ -1,6 +1,6 @@
 import { Problem, hasFindings } from './store.mjs';
 import { normalizeDoneWhen, doneWhenMax } from '../assets/done-when.js';
-import { isOpen, isBlocking, isSavedForLater, certaintyText, effectiveAnswerState, importanceRank, importanceLabel } from '../assets/questions.js';
+import { isBlocking, isSavedForLater, certaintyText, importanceRank, importanceLabel } from '../assets/questions.js';
 import { proposalOutdated } from './map-jobs.mjs';
 import { linkSuffix } from './links.mjs';
 import { markdownText as line } from '../assets/workspace-view.js';

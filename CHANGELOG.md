@@ -51,6 +51,7 @@ Added
 - `install.mjs --host claude --stop-hook` adds an opt-in Claude Code Stop hook that keeps a session working while Explore has newly queued jobs (within your listening window); it never blocks when the server is down (#444).
 
 Project
+- `node scripts/check.mjs` fails on an imported name a module never uses; the dead exports, unused imports and misplaced comments it and the review found are gone (#PR).
 - The repository is licensed under MIT, with a copy of the license in the skill package (#440).
 - Tests write their scratch files to one folder per run that is removed when the run passes, and `npm test` runs them through a single script (#441).
 - The guidance benchmark is optional tooling (#382); continuous integration runs on Linux and Windows (#383); `SECURITY.md` points to private vulnerability reporting (#384).

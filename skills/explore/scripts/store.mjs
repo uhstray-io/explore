@@ -44,7 +44,6 @@ import { nodeKinds, semanticRelations, mapFolderPattern, validId as isExploreId,
 
 const now = () => new Date().toISOString();
 const id = prefix => `${prefix}-${randomUUID().slice(0, 8)}`;
-// Packet fields for an answer's certainty; older answers say theirs was not recorded.
 // Built-in actions that cover the whole map rather than one idea.
 const mapLevelActions = new Set(['cancel-job', 'run-here', 'restore-version', 'name-version', 'unname-version']);
 export { isCompleted, hasFindings } from './completion.mjs'; // Kept here too: many modules read them from the Store.

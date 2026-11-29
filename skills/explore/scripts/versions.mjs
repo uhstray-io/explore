@@ -191,13 +191,14 @@ export class Versions {
   }
 }
 
-// What restoring `snapshot` would change in `current`, and which finished branches it would reopen.
-// How many glossary entries differ between two maps, added or removed (an edit counts both ways).
+// How many entries of the list `field` differ between two records, added or removed (an edit counts both ways):
+// glossary terms, thoughts, requests and discussion threads.
 function entryDifference(a, b, field) {
   const entries = map => new Set((map[field] ?? []).map(entry => JSON.stringify(entry)));
   const left = entries(a), right = entries(b);
   return [...right].filter(entry => !left.has(entry)).length + [...left].filter(entry => !right.has(entry)).length;
 }
+// What restoring `snapshot` would change in `current`, and which finished branches it would reopen.
 export function compareVersion(current, snapshot, isCompleted) {
   const index = nodes => new Map(nodes.map(node => [node.id, node]));
   const now = index(current.nodes), then = index(snapshot.nodes);
