@@ -1,5 +1,6 @@
 import { isOpen, canContinue, normalizeQuestion, canResearch, RESEARCH } from '../assets/questions.js';
 import { normalizeComparison } from './options.mjs';
+import { researchResultFormat, regenerateResultFormat, resultLimits } from './result-format.mjs';
 import { textField, sourceList, clip } from './fields.mjs';
 import { need } from './problem.mjs';
 import { nearbyIdeas, nearbyBrief, answerBrief, ownFindings, signatureMatches } from './neighbourhood.mjs';
@@ -97,9 +98,9 @@ export const questionActions = {
   } },
 };
 
-const regenerateInstruction = 'Ask one replacement question that serves the same purpose better. Take the user\'s reason into account. Do not repeat the original or any dismissed question, and do not answer it. Return {"question": {"text": "…", "importance": "low|medium|high", "why": "…", "gloss": "…"}} through the CLI; importance, why and gloss are optional, importance needs why, and gloss (at most 300 characters) is only for a term the user may not know.';
+const regenerateInstruction = 'Ask one replacement question that serves the same purpose better. Take the user\'s reason into account. Do not repeat the original or any dismissed question, and do not answer it. Return {"question": …} in resultFormat through the CLI.';
 
-const researchInstruction = 'Research this question so the user can answer it. Return options and a recommendation in the options format. Do not answer for the user; suggested answers are drafts they may copy. Do not ask questions or propose branches. Research only as deep as choosing needs, prefer primary sources and cite only sources you read. When the evidence does not settle it, use optionId null and say what is missing rather than force a winner. Return {"options": […], "recommendation": {…}, "summary": "…", "sources": […]} through the CLI; optionsLimit only with a single option, summary and sources optional.';
+const researchInstruction = 'Research this question so the user can answer it. Return options and a recommendation in resultFormat. Do not answer for the user; suggested answers are drafts they may copy. Do not ask questions or propose branches. Research only as deep as choosing needs, prefer primary sources and cite only sources you read. Compare the realistic options with their fit, pros and cons, and recommend one only when the evidence and the user\'s saved answers support it; otherwise use optionId null and say what is missing rather than force a winner. Return the result through the CLI.';
 const researchFields = new Set(['options', 'optionsLimit', 'recommendation', 'summary', 'sources']);
 // Research belongs to the question and its context as the agent read them: a changed premise or answer
 // nearby, or a question set aside, makes it earlier research, whether that happened before or after it arrived.
@@ -124,7 +125,7 @@ export const questionJobTypes = {
         context: nearbyIdeas(map, node).map(nearbyBrief),
         omittedContext: 0,
         retrieval: 'Use CLI read --map MAP --node NODE --section premise|findings|questions|sources to read more of any idea named here.',
-        instruction: researchInstruction,
+        resultFormat: researchResultFormat, instruction: researchInstruction,
       };
       // `budget` already keeps room for the fields every packet carries (identityReserve).
       const limit = budget, size = () => JSON.stringify(packet).length;
@@ -139,7 +140,7 @@ export const questionJobTypes = {
       const extra = Object.keys(result).filter(key => !researchFields.has(key)), fail = message => need(false, message);
       need(!extra.length, `Research returns options, a recommendation and optionally a summary and sources; remove ${extra.join(', ')}. Never answer for the user or ask questions.`);
       need(result.options !== undefined, 'Return options and a recommendation, or optionId null with what is missing.');
-      const summary = textField(result.summary, 'Summary', 800, fail, { optional: true });
+      const summary = textField(result.summary, 'Summary', resultLimits.summary, fail, { optional: true });
       return { ...normalizeComparison(result, fail), ...(summary ? { summary } : {}), sources: sourceList(result.sources, fail, { stance: false }) };
     },
     isStale: ({ map, job, signatures }) => researchIsStale(map, job, signatures),
@@ -154,7 +155,7 @@ export const questionJobTypes = {
         node: nodeBrief(node, { premise: 600, summary: 400 }),
         answeredQuestions: node.questions.filter(q => q.answer && !q.supersededAt).slice(-6).map(q => ({ question: clip(q.text, 200), answer: clip(q.answer, 300) })),
         openQuestions: node.questions.filter(isOpen).map(q => clip(q.text, 200)),
-        questionFeedback: questionFeedback(map, 10).items, instruction: regenerateInstruction,
+        questionFeedback: questionFeedback(map, 10).items, resultFormat: regenerateResultFormat, instruction: regenerateInstruction,
       };
     },
     validate: result => {

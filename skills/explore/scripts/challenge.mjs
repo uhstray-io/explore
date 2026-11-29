@@ -9,6 +9,6 @@ export const challengeJobTypes = {
   [CHALLENGE]: answerReviewJob({
     label: 'Challenge decisions', categories: challengeCategories, choose: { max: maxChallenged }, openQuestions: false, sources: 3,
     reason: 'The user asked the agent to argue against chosen answers.',
-    instruction: 'Argue in good faith against these saved answers: name hidden assumptions, counter-arguments, overlooked alternatives and evidence gaps that matter to the decision. Do not manufacture objections when none matter; an empty list is a fine result. Missing context is not evidence against a choice. Cite only sources you actually read. Each finding is a hypothesis for the user to consider, never a finding about the map: never ask the user to change an answer. Return the result through the CLI.',
+    instruction: 'Argue in good faith against these saved answers, and only these: name hidden assumptions, counter-arguments, overlooked alternatives and evidence gaps that matter to the decision. Do not manufacture objections when none matter; an empty list is a fine result. Missing context is not evidence against a choice. Cite only sources you actually read. Each finding is a hypothesis for the user to consider, never a finding about the map: never ask the user to change an answer. Return the result through the CLI.',
   }),
 };

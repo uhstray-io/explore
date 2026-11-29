@@ -29,6 +29,7 @@ Removed or simplified
 - Asking someone to look at a branch is now a discussion **for** them: their reply takes it up, **Resolve** means done, and **Pass on** names someone else. The Assigned filter is gone; **Open discussions** marks threads for you. Requests in older maps show read-only in the Discussion section (#444).
 
 Working with your agent
+- With no server running, `create`, `next --wait 0`, `result`, `fail`, `read`, `brief`, `maps`, `act`, `export`, `import` and `answers` run directly, holding the server lock for that one command and printing `"mode": "direct"`, so a host that cannot keep a process running can still explore; you open the app later to answer (#457).
 - `server.mjs --detach` starts the server in the background and returns once it is ready, `cli.mjs stop` stops it cleanly, and `doctor` offers the start command only when starting is the next step (#443).
 - CLI errors are JSON with a code and one recovery step; a stopped server, an invalid claim and a mistyped option each say what happened (#443).
 - `next` waits up to 300 seconds and 25 by default; `act` and `result` print the IDs they created; claim files are removed once their job is delivered (#443).
@@ -102,6 +103,13 @@ Added
 - `install.mjs --host claude --stop-hook` adds an opt-in Claude Code Stop hook that keeps a session working while Explore has newly queued jobs (within your listening window); it never blocks when the server is down (#444).
 
 Agent guidance and output
+- The bridge reference your agent reads first is about 19 KB instead of 55 KB: other job types, optional investigation fields, the agent's actions and reading, setup, export and import details moved, unchanged, to `job-types.md`, `investigation.md`, `actions.md` and `reading.md`, each read only when needed (#457).
+- Every work packet, a branch investigation's included, carries a `resultFormat` with the fields and limits its result may use, so an agent (or a subagent given only the packet) can write a valid result without the reference (#457).
+- The agent's reference defines "user-only" once, in a table of actions with who may send each, instead of repeating "never request it on their behalf" per job type (#457).
+- Each job type's rules are stated once, in its packet: `job-types.md` keeps only who requests the work and what its result becomes, and the exploration guidance no longer repeats the Help me answer and challenge rules (#457).
+- The CLI accepts `--name=value`, `-h` and `--file -` (standard input), reads JSON files saved with a byte order mark (Windows PowerShell 5.1), says when something other than Explore answers on the recorded port, skips a damaged line in the usage log, and counts a `result --check` that finds problems as a failed call (#457).
+- Your agent writes its result and action files to `.explore/drafts/` and deletes each once delivered (or pipes it with `--file -`), so drafts never land in your project or a commit (#457).
+- `cli.mjs help COMMAND` (or `COMMAND --help`) prints that command's options with defaults and ranges, what it prints and its error codes; `result --help` gives the investigation result format and `act --help` every action with who may send it (#457).
 - `usage` counts failed CLI calls by error code beside the output sizes, and the guidance benchmark reports which host ran each case, the guidance and CLI output sizes and failed calls, as information beside its scores (#445).
 - `result --check` lists every structural problem in a result at once, each with its field (`questions[0].why`, `sources[0].stance`), instead of stopping at the first one, and delivery refuses with the same list (#445).
 - `pending` lists work queued here and waiting for an agent without claiming it or needing the server; your agent runs it before ending its turn, and a Claude Code prompt hook can run `pending --quiet` to remind it at your next message (#445).
@@ -113,6 +121,7 @@ Agent guidance and output
 - The brief's hand-off line now tells the agent to ask you the pending questions and record only your words, instead of "answer pending questions" (#445).
 
 Project
+- `docs/mcp-evaluation.md` compares a dependency-free MCP front end with staying CLI-only, and recommends staying CLI-only until a host test shows fewer failed deliveries (#457).
 - `node scripts/check.mjs` fails on an imported name a module never uses; the dead exports, unused imports and misplaced comments it and the review found are gone (#451).
 - The server serves, and `doctor` checks, exactly the browser files the page loads, found from `index.html` and its imports instead of two hand-kept lists; `doctor` now also checks the favicon (#459).
 - The repository is licensed under MIT, with a copy of the license in the skill package (#440).

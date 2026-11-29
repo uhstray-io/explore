@@ -84,9 +84,9 @@ const builtInSettings = { listenMinutes: listenSetting };
 // Settings Explore no longer has. An older settings file may still carry them: they are ignored on read, dropped on
 // the next save, and no registry may reuse their names. The research-model hint (Z5) was removed by #372.
 export const retiredSettings = new Set(['researchModelHint']);
-// Store.action handles these itself; a registry entry may not replace them. The list has drifted from the
-// switch in Store.action: 'set-answer-state' and 'answer-later' are handled there but missing here (#197).
-const builtInActions = new Set(['activate', 'answer', 'suggest', 'cancel', 'cancel-job', 'accept', 'revise', 'fork-revision', 'position', 'restore-version', 'name-version', 'unname-version', 'change-answer', 'reaffirm', 'clear-finding']);
+// Store.action handles these itself; a registry entry may not replace them. Keep it in step with the switch in
+// Store.action (a test checks): `act --help` lists the user-only actions from it.
+export const builtInActions = new Set(['activate', 'answer', 'suggest', 'cancel', 'cancel-job', 'accept', 'revise', 'fork-revision', 'position', 'restore-version', 'name-version', 'unname-version', 'change-answer', 'reaffirm', 'clear-finding', 'set-answer-state', 'answer-later', 'run-here']);
 const targets = new Set(['node', 'map']);
 // Every hook in the table at the top of this file, and nothing else.
 export const knownHooks = new Set(['label', 'target', 'packet', 'validate', 'reason', 'glossary', 'goal', 'prepare', 'isStale', 'recheck', 'store',

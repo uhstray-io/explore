@@ -33,7 +33,9 @@ export const internalMessage = 'Something went wrong in Explore. See the server 
 // claimed work, and an action, which must then be one of the agent's own (isAgentAction).
 const agentWrites = /^\/api\/(?:maps|import|launch|shutdown|maps\/[a-z0-9-]+\/(?:action|result|fail))$/;
 // `onStopped` runs once a shutdown request has closed the server, with the error if closing failed.
-export async function startServer({ workspace = process.cwd(), port = 4317, dataDirectory, registry, onStopped = () => {} } = {}) {
+// `direct` (AGENT-14): a short-lived server for one CLI command when none is running. It skips recovery, so it never
+// interrupts a job another command or an earlier server claimed: that claim can still deliver.
+export async function startServer({ workspace = process.cwd(), port = 4317, dataDirectory, registry, direct = false, onStopped = () => {} } = {}) {
   workspace = path.resolve(workspace);
   const runtime = await ensureRuntime(workspace);
   // The lock is removed only while it is still this server's (#152): a later server may have replaced it.
@@ -46,7 +48,7 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
   const contributor = gitContributor(workspace), version = await packageVersion();
   let address, worker = '', closing = false;
   const bridgeStatus = () => ({ ...listeners.status(), worker });
-  try { await store.recover(); } catch (error) { await releaseOwnLock(); throw error; }
+  if (!direct) try { await store.recover(); } catch (error) { await releaseOwnLock(); throw error; }
   // Every answer names the Explore version, so a tab left open across an update knows to reload (UX-6).
   const send = (res, status, data) => {
     if (!res.writableEnded) { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Explore-Version': version }); res.end(JSON.stringify(data)); }
@@ -218,7 +220,8 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
   try {
     await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve); });
     address = `http://127.0.0.1:${server.address().port}`;
-    await atomicJson(connectionPath, { address, token, pid: process.pid, workspace, dataDirectory: store.directory, version }, { mode: privateFileMode });
+    // `direct` tells another CLI command not to borrow this server: it closes when its own command ends (#457).
+    await atomicJson(connectionPath, { address, token, pid: process.pid, workspace, dataDirectory: store.directory, version, ...(direct ? { direct: true } : {}) }, { mode: privateFileMode });
   } catch (error) { server.close(); await releaseOwnLock(); throw error; }
   // Every caller (a signal, a shutdown request, a test) waits for the same close.
   let closed;
