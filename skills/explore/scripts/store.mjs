@@ -202,7 +202,10 @@ export class Store {
         if (basis !== undefined) {
           let onDisk = null;
           try { onDisk = fingerprintOf(await readFile(this.file(map.id))); } catch (error) { if (error.code !== 'ENOENT') throw error; }
-          if (onDisk !== basis) { map.revision -= 1; throw basis === null ? new Problem('A map with this ID already exists here.', 409, 'map-exists') : new Problem(changedOutside, 409, 'changed-outside'); }
+          if (onDisk !== basis) {
+            map.revision -= 1;
+            throw basis === null ? new Problem('A map with this ID already exists here.', 409, 'map-exists') : new Problem(changedOutside, 409, 'changed-outside');
+          }
         }
       });
       this.adopted.set(map.id, { fingerprint, bytes }); this.basis.set(map, fingerprint); this.eventsAtLoad.set(map, map.history.length);

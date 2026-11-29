@@ -126,7 +126,9 @@ export const coreActions = {
   } },
   // A direction, or a hypothesis (K13) whose context is the claim, with how to test it.
   suggest: { target: 'node', apply: ({ map, node: n, input }) => {
-    addDirection(map, n, { title: text(input.title, 'Title', 100), body: text(input.body, 'Direction', 4000), kind: input.kind, test: input.test }, { detail: 'User added a direction; not yet activated.' });
+    addDirection(map, n,
+      { title: text(input.title, 'Title', 100), body: text(input.body, 'Direction', 4000), kind: input.kind, test: input.test },
+      { detail: 'User added a direction; not yet activated.' });
   } },
   cancel: { target: 'node', apply: ({ map, node: n }) => {
     need(!isCompleted(map, n), 'This branch is complete and cannot be restarted.', 409);
@@ -152,7 +154,8 @@ export const coreActions = {
     need(input.questionId === undefined, 'Use fork-alternative to try a different answer.');
     need(isCompleted(map, n), 'Revise unfinished work directly; only completed branches need a new investigation.', 409);
     const revised = text(input.body, 'Changed premise', 16000);
-    const child = newIdea(input.title ? text(input.title, 'Title', 100) : `Changed premise: ${n.title}`.slice(0, 100), revised, hypothesisOf(n) ? 'hypothesis' : 'research', n.id, { test: hypothesisOf(n)?.test ?? '' });
+    const child = newIdea(input.title ? text(input.title, 'Title', 100) : `Changed premise: ${n.title}`.slice(0, 100), revised,
+      hypothesisOf(n) ? 'hypothesis' : 'research', n.id, { test: hypothesisOf(n)?.test ?? '' });
     child.revises = n.id;
     invalidatePremises(map, n.id, 'premise-forked');
     placeDirection(map, n, child, { event: 'revision-suggested', detail: `Changed premise for ${n.id}; original findings preserved.` });

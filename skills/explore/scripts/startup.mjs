@@ -25,7 +25,8 @@ export function recover(store) {
       try { await recoverMap(store, item.id); }
       catch (error) {
         // 'saved': the map was saved, and writeViews has recorded any view problem.
-        if (!(error instanceof Problem && error.code === 'saved')) store.viewProblems.set(item.id, `start-up could not check it, so its views and any running work were left as they were${systemCode(error)}`);
+        if (!(error instanceof Problem && error.code === 'saved'))
+          store.viewProblems.set(item.id, `start-up could not check it, so its views and any running work were left as they were${systemCode(error)}`);
       }
     }
   });
@@ -58,7 +59,9 @@ async function recoverMap(store, mapId) {
     changed = true;
     // An investigation keeps its claim and what it read, so the agent can still deliver it (AGENT-8).
     if (isInvestigation(j)) j.interruptedBy = 'restart';
-    event(map, 'interrupted', j.nodeId, isInvestigation(j) ? 'Server restarted. The agent can still deliver this work if nothing it read changes; otherwise Retry to continue.' : 'Server restarted. Request this work again to continue.');
+    event(map, 'interrupted', j.nodeId, isInvestigation(j)
+      ? 'Server restarted. The agent can still deliver this work if nothing it read changes; otherwise Retry to continue.'
+      : 'Server restarted. Request this work again to continue.');
   }
   if (changed) await store.save(map); else await store.writeViews(map);
 }

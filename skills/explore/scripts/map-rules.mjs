@@ -108,7 +108,10 @@ export function enqueueJob({ registry, queued }, map, { type, nodeId = null, sub
   if (subjectId !== null) validId(subjectId);
   const existing = unlessElsewhere(queued, map, map.jobs.find(j => isOpenJob(j) && openJobKey(j) === openJobKey({ type, nodeId, subjectId })));
   if (existing) return existing;
-  const job = { id: id('job'), type, nodeId, ...(subjectId !== null ? { subjectId } : {}), status: 'queued', reason: text(reason || definition.reason || definition.label, 'Reason', 2000), ...(input !== undefined ? { input } : {}), createdAt: now() };
+  const job = {
+    id: id('job'), type, nodeId, ...(subjectId !== null ? { subjectId } : {}), status: 'queued',
+    reason: text(reason || definition.reason || definition.label, 'Reason', 2000), ...(input !== undefined ? { input } : {}), createdAt: now()
+  };
   map.jobs.push(job); queued.add(map.id, job);
   event(map, 'job-queued', nodeId, `${definition.label}. ${job.reason}`);
   return job;
@@ -130,7 +133,10 @@ export function node(title, body, kind = 'research', parentId = null, { test = '
 // A user statement changed what these ideas rest on: the findings of every idea below or depending on `sourceId`
 // need another look; their questions stay. Changing an answer and recording a hypothesis's outcome both do this.
 export function flagAffected(map, sourceId, kind) {
-  for (const id of affectedBy(map, sourceId)) { const other = map.nodes.find(node => node.id === id); if (id !== sourceId && other && hasConclusions(map, other)) flagForReview(other, { sourceId, kind }); }
+  for (const id of affectedBy(map, sourceId)) {
+    const other = map.nodes.find(node => node.id === id);
+    if (id !== sourceId && other && hasConclusions(map, other)) flagForReview(other, { sourceId, kind });
+  }
 }
 export function stopCompletedRepeat(map, node) {
   for (const job of map.jobs.filter(j => j.nodeId === node.id && isInvestigation(j) && isOpenJob(j))) {

@@ -35,7 +35,8 @@ export function importMap(store, data, { asCopy = false } = {}) {
     const { map: incoming, exportedAt } = unwrapExport(data, message => { throw new Problem(message); });
     need(!Array.isArray(incoming?.nodes) || incoming.nodes.length <= maxImportIdeas, `This map has more than ${maxImportIdeas} ideas, more than Explore imports.`, 413);
     const problems = validateMap(incoming).errors;
-    need(!problems.length, `This map cannot be imported: ${problems.slice(0, 5).map(problem => `${problem.message.replace(/[.]$/, '')} (${problem.code} at ${problem.at})`).join('; ')}${problems.length > 5 ? '; and more' : ''}.`);
+    need(!problems.length,
+      `This map cannot be imported: ${problems.slice(0, 5).map(problem => `${problem.message.replace(/[.]$/, '')} (${problem.code} at ${problem.at})`).join('; ')}${problems.length > 5 ? '; and more' : ''}.`);
     const map = asImported(store.registry, incoming);
     const used = mapFolderPattern.test(map.id) && await taken(store, map.id);
     if (used && !asCopy) {
@@ -55,7 +56,8 @@ export function recoverCopy(store, mapId, versionId) {
     // The rule that opens a map, as the list uses: what the list offers can be copied.
     const problem = readProblem(saved, mapId);
     need(!problem, `This version’s map ${unreadableReasons[problem]}, so it cannot be copied.`, 409);
-    const map = copyOf(asImported(store.registry, saved, { error: 'Recovered while queued or running. Retry to continue.' }), { suffix: ' (recovered)', provenance: { recoveredFrom: { mapId, version: version.id, revision: saved.revision } } });
+    const map = copyOf(asImported(store.registry, saved, { error: 'Recovered while queued or running. Retry to continue.' }),
+      { suffix: ' (recovered)', provenance: { recoveredFrom: { mapId, version: version.id, revision: saved.revision } } });
     return { recovered: await saveNew(store, map, { label: 'map-recovered', refusal: 'This version has parts Explore cannot show, so it was not copied.' }) };
   });
 }
