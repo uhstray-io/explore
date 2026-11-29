@@ -1,14 +1,7 @@
 // The glossary dialog (K9), opened from Map tools: agreed terms with Edit and Remove, an Add form, and the agent's
 // proposed terms with Accept, Edit and accept, and Dismiss. A proposal that would replace a term shows both.
 import { agreedTerms, proposedTerms, replacedTerm } from './glossary.js';
-const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
-
-// The line in Map tools.
-export function glossarySummary(map) {
-  const agreed = agreedTerms(map).length, proposed = proposedTerms(map).length;
-  const parts = [agreed ? `${plural(agreed, 'agreed term')}` : 'No agreed terms yet', ...(proposed ? [`${plural(proposed, 'term')} proposed by your agent`] : [])];
-  return `${parts.join(' · ')}. Every research job gets the agreed terms, so your agent keeps your words.`;
-}
+import { mapToolDialog, writeHtml } from './dialogs.js';
 
 // The dialog body. `editing` is the id being edited: an agreed term, or a proposal being edited before accepting.
 export function glossaryHtml(map, { esc, editing = null }) {
@@ -31,11 +24,12 @@ export function glossaryHtml(map, { esc, editing = null }) {
 
 // The dialog's behaviour. `act(nodeId, type, input)` is the app's action call (null for map-level actions).
 export function glossaryDialog({ act, map, esc, toast }) {
-  const $ = selector => document.querySelector(selector), dialog = $('#glossary-dialog'), body = $('#glossary-body'), form = $('#glossary-add-form');
+  const $ = selector => document.querySelector(selector), body = $('#glossary-body'), form = $('#glossary-add-form');
   let editing = null;
-  const render = () => { const open = map(); if (!open) return; body.innerHTML = glossaryHtml(open, { esc, editing }); $('#glossary-summary').textContent = glossarySummary(open); };
+  const render = () => { const shown = map(); if (!shown) return false; writeHtml(body, glossaryHtml(shown, { esc, editing })); return true; };
   const run = async (type, input, done) => { if (await act(null, type, input)) { editing = null; render(); toast(done); return true; } return false; };
-  $('#glossary-open').addEventListener('click', () => { $('#tools-dialog').close(); editing = null; render(); dialog.showModal(); });
+  // The map moved on: the open dialog is redrawn, unless the user is editing in it, and only when the glossary changed.
+  const { open, mapChanged } = mapToolDialog({ id: 'glossary-dialog', opener: '#glossary-open', render, busy: () => editing !== null, onOpen: () => { editing = null; } });
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (await run('glossary-add', { term: $('#glossary-term').value, definition: $('#glossary-definition').value }, 'Term added.')) { form.reset(); $('#glossary-term').focus(); }
@@ -51,8 +45,5 @@ export function glossaryDialog({ act, map, esc, toast }) {
     if (data.glossaryAcceptEdited) return run('glossary-accept', { termId: data.glossaryAcceptEdited, definition: $('#glossary-accept-definition').value }, 'Term accepted.');
     if (data.glossaryDismiss) return run('glossary-dismiss', { termId: data.glossaryDismiss }, 'Proposal dismissed.');
   });
-  return {
-    // The map moved on: refresh the summary, and the open dialog unless the user is editing in it.
-    mapChanged() { const open = map(); if (!open) return; if (dialog.open && !editing) render(); else $('#glossary-summary').textContent = glossarySummary(open); },
-  };
+  return { open, mapChanged };
 }

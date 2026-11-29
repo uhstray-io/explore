@@ -151,6 +151,8 @@ On 2026-11-28 the owner decided each `changes-invariant` issue from the whole-pr
 | #374, #170 | The guidance benchmark becomes optional tooling: run it when a guidance change alters agent behaviour, and otherwise record in the PR which job you ran live and its result. | A required step nobody can practically take teaches agents to ignore AGENTS.md. |
 | #166 | Agents write result and action JSON to `.explore/drafts/` and delete each file after delivery, or pipe it with `--file -` (#168). | Drafts never land in the project or in a commit. |
 
+Note on #351 (shipped in #446): Map tools' third group is named **Share**, not "Share and Git", because no Git tool remains in it. #373 removed Changes since a commit, and Resolve the Git conflict stays in Recover.
+
 ### Rules that change when the 2026-11-28 issues land
 
 - `AGENTS.md` "Only the server token and connection, the lock, and live claim keys stay in `.explore/`" gains the queued-work ledger (#181), the agent's separate token (#145) and the agent's drafts folder, `.explore/drafts/` (#166).

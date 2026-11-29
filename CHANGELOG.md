@@ -32,6 +32,14 @@ Working with your agent
 - Research an agent finished while the server restarted can still be delivered when nothing it read changed (#443).
 - `install.mjs --target DIR` installs into any skills folder, including user-level ones (#443).
 
+Map tools and history
+- **Map tools** is a short list of rows under Review, Write up and Share, each opening its own dialog with a **← Map tools** button; tools that cannot apply yet are hidden with a one-line note, and **Project brief** moved there from the tools row (#446).
+- **Growth history** and **Versions** are one **History** panel: a slider over the saved versions, with the growth steps from before the first version labelled "Additions only"; Escape or Return to live closes it and returns focus to the History button (#446).
+- Each version in History names the idea it changed, for example "Agent result · Photos in low-connectivity areas", or "2 ideas"; versions saved earlier keep their old labels (#446).
+- An assumption you keep from **Review my answers** (an untested or hidden assumption) shows in the Assumptions register under "From a review you kept", and in the map brief; one whose answers changed since says it may no longer apply (#446).
+- The command palette (Ctrl+K) offers every Map tools tool that applies to the open map, plus **Usage** and **Import a map** (#446).
+- Map tools' dialogs load the first time you open them, so one that fails to load says so and the rest of the app keeps working (#446).
+
 Fixes
 - A result that differs from the one already saved for a completed job is refused instead of reporting `saved: true` (#412); unknown top-level fields in a result are rejected (#401); the question limit per result is one number (#396).
 - The server no longer keeps every full map snapshot in memory for as long as it runs (#414).

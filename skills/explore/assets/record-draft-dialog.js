@@ -3,6 +3,7 @@
 // its extra fields (a format) and what an accepted draft offers (Copy, Download).
 import { draftsOf } from './record-drafts.js';
 import { controlKey } from './dialog-focus.js';
+import { mapToolDialog, writeHtml, forgetHtml } from './dialogs.js';
 
 const camel = prefix => prefix.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
 // The dialog for one draft type, opened from Map tools: choose records, preview what the agent reads (F1's job
@@ -15,23 +16,22 @@ const camel = prefix => prefix.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
 // A poll never redraws away an edit in progress, focus stays on the same control through a redraw, and a preview
 // that answers an earlier choice is dropped.
 export function recordDraftDialog({ prefix, type, map, act, api, esc, toast, live, listening, html, extra }) {
-  const $ = selector => document.querySelector(selector), dialog = $(`#${prefix}-dialog`), body = $(`#${prefix}-body`), key = camel(prefix);
+  const $ = selector => document.querySelector(selector), body = $(`#${prefix}-body`), key = camel(prefix);
   const state = { chosen: [], preview: null, edits: {}, ...extra.initial() };
-  let written = null;
   const focus = (...selectors) => { (selectors.filter(Boolean).map(selector => body.querySelector(selector)).find(target => target && !target.disabled) ?? body.querySelector(`#${prefix}-draft-heading`) ?? $(`#${prefix}-title`))?.focus(); };
   const render = () => {
-    const shown = map(); if (!shown) return;
+    const shown = map(); if (!shown) return false;
     if (state.preview && state.preview.mapRevision !== shown.revision) state.preview = null; // A preview describes the map it was made for.
-    const page = html({ map: shown, esc, listening: listening(), live: live(), ...state });
-    if (page === written) return; // Never compare with innerHTML read back.
     const active = document.activeElement, kept = active && body.contains?.(active) ? controlKey(active) : null;
-    body.innerHTML = written = page;
-    if (kept) focus(kept, `#${prefix}-status`, `[data-${prefix}-node]`);
+    if (writeHtml(body, html({ map: shown, esc, listening: listening(), live: live(), ...state })) && kept) focus(kept, `#${prefix}-status`, `[data-${prefix}-node]`);
+    return true;
   };
   const item = itemId => draftsOf(map(), type).items.find(entry => entry.item.id === itemId);
   const ctx = { state, render, focus, body, item, act, api, toast, map, listening, live };
   const asked = () => JSON.stringify([state.chosen, extra.request(state)]);
-  $(`#${prefix}-open`).addEventListener('click', () => { Object.assign(state, { chosen: [], preview: null, ...extra.initial() }); written = null; render(); $('#tools-dialog').close(); dialog.showModal(); focus(`#${prefix}-text`, ...(extra.openFocus ?? [`[data-${prefix}-node]`])); });
+  // A poll never redraws away an edit in progress.
+  const { open, mapChanged } = mapToolDialog({ id: `${prefix}-dialog`, opener: `#${prefix}-open`, render, busy: () => body.contains?.(document.activeElement?.closest?.('textarea, input:not([type=checkbox])') ?? null),
+    onOpen: () => { Object.assign(state, { chosen: [], preview: null, ...extra.initial() }); forgetHtml(body); }, onShown: () => focus(`#${prefix}-text`, ...(extra.openFocus ?? [`[data-${prefix}-node]`])) });
   body.addEventListener('change', event => {
     if (extra.change?.(event, ctx)) return;
     const box = event.target.closest?.(`[data-${prefix}-node]`); if (!box) return;
@@ -68,5 +68,5 @@ export function recordDraftDialog({ prefix, type, map, act, api, esc, toast, liv
     if (own('Dismiss')) { const itemId = own('Dismiss'); if (await act(null, 'review-proposal', { proposalId: data.proposal, itemId, decision: 'dismissed' })) { delete state.edits[itemId]; toast('Dismissed.'); } render(); focus(`[data-${prefix}-node]`, ...(extra.openFocus ?? [])); return; }
     await extra.click?.(event, target, ctx);
   });
-  return { mapChanged() { if (dialog.open && !body.contains?.(document.activeElement?.closest?.('textarea, input:not([type=checkbox])') ?? null)) render(); } };
+  return { open, mapChanged };
 }

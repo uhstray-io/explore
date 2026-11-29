@@ -117,7 +117,7 @@ test('older maps without a glossary load and send an empty one; README and brief
 });
 
 test('the dialog lists agreed terms and proposals apart, shows a replacement beside the current meaning, and escapes text', async () => {
-  const { glossaryHtml, glossarySummary } = await import('../skills/explore/assets/glossary-dialog.js');
+  const { glossaryHtml } = await import('../skills/explore/assets/glossary-dialog.js');
   const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
   const map = { glossary: [
     { id: 'term-1', term: 'Sync', definition: 'Copying <notes> to the server.', status: 'agreed' },
@@ -132,6 +132,5 @@ test('the dialog lists agreed terms and proposals apart, shows a replacement bes
   for (const action of ['accept', 'edit-accept', 'dismiss']) assert.match(html, new RegExp(`data-glossary-${action}="term-3"`));
   assert.match(glossaryHtml(map, { esc, editing: 'term-1' }), /<input id="glossary-edit-term" maxlength="80" value="Sync">/);
   assert.match(glossaryHtml(map, { esc, editing: 'term-3' }), /<textarea id="glossary-accept-definition" maxlength="600" rows="3">A building\.<\/textarea>/);
-  assert.equal(glossarySummary(map), '1 agreed term · 2 terms proposed by your agent. Every research job gets the agreed terms, so your agent keeps your words.');
-  assert.match(glossaryHtml({}, { esc }), /No terms yet/); assert.match(glossarySummary({}), /^No agreed terms yet\./);
+  assert.match(glossaryHtml({}, { esc }), /No terms yet/);
 });

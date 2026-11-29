@@ -305,6 +305,29 @@ test('a wording fix keeps the note on its answer, a Decided answer sends no note
   assert.equal(packet.selected.questions[0].disproveIf, 'A pilot disagrees.'); assert.equal(Object.hasOwn(packet.selected.questions[1], 'disproveIf'), false, 'only an Assumption carries its note');
 });
 
+// #359: assumptions an answer review found, once the user keeps them, are in the register and the brief.
+test('a kept untested assumption from a review is in the register, labelled, linked to its idea and in the brief; a dismissed one is not', () => {
+  const nodes = [{ id: 'root', parentId: null, kind: 'idea', title: 'Root', summary: 'S', status: 'explored', reviewState: 'unreviewed', sources: [], questions: [{ id: 'q-1', text: 'Who?', answer: 'The <lead>.', answerState: 'decided' }] },
+    { id: 'a', parentId: 'root', kind: 'research', title: 'Sync <timing>', summary: 'S', status: 'explored', reviewState: 'unreviewed', sources: [], questions: [] }];
+  const item = (id, category, review, extra = {}) => ({ id, category, explanation: `Point ${id} <b>.`, resolution: `Settle ${id}.`, refs: [{ nodeId: 'gone' }, { nodeId: 'a' }], review, ...extra });
+  const map = { id: 'map-1', title: 'T', revision: 3, rootId: 'root', nodes, edges: [], jobs: [], proposals: [
+    { id: 'proposal-1', jobId: 'job-1', createdAt: '2026-11-01T00:00:00.000Z', included: [], items: [item('k1', 'untested-assumption', 'accepted'), item('k2', 'tension', 'accepted'), item('k3', 'untested-assumption', 'unreviewed')] },
+    { id: 'proposal-2', jobId: 'job-2', type: 'challenge', createdAt: '2026-11-02T00:00:00.000Z', included: [], items: [item('c1', 'assumption', 'dismissed'), item('c2', 'counterargument', 'accepted')] },
+  ] };
+  const points = assumptionRegister(map).filter(entry => entry.kind === 'review-point');
+  assert.equal(points.length, 1, 'exactly one: the kept untested assumption');
+  assert.deepEqual({ ...points[0], dependents: undefined }, { kind: 'review-point', nodeId: 'a', title: 'Sync <timing>', stale: false, proposalId: 'proposal-1', itemId: 'k1', text: 'Point k1 <b>.', wouldChangeIf: 'Settle k1.', refs: [{ nodeId: 'gone' }, { nodeId: 'a' }], dependents: undefined },
+    'on the first cited idea that still exists');
+  const html = assumptionsHtml(assumptionRegister(map), { esc, live: true, editing: null });
+  assert.match(html, /<h3 class="section-label">From a review you kept<\/h3><article class="assumption-entry"><p class="assumption-text">Point k1 &lt;b&gt;\.<\/p><p class="assumption-change">What would settle it: Settle k1\.<\/p>/);
+  assert.match(html, /data-focus-node="a">Show “Sync &lt;timing&gt;”<\/button>/, 'a link to the cited idea');
+  map.proposals[0].stale = true; // Answers it read changed since.
+  assert.match(assumptionsHtml(assumptionRegister(map), { esc, live: true, editing: null }), /May no longer apply: answers this review read changed since\./);
+  const brief = mapBrief(map), section = brief.sections.find(s => s.id === 'assumptions');
+  assert.equal(section.total, 1); assert.match(brief.markdown, /From a review you kept, may no longer apply — Point k1 \\<b\\>\. — would change if: Settle k1\./);
+  assert.equal(assumptionRegister({ ...map, proposals: [{ ...map.proposals[0], items: [item('k1', 'untested-assumption', 'accepted', { refs: [{ nodeId: 'gone' }] })] }] }).length, 0, 'a point whose ideas are all gone is left out');
+});
+
 test('an empty list of interpretations is stored as none', async () => {
   const { map } = await asked(['Who decides?'], { assumptions: [] });
   assert.equal(Object.hasOwn(map.nodes[0], 'assumptions'), false);

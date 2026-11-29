@@ -81,6 +81,17 @@ export function mapAtGrowthStep(map, step) {
   return snapshot;
 }
 
+// The steps of the History panel (#361), oldest first: the map's saved versions, each a full past state, and before
+// them the growth steps from before the first version, which show only when ideas and connections were added (with
+// today's content). A map with no versions (format 1) has only growth steps. `versions` is the server's list, newest
+// first, as it lists them. Each step is { kind: 'growth', index (its growth step), at, step } or
+// { kind: 'version', at, version }. A growth step whose date is unknown stays unknown and comes before the versions.
+export function historySteps(map, versions = []) {
+  const saved = [...versions].reverse(), first = saved[0]?.at ?? null;
+  const growth = growthTimeline(map).steps.filter(step => !first || !step.at || step.at < first);
+  return [...growth.map(step => ({ kind: 'growth', index: step.index, at: step.at, step })), ...saved.map(version => ({ kind: 'version', at: version.at, version }))];
+}
+
 // The read-only note for growth history or a saved version, '' on the live map: the inspector and the source library
 // (K10) both show it, so they always say the same.
 export function readOnlyNote({ historyStep, versionPreview }) {
