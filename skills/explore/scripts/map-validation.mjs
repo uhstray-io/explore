@@ -71,6 +71,7 @@ export function generatedRevision(text) { const match = String(text).match(/Gene
 const messages = {
   'invalid-field': 'This field is missing or has the wrong type.',
   'invalid-id': 'This is not a valid Explore ID (lowercase letters, digits and hyphens).',
+  'invalid-job-id': 'This is not a valid job ID (job- followed by eight hexadecimal digits).',
   'unknown-value': 'This is not one of the values Explore knows.',
   'unsupported-version': 'Only schema version 1 is supported.',
   'id-mismatch': 'The map ID does not match its folder.',
@@ -124,7 +125,7 @@ const list = options => rule(Array.isArray, options);
 const oneOf = (values, options) => rule(value => values.has(value), { code: 'unknown-value', ...options });
 // Record IDs become file names, HTML attributes, CSS selectors and URL paths, and Explore only ever writes IDs that
 // pass validId, so any other one makes the map unreadable (SEC-4): it goes to Recover rather than being opened.
-const anId = options => rule(validId, { code: 'invalid-id', unreadable: true, ...options });
+const anId = (options, test = validId) => rule(test, { code: 'invalid-id', unreadable: true, ...options });
 const shapes = {
   map: { id: anId(), title: text({ unreadable: true }), revision: rule(Number.isSafeInteger, { unreadable: true }), updatedAt: text({ unreadable: true }),
     library: rule(value => isRecord(value) && ['pinned', 'archived'].every(key => value[key] === undefined || typeof value[key] === 'boolean'), { optional: true }),
@@ -160,7 +161,7 @@ const shapes = {
   term: { id: anId(), term: text({ unreadable: true }), definition: text({ unreadable: true }), status: oneOf(new Set(['agreed', 'proposed'])) },
   source: { title: text({ unreadable: true }), url: rule(httpUrl, { code: 'source-url' }), stance: oneOf(new Set(Object.keys(stanceWords)), { optional: true, nullable: true }) },
   edge: { from: anId(), to: anId(), type: oneOf(edgeTypes), addedBy: oneOf(new Set(['user']), { optional: true }), note: text({ optional: true }) },
-  job: { id: rule(validJobId, { code: 'invalid-id', unreadable: true }), status: oneOf(jobStates), nodeId: anId({ optional: true, nullable: true }) },
+  job: { id: anId({ code: 'invalid-job-id' }, validJobId), status: oneOf(jobStates), nodeId: anId({ optional: true, nullable: true }) },
   batch: { sequence: rule(Number.isSafeInteger, { code: 'invalid-growth' }), at: text({ code: 'invalid-growth' }), nodeIds: list({ code: 'invalid-growth' }), edges: list({ code: 'invalid-growth' }) },
 };
 

@@ -188,10 +188,18 @@ test('a map whose record IDs are not Explore IDs is unreadable, but an unknown k
   for (const [name, change] of foreignIds) {
     const map = structuredClone(good); change(map);
     assert.equal(readProblem(map, good.id), 'invalid-map', name);
-    assert.ok(validateMap(map, { folderId: good.id }).errors.some(error => error.code === 'invalid-id' && error.unreadable), name);
+    assert.ok(validateMap(map, { folderId: good.id }).errors.some(error => /^invalid(-job)?-id$/.test(error.code) && error.unreadable), name);
   }
+  // A job ID is held to the form Explore writes, and says so rather than describing other IDs.
+  const job = structuredClone(good); job.jobs[0].id = 'job-zz';
+  assert.deepEqual(validateMap(job, { folderId: good.id }).errors.map(({ code, at, message }) => ({ code, at, message })),
+    [{ code: 'invalid-job-id', at: 'jobs[0].id', message: 'This is not a valid job ID (job- followed by eight hexadecimal digits).' }]);
   const wish = structuredClone(good); wish.nodes[1].kind = 'wish';
   assert.equal(readProblem(wish, good.id), null);
+  // The inbox is read leniently: a thought with a foreign ID is reported, but the map still opens.
+  const inbox = structuredClone(good); inbox.inbox = [{ id: 'Thought "1"', text: 'Later.', state: 'open' }];
+  assert.ok(validateMap(inbox, { folderId: good.id }).errors.some(error => error.code === 'invalid-id' && error.at === 'inbox[0].id' && !error.unreadable));
+  assert.equal(readProblem(inbox, good.id), null);
 });
 
 test('recovery leaves a map with a foreign ID untouched, and its queued work is never claimed', async () => {
