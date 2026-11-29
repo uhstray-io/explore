@@ -75,8 +75,7 @@ test('the public CLI claims work, delivers results, and gives compact idle outpu
 });
 
 test('CLI errors are one JSON object on stderr with the code, status and a recovery step; usage errors exit 2 (AGENT-5)', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
-  const workspace = await mkdtemp(path.join(root, 'cli-errors-'));
+  const workspace = await testDirectory('cli-errors-');
   const app = await startServer({ workspace, port: 0 });
   const run = args => exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), ...args, '--workspace', workspace]);
   const failed = async args => { const error = await run(args).then(() => null, e => e); assert.ok(error, `${args[0]} fails`); return { exit: error.code, stdout: error.stdout, reply: JSON.parse(error.stderr) }; };
@@ -106,8 +105,7 @@ test('CLI errors are one JSON object on stderr with the code, status and a recov
 });
 
 test('next waits 25 seconds by default, refuses a --wait it cannot use, and times out at the wait plus 10 seconds (AGENT-12, AGENT-6)', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
-  const workspace = await mkdtemp(path.join(root, 'cli-wait-'));
+  const workspace = await testDirectory('cli-wait-');
   // A server that accepts the poll and never answers.
   const held = [];
   const server = http.createServer((req, res) => { held.push(res); });
@@ -139,10 +137,9 @@ test('next waits 25 seconds by default, refuses a --wait it cannot use, and time
 });
 
 test('each command accepts only its own options: a typo or an unknown command is a short usage error (AGENT-27)', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
-  const workspace = await mkdtemp(path.join(root, 'cli-options-'));
+  const workspace = await testDirectory('cli-options-');
   const cliPath = path.join(skill, 'scripts/cli.mjs');
-  const run = args => exec(process.execPath, [cliPath, ...args, '--workspace', workspace]).then(({ stdout }) => ({ code: 0, stdout }), error => ({ code: error.code, stderr: error.stderr }));
+  const run = args => exec(process.execPath, [cliPath, ...args, '--workspace', workspace], { cwd: workspace }).then(({ stdout }) => ({ code: 0, stdout }), error => ({ code: error.code, stderr: error.stderr }));
   const typo = await run(['next', '--wiat', '1']);
   assert.equal(typo.code, 2); assert.equal(JSON.parse(typo.stderr).error, 'Unknown option --wiat for next. Did you mean --wait?');
   const mapp = await run(['read', '--mapp', 'map-00000001']);
@@ -173,8 +170,7 @@ test('each command accepts only its own options: a typo or an unknown command is
 });
 
 test('act and result print the IDs of the ideas and questions they created, and a repeated delivery the same ones (AGENT-26)', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
-  const workspace = await mkdtemp(path.join(root, 'cli-created-'));
+  const workspace = await testDirectory('cli-created-');
   const app = await startServer({ workspace, port: 0 });
   const cli = async args => JSON.parse((await exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), ...args, '--workspace', workspace])).stdout);
   try {
@@ -196,8 +192,7 @@ test('act and result print the IDs of the ideas and questions they created, and 
 });
 
 test('stop shuts the server down cleanly and removes its connection and lock; only the agent token can ask (AGENT-19)', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
-  const workspace = await mkdtemp(path.join(root, 'cli-stop-'));
+  const workspace = await testDirectory('cli-stop-');
   let stopped = 0;
   const app = await startServer({ workspace, port: 0, onStopped: () => { stopped++; } });
   const exists = file => access(path.join(workspace, '.explore', file)).then(() => true, () => false);
