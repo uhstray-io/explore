@@ -12,7 +12,8 @@ permissions:
   contents: read
 concurrency:
   group: checks-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push to a pull request replaces its older run; every merge to main is checked to the end.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   checks:
     name: ${{ matrix.os }} · Node ${{ matrix.node }}
@@ -49,7 +50,7 @@ jobs:
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         shell: bash
         run: |
-          changes="$(git status --porcelain --untracked-files=all -- ideas)"
+          changes="$(git status --porcelain --untracked-files=all --ignored -- ideas)"
           if [ -n "$changes" ]; then
             echo "The checks changed ideas/:"
             echo "$changes"
@@ -61,5 +62,8 @@ jobs:
         with:
           name: test-output-${{ matrix.os }}-node${{ matrix.node }}
           path: .test-output/
+          # The fixtures' .explore/ folders are hidden. Their tokens are synthetic, made per test for servers that
+          # no longer exist.
+          include-hidden-files: true
           retention-days: 5
-          if-no-files-found: ignore
+          if-no-files-found: warn
