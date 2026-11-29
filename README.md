@@ -18,11 +18,21 @@ Focused progress navigation, map and branch briefs, a read-only growth timeline,
 
 Requires Node.js 20 or later. No package installation or API key is needed for the local application.
 
+To try the app from a clone of this repository, start an isolated demo. It works in a temporary folder under `.test-output/` and leaves your saved ideas alone:
+
 ```sh
-node skills/explore/scripts/server.mjs
+npm start
 ```
 
-Open the URL printed by the server, normally `http://127.0.0.1:4317`. Use **Maps** to create an exploration or open a saved session. Select a constellation node to read it; choose **Explore this branch** to queue research. Drag individual nodes to move them, drag the background to pan, and use the zoom controls to navigate. Positions save to the map and survive restarts. Focus a node and use **Alt + arrow keys** for keyboard movement. The **Dark mode** toggle switches between light and dark themes and remembers your preference.
+(`npm start` runs `node scripts/review-demo.mjs --serve`.) To run Explore on your own project, start the server on that project's workspace; it opens and rewrites the maps in that project's `ideas/`:
+
+```sh
+node skills/explore/scripts/server.mjs --workspace /path/to/your/project
+```
+
+In this repository, `npm run start:maps` does the same for the maps committed here: it opens them and regenerates their Markdown views.
+
+Open the URL printed by the server, normally `http://127.0.0.1:4317` (the demo picks a free port). Use **Maps** to create an exploration or open a saved session. Select a constellation node to read it; choose **Explore this branch** to queue research. Drag individual nodes to move them, drag the background to pan, and use the zoom controls to navigate. Positions save to the map and survive restarts. Focus a node and use **Alt + arrow keys** for keyboard movement. The **Dark mode** toggle switches between light and dark themes and remembers your preference.
 
 Use [the Explore skill](skills/explore/SKILL.md) in your coding agent and ask it to continue this workspace. The app shows when the agent is listening. **The browser does not run an LLM by itself:** research requires an active agent using the command bridge. If the agent has finished its turn, ask it to resume; queued work stays saved.
 
