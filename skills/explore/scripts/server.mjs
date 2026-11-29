@@ -173,8 +173,8 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
         if (adrStatusRoute) return send(res, 200, store.view(await store.action(adrStatusRoute[1], { ...body, type: adrStatusRoute[2] === 'status' ? 'adr-status' : 'adr-apply-update' }, { actor: await contributor(), file: { workspace } })));
         if (match?.[2] === 'result') {
           if (body.check === true) return send(res, 200, await store.checkResult(match[1], body.jobId, body.claimKey, body.result));
-          const { map, warnings } = await store.deliver(match[1], body.jobId, body.claimKey, body.result);
-          return send(res, 200, { ...store.view(map), warnings });
+          const { map, warnings, repeat } = await store.deliver(match[1], body.jobId, body.claimKey, body.result);
+          return send(res, 200, { ...store.view(map), warnings, repeat });
         }
         // A read-only viewer file of chosen ideas (I4), built from the saved map.
         if (match?.[2] === 'viewer') return send(res, 200, viewerFile(await store.get(match[1]), body));

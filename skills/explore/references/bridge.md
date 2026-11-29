@@ -22,7 +22,7 @@ node scripts/cli.mjs usage [--map <map-id>] --workspace <repo>
 node scripts/cli.mjs act --map <map-id> --file <action.json> --workspace <repo>
 ```
 
-Use JSON files for multiline text. Do not interpolate user content into a shell command. Keep claim files in `.explore/claims`; the CLI saves and uses claim keys automatically. Never send runtime tokens to the user or include them in prompts. A `result` delivery retry is idempotent after success. A `next` packet may carry `warnings` with code `saved-with-problem`: the claim was saved, but the map's Markdown views or its version could not be written. Carry on and deliver as usual; do not edit the map's files to fix it.
+Use JSON files for multiline text. Do not interpolate user content into a shell command. Keep claim files in `.explore/claims`; the CLI saves and uses claim keys automatically. Never send runtime tokens to the user or include them in prompts. Retrying a `result` delivery after success is idempotent only for the same result: it repeats the saved reply with `"repeat": true`. A different result for a completed job is not saved; it is refused with 409 and code `already-completed`, and the CLI exits 1. A `next` packet may carry `warnings` with code `saved-with-problem`: the claim was saved, but the map's Markdown views or its version could not be written. Carry on and deliver as usual; do not edit the map's files to fix it.
 
 ## First use and reconnection
 

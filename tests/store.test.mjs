@@ -30,9 +30,11 @@ test('root exploration preserves original idea; suggestions do not activate', as
   assert.equal(await store.claim('test'), null);
   const doc = await readFile(path.join(store.directory, map.id, 'README.md'), 'utf8');
   assert.match(doc, /Shared notes must work offline/);
-  const repeated = await store.complete(map.id, job.jobId, job.claimKey, result({ suggestions: [{ title: 'Duplicate', body: 'Should never appear.' }] }));
+  const repeated = await store.complete(map.id, job.jobId, job.claimKey, result({ suggestions: [{ title: 'Conflict resolution', body: 'Compare merge approaches.' }] }));
   assert.equal(repeated.revision, saved.revision);
   assert.equal(repeated.nodes.length, 2);
+  await assert.rejects(store.complete(map.id, job.jobId, job.claimKey, result({ suggestions: [{ title: 'Duplicate', body: 'Should never appear.' }] })), error => error.code === 'already-completed');
+  assert.equal((await store.get(map.id)).nodes.length, 2);
 });
 
 test('an unresearched idea prints its premise once; a researched one keeps its findings section', async () => {
@@ -283,8 +285,12 @@ test('growth records one durable batch per result, including semantic connection
   const timeline = growthTimeline(saved);
   assert.deepEqual(timeline.steps.map(step => [step.nodeCount, step.edgeCount]), [[1, 0], [2, 1], [3, 3]]);
   assert.equal(timeline.incomplete, false);
-  const repeated = await store.complete(map.id, job.jobId, job.claimKey, { invalid: 'Delivery is already complete.' });
+  const repeated = await store.complete(map.id, job.jobId, job.claimKey, result({
+    suggestions: [{ title: 'New direction', body: 'A new branch.' }, { title: 'Existing direction', body: 'Already exists.' }],
+    links: [{ to: earlier.id, type: 'supports' }, { to: earlier.id, type: 'supports' }],
+  }));
   assert.deepEqual(repeated, saved);
+  await assert.rejects(store.complete(map.id, job.jobId, job.claimKey, { invalid: 'Delivery is already complete.' }), error => error.code === 'already-completed');
   const reopened = await new Store(store.directory).get(map.id);
   assert.deepEqual(reopened.growth, saved.growth);
   assert.deepEqual(growthTimeline(reopened), timeline);
