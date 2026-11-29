@@ -57,7 +57,7 @@ test('queued work shows a status line in the canvas toolbar only while no agent 
   assert.doesNotMatch(canvas, /queued|canvas-hint/, 'nothing about the queue overlays the canvas');
   assert.match(page, /<div id="queued-bar" class="queued-bar" role="status" hidden>.*<button type="button" id="queued-connect" class="secondary">Connect your agent<\/button><\/div>/);
   // #234: it sits in the canvas toolbar, after the legend, so it takes no height from the canvas.
-  assert.match(page, /<div class="canvas-toolbar"><div class="legend">.*?<\/div><div id="queued-bar"/);
+  assert.match(page, /<div class="canvas-toolbar"><div class="canvas-key"><div class="legend">.*?<\/div><div id="canvas-instruction"[^>]*>[^<]*<\/div><\/div><div id="queued-bar"/); // In one bar with the keys (#156).
   const app = await readFile(new URL('../skills/explore/assets/app.js', import.meta.url), 'utf8');
   assert.match(app, /\$\('#queued-connect'\)\.addEventListener\('click', showAgent\)/, 'it opens the same dialog as the agent button');
 });
