@@ -1,5 +1,5 @@
 import { appendSuggestion, researchSuggestion } from './workspace-view.js';
-import { isBlocking, questionJobs, TIDY, EXPLAIN, RESEARCH } from './questions.js';
+import { isBlocking, EXPLAIN, RESEARCH } from './questions.js';
 
 // Clicks on a question's controls: starting a draft from a suggestion or research, stopping the agent's work on it,
 // one question at a time or all, changing or restarting from an answer, and the question's ⋯ menu. Resolves true
@@ -112,32 +112,5 @@ export async function questionClick(event, app) {
   if (restore) { if (await act(restore.dataset.nodeId, 'restore-question', { questionId: restore.dataset.questionId })) toast('The question is back.'); return true; }
   const later = event.target.closest('[data-answer-later]');
   if (later) { closeMenus(); later.disabled = true; if (await act(later.dataset.nodeId, 'answer-later', { questionId: later.dataset.answerLater })) toast(state.map?.nodes.find(node => node.id === later.dataset.nodeId)?.questions.some(isBlocking) ? 'Saved for later.' : 'Saved for later. The branch continues without it.'); later.disabled = false; return true; }
-  const tidy = event.target.closest('[data-q-tidy]');
-  if (tidy) {
-    closeMenus(); const text = state.drafts[tidy.dataset.questionId]?.trim();
-    if (!text) { toast('Write your answer first, then tidy its wording.'); return true; }
-    if (questionJobs(state.visibleMap?.jobs, TIDY, tidy.dataset.questionId).pending) { toast('Your agent is already tidying this answer.'); return true; }
-    if (await act(tidy.dataset.nodeId, 'clean-answer', { questionId: tidy.dataset.questionId, text })) toast(agentListening() ? 'Your agent will tidy your wording next.' : 'Queued. Connect your agent to tidy your wording.');
-    return true;
-  }
-  // Use this wording replaces only the draft and keeps the user's own to restore; nothing is saved as an answer.
-  const use = event.target.closest('[data-tidy-use]'), keep = event.target.closest('[data-tidy-keep]');
-  if (use || keep) {
-    const button = use || keep, questionId = button.dataset.questionId, job = state.visibleMap?.jobs.find(j => j.id === (use ? use.dataset.tidyUse : keep.dataset.tidyKeep));
-    if (!job?.result) return true;
-    const tidied = job.result.text; button.disabled = true;
-    if (await act(null, 'resolve-clean', { jobId: job.id, outcome: use ? 'applied' : 'rejected' })) {
-      if (use) { state.tidyRestore[questionId] ??= state.drafts[questionId] ?? ''; state.drafts[questionId] = tidied; renderDetail(true); }
-    } else button.disabled = false;
-    document.querySelector(`[data-draft="${questionId}"]`)?.focus();
-    return true;
-  }
-  const restoreWording = event.target.closest('[data-tidy-restore]');
-  if (restoreWording) {
-    const questionId = restoreWording.dataset.tidyRestore;
-    state.drafts[questionId] = state.tidyRestore[questionId]; delete state.tidyRestore[questionId];
-    renderDetail(true); document.querySelector(`[data-draft="${questionId}"]`)?.focus();
-    return true;
-  }
   return false;
 }

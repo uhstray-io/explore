@@ -1,5 +1,5 @@
 import { treeOrder, branchComplete, branchIds } from './graph.js';
-import { isBlocking, importanceLabel, highestImportance, canResearch, questionJobs, EXPLAIN, RESEARCH, TIDY, answerStateLabels, effectiveAnswerState, certaintyText,
+import { isBlocking, importanceLabel, highestImportance, canResearch, questionJobs, EXPLAIN, RESEARCH, answerStateLabels, effectiveAnswerState, certaintyText,
   hasCurrentAnswer, isOpen, isSavedForLater, importanceLevels, importanceName } from './questions.js';
 
 export const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
@@ -325,19 +325,18 @@ export function menuHtml(id, label, items) {
   return `<div class="item-more-wrap"><button type="button" class="item-more" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-${id}" data-menu="${id}" aria-label="${label}">⋯</button><div class="item-menu" role="menu" id="menu-${id}" aria-label="${label}" hidden>${items.join('')}</div></div>`;
 }
 // The question ⋯ menu (B7). Items keep one fixed order so later features slot in predictably:
-// Help me answer, Explain this question, Tidy my wording (a later issue), Answer later, Regenerate,
+// Help me answer, Explain this question, Answer later, Regenerate,
 // Dismiss, Change answer, extra `items` (Pin answer), Good question / Bad question. `kind` is 'open', 'waiting' (saved
 // for later), 'answered' or 'superseded' (an answer from an earlier premise: only the extra items);
 // `completed` says the branch is finished, where nothing but the rating, Change answer and the extra items apply. A question
 // saved for later offers only what leaves a queued or running branch alone: research, an explanation, a rating.
-// Tidy my wording is marked data-needs-draft: opening the menu shows it only while the answer box has text.
 export function questionMenuHtml(question, { nodeId, kind, completed = false, lastBlocking = false, esc, items: extra = [] }) {
   const id = esc(question.id), node = esc(nodeId);
   if (kind === 'superseded') return extra.length ? menuHtml(id, 'More for this answer', extra) : ''; // Only Pin answer applies.
   const item = (label, attributes) => `<button type="button" role="menuitem" tabindex="-1" ${attributes} data-question-id="${id}" data-node-id="${node}">${label}</button>`;
   const items = [
     ...(canResearch(question, { completed }) ? [item('Help me answer', 'data-q-research')] : []),
-    ...(kind === 'answered' ? [] : [item('Explain this question', 'data-q-help'), item('Tidy my wording', 'data-q-tidy data-needs-draft hidden')]),
+    ...(kind === 'answered' ? [] : [item('Explain this question', 'data-q-help')]),
     ...(kind === 'open' ? [item('Answer later', `data-answer-later="${id}"`), item('Regenerate', 'data-q-reason="regenerate"'), item(lastBlocking ? 'Dismiss and continue' : 'Dismiss', 'data-q-dismiss')] : []),
     ...(kind === 'answered' ? [item('Change answer', 'data-q-change')] : []),
     ...extra,
@@ -373,24 +372,6 @@ export function questionResearchHtml({ question, jobs, listening, seen, esc }) {
   const copy = option => option.suggestedAnswer ? `<button type="button" class="text-button" data-copy-answer="${esc(option.id)}" data-research-job="${esc(job.id)}" data-question-id="${esc(question.id)}"${job.stale ? ' disabled title="The question or its context changed since this research."' : ''}>Copy to my answer</button>` : '';
   const cited = sources.length ? `<ul class="research-sources">${sources.map(s => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a> · ${esc(s.note)}</li>`).join('')}</ul>` : '';
   return `<details class="question-help question-research" data-help="${esc(job.id)}" data-editor="help-${esc(job.id)}"${seen.has(job.id) ? '' : ' open'}><summary>${job.stale ? 'Earlier research' : 'Research from your agent, not your answer'}${esc(dated(job))}</summary>${job.stale ? '<p class="form-note">The question or its context changed since. Ask again for current research.</p>' : ''}${summary ? `<p class="question-help-text">${esc(summary)}</p>` : ''}${optionCardsHtml(job.result, esc, copy)}${cited}${askAgainHtml(job, 'research', { question, esc })}</details>`;
-}
-// Tidy my wording (Z3), under the answer box: what the agent is doing, or the tidied wording beside the user's
-// own, with Use this wording and Keep mine. Using it only changes the draft; Restore my wording undoes that.
-export function questionTidyHtml({ question, jobs, listening, draft, restorable = false, esc }) {
-  const { pending, latest } = questionJobs(jobs, TIDY, question.id), id = esc(question.id);
-  if (pending) return `<p class="question-help-status">${waitingWords(pending, listening, 'tidying your wording')} <button type="button" class="text-button" data-stop-job="${esc(pending.id)}">Stop</button></p><p class="form-note">Until you use or keep the result, your draft is stored in the map file.</p>`;
-  const restore = restorable ? `<button type="button" class="text-button" data-tidy-restore="${id}">Restore my wording</button>` : '';
-  const last = jobs.filter(job => job.type === TIDY && job.subjectId === question.id).at(-1);
-  if (last?.status === 'failed' || last?.status === 'interrupted') return `<p class="form-note">Your agent could not tidy this wording. Try again from the ⋯ menu.</p>${restore}`;
-  if (!latest || latest.stale || latest.outcome || !latest.result) return restore;
-  const changed = (draft ?? '').trim() !== latest.input?.text ? '<p class="form-note">You changed your answer since asking. Using this replaces what you have now.</p>' : '';
-  return `<div class="tidy-proposal" role="status"><p><strong>Your wording</strong> ${esc(latest.input?.text ?? '')}</p><p><strong>Tidied</strong> ${esc(latest.result.text)}</p>${latest.result.changes ? `<p class="form-note">${esc(latest.result.changes)}</p>` : ''}${changed}<div class="question-actions"><button type="button" class="secondary" data-tidy-use="${esc(latest.id)}" data-question-id="${id}">Use this wording</button><button type="button" class="text-button" data-tidy-keep="${esc(latest.id)}" data-question-id="${id}">Keep mine</button></div></div>${restore}`;
-}
-// Whether a tidied wording for `nodeId` arrived between two snapshots, so it can be announced while the user types.
-export function tidyArrived(before, after, nodeId) {
-  const done = jobs => new Set((jobs || []).filter(job => job.type === TIDY && job.nodeId === nodeId && job.status === 'completed' && job.result).map(job => job.id));
-  const earlier = done(before);
-  return [...done(after)].some(id => !earlier.has(id));
 }
 // The suggested answer to copy from one option of current research, or null.
 export function researchSuggestion(jobs, jobId, optionId) {

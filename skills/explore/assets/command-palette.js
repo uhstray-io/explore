@@ -10,10 +10,6 @@ import { commandResults } from './workspace-view.js';
 //   data-command-editor   opens that inspector editor and focuses its first field
 //   data-node-id / data-question-id  what it acts on; the name then says which idea or question
 
-// A ⋯ menu item that needs a draft (Tidy my wording) is shown only while its answer box has text. The menu and the
-// palette share this rule.
-export const draftNeeded = item => !!item.hasAttribute?.('data-needs-draft') && !item.closest('form')?.querySelector('[data-draft]')?.value.trim();
-
 // The controls that are commands now, in page order.
 const candidates = $$ => [...$$('[data-command]'), ...$$('#detail .item-menu [role="menuitem"]')];
 const visible = element => (typeof element.checkVisibility === 'function' ? element.checkVisibility() : !element.closest('[hidden], .hidden'));
@@ -22,7 +18,7 @@ export function reachable(element, $) {
   if (element.disabled || element.getAttribute('aria-disabled') === 'true') return false;
   if (element.getAttribute('role') === 'menuitem') {
     const menu = element.closest('.item-menu'), toggle = menu && $(`[aria-controls="${menu.id}"]`);
-    return !!toggle && visible(toggle) && !draftNeeded(element) && (!element.hidden || element.hasAttribute('data-needs-draft'));
+    return !!toggle && visible(toggle) && !element.hidden;
   }
   return element.hasAttribute('data-command-anywhere') ? !element.closest('.hidden') : visible(element);
 }

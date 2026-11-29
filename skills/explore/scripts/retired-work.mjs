@@ -1,0 +1,20 @@
+// Kinds of work an earlier Explore could queue and this one no longer offers. Maps from then still open (format 1 is
+// preserved): nothing will ever run their open requests of these kinds, so those are cancelled, and private texts a
+// removed kind kept on its jobs are dropped. Finished results of a kind marked `keepResults` stay, read-only.
+const retiredKinds = {
+  // Tidy my wording (removed by #363) kept the user's draft answer and the agent's tidied copy.
+  'clean-answer': { drop: ['input', 'result', 'transient'] },
+};
+const stopped = 'Explore no longer offers this kind of work.';
+
+// Cancels open retired work and drops its private texts, in place. Returns whether anything changed.
+export function retireRemovedWork(map, at = new Date().toISOString()) {
+  let changed = false;
+  for (const job of map?.jobs ?? []) {
+    const kind = Object.hasOwn(retiredKinds, job?.type) ? retiredKinds[job.type] : null;
+    if (!kind) continue;
+    if (job.status === 'queued' || job.status === 'running') { Object.assign(job, { status: 'cancelled', finishedAt: at, error: stopped }); changed = true; }
+    for (const field of kind.drop ?? []) if (Object.hasOwn(job, field)) { delete job[field]; changed = true; }
+  }
+  return changed;
+}

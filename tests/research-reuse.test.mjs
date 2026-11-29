@@ -176,7 +176,7 @@ test('the browser asks the server only when the user asks again, and the answer 
     const revision = (await app.store.get(map.id)).revision;
     assert.deepEqual(await get({ type: RESEARCH, node: map.rootId, question: question.id }), { jobId: packet.jobId });
     assert.deepEqual(await get({ type: EXPLAIN, node: map.rootId, question: question.id }), { jobId: null });
-    assert.deepEqual(await get({ type: 'clean-answer', node: map.rootId, question: question.id }), { jobId: null }, 'Tidy my wording is not reusable');
+    assert.deepEqual(await get({ type: 'clean-answer', node: map.rootId, question: question.id }), { jobId: null }, 'a kind of work no longer offered is never reused');
     assert.equal((await app.store.get(map.id)).revision, revision, 'checking writes nothing');
   } finally { await app.close(); }
 });
