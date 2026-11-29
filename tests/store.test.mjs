@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, writeFile, unlink } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, readdir, writeFile, unlink, access } from 'node:fs/promises';
 import path from 'node:path';
 import { Store, searchPrivacy } from '../skills/explore/scripts/store.mjs';
+import { startServer } from '../skills/explore/scripts/server.mjs';
+import { validId } from '../skills/explore/scripts/map-validation.mjs';
 import { growthTimeline, mapAtGrowthStep } from '../skills/explore/assets/history.js';
 
 async function fixture() {
@@ -445,4 +447,63 @@ test('changed dependencies invalidate their partial findings without touching un
   assert.equal(saved.nodes.find(n => n.id === dependent.id).stale, true);
   assert.equal(saved.nodes.find(n => n.id === dependent.id).status, 'interrupted');
   assert.deepEqual(saved.nodes.find(n => n.id === independent.id), beforeIndependent);
+});
+
+// SEC-1: a pulled map.json may carry any string as an idea ID. A view or packet path built from one that
+// is not an Explore ID would land wherever the ID points, such as the project's CLAUDE.md.
+const escapes = ['../../../escaped', '..\\..\\..\\escaped-back'];
+async function escapingMap() {
+  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const workspace = await mkdtemp(path.join(root, 'escape-'));
+  const store = new Store(path.join(workspace, 'ideas'));
+  const map = await store.create({ title: 'Traversal probe', idea: 'probe' });
+  const raw = JSON.parse(await readFile(store.file(map.id), 'utf8')), rootNode = raw.nodes[0];
+  // A chain root → escapes[0] → escapes[1], with work queued on the last, so both appear in its packet.
+  escapes.forEach((id, i) => {
+    const parentId = i ? escapes[i - 1] : rootNode.id;
+    raw.nodes.push({ ...structuredClone(rootNode), id, title: 'Escaped', parentId, status: i ? 'queued' : 'explored', prompt: 'SEC-PROBE: written outside the map folder.' });
+    raw.edges.push({ from: parentId, to: id, type: 'contains' });
+  });
+  raw.jobs.push({ id: 'job-0000beef', nodeId: escapes[1], status: 'queued', reason: 'Probe.', createdAt: rootNode.createdAt });
+  await writeFile(store.file(map.id), JSON.stringify(raw, null, 2));
+  return { workspace, store, map, nodes: path.join(store.directory, map.id, 'nodes') };
+}
+async function markdownFiles(folder) {
+  const found = [];
+  for (const entry of await readdir(folder, { withFileTypes: true, recursive: true })) if (entry.isFile() && entry.name.endsWith('.md')) found.push(path.join(entry.parentPath ?? entry.path, entry.name));
+  return found;
+}
+const exists = file => access(file).then(() => true, () => false);
+
+test('a node ID that is not an Explore ID never places a generated view outside nodes/', async () => {
+  const { workspace, store, map, nodes } = await escapingMap();
+  await new Store(store.directory).recover();
+  for (const file of await markdownFiles(workspace)) assert.ok(file === path.join(store.directory, map.id, 'README.md') || path.dirname(file) === nodes, `unexpected view ${path.relative(workspace, file)}`);
+  const views = await readdir(nodes);
+  assert.ok(views.length > 0);
+  for (const name of views) assert.ok(name.endsWith('.md') && validId(name.slice(0, -3)), `unexpected view ${name}`);
+});
+
+test('the server starts on a map with an escaping node ID and writes nothing at the workspace root', async () => {
+  const { workspace } = await escapingMap();
+  const app = await startServer({ workspace, port: 0 });
+  try {
+    assert.equal((await fetch(`${app.address}/api/session`)).status, 200);
+    assert.equal(await exists(path.join(workspace, 'escaped.md')), false);
+  } finally { await app.close(); }
+});
+
+test('an investigation packet never points at a file outside nodes/', async () => {
+  const { store, map, nodes } = await escapingMap();
+  const files = [], collect = value => {
+    if (Array.isArray(value)) value.forEach(collect);
+    else if (value && typeof value === 'object') for (const [key, item] of Object.entries(value)) key === 'file' ? files.push(item) : collect(item);
+  };
+  const first = await store.claim('test', map.id), second = await store.claim('test', map.id);
+  assert.equal(second.selected.id, escapes[1]); assert.equal('file' in second.selected, false);
+  const parent = second.context.find(item => item.id === escapes[0]);
+  assert.ok(parent, 'the escaping parent is in context'); assert.equal('file' in parent, false);
+  collect([first, second]);
+  assert.ok(files.length > 0);
+  for (const file of files) assert.equal(path.dirname(path.resolve(file)), nodes);
 });
