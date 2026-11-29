@@ -159,7 +159,9 @@ const versionWords = {
 export function versionLabel(version) {
   if (version.name) return version.name;
   const label = (version.labels || []).find(item => Object.hasOwn(versionWords, item));
-  return label ? versionWords[label] : 'Saved change';
+  // The idea it changed, from the version's own snapshot (#256); older versions name none, as before.
+  const idea = version.ideaTitle ? ` · ${version.ideaTitle}` : version.ideaCount > 1 ? ` · ${version.ideaCount} ideas` : '';
+  return `${label ? versionWords[label] : 'Saved change'}${idea}`;
 }
 
 // Undo goes back to the version before my latest change. Anything saved after it, such as work

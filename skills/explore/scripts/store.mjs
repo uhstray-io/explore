@@ -266,7 +266,10 @@ export class Store {
     for (const job of map.jobs) if (job.claimKey) { job.claimHash = claimHashOf(job.claimKey); delete job.claimKey; }
     map.revision += 1;
     map.updatedAt = now();
-    const labels = named ?? [...new Set(map.history.slice(this.eventsAtLoad.get(map) ?? 0).map(event => event.type))];
+    const events = named ? [] : map.history.slice(this.eventsAtLoad.get(map) ?? 0);
+    const labels = named ?? [...new Set(events.map(event => event.type))];
+    // The ideas this change was about, so History can name them (#256).
+    const nodeIds = [...new Set(events.map(event => event.nodeId).filter(id => typeof id === 'string'))];
     const bytes = Buffer.from(JSON.stringify(map, null, 2) + '\n'), fingerprint = fingerprintOf(bytes);
     if (bytes.length > maxMapBytes) { map.revision -= 1; throw new Problem('This map is too large to save (over 64 MiB). Shorten long text or move part of it into another map.', 413, 'too-large'); }
     let versionError = null;
@@ -288,7 +291,7 @@ export class Store {
       this.onSaved(map);
       // Recorded only once the change is saved, so no version ever shows content that was not.
       // A failure to record never rolls back the map; it is reported after the save.
-      if (shouldRecord(labels)) { try { await this.versions.record(map, { labels, author: actor?.name }); } catch (error) { versionError = error; } }
+      if (shouldRecord(labels)) { try { await this.versions.record(map, { labels, author: actor?.name, nodeIds }); } catch (error) { versionError = error; } }
     });
     // README.md carries the revision and is written last: a crash here cannot make the views authoritative.
     const viewProblem = await this.writeViews(map);

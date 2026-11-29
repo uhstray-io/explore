@@ -37,6 +37,33 @@ test('each content change records one version; moving an idea and claiming work 
   assert.equal((await files(store, map.id)).length, 4, 'one standalone file per version, no index file');
 });
 
+test('a new version names the ideas its change was about, from its own snapshot; an older version is labelled as before (#256)', async () => {
+  const { versionLabel } = await import('../skills/explore/assets/workspace-view.js');
+  const { store, map } = await fixture();
+  const job = await store.claim('test');
+  await store.complete(map.id, job.jobId, job.claimKey, { summary: 'Found.', body: 'Details.', questions: ['Who decides?'] });
+  let [latest] = (await store.versions.list(map.id)).versions;
+  const raw = JSON.parse(await readFile(path.join(store.directory, map.id, 'versions', `${latest.id}.json`), 'utf8'));
+  assert.deepEqual(raw.nodeIds, [map.rootId], 'the version file records the event ideas');
+  assert.equal(latest.ideaCount, 1); assert.equal(latest.ideaTitle, 'Field notebook');
+  assert.equal(versionLabel(latest), 'Agent result · Field notebook');
+  // Two ideas changed in one save: named by count.
+  const twice = await store.get(map.id);
+  store.event(twice, 'suggested', 'idea-a'); store.event(twice, 'suggested', 'idea-b');
+  await store.save(twice);
+  [latest] = (await store.versions.list(map.id)).versions;
+  assert.equal(latest.ideaCount, 2); assert.equal(versionLabel(latest), 'Direction added · 2 ideas');
+  // A version file from before nodeIds were recorded, or with a list that is not one: the label it always had.
+  const folder = path.join(store.directory, map.id, 'versions');
+  for (const [name, nodeIds] of [['20200101T000000000Z-a0a0a0', undefined], ['20200101T000000001Z-a1a1a1', 'root']]) {
+    const old = { ...raw, at: '2020-01-01T00:00:00.000Z', labels: ['result'] }; if (nodeIds === undefined) delete old.nodeIds; else old.nodeIds = nodeIds;
+    await writeFile(path.join(folder, `${name}.json`), JSON.stringify(old));
+  }
+  const older = (await store.versions.list(map.id)).versions.filter(version => version.at.startsWith('2020'));
+  assert.equal(older.length, 2);
+  for (const version of older) { assert.equal(version.ideaCount, undefined); assert.equal(versionLabel(version), 'Agent result'); }
+});
+
 test('a version holds the map exactly as it was, without claim data', async () => {
   const { store, map } = await fixture();
   const job = await store.claim('test');
