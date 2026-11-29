@@ -27,6 +27,7 @@ import { readPreference, writePreference, removePreference } from './preferences
 import { usageDialog } from './usage-dialog.js';
 import { answerSavedText, continueText } from './listening.js';
 import { themeControl } from './theme.js';
+import { glyphs } from './glyphs.js';
 import { recoverDialog } from './recover-dialog.js';
 import { questionClick } from './question-clicks.js';
 import { limitationsHtml, optionLimitationNotes, limitationClick } from './limitations.js';
@@ -51,7 +52,6 @@ const state = { map: null, visibleMap: null, maps: [], selected: null, bridge: {
 function readSeenHelp() { try { return new Set(JSON.parse(readPreference('explore-help-seen', '[]'))); } catch { return new Set(); } }
 function rememberHelp(id) { if (state.helpSeen.has(id)) return; state.helpSeen.add(id); writePreference('explore-help-seen', JSON.stringify([...state.helpSeen].slice(-200))); }
 const dialogs = dialogRegistry(); // The parts that follow the open map: Map tools and its dialogs (#223).
-const glyphs = { idea: '✳', research: '◇', question: '?', decision: '✓', risk: '△', hypothesis: '◐', unknown: '✳' };
 // A canvas node by idea ID. IDs come from map.json, which anyone sharing the repo can edit, so they are quoted.
 const nodeCard = id => $(`[data-node="${cssQuote(id)}"]`);
 let toastTimer, gesture, suppressClick = false, openVersion = 0, actionTail = Promise.resolve();
