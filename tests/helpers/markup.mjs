@@ -1,5 +1,12 @@
 // Small readers for index.html and the stylesheet (TEST-13, #311), so tests check what an element or rule does rather
 // than how its source text is spelled: attribute order, spacing and line breaks do not matter.
+import { readFile } from 'node:fs/promises';
+
+// index.html as one run of markup: a line break and its indent read as one space, which is what the browser sees too.
+// Tests that match the page's source text read it through here, so wrapping a long line never changes what they check.
+export async function readPage(file = 'index.html') {
+  return (await readFile(new URL(`../../skills/explore/assets/${file}`, import.meta.url), 'utf8')).replace(/\s*\n\s*/g, ' ');
+}
 
 // The attributes of the element with this id, as a Map of name to value ('' for a bare attribute such as `hidden`),
 // plus its tag name. Throws when no element has the id.

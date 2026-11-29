@@ -6,6 +6,7 @@ import { Store } from '../skills/explore/scripts/store.mjs';
 import { labelsControl, labelSetting, symbolsHtml } from '../skills/explore/assets/canvas-labels.js';
 import { glyphs, badges } from '../skills/explore/assets/glyphs.js';
 import { testRoot } from './helpers/temp.mjs';
+import { readPage } from './helpers/markup.mjs';
 
 // #155 (owner decision): label density is a shared setting in ideas/settings.json, the same for everyone; the legend
 // explains the symbols. Illustrative values only.
@@ -49,7 +50,7 @@ test('the symbols legend names every kind and corner mark, with the canvas’s o
 
 test('the page has the Labels button and the Symbols legend, and only the selected idea keeps a caption when asked', async () => {
   const assets = new URL('../skills/explore/assets/', import.meta.url);
-  const html = await readFile(new URL('index.html', assets), 'utf8'), css = await readFile(new URL('app.css', assets), 'utf8');
+  const html = await readPage(), css = await readFile(new URL('app.css', assets), 'utf8');
   assert.match(html, /<details class="symbols"><summary>Symbols<\/summary><div id="symbols-list" class="symbols-popover"><\/div><\/details>/);
   assert.match(html, /<button id="labels-toggle" aria-label="Label only the selected idea" aria-pressed="false" data-command="labels"/);
   assert.match(css, /#world\[data-labels=selected\] \.node:not\(\.selected\):not\(\.root\) \.node-caption\{display:none\}/);
