@@ -12,9 +12,9 @@ export function assumptionsDialog({ act, map, note, esc, toast, focusNode }) {
   let editing = null;
   const render = () => {
     const shown = map(); if (!shown) return false;
-    const entries = assumptionRegister(shown), yours = entries.filter(entry => entry.kind === 'answer').length, readOnly = note();
+    const entries = assumptionRegister(shown), readOnly = note(), count = kind => entries.filter(entry => entry.kind === kind).length, kept = count('review-point');
     writeHtml(body, `${readOnly ? `<p class="form-note">${esc(readOnly)}</p>` : ''}${assumptionsHtml(entries, { esc, live: !readOnly, editing })}`);
-    $('#assumptions-summary').textContent = `Your assumptions: ${yours} · Agent interpretations: ${entries.length - yours}. Opening this never starts work.`;
+    $('#assumptions-summary').textContent = `Your assumptions: ${count('answer')} · Agent interpretations: ${count('interpretation')}${kept ? ` · From reviews you kept: ${kept}` : ''}. Opening this never starts work.`;
     return true;
   };
   // After the editor closes, focus returns to the entry's Add or Edit button.
