@@ -7,6 +7,7 @@ import { markdownLiteral, fencedText } from '../assets/text.js';
 import { discussionLimits, threadsOf, threadsOn, nodeThreads, isOpenThread, forName } from '../assets/discussions.js';
 import { nodeRequests, formerRequestLines, requestSummary, eventLine } from '../assets/former-requests.js';
 import { need } from './problem.mjs';
+import { event } from './map-rules.mjs';
 
 const fail = message => need(false, message);
 const by = (actor, key = 'by') => (actor?.name ? { [key]: { name: actor.name } } : {});
@@ -21,7 +22,7 @@ const roomFor = thread => need(thread.messages.length < discussionLimits.message
 
 export const discussionActions = {
   // Start a thread (`for` someone, optionally), or reply to an open one (`threadId`).
-  comment: { target: 'node', apply: ({ map, node, input, store, actor }) => {
+  comment: { target: 'node', apply: ({ map, node, input, actor }) => {
     const text = textField(input.text, 'Comment', discussionLimits.text, fail), at = new Date().toISOString();
     const message = { id: id('message'), at, ...by(actor), text };
     if (input.threadId !== undefined) {
@@ -30,7 +31,7 @@ export const discussionActions = {
       need(isOpenThread(thread), 'This discussion is resolved. Reopen it to reply.', 409);
       roomFor(thread);
       thread.messages.push(message);
-      store.event(map, 'commented', node.id, thread.id);
+      event(map, 'commented', node.id, thread.id);
       return;
     }
     const person = input.for === undefined ? null : personField(input.for, 'For');
@@ -38,29 +39,29 @@ export const discussionActions = {
     map.discussions ??= { version: 1, threads: [] }; // A map that has them already passed validation, so they are kept as they are.
     const thread = { id: id('thread'), nodeId: node.id, createdAt: at, status: 'open', ...(person ? { for: { name: person } } : {}), messages: [message] };
     map.discussions.threads.push(thread);
-    store.event(map, 'commented', node.id, thread.id);
+    event(map, 'commented', node.id, thread.id);
   } },
   // Pass an open thread on to someone else: it is for them now, and a message says so, with the note if there is one.
-  'pass-discussion': { target: 'node', apply: ({ map, node, input, store, actor }) => {
+  'pass-discussion': { target: 'node', apply: ({ map, node, input, actor }) => {
     const thread = threadOf(map, node, input), to = personField(input.to, 'Pass on to');
     const note = textField(input.note, 'Note', discussionLimits.passNote, fail, { optional: true });
     need(isOpenThread(thread), 'This discussion is resolved. Reopen it to pass it on.', 409);
     roomFor(thread);
     thread.for = { name: to };
     thread.messages.push({ id: id('message'), at: new Date().toISOString(), ...by(actor), text: note ? `Passed on to ${to}: ${note}` : `Passed on to ${to}.` });
-    store.event(map, 'discussion-passed', node.id, thread.id);
+    event(map, 'discussion-passed', node.id, thread.id);
   } },
-  'resolve-discussion': { target: 'node', apply: ({ map, node, input, store, actor }) => {
+  'resolve-discussion': { target: 'node', apply: ({ map, node, input, actor }) => {
     const thread = threadOf(map, node, input);
     need(isOpenThread(thread), 'This discussion is already resolved.', 409);
     Object.assign(thread, { status: 'resolved', resolvedAt: new Date().toISOString(), ...by(actor, 'resolvedBy') });
-    store.event(map, 'discussion-resolved', node.id, thread.id);
+    event(map, 'discussion-resolved', node.id, thread.id);
   } },
-  'reopen-discussion': { target: 'node', apply: ({ map, node, input, store }) => {
+  'reopen-discussion': { target: 'node', apply: ({ map, node, input }) => {
     const thread = threadOf(map, node, input);
     need(!isOpenThread(thread), 'This discussion is already open.', 409);
     thread.status = 'open'; delete thread.resolvedAt; delete thread.resolvedBy;
-    store.event(map, 'discussion-reopened', node.id, thread.id);
+    event(map, 'discussion-reopened', node.id, thread.id);
   } },
 };
 

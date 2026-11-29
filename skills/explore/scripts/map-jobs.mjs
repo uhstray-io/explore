@@ -3,6 +3,7 @@ import { packetBudget } from './guidance.mjs';
 import { typedReason } from './packet-trust.mjs';
 import { textField, sourceList, clip } from './fields.mjs';
 import { need } from './problem.mjs';
+import { event } from './map-rules.mjs';
 import { isOpen, effectiveAnswerState, certaintyText } from '../assets/questions.js';
 
 // Map jobs (F1) read across many saved answers instead of one branch. The first is "Check answers":
@@ -190,6 +191,6 @@ export const mapJobActions = {
     need(!definition?.finalReview || item.review === 'unreviewed', 'This was already accepted or dismissed.', 409);
     definition?.review?.({ map, proposal, item, input, actor }); // An editable item takes the user's text (F5).
     Object.assign(item, { review: input.decision, reviewedAt: new Date().toISOString(), ...(actor?.name ? { reviewedBy: { name: actor.name } } : {}) });
-    store.event(map, 'proposal-reviewed', null, `${proposal.id}/${item.id}: ${input.decision}`);
+    event(map, 'proposal-reviewed', null, `${proposal.id}/${item.id}: ${input.decision}`);
   } },
 };

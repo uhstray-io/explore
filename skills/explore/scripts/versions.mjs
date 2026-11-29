@@ -3,7 +3,8 @@ import path from 'node:path';
 import { randomBytes, createHash } from 'node:crypto';
 import { atomicJson, folderRefusal, readPlainFile, refusalText, removeInterruptedWrites } from './files.mjs';
 import { undoDependencies } from '../assets/versions-view.js';
-import { decodeMap, readProblem } from './map-validation.mjs';
+import { decodeMap, readProblem, isUnreadable } from './map-validation.mjs';
+import { isCompleted } from './completion.mjs';
 import { Problem, need } from './problem.mjs';
 import { edgeKey } from './fields.mjs';
 import { restorableFields, listFields, previewCounts } from './map-blocks.mjs';
@@ -84,7 +85,16 @@ export class Versions {
   // `folderCap` folders are kept, least recently scanned first. A pass that scans every map in turn would miss
   // on every scan with a cap below a workspace's map count: it is set far above any realistic workspace
   // and only bounds a server left running across very many maps.
-  constructor(directory, limits = {}) { this.directory = directory; this.limits = { ...versionLimits, ...limits }; this.headers = new Map(); this.folderCap = 1000; }
+  // `currentMap(mapId)` reads the map as it is now, for preview; the Store passes its own reader.
+  constructor(directory, limits = {}, { currentMap } = {}) { this.directory = directory; this.limits = { ...versionLimits, ...limits }; this.headers = new Map(); this.folderCap = 1000; this.currentMap = currentMap; }
+  // A preview compares a version with the map as it is now; it writes nothing.
+  async preview(mapId, id) {
+    const { version, map } = await this.get(mapId, id);
+    let current;
+    try { current = await this.currentMap(mapId); }
+    catch (error) { if (isUnreadable(error)) return { version, map, damaged: true, problem: error.code }; throw error; }
+    return { version, map, revision: current.revision, queuedCancelled: current.jobs.filter(job => job.status === 'queued').length, ...compareVersion(current, map, isCompleted) };
+  }
   folder(mapId) { return path.join(this.directory, mapId, 'versions'); }
   file(mapId, id) { need(typeof id === 'string' && idPattern.test(id), 'Version not found.', 404); return path.join(this.folder(mapId), `${id}.json`); }
   // Newest first. Files are immutable except for their name, so headers are cached by size and time.

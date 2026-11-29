@@ -5,6 +5,7 @@ import { markdownText } from '../assets/text.js';
 import { isAssumption, disproveIfMax } from '../assets/questions.js';
 import { interpretationsOf } from '../assets/assumptions.js';
 import { need } from './problem.mjs';
+import { event } from './map-rules.mjs';
 
 export const maxAssumptions = 8, assumptionMax = 600;
 
@@ -26,7 +27,7 @@ export const assumptionActions = {
   // What would disprove an assumption: the user's note on their own current answer marked Assumption. An annotation,
   // so it is allowed on a finished branch and never changes content. Empty text removes it; a change that changes
   // nothing is refused, so it records no version.
-  'set-disprove-if': { target: 'node', apply: ({ map, node, input, store }) => {
+  'set-disprove-if': { target: 'node', apply: ({ map, node, input }) => {
     const question = node.questions.find(q => q.id === input.questionId);
     need(question, 'Question not found.', 404);
     need(typeof input.text === 'string', 'Give the note as text; empty text removes it.');
@@ -34,7 +35,7 @@ export const assumptionActions = {
     if (text) need(isAssumption(question), 'Only a current answer marked Assumption takes a note on what would disprove it.', 409);
     need(text !== (question.disproveIf ?? ''), 'Nothing changed.', 409);
     if (text) question.disproveIf = text; else delete question.disproveIf;
-    store.event(map, 'disprove-if-set', node.id, question.id);
+    event(map, 'disprove-if-set', node.id, question.id);
   } },
 };
 

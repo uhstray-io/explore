@@ -5,7 +5,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import { startServer } from '../skills/explore/scripts/server.mjs';
-import { Problem } from '../skills/explore/scripts/store.mjs';
+import { Problem } from '../skills/explore/scripts/problem.mjs';
 import { createRegistry } from '../skills/explore/scripts/job-types.mjs';
 import { testRoot } from './helpers/temp.mjs';
 import { browserToken } from './helpers/browser.mjs';
@@ -175,6 +175,27 @@ test('shared settings are authenticated, validated, revision-checked and saved b
   } finally { await app.close(); }
 });
 
+// #172: one route table, every map route with the same ID part, and an unknown route or method is a 404.
+test('the API is one route table: each map route names its map the same way, and anything else is Route not found', async () => {
+  const source = await readFile(path.resolve('skills/explore/scripts/server.mjs'), 'utf8');
+  assert.doesNotMatch(source, /url\.pathname\.match\(/, 'no route is matched outside the table');
+  const paths = [...source.matchAll(/\['(?:GET|POST)', '([^']+)'/g)].map(match => match[1]);
+  assert.ok(paths.length > 30, 'the table lists the routes');
+  for (const route of paths.filter(route => route.startsWith('/api/maps/'))) assert.match(route, /^\/api\/maps\/:map(\/|$)/, route);
+  const root = testRoot; await mkdir(root, { recursive: true });
+  const app = await startServer({ workspace: await mkdtemp(path.join(root, 'routes-')), port: 0 });
+  try {
+    const token = await browserToken(app), map = await app.store.create({ title: 'Routes', idea: 'One table.' });
+    const call = (method, route, body) => fetch(app.address + '/api' + route, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    assert.equal((await call('GET', `/maps/${map.id}`)).status, 200);
+    for (const [method, route] of [['GET', `/maps/${map.id}/action`], ['POST', `/maps/${map.id}/brief`], ['GET', '/nothing'], ['DELETE', `/maps/${map.id}`]]) {
+      const response = await call(method, route, method === 'POST' ? {} : undefined);
+      assert.equal(response.status, 404, `${method} ${route}`); assert.equal((await response.json()).error, 'Route not found.');
+    }
+    assert.equal((await call('POST', '/nothing', null).then(response => response.status)), 400, 'a POST to no route is refused for its missing body first');
+  } finally { await app.close(); }
+});
+
 test('an internal fault is answered 500 with code internal and no JS message; its stack goes to the server log (CORE-8)', async () => {
   const root = testRoot; await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'internal-http-'));
@@ -207,9 +228,9 @@ test('the agent\'s token takes only the agent\'s actions and writes; everything 
       assert.equal(response.status, 403, `${route} ${body?.type ?? ''}`);
       assert.deepEqual(await response.json(), { error: "This action is the user's; ask them to do it in Explore in the browser.", code: 'user-only-action' });
     };
-    const { defaultRegistry } = await import('../skills/explore/scripts/job-types.mjs');
+    const { defaultRegistry, agentActions } = await import('../skills/explore/scripts/job-types.mjs');
     const userActions = ['activate', 'answer', 'accept', 'revise', 'restore-version', 'name-version', 'unname-version', 'change-answer', 'reaffirm', 'clear-finding',
-      'set-answer-state', 'answer-later', 'run-here', 'no-such-action', ...Object.keys(defaultRegistry.actions)];
+      'set-answer-state', 'answer-later', 'run-here', 'no-such-action', ...Object.keys(defaultRegistry.actions).filter(type => !agentActions.has(type))];
     for (const type of ['link', 'unlink', 'restart-branch', 'pass-discussion', 'comment', 'request-map-job', 'approve-project-brief']) assert.ok(userActions.includes(type), type);
     for (const type of userActions) await refused(`/maps/${map.id}/action`, { type, nodeId: map.rootId, expectedRevision: before.revision });
     for (const extra of [{ start: true }, { resolveReview: true }, { start: true, resolveReview: true }])

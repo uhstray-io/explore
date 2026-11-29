@@ -1,4 +1,5 @@
-import { Problem, hasFindings } from './store.mjs';
+import { Problem } from './problem.mjs';
+import { hasFindings } from './completion.mjs';
 import { normalizeDoneWhen, doneWhenMax } from '../assets/done-when.js';
 import { isBlocking, isSavedForLater, certaintyText, importanceRank, importanceLabel } from '../assets/questions.js';
 import { proposalOutdated } from './map-jobs.mjs';

@@ -9,24 +9,26 @@ Where each feature lives. `tests/feature-index.test.mjs` checks that every path 
 | Feature | Issue | Job types / actions | Server | UI | Tests | Reference |
 | --- | --- | --- | --- | --- | --- | --- |
 | Job types, map-level jobs, shared settings | X1 #1 | `investigate` | `scripts/job-types.mjs`, `scripts/problem.mjs` | - | `tests/job-types.test.mjs` | `references/bridge.md` |
+| Core map actions: explore, answer, add a direction, stop, accept, revise | X1 #1, CORE-6 #197 | `activate`, `answer`, `answer-later`, `suggest`, `cancel`, `cancel-job`, `accept`, `revise`, `fork-revision`, `position` | `scripts/core-actions.mjs`, `scripts/map-rules.mjs` | `assets/workspace-view.js` | `tests/store.test.mjs`, `tests/job-types.test.mjs` | `references/bridge.md` |
+| Work queued in another copy: Run here | SEC-5 #181 | `run-here` | `scripts/core-actions.mjs`, `scripts/queued-ledger.mjs` | `assets/queued-elsewhere.js` | `tests/queued-ledger.test.mjs` | `references/bridge.md` |
 | Goal: mode, objective, success criteria | A1 #2 | `set-guidance` | `scripts/guidance.mjs` | `assets/guidance.js` | `tests/guidance.test.mjs` | `references/exploration.md` |
-| How sure is this answer | B1 #3 | - | `scripts/store.mjs` | `assets/questions.js` | `tests/answer-certainty.test.mjs` | `references/format.md` |
+| How sure is this answer | B1 #3 | `set-answer-state` | `scripts/core-actions.mjs` | `assets/questions.js` | `tests/answer-certainty.test.mjs` | `references/format.md` |
 | Importance and Why? on a question | B2 #4, B4 #6 | - | `scripts/question-actions.mjs` | `assets/questions.js` | `tests/question-importance.test.mjs` | `references/exploration.md` |
 | Suggest the next question | B3 #5 | - | - | `assets/next-question.js` | `tests/next-question.test.mjs` | - |
 | Rate, regenerate or dismiss a question | B7 #7 | `regenerate-question`, `rate-question`, `dismiss-question`, `restore-question` | `scripts/question-actions.mjs` | `assets/questions.js`, `assets/question-clicks.js` | `tests/question-menu.test.mjs` | `references/bridge.md` |
-| Change an answer | B8 #8 | - | `scripts/store.mjs` | `assets/change-answer.js` | `tests/change-answer.test.mjs` | - |
+| Change an answer | B8 #8 | `change-answer` | `scripts/core-actions.mjs` | `assets/change-answer.js` | `tests/change-answer.test.mjs` | - |
 | Help me answer | B9 #10 | `question-research`, `request-research` | `scripts/question-actions.mjs` | `assets/questions.js`, `assets/workspace-view.js` | `tests/question-research.test.mjs` | `references/bridge.md` |
 | One question at a time | B10 #71 | - | - | `assets/workspace-view.js`, `assets/next-question.js` | `tests/workspace-view.test.mjs` | - |
 | Options and a conditional recommendation | C1 #9 | - | `scripts/options.mjs` | `assets/workspace-view.js` | `tests/options.test.mjs` | `references/format.md` |
 | Claims linked to evidence | C2 #11 | - | `scripts/claims.mjs` | `assets/claims.js` | `tests/claims.test.mjs` | `references/format.md` |
 | Conflicts and evidence gaps | C3 #12 | - | `scripts/limitations.mjs` | `assets/limitations.js` | `tests/limitations.test.mjs` | `references/exploration.md` |
-| Topic profiles | C6 #13 | - | `scripts/store.mjs` | - | `tests/topic-profiles.test.mjs` | `references/topics/general.md` |
-| Private details out of web searches | C12 #15 | - | `scripts/store.mjs` | - | `tests/packet-instruction.test.mjs` | `references/exploration.md` |
+| Topic profiles | C6 #13 | - | `scripts/investigation.mjs` | - | `tests/topic-profiles.test.mjs` | `references/topics/general.md` |
+| Private details out of web searches | C12 #15 | - | `scripts/investigation.mjs`, `scripts/packet-trust.mjs` | - | `tests/packet-instruction.test.mjs` | `references/exploration.md` |
 | Relevant answers from elsewhere | C13 #16 | - | `scripts/relevance.mjs`, `scripts/neighbourhood.mjs` | - | `tests/relevance.test.mjs` | `references/bridge.md` |
 | Dependencies you add yourself | D1 #17 | `link`, `unlink` | `scripts/links.mjs` | `assets/workspace-view.js` | `tests/user-links.test.mjs` | `references/bridge.md` |
-| Review flagged findings | D3 #18 | - | `scripts/store.mjs` | `assets/workspace-view.js` | `tests/review-flagged.test.mjs` | `references/exploration.md` |
+| Review flagged findings | D3 #18 | `reaffirm`, `clear-finding` | `scripts/core-actions.mjs`, `scripts/map-rules.mjs` | `assets/workspace-view.js` | `tests/review-flagged.test.mjs` | `references/exploration.md` |
 | Impact level and critical paths | D4 #19 | - | - | `assets/impact.js`, `assets/more-filters.js` | `tests/impact.test.mjs` | - |
-| History: versions, undo, restore, checkpoints | E1 #20 | - | `scripts/versions.mjs`, `scripts/map-blocks.mjs` | `assets/history.js`, `assets/history-panel.js` | `tests/versions.test.mjs`, `tests/history-panel.test.mjs`, `tests/map-blocks.test.mjs` | `references/format.md` |
+| History: versions, undo, restore, checkpoints | E1 #20 | `restore-version`, `name-version`, `unname-version` | `scripts/core-actions.mjs`, `scripts/versions.mjs`, `scripts/map-blocks.mjs` | `assets/history.js`, `assets/history-panel.js` | `tests/versions.test.mjs`, `tests/history-panel.test.mjs`, `tests/map-blocks.test.mjs` | `references/format.md` |
 | Restore one branch | E2 #21 | `restore-branch` | `scripts/branch-restore.mjs` | `assets/branch-restore.js` | `tests/branch-restore.test.mjs` | - |
 | Try a different answer | E3 #22 | `fork-alternative`, `prefer-alternative` | `scripts/alternatives.mjs` | `assets/alternatives.js` | `tests/alternatives.test.mjs` | `references/exploration.md` |
 | Review my answers (Check answers, Challenge decisions) | F1 #24, F2 #25 | `check-answers`, `challenge`, `request-map-job`, `review-proposal` | `scripts/map-jobs.mjs`, `scripts/challenge.mjs` | `assets/answer-review.js`, `assets/review-dialog.js`, `assets/challenge.js` | `tests/check-answers.test.mjs`, `tests/challenge.test.mjs` | `references/bridge.md` |
