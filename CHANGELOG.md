@@ -32,6 +32,7 @@ Fixes
 - Committed maps no longer hold plaintext claim keys, and the demo maps are gone from `ideas/` (#411, #404).
 
 Agent guidance and output
+- `pending` lists work queued here and waiting for an agent without claiming it or needing the server; your agent runs it before ending its turn, and a Claude Code prompt hook can run `pending --quiet` to remind it at your next message (#TBD).
 - `brief` prints empty sections once, by id, instead of in full (`--all-sections` prints them all), and `maps` and `status` leave out each map's fingerprint (#TBD).
 - An investigation's instruction carries only the clauses that apply to the branch, so a new map's first one is under 600 characters instead of about 1,800 (#TBD).
 - The skill's description leads with "Persistent mind map" and names a pasted map or idea reference, so hosts load it for your maps rather than for "explore this repo" (#TBD).

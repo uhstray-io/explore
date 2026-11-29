@@ -10,6 +10,7 @@ node scripts/cli.mjs maps --query "distinctive words" --workspace <repo>
 node scripts/cli.mjs maps --offset <nextOffset> --revision <revision> --workspace <repo>
 node scripts/cli.mjs create --file <idea.json> --workspace <repo>
 node scripts/cli.mjs next --wait 25 --worker <your-host-name> --workspace <repo>
+node scripts/cli.mjs pending [--map <map-id>] [--quiet] --workspace <repo>
 node scripts/cli.mjs result --job <job-id> --file <result.json> --workspace <repo>
 node scripts/cli.mjs fail --job <job-id> --reason "What prevented completion" --workspace <repo>
 node scripts/cli.mjs read --map <map-id> [--node <node-id>] --workspace <repo>
@@ -292,6 +293,14 @@ Only when the user asks: `export --map ID --out FILE` writes the complete map as
 ## Process lifetime
 
 The server lives independently of a worker's research result. The browser polls only for changed map revisions; this does not call an LLM. `next` waits at most 25 seconds and returns a small idle response with `listen: { windowMinutes, idleSeconds, keepListening }`. The user chooses the window in the browser (2, 10, 30 or 60 minutes; `listenMinutes` in the shared `ideas/settings.json`, default 2), and it is read on every idle response. `idleSeconds` counts from this listener's last activity: the last job handed to it, or the last saved change to a map it covers (any map without `--map`). Keep polling while `keepListening` is true; when it is false, finish and say how to resume. The user can keep the app open after the agent session ends, but new research stays queued until an agent starts listening again.
+
+`pending [--map ID]` prints `{ "queued": N, "maps": [{ "id", "title", "queued" }] }`: the work queued in this copy that an agent could take now, per map. It reads the saved maps directly, so it needs no server, and it never claims a job or writes anything. Before you end your turn, run `pending`; when something is queued, say so in your hand-off. With `--quiet` it prints nothing when nothing is waiting, which suits a host hook that runs at each user prompt. Optional host setup, only if the user asks for it: in Claude Code, a `UserPromptSubmit` hook adds a command's standard output to the conversation, so this in the project's `.claude/settings.json` (with the absolute paths of the installed skill and the workspace) reminds the agent of queued work at the user's next message:
+
+```json
+{ "hooks": { "UserPromptSubmit": [ { "hooks": [ { "type": "command", "command": "node /abs/path/to/skills/explore/scripts/cli.mjs pending --quiet --workspace /abs/workspace" } ] } ] } }
+```
+
+This follows Claude Code's hooks documentation; it was not run in a live session when it was written. Whether Codex or Copilot can run a command at each prompt is unverified.
 
 On server restart, running jobs become interrupted and require an explicit retry. A running server's stale host-owned job can be stopped/retried from the UI. There is no automatic timeout-based paid retry.
 
