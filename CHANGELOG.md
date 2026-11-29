@@ -33,6 +33,8 @@ Working with your agent
 - With no server running, `create`, `next --wait 0`, `result`, `fail`, `read`, `brief`, `maps`, `act`, `export`, `import` and `answers` run directly, holding the server lock for that one command and printing `"mode": "direct"`, so a host that cannot keep a process running can still explore; you open the app later to answer (#457).
 - `server.mjs --detach` starts the server in the background and returns once it is ready, `cli.mjs stop` stops it cleanly, and `doctor` offers the start command only when starting is the next step (#443).
 - CLI errors are JSON with a code and one recovery step; a stopped server, an invalid claim and a mistyped option each say what happened (#443).
+- An agent waiting with `next --wait` gets newly queued work as soon as it is saved, instead of up to half a second later, and stops waiting at once when it disconnects or the server stops (#151).
+- `install.mjs` copies only the skill's own files, and gains `--status` (installed version per host), `--dry-run` (what an install or update would change) and `--uninstall` (moves the copy to the backups and removes the Stop hook) (#174).
 - `next` waits up to 300 seconds and 25 by default; `act` and `result` print the IDs they created; claim files are removed once their job is delivered (#443).
 - Research an agent finished while the server restarted can still be delivered when nothing it read changed (#443).
 - `next --until-work` keeps waiting silently until work arrives or your listening window closes, so a host that wakes on a finished background command (Claude Code) listens without idle turns. It exits with the idle reply after 25 minutes at most, under Claude Code's 30-minute limit for a background command, and needs `--wait` of at least 1 (#449).

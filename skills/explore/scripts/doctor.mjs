@@ -5,7 +5,7 @@ import { runtimePath, runtimeFolder, legacyRuntimeFolder, inspectLock, lockIsFre
 import { git } from './git.mjs';
 import { toSupportReport, countUnreadableMaps, unreadableMaps, writeSupportReport, leftOut, maxReportBytes } from './support-report.mjs';
 import { fileURLToPath } from 'node:url';
-import { servedAssets } from './asset-graph.mjs';
+import { packageFiles as packageFilesOf } from './package-files.mjs';
 import { open, readdir, readFile, stat, access } from 'node:fs/promises';
 
 const skillDirectory = fileURLToPath(new URL('../', import.meta.url));
@@ -36,16 +36,9 @@ export async function readConnection(workspace, { uid = posix ? process.getuid()
   return { ...value, address: address.origin };
 }
 
-// The package files every installed copy needs; the support report lists missing ones by these names only. The browser
-// files are the ones this copy's page loads (#224), so a damaged copy is checked against what it would serve.
-export const packageFiles = [
-  'SKILL.md', 'package.json', 'scripts/server.mjs', 'scripts/asset-graph.mjs', 'scripts/store.mjs', 'scripts/views.mjs', 'scripts/job-types.mjs', 'scripts/contributor.mjs', 'scripts/files.mjs', 'scripts/versions.mjs', 'scripts/options.mjs', 'scripts/map-jobs.mjs', 'scripts/question-actions.mjs', 'scripts/restart.mjs', 'scripts/map-validation.mjs', 'scripts/validate.mjs', 'scripts/package-version.mjs', 'scripts/install.mjs', 'scripts/server-lock.mjs', 'scripts/support-report.mjs', 'scripts/git.mjs', 'scripts/library.mjs', 'scripts/search.mjs', 'scripts/links.mjs', 'scripts/reuse.mjs', 'scripts/listeners.mjs', 'scripts/neighbourhood.mjs', 'scripts/fields.mjs', 'scripts/result-checks.mjs', 'scripts/job-claims.mjs', 'scripts/transfer.mjs', 'version.json', 'scripts/context.mjs', 'scripts/brief.mjs', 'scripts/cli.mjs', 'scripts/doctor.mjs', 'references/bridge.md', 'references/exploration.md', 'references/format.md', 'references/topics/general.md', 'references/topics/software-versions.md', 'references/topics/products-services.md', 'references/topics/concepts-tradeoffs.md', 'scripts/branch-restore.mjs', 'scripts/viewer.mjs', 'scripts/stats.mjs', 'scripts/done-when.mjs', 'scripts/glossary.mjs', 'scripts/folds.mjs', 'scripts/workspace-files.mjs', 'scripts/directions.mjs', 'scripts/relevance.mjs', 'scripts/completion.mjs', 'scripts/reconsider.mjs', 'scripts/hypotheses.mjs', 'scripts/assumptions.mjs', 'scripts/limitations.mjs', 'scripts/claims.mjs', 'scripts/pinned-answers.mjs', 'scripts/guidance.mjs', 'scripts/challenge.mjs', 'scripts/record-drafts.mjs', 'scripts/handoff.mjs', 'scripts/discussions.mjs', 'scripts/people.mjs', 'scripts/project-brief.mjs', 'scripts/alternatives.mjs', 'scripts/merge.mjs', 'scripts/merge-sources.mjs', 'scripts/merge-flow.mjs', 'scripts/packet-trust.mjs', 'scripts/queued-ledger.mjs', 'scripts/browser-access.mjs', 'scripts/retired-work.mjs', 'scripts/thoughts.mjs', 'scripts/stop-hook.mjs', 'scripts/problem.mjs', 'scripts/map-blocks.mjs',
-  'scripts/result-format.mjs', 'scripts/cli-help.mjs', 'references/job-types.md', 'references/investigation.md', 'references/actions.md', 'references/reading.md',
-  'scripts/map-rules.mjs', 'scripts/investigation.mjs', 'scripts/core-actions.mjs', 'scripts/view-files.mjs', 'scripts/startup.mjs', 'scripts/settings.mjs',
-  ...servedAssets(path.join(skillDirectory, 'assets')).map(file => `assets/${file}`),
-  // Read or imported only by scripts: the exported viewer's template and styles, and the runtime folder names.
-  'assets/viewer-page.js', 'assets/viewer.css', 'assets/runtime-folders.js',
-];
+// The package files every installed copy needs (package-files.mjs); the support report lists missing ones by these
+// names only. The browser files are the ones this copy's page loads (#224), so a damaged copy is checked against what it would serve.
+export const packageFiles = packageFilesOf(skillDirectory);
 async function missingPackageFiles() {
   const missing = [];
   for (const file of packageFiles) try { await access(path.join(skillDirectory, file)); } catch { missing.push(file); }
