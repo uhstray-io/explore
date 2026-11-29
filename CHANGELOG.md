@@ -140,7 +140,7 @@ Agent guidance and output
 - The brief's hand-off line now tells the agent to ask you the pending questions and record only your words, instead of "answer pending questions" (#445).
 
 Project
-- `app.js` only wires the page together: the inspector, the poll and change queue, routing, selection, the canvas view, pointer and camera, the overview, Find an idea, ⋯ menus, Git status and the create dialog are modules that tests import instead of cutting code out of `app.js`; nothing you see changes (#214).
+- `app.js` only wires the page together: the inspector, the poll and change queue, routing, selection, the canvas view, pointer and camera, the overview, Find an idea, ⋯ menus, Git status and the create dialog are modules that tests import instead of cutting code out of `app.js`; nothing you see changes (#214). The page's state declares every field in one sealed object, and leaving a map clears one list of them (#218).
 - `store.mjs` is split into map rules, investigation, view files, startup and settings modules, every map action (the core ones included) is a registry entry that no feature can silently replace, and the server's API is one route table; nothing you see changes, except that a merge request for an ID that is not a map is refused as "Map not found" (#462).
 - `docs/mcp-evaluation.md` compares a dependency-free MCP front end with staying CLI-only, and recommends staying CLI-only until a host test shows fewer failed deliveries (#457).
 - `node scripts/check.mjs` fails on an imported name a module never uses; the dead exports, unused imports and misplaced comments it and the review found are gone (#451).

@@ -62,11 +62,12 @@ import { overviewPanel } from './overview-panel.js';
 import { nodeFinder } from './node-finder.js';
 import { createMapDialog } from './create-map.js';
 import { itemMenus } from './item-menus.js';
+import { createState, resetMapView } from './app-state.js';
 // The page's composition root (UICODE-9): it finds the page's parts, builds each feature's module and wires them
 // together. What each feature does lives in its module; this file only connects them.
 const $ = selector => document.querySelector(selector);
 document.documentElement.dataset.started = 'true'; // The module loaded and runs; startup-check.js (#228) reads it.
-const state = { map: null, visibleMap: null, maps: [], selected: null, bridge: {}, scale: 1, x: 0, y: 0, positions: {}, drafts: {}, prefilled: {}, editors: {}, refreshing: null, filter: null, historyStep: null, historySource: null, doneWhenEditing: null, whatIf: null, mutations: 0, outsideSeen: {}, openVersion: 0, helpSeen: readSeenHelp() };
+const state = createState({ helpSeen: readSeenHelp() }); // Every field, its default and its owner: see app-state.js.
 // Help from the agent opens the first time it appears; once seen, it opens collapsed. Remembered in this
 // browser only, as a convenience.
 function readSeenHelp() { try { return new Set(JSON.parse(readPreference('explore-help-seen', '[]'))); } catch { return new Set(); } }
@@ -167,7 +168,7 @@ const { focusNode, exploreAsDirection } = choose, selectNode = choose.select;
 // Pan, zoom, drag and Alt + arrows on the canvas; see canvas-pointer.js.
 const pointer = canvasPointer({ $, state, camera, act, renderMap, renderEdges, selectNode, focusNode, revealInspector: () => phone.reveal(), nodeCard });
 const routing = createRouting({ state, api, toast, savedMap, focusNode, historyView: { isOpen: () => historyView.isOpen(), close: options => historyView.close(options) },
-  leaveMap: () => { leaveExample(); state.branchFocus = null; historyView.reset(); state.filter = null; state.reviewing = null; state.restartPreview = null; navigation(false); finder.clear(); },
+  leaveMap: () => { leaveExample(); resetMapView(state); historyView.reset(); navigation(false); finder.clear(); },
   rememberMap: id => writePreference('explore-map', id), renderMap, renderRail, checkGitStatus: options => git.check(options),
   sinceVisit: { open: map => sinceVisit.open(map) }, labels: { load: () => labels.load() } });
 const { openMap, openReference, followAddress } = routing;
@@ -241,7 +242,7 @@ function download(text, type, name) {
 }
 const create = createMapDialog({ $, state, api, refresh, openMap, toast }), showCreate = create.show; // A new map.
 function showWelcome() {
-  state.openVersion++; leaveExample(); state.map = null; state.visibleMap = null; state.selected = null; historyView.reset(); state.filter = null; state.reviewing = null; state.restartPreview = null; removePreference('explore-map'); navigation(false);
+  state.openVersion++; leaveExample(); state.map = null; state.visibleMap = null; state.selected = null; resetMapView(state); historyView.reset(); removePreference('explore-map'); navigation(false);
   home.show(state.mapsLoaded ? state.maps : null); $('#workspace').hidden = true; $('#map-title').textContent = 'A place to think'; renderRail(); tools.render(); historyView.render();
 }
 $('.brand').addEventListener('click', event => { event.preventDefault(); showWelcome(); location.hash = ''; });
@@ -309,9 +310,9 @@ $('#usage-open').addEventListener('click', usageDialog({ api }));
 // pointers. Nothing is sent to the server or written under ideas/.
 const example = exampleBar({ bar: $('#example-bar'), select: id => focusNode(id), startOwn: () => { showWelcome(); showCreate(); } });
 function openExample() {
-  state.openVersion++; historyView.reset(); navigation(false);
+  state.openVersion++; resetMapView(state); historyView.reset(); navigation(false);
   const map = exampleView();
-  Object.assign(state, { map, example: true, historySource: map, historyStep: growthTimeline(map).latestStep, selected: map.rootId, branchFocus: null, filter: null, reviewing: null, restartPreview: null });
+  Object.assign(state, { map, example: true, historySource: map, historyStep: growthTimeline(map).latestStep, selected: map.rootId });
   renderMap('open'); renderRail(); example.show();
 }
 function leaveExample() { if (!state.example) return; state.example = false; example.hide(); }
