@@ -5,6 +5,7 @@ import { defaultRegistry, INVESTIGATE, isInvestigation, jobTypeOf, retiredSettin
 import { applyDoneWhen } from './done-when.mjs';
 import { normalizeDoneWhen, doneWhenMax } from '../assets/done-when.js';
 import { atomicWrite, atomicJson, replaceFile, folderRefusal, refusalText, removeInterruptedWrites } from './files.mjs';
+import { createQueuedLedger } from './queued-ledger.mjs';
 import { renderViews } from './views.mjs';
 import { canonical } from './merge.mjs';
 import { projectForPacket, projectForClaim, projectInstruction, promptedBy } from './project-brief.mjs';
@@ -42,7 +43,7 @@ const now = () => new Date().toISOString();
 const id = prefix => `${prefix}-${randomUUID().slice(0, 8)}`;
 // Packet fields for an answer's certainty; older answers say theirs was not recorded.
 // Built-in actions that cover the whole map rather than one idea.
-const mapLevelActions = new Set(['cancel-job', 'restore-version', 'name-version', 'unname-version']);
+const mapLevelActions = new Set(['cancel-job', 'run-here', 'restore-version', 'name-version', 'unname-version']);
 export { isCompleted, hasFindings } from './completion.mjs'; // Kept here too: many modules read them from the Store.
 // An idea a restart or restore deleted while work ran: a result's link to it is skipped, not refused.
 const onceExisted = (map, id) => !!map.growth?.batches.some(batch => batch.nodeIds?.includes(id));
@@ -142,6 +143,8 @@ export class Store {
     // that changed (project). Dropped after an outside change, a failed write, or a restart: then the files decide.
     this.viewTexts = new Map();
     this.versions = new Versions(this.directory, versionLimits);
+    // Which queued work this copy queued (SEC-5): only that is handed to an agent.
+    this.queued = createQueuedLedger(this.workspace);
     // A preview compares a version with the map as it is now; it writes nothing.
     this.versions.preview = async (mapId, id) => {
       const { version, map } = await this.versions.get(mapId, id);
@@ -164,6 +167,7 @@ export class Store {
   }
   file(mapId) { return path.join(this.directory, validId(mapId), 'map.json'); }
   async read(mapId) {
+    await this.queued.load();
     let bytes;
     try { bytes = await readFile(this.file(mapId)); }
     catch (error) { if (error.code === 'ENOENT') throw new Problem('Map not found.', 404, 'not-found'); throw error; }
@@ -273,6 +277,9 @@ export class Store {
         }
       });
       this.adopted.set(map.id, { fingerprint, bytes }); this.basis.set(map, fingerprint); this.eventsAtLoad.set(map, map.history.length);
+      // After the map, so a crash between the two leaves new work waiting for Run here, never the reverse. A ledger
+      // that cannot be written still holds the work in memory; after a restart it waits for Run here.
+      await this.queued.settle(map).catch(() => {});
       this.onSaved(map);
       // Recorded only once the change is saved, so no version ever shows content that was not.
       // A failure to record never rolls back the map; it is reported after the save.
@@ -392,10 +399,10 @@ export class Store {
   }
   enqueue(map, node, reason) {
     need(!isCompleted(map, node), 'This branch is complete. Add a new direction instead.', 409);
-    const existing = map.jobs.find(j => j.nodeId === node.id && isInvestigation(j) && isOpenJob(j));
+    const existing = this.unlessElsewhere(map, map.jobs.find(j => j.nodeId === node.id && isInvestigation(j) && isOpenJob(j)));
     if (existing) return existing;
     const job = { id: id('job'), nodeId: node.id, status: 'queued', reason, createdAt: now() };
-    map.jobs.push(job); node.status = 'queued';
+    map.jobs.push(job); node.status = 'queued'; this.queued.add(map.id, job);
     this.event(map, 'activated', node.id, reason);
     return job;
   }
@@ -410,12 +417,21 @@ export class Store {
     need((definition.target === 'map') === (nodeId === null), definition.target === 'map' ? 'This work covers the whole map.' : 'Choose an idea for this work.');
     if (nodeId !== null) need(map.nodes.some(n => n.id === nodeId), 'Node not found.', 404);
     if (subjectId !== null) validId(subjectId);
-    const existing = map.jobs.find(j => isOpenJob(j) && openJobKey(j) === openJobKey({ type, nodeId, subjectId }));
+    const existing = this.unlessElsewhere(map, map.jobs.find(j => isOpenJob(j) && openJobKey(j) === openJobKey({ type, nodeId, subjectId })));
     if (existing) return existing;
     const job = { id: id('job'), type, nodeId, ...(subjectId !== null ? { subjectId } : {}), status: 'queued', reason: text(reason || definition.reason || definition.label, 'Reason', 2000), ...(input !== undefined ? { input } : {}), ...(transient ? { transient: true } : {}), createdAt: now() };
-    map.jobs.push(job);
+    map.jobs.push(job); this.queued.add(map.id, job);
     this.event(map, 'job-queued', nodeId, `${definition.label}. ${job.reason}`);
     return job;
+  }
+  // The open job a request here would repeat, or null. The same work queued in another copy (SEC-5) never stands in
+  // for it: that copy's job is cancelled, and the request queues its own. Nothing is released, since the new job holds
+  // what the old one did.
+  unlessElsewhere(map, existing) {
+    if (existing?.status !== 'queued' || this.queued.has(map.id, existing)) return existing ?? null;
+    Object.assign(existing, { status: 'cancelled', finishedAt: now(), error: 'Replaced by the same work asked for in this copy.' });
+    this.event(map, 'job-cancelled', existing.nodeId ?? null, `${existing.type ?? 'investigate'}; queued in another copy, replaced by the same work asked for here`);
+    return null;
   }
   // A new idea, suggested. A hypothesis (K13) gets its record, with how to test it.
   node(title, body, kind = 'research', parentId = null, { test = '' } = {}) {
@@ -478,6 +494,16 @@ export class Store {
       const n = mapLevel ? null : map.nodes.find(node => node.id === input.nodeId);
       if (!mapLevel) need(n, 'Node not found.', 404);
       if (declared) { const undo = await declared.apply({ map, node: n, input, store: this, actor, file }); return this.save(map, { actor }).catch(async error => { if (typeof undo === 'function' && error.code !== 'saved') await undo(); throw error; }); }
+      // Run here (SEC-5): the user chooses to run work queued in another copy. Only this copy's ledger changes, so
+      // the map is not saved; a later pull that changes the job makes it work from another copy again.
+      if (input.type === 'run-here') {
+        const job = map.jobs.find(j => j.id === input.jobId);
+        need(job, 'Job not found.', 404);
+        need(job.status === 'queued', 'Only queued work can be run here.', 409);
+        need(this.jobType(jobTypeOf(job)), 'This version of Explore does not know this kind of work. Update Explore to run it.', 409);
+        if (!this.queued.has(map.id, job)) await this.queued.runHere(map.id, job);
+        return map;
+      }
       // Naming a version changes only that version's file, so the map is not saved again.
       if (input.type === 'name-version' || input.type === 'unname-version') {
         await this.withMapLock(map.id, () => this.versions.name(map.id, input.version, input.type === 'name-version' ? input.name : null));
@@ -701,7 +727,8 @@ export class Store {
     return packet;
   }
   // Queued jobs whose type this version of Explore can run; others wait for a newer version.
-  runnableQueued(map) { return map.jobs.filter(j => j.status === 'queued' && this.jobType(jobTypeOf(j))); }
+  // Work queued in another copy is not runnable here until the user chooses Run here (SEC-5).
+  runnableQueued(map) { return map.jobs.filter(j => j.status === 'queued' && this.jobType(jobTypeOf(j)) && this.queued.has(map.id, j)); }
   // Maps with work this version can run, the one whose oldest queued job was created first leading, ties by map id.
   // Not the library's order: pinning or editing a map must not move its queued work behind other maps' (CORE-11).
   // A job saved without `createdAt` counts as oldest. Unreadable maps are skipped, as `claim` skips them.
@@ -729,11 +756,10 @@ export class Store {
         let map;
         try { map = await this.get(item.id); }
         catch (error) { if (unreadable(error)) continue; throw error; }
-        for (const job of map.jobs.filter(j => j.status === 'queued')) {
+        for (const job of this.runnableQueued(map)) {
           if (job.status !== 'queued') continue; // A completed repeat below can cancel later jobs.
           const investigation = isInvestigation(job);
-          const definition = this.jobType(jobTypeOf(job));
-          if (!definition) continue; // Work from a newer Explore version waits for that version.
+          const definition = this.jobType(jobTypeOf(job)); // runnableQueued already left out work from a newer version.
           const n = job.nodeId ? map.nodes.find(node => node.id === job.nodeId) : null;
           if (definition.target === 'node' && !n) {
             Object.assign(job, { status: 'failed', finishedAt: now(), error: 'Its idea no longer exists.' });
@@ -1046,7 +1072,12 @@ export class Store {
   // The map as the browser and CLI see it. Work this version cannot run is marked so nothing waits on it.
   view(map) {
     const clone = publicMap(map, { resultIsStale: job => this.resultIsStale(map, job), jobType: type => this.jobType(type), jobTypes: Object.values(this.registry.jobTypes) });
-    for (const job of clone.jobs) if (!this.jobType(jobTypeOf(job))) job.unsupported = true;
+    const elsewhere = new Set(map.jobs.filter(job => job.status === 'queued' && !this.queued.has(map.id, job)).map(job => job.id));
+    for (const job of clone.jobs) {
+      if (!this.jobType(jobTypeOf(job))) job.unsupported = true;
+      // Shown as "Queued in another copy", with Run here (SEC-5). The label is the type's own, never the map's text.
+      if (elsewhere.has(job.id)) Object.assign(job, { queuedElsewhere: true, label: this.jobType(jobTypeOf(job))?.label ?? 'Work' });
+    }
     return Object.assign(clone, this.tracking(map.id));
   }
   // Whether a delivered result is stale: marked so when it arrived, or, for a type that asks to be rechecked,

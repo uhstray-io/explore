@@ -70,7 +70,7 @@ To go back, stop the server and move the backup folder back to `explore/` in the
 
 Maps in `ideas/` are meant to be committed. Anyone who clones or pulls the repo can open a finished or half-finished map and continue it. Maps may contain private ideas and answers, so decide what the repo should share before pushing it. A project brief (G2) also quotes the files you chose for it in `map.json`, and lists its facts in the map's README, so a map with one shares those too. Agents are instructed to keep names, private figures and personal details out of web searches, but Explore cannot see or enforce what a host's search tool sends.
 
-The local `.explore/` runtime directory contains only connection information (including hashes of the browser tabs' tokens), the server lock and claim files; keep it out of version control. Add `.explore/` to the target project's ignore file when installing. Workspaces used before the rename may still contain a `.grill-my-mind/` folder; it is no longer read, so stop any server started from it and delete the folder.
+The local `.explore/` runtime directory contains only connection information (including hashes of the browser tabs' tokens), the server lock, claim files and `queued.json`, the ledger of work queued in this copy; keep it out of version control. Your agent is handed only work queued in this copy: work that arrives queued in a pulled or merged map shows as **Queued in another copy** and runs here only when you choose **Run here**. Add `.explore/` to the target project's ignore file when installing. Workspaces used before the rename may still contain a `.grill-my-mind/` folder; it is no longer read, so stop any server started from it and delete the folder.
 
 ## Validate maps
 

@@ -205,6 +205,7 @@ test('a claim goes on past work it fails while the map’s views cannot be writt
   const saved = await store.get(map.id); // Work whose idea is gone comes first: claiming fails it and saves.
   saved.jobs.unshift({ id: 'job-0000dead', nodeId: 'node-gone0000', status: 'queued', reason: 'Old work.', createdAt: new Date().toISOString() });
   await writeFile(store.file(map.id), JSON.stringify(saved, null, 2));
+  await store.action(map.id, { type: 'run-here', jobId: 'job-0000dead', expectedRevision: (await store.get(map.id)).revision }); // Pulled work runs once chosen here (SEC-5).
   store.project = async () => { throw writeFailure(path.join(store.directory, map.id, 'README.md')); };
   const packet = await store.claim('test', map.id);
   assert.ok(packet.claimKey, 'the next job is still claimed');

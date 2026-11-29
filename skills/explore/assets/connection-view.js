@@ -1,5 +1,6 @@
 import { offlineNotice } from './agent-dialog.js';
 import { bridgeLabel } from './workspace-view.js';
+import { isQueuedElsewhere } from './queued-elsewhere.js';
 
 // How the page shows its link to the local server (UX-7, #236; SEC-9, #186). While the server cannot be reached,
 // or this tab can no longer use it, nothing on the page claims that work is queued or saved, and a banner says
@@ -22,7 +23,7 @@ export function createConnectionView({ $, client, state, listening, onCut = () =
     $('#bridge-status span').textContent = bridgeLabel({ stale: client.stale, offline, connected, listening: state.bridge.listening });
     $('#bridge-status').title = client.stale;
     const hint = $('#empty-hint');
-    hint.classList.toggle('hidden', cut || !state.map || state.historyStep !== null || connected || !state.map.jobs.some(j => j.status === 'queued' && !j.unsupported));
+    hint.classList.toggle('hidden', cut || !state.map || state.historyStep !== null || connected || !state.map.jobs.some(j => j.status === 'queued' && !j.unsupported && !isQueuedElsewhere(j)));
     hint.textContent = 'Queued safely. Use the agent button above to continue.';
     const banner = $('#connection-banner'), notice = client.stale || (offline ? offlineNotice(client.session, port()) : '');
     // An alert the first time, so a screen reader announces it once; after that a polite status.

@@ -11,7 +11,7 @@ This repository contains a portable agent skill plus its dependency-free local w
 - JSON snapshots are authoritative; Markdown is generated. Use the app/CLI/Store for mutations. Preserve old format-1 maps.
 - Growth history shows additions with current content and positions. Version history keeps saved versions in the repo for preview and explicit restore; restoring creates a new revision, never rewrites earlier versions and never starts research. Undated older data must stay explicitly unknown.
 - Briefs are bounded extracts. Keep accepted, provisional, stale, unanswered, and unexplored material distinct; expose omissions and retrieval paths.
-- Everything about an exploration lives in the repo: maps, version history, positions, settings, and pin and archive state. Anyone who clones or pulls must get the same experience and be able to continue any map. Only the server token and connection (with hashes of the browser tokens), the lock, and live claim keys stay in `.explore/`.
+- Everything about an exploration lives in the repo: maps, version history, positions, settings, and pin and archive state. Anyone who clones or pulls must get the same experience and be able to continue any map. Only the server token and connection (with hashes of the browser tokens), the lock, live claim keys and the ledger of work queued in this copy stay in `.explore/`.
 - Keep the experience simple and frictionless: no approval steps, sensible defaults, and one ⋯ menu per item for secondary actions. Advanced options must not crowd the main path.
 
 ## Layout and checks
