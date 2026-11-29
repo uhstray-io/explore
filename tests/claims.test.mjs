@@ -6,6 +6,7 @@ import { Store } from '../skills/explore/scripts/store.mjs';
 import { mapBrief } from '../skills/explore/scripts/brief.mjs';
 import { contextExcerpt } from '../skills/explore/scripts/context.mjs';
 import { claimsHtml, basisHtml } from '../skills/explore/assets/claims.js';
+import { testRoot } from './helpers/temp.mjs';
 
 // Claims linked to evidence (C2, #11). Illustrative maps under .test-output, never ideas/.
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
@@ -14,7 +15,7 @@ const sources = [{ title: 'Vendor docs', url: A, note: 'Sync works offline.' }, 
 const supported = { id: 'offline', text: 'The app keeps working without a signal.', support: [{ source: A, passage: 'All edits are stored on the device first.', locator: 'Offline mode' }] };
 const unknown = { id: 'rare', text: 'Edit conflicts are rare for small crews.', support: [] };
 async function explored() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(root, 'claims-')), 'ideas'));
   const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
   const job = await store.claim('agent', map.id);

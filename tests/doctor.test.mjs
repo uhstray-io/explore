@@ -8,12 +8,13 @@ import { promisify } from 'node:util';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { packageFiles } from '../skills/explore/scripts/doctor.mjs';
 import { ensureRuntime } from '../skills/explore/scripts/server-lock.mjs';
+import { testRoot } from './helpers/temp.mjs';
 
 const exec = promisify(execFile);
 const cli = path.resolve('skills/explore/scripts/cli.mjs');
 const run = (workspace, args = ['doctor']) => exec(process.execPath, [cli, ...args, '--workspace', workspace]);
 const temporary = async prefix => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   return mkdtemp(path.join(root, prefix));
 };
 const saveConnection = async (workspace, connection) => {

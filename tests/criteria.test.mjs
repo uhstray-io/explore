@@ -7,6 +7,7 @@ import { mapBrief } from '../skills/explore/scripts/brief.mjs';
 import { contextExcerpt } from '../skills/explore/scripts/context.mjs';
 import { optionsHtml } from '../skills/explore/assets/workspace-view.js';
 import { reconsideredHtml, adoptedReconsideration, ideaFingerprint } from '../skills/explore/assets/criteria.js';
+import { testRoot } from './helpers/temp.mjs';
 
 // Compare with my criteria (C9) was removed by #370. An old map that carries criteria, an adopted reconsideration and
 // a queued one still opens: the adopted one is shown read-only, and the queued one is cancelled when the server starts.
@@ -20,7 +21,7 @@ const result = { assessments: [], recommendation: { optionId: 'lock', rationale:
 
 // An old map: a comparison, criteria, one adopted reconsideration and one still queued.
 async function oldMap() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const directory = path.join(await mkdtemp(path.join(root, 'criteria-')), 'ideas');
   const store = new Store(directory);
   const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });

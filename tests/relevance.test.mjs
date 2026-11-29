@@ -5,6 +5,8 @@ import path from 'node:path';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { rankContext, admitContext, terms, selectionKey, contextLimit } from '../skills/explore/scripts/relevance.mjs';
 import { runNoteHtml } from '../skills/explore/assets/workspace-view.js';
+import { rm } from 'node:fs/promises';
+import { repoRoot } from './helpers/temp.mjs';
 
 // Relevant answers from elsewhere on the map (C13, #16). Illustrative fixtures only, never ideas/.
 const node = (id, parentId, { title = id, prompt = `Premise of ${id}.`, questions = [], stale = false } = {}) =>
@@ -66,8 +68,12 @@ test('matching words are NFKC, lower case, letters and digits of three or more, 
 // length everywhere. The budgets below are sized for this length: the 'path too long' test leaves room to list what it
 // left out only for some lengths (199 to 219 here), and 209 is the middle of that range.
 const fileJsonLength = 209;
+const shortRoot = path.join(repoRoot, '.test-output', `r${process.pid}`);
+// Deliberately outside the run folder, so removed after this file whatever the outcome; KEEP_TEST_OUTPUT=1 keeps it.
+test.after(() => { if (process.env.KEEP_TEST_OUTPUT !== '1') return rm(shortRoot, { recursive: true, force: true, maxRetries: 5 }); });
 async function fixedLengthParent() {
-  const root = path.resolve('.test-output');
+  // A short folder of its own, removed when this file finishes: the run folder's long name would leave no room to pad.
+  const root = shortRoot;
   const length = parent => JSON.stringify(path.join(parent, 'relevance-XXXXXX', 'ideas', 'map-00000000', 'nodes', 'node-00000000.md')).length;
   const separator = JSON.stringify(path.sep).length - 2, pad = fileJsonLength - length(root) - separator;
   assert.ok(pad >= 1, `the checkout path is too long for ${fileJsonLength}-character file paths in packets`);

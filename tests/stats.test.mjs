@@ -10,6 +10,7 @@ import { defaultRegistry } from '../skills/explore/scripts/job-types.mjs';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { usageHtml } from '../skills/explore/assets/usage-dialog.js';
+import { testRoot } from './helpers/temp.mjs';
 
 // Feature use (#350, replacing the J1 dashboard). Illustrative maps only, never ideas/.
 const scripts = path.resolve('skills/explore/scripts');
@@ -96,7 +97,7 @@ test('the dialog lists features with maps, uses and last use, unused ones last, 
 });
 
 test('the server reads every map without writing, survives a broken one, and needs the token', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const dir = await mkdtemp(path.join(root, 'stats-'));
   const app = await startServer({ workspace: dir, port: 0 });
   try {
@@ -119,7 +120,7 @@ test('the server reads every map without writing, survives a broken one, and nee
 });
 
 test('usage --features prints the table as JSON without a server and writes nothing', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const dir = await mkdtemp(path.join(root, 'stats-cli-'));
   const created = await new Store(path.join(dir, 'ideas')).create({ title: 'Field notebook', idea: 'Notes that work offline.' }), file = path.join(dir, 'ideas', created.id, 'map.json');
   const saved = JSON.parse(await readFile(file, 'utf8'));

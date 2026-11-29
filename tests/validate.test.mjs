@@ -7,12 +7,13 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { validateMap, checkMapFile } from '../skills/explore/scripts/map-validation.mjs';
+import { testRoot } from './helpers/temp.mjs';
 
 // Map validation (H1, #30). Fixtures live under .test-output, never ideas/.
 const exec = promisify(execFile);
 const validator = path.resolve('skills/explore/scripts/validate.mjs');
 async function workspace() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const dir = await mkdtemp(path.join(root, 'validate-'));
   return { dir, store: new Store(path.join(dir, 'ideas')) };
 }

@@ -17,8 +17,9 @@ import { assignmentCardHtml, assignFormHtml, assignmentRequest, assignmentClick 
 import { discussionHtml, discussionRequest, discussionClick, discussionFocus } from '../skills/explore/assets/discussions.js';
 import { promptedByHtml } from '../skills/explore/assets/project-brief.js';
 import { whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml } from '../skills/explore/assets/alternatives.js';
+import { changeEditorHtml } from '../skills/explore/assets/change-answer.js';
 import { reconsideredHtml } from '../skills/explore/assets/criteria.js';
-import { hypothesisHtml, directionKindHtml, suggestPayload, outcomePayload } from '../skills/explore/assets/hypothesis.js';
+import { hypothesisHtml, directionKindHtml, suggestPayload } from '../skills/explore/assets/hypothesis.js';
 import { readOnlyNote } from '../skills/explore/assets/history.js';
 import { isInvestigationJob } from '../skills/explore/assets/workspace-view.js';
 import { openMapChange, unreadableLabel, outsideChangeNote, versionLabel, undoTarget, restoreSummary, optionsHtml, appendSuggestion, questionMenuHtml, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml, nodeMenuHtml, nodeReference, connectionsHtml, linkEditorHtml, earlierExplanationHtml, questionResearchHtml, researchSuggestion, runNoteHtml } from '../skills/explore/assets/workspace-view.js';
@@ -77,7 +78,7 @@ function harness({ question = false, hypothesis = false, formAs = null } = {}) {
   const pending = new Promise(resolve => { complete = resolve; });
   const selectors = [];
   const context = vm.createContext({ state, document, $: selector => { selectors.push(selector); return detail; },
-    glyphs: { research: 'x' }, kindOf, esc: String, prose: String, notesHtml, promptedByHtml, whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml, projectBrief: { status: () => null }, assignmentCardHtml, assignFormHtml, assignmentRequest, discussionHtml, discussionRequest, discussionFocus, reconsideredHtml, hypothesisHtml, directionKindHtml, suggestPayload, outcomePayload, readOnlyNote, isInvestigationJob, presentation: () => ({ label: 'Unexplored' }), ...questionHelpers, branchComplete, limitationsHtml, optionLimitationNotes, claimsHtml, basisHtml, impactHtml, foldMenuItems, goalSectionHtml, goalEditorHtml, goalEdits, connectionsHtml, linkEditorHtml, earlierExplanationHtml, questionResearchHtml, researchSuggestion, nodeMenuHtml, runNoteHtml, doneWhenSection, doneWhenMenuItem, canExplore, inspectorElsewhere, pinsOf, pinnedAnswersHtml, pinMenuItem, pinnedLabel, nodeReference, optionsHtml, appendSuggestion, questionMenuHtml, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml,
+    glyphs: { research: 'x' }, kindOf, esc: String, prose: String, notesHtml, promptedByHtml, whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml, changeEditorHtml, projectBrief: { status: () => null }, assignmentCardHtml, assignFormHtml, assignmentRequest, discussionHtml, discussionRequest, discussionFocus, reconsideredHtml, hypothesisHtml, directionKindHtml, suggestPayload, readOnlyNote, isInvestigationJob, presentation: () => ({ label: 'Unexplored' }), ...questionHelpers, branchComplete, limitationsHtml, optionLimitationNotes, claimsHtml, basisHtml, impactHtml, foldMenuItems, goalSectionHtml, goalEditorHtml, goalEdits, connectionsHtml, linkEditorHtml, earlierExplanationHtml, questionResearchHtml, researchSuggestion, nodeMenuHtml, runNoteHtml, doneWhenSection, doneWhenMenuItem, canExplore, inspectorElsewhere, pinsOf, pinnedAnswersHtml, pinMenuItem, pinnedLabel, nodeReference, optionsHtml, appendSuggestion, questionMenuHtml, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml,
     act: (...args) => { actCalls.push(args); return pending; }, toast: () => {}, FormData: class {
       constructor(form) { this.entries = form.querySelectorAll().map(field => [field.name, field.value]); }
       [Symbol.iterator]() { return this.entries[Symbol.iterator](); }
@@ -379,7 +380,7 @@ function createHarness() {
   const context = vm.createContext({ $: selector => elements[selector], openVersion: 0,
     api: async () => new Promise((resolve, reject) => requests.push({ resolve, reject })),
     refresh: async () => { refreshes++; }, openMap: async id => { opened.push(id); context.openVersion++; },
-    toast: message => messages.push(message), goalInput, suggestPayload, outcomePayload, FormData: class {
+    toast: message => messages.push(message), goalInput, suggestPayload, FormData: class {
       constructor() { this.values = { idea: idea.value, title: title.value }; }
       get(key) { return this.values[key]; }
     } });
@@ -565,7 +566,7 @@ test('questions come one at a time with a counter, earlier answers collapse, and
   assert.match(h.markup(), /data-question="q3"/);
 });
 
-test('a saved answer can be changed in place, and on a finished branch it explores beside the original', () => {
+test('a saved answer can be changed in place, and on a finished branch it is tried beside the original', () => {
   const h = harness();
   const node = h.state.visibleMap.nodes[0];
   node.status = 'awaiting-answer';
@@ -580,8 +581,9 @@ test('a saved answer can be changed in place, and on a finished branch it explor
   assert.match(h.markup(), /Answered by Ana · (20 Nov|Nov 20)/, 'the date is when the current answer was given');
   node.status = 'explored'; node.completed = true; node.questions = [node.questions[0]]; h.render();
   markup = h.markup();
-  assert.match(markup, /data-save-change="fork"[^>]*>Explore beside the original</);
+  assert.match(markup, /data-save-change="fork"[^>]*>Try it beside the original</);
   assert.doesNotMatch(markup, /data-save-wording/);
+  assert.doesNotMatch(markup, /data-what-if=|Explore beside the original/, 'one way to try a different answer, plus Restart');
 });
 
 test('a flagged finding offers Review this, and reviewing shows the step at the top of the inspector', () => {
@@ -630,7 +632,7 @@ test('a finished branch offers Restart from this answer, and its preview keeps t
   node.status = 'explored'; node.completed = true;
   node.questions = [{ id: 'q-a', text: 'Budget?', answer: 'Forty pounds.' }];
   h.document.activeElement = null; h.render();
-  assert.match(h.markup(), /data-save-change="fork"[^>]*>Explore beside the original</);
+  assert.match(h.markup(), /data-save-change="fork"[^>]*>Try it beside the original</);
   assert.match(h.markup(), /data-restart-preview[^>]*data-question-id="q-a"[^>]*>Restart from this answer</);
   assert.match(h.markup(), /data-change-for="q-a" hidden/);
   h.state.restartPreview = { nodeId: 'node-a', questionId: 'q-a', answer: 'Ten pounds.', preview: { deleteCount: 1, deleted: [{ id: 'node-b', title: 'node-b' }], nextOffset: null,
@@ -807,12 +809,12 @@ test('a reply typed in a discussion survives a background refresh, and a reply s
   assert.match(h.markup(), /Is this right\?/); assert.doesNotMatch(h.markup(), /data-reply-form|data-discussion-|id="discussion-form"/, 'history shows the thread with nothing to do');
 });
 
-test('What if opens its editor under the answer in the real inspector, and sending it starts the alternative and closes it (E3)', async () => {
+test('Try a different answer opens its editor under the answer in the real inspector, and sending it starts the alternative and closes it (E3)', async () => {
   const fields = [{ name: 'answer', value: 'Hourly.', dataset: { draft: 'what-if:q-1' } }];
   const h = harness({ formAs: { id: '', dataset: { nodeId: 'node-a', whatIfForm: 'q-1' }, querySelectorAll: () => fields } });
-  Object.assign(h.state.visibleMap.nodes[0], { status: 'explored', questions: [{ id: 'q-1', text: 'How often?', answer: 'Daily.', answerState: 'decided' }] });
+  Object.assign(h.state.visibleMap.nodes[0], { status: 'queued', questions: [{ id: 'q-1', text: 'How often?', answer: 'Daily.', answerState: 'decided' }] }); // Unfinished: on a finished branch Change answer offers it.
   h.document.activeElement = null; h.render(true);
-  assert.match(h.markup(), /data-what-if="q-1" data-node-id="node-a">What if I'd answered differently\?/, 'in the saved answer\'s menu');
+  assert.match(h.markup(), /data-what-if="q-1" data-node-id="node-a">Try a different answer</, 'in the saved answer\'s menu');
   assert.doesNotMatch(h.markup(), /data-what-if-form/, 'closed until asked');
   h.state.whatIf = 'q-1'; h.render(true);
   assert.match(h.markup(), /<form class="what-if" data-what-if-form="q-1" data-node-id="node-a">/);

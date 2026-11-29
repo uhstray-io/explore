@@ -15,7 +15,7 @@ import { proposalsOf, reviewWords } from '../assets/workspace-view.js';
 import { CHALLENGE, challengeWords } from '../assets/challenge.js';
 import { reconsideredBriefText } from './reconsider.mjs';
 import { hypothesisBriefText } from './hypotheses.mjs';
-import { hypothesisOf, outcomeOf } from '../assets/hypothesis.js';
+import { hypothesisOf, outcomeOf, outcomeNow } from '../assets/hypothesis.js';
 import { assumptionRegister } from '../assets/assumptions.js';
 import { alternativeSections } from './alternatives.mjs';
 
@@ -66,7 +66,7 @@ export function mapBrief(map, nodeId = null) {
     }).filter(Boolean))],
     ['risks', 'Risk investigations — not verified risks', nodes.filter(n => n.kind === 'risk').map(n => entry(n))],
     // Hypotheses (K13): the outcome the user recorded and the agent's proposal, never read as one another.
-    ['hypotheses', 'Hypotheses — outcomes the user recorded, proposals kept apart', nodes.filter(n => n.kind === 'hypothesis').map(n => entry(n, hypothesisBriefText(n, clip), { outcome: outcomeOf(hypothesisOf(n)?.outcome), proposed: outcomeOf(hypothesisOf(n)?.proposed?.outcome) }))],
+    ['hypotheses', 'Hypotheses — the user\'s outcomes, proposals kept apart', nodes.filter(n => n.kind === 'hypothesis').map(n => entry(n, hypothesisBriefText(n, clip), { outcome: outcomeNow(n), proposed: outcomeOf(hypothesisOf(n)?.proposed?.outcome) }))],
     ...alternativeSections(map, ids, entry), // E3: roads not taken, kept apart from the current direction.
     ['directions', 'Unexplored directions', nodes.filter(n => n.status === 'suggested').map(n => entry(n, n.prompt || n.summary))],
     ['active', 'Queued, running, or interrupted work', nodes.filter(n => ['queued', 'running', 'interrupted'].includes(n.status)).map(n => entry(n, n.summary, n.doneWhen ? { doneWhen: clip(normalizeDoneWhen(n.doneWhen), doneWhenMax) } : {}))],

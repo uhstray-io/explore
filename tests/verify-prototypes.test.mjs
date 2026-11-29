@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
+import { testDirectory } from './helpers/temp.mjs';
 
 const root = path.resolve('.');
 const files = ['01-constellation.html', '02-original-map.html'];
@@ -11,8 +12,7 @@ const verify = directory => spawnSync(process.execPath, [path.join(root, 'script
 
 // A scratch copy of both snapshots, with `edit` applied to the LF text of file `only`, or of both files when `only` is omitted.
 async function copy(edit = text => text, only) {
-  await mkdir(path.join(root, '.test-output'), { recursive: true });
-  const directory = await mkdtemp(path.join(root, '.test-output', 'verify-prototypes-'));
+  const directory = await testDirectory('verify-prototypes-');
   for (const file of files) await writeFile(path.join(directory, file), !only || file === only ? edit(original[file]) : original[file]);
   return directory;
 }

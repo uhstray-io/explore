@@ -21,6 +21,7 @@ Removed or simplified
 - The thought inbox and its agent sort are replaced by a **Jot a direction** field with a parent picker (#433).
 - **Tidy my wording**, **Explain this question** and **Changes since a commit** are removed (#434).
 - A node's premise is no longer printed three times in its Markdown (#395).
+- **Try a different answer** is the one way to explore another answer beside the original, replacing "What if I'd answered differently?" and "Explore beside the original"; a hypothesis's outcome is now the answer to "What did the test show?" and **Record outcome** is removed (#436).
 
 Map tools and history
 - **Map tools** is a short list of rows under Review, Write up and Share, each opening its own dialog with a **← Map tools** button; tools that cannot apply yet are hidden with a one-line note, and **Project brief** moved there from the tools row (#PR).
@@ -40,6 +41,7 @@ Fixes
 
 Project
 - The repository is licensed under MIT, with a copy of the license in the skill package (#440).
+- Tests write their scratch files to one folder per run that is removed when the run passes, and `npm test` runs them through a single script (#441).
 - The guidance benchmark is optional tooling (#382); continuous integration runs on Linux and Windows (#383); `SECURITY.md` points to private vulnerability reporting (#384).
 
 ## 0.2.0 (pull requests #72 to #144)
