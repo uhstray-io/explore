@@ -12,7 +12,6 @@ import { agentPrompt } from '../skills/explore/assets/agent-dialog.js';
 
 // How long the agent keeps listening (K1, #49). Illustrative fixtures under .test-output, never ideas/.
 const exec = promisify(execFile);
-const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function fixture(options = {}) {
   const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'listen-'));
@@ -60,12 +59,12 @@ test('idle responses report the shared window, and a change in the browser appli
   finally { await restarted.close(); }
 });
 
-test('a saved change on a map resets the idle time of listeners covering it, and only theirs', async () => {
+test('a saved change on a map resets the idle time of listeners covering it, and only theirs', async t => {
   const { app, call, quietMap } = await fixture();
   try {
     const a = await quietMap('Map A'), b = await quietMap('Map B');
     await call(`/next?map=${a.id}&worker=one`); await call(`/next?map=${b.id}&worker=two`); await call('/next?worker=all');
-    await pause(1100);
+    const later = Date.now() + 1100; t.mock.method(Date, 'now', () => later);
     const saved = await call(`/maps/${a.id}/action`, { expectedRevision: a.revision, nodeId: a.rootId, type: 'suggest', title: 'Offline maps', body: 'A direction.' });
     assert.equal(saved.status, 200);
     const idle = async query => (await call(`/next?${query}`)).body.listen.idleSeconds;
@@ -75,15 +74,16 @@ test('a saved change on a map resets the idle time of listeners covering it, and
   } finally { await app.close(); }
 });
 
-test('handing out a job resets the listener, packets carry no listening window, and idle output stays compact', async () => {
+test('handing out a job resets the listener, packets carry no listening window, and idle output stays compact', async t => {
   const { app, workspace, call } = await fixture();
   try {
     const map = await app.store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
     const packet = (await call(`/next?map=${map.id}&worker=agent`)).body;
     assert.equal(packet.jobType, 'investigate'); assert.equal(packet.listen, undefined);
-    await pause(1100);
+    const later = Date.now() + 1100; t.mock.method(Date, 'now', () => later);
     const idle = (await call(`/next?map=${map.id}&worker=agent`)).body;
     assert.ok(idle.listen.idleSeconds >= 1, 'counting from when the job was handed out');
+    t.mock.restoreAll(); // The CLI runs in another process, so its wait never sees the mock.
     const cli = JSON.parse((await exec(process.execPath, [path.resolve('skills/explore/scripts/cli.mjs'), 'next', '--wait', '0', '--map', map.id, '--worker', 'agent', '--workspace', workspace])).stdout);
     assert.equal(cli.listen.windowMinutes, 2); assert.ok(JSON.stringify(cli).length < 200);
   } finally { await app.close(); }
@@ -103,12 +103,12 @@ test('a slow poll never restarts the window, and it closes after a full window w
   assert.equal(listeners.listen(listeners.seen('map-a', 'one', 2, 201_000), 2, 201_000).idleSeconds, 1);
 });
 
-test('a server with its own registry still reports the window, and importing a map counts as activity', async () => {
+test('a server with its own registry still reports the window, and importing a map counts as activity', async t => {
   const { app, call, quietMap } = await fixture({ registry: createRegistry({}) });
   try {
     const map = await quietMap('Field notebook');
     assert.deepEqual((await call('/next?worker=all')).body.listen, { windowMinutes: 2, idleSeconds: 0, keepListening: true });
-    await pause(1100);
+    const later = Date.now() + 1100; t.mock.method(Date, 'now', () => later);
     const exported = (await call(`/maps/${map.id}/export`)).body;
     assert.equal((await call('/import', { data: exported, asCopy: true })).status, 200);
     assert.equal((await call('/next?worker=all')).body.listen.idleSeconds, 0);
