@@ -471,13 +471,16 @@ function openMenu(toggle) {
   menu.querySelector('[role="menuitem"]:not([hidden])')?.focus();
 }
 function closeMenus(returnFocus = false) {
+  let inInspector = false;
   for (const menu of document.querySelectorAll('.item-menu:not([hidden])')) {
-    menu.hidden = true;
+    menu.hidden = true; inInspector ||= !!menu.closest('#detail');
     const toggle = document.querySelector(`[aria-controls="${cssQuote(menu.id)}"]`);
     toggle?.setAttribute('aria-expanded', 'false');
     if (returnFocus) toggle?.focus();
   }
-  if (state.detailDeferred && state.visibleMap) renderDetail(); // What arrived while a menu was open shows now.
+  // What arrived while an inspector menu was open shows now, once this click or key has been handled: a redraw
+  // during it would detach the control it is acting on (#153).
+  if (inInspector) setTimeout(() => { if (state.detailDeferred && state.visibleMap) renderDetail(); });
 }
 document.addEventListener('keydown', event => {
   const menu = event.target.closest?.('.item-menu');
