@@ -30,6 +30,7 @@ function inFormat(output, format, name) {
 }
 const usage = `Explore agent bridge (Node 20+)\n\nCommands:\n  doctor                                 Read-only setup/reconnection diagnostics; server optional\n  doctor --support [--out FILE]          A redacted report to attach to a bug report; --out writes a new file\n  status                                 Launch link to open (once, within 10 minutes), bridge status, first map page\n  maps [--query TEXT] [--offset N --revision ID] [--limit 20]\n  maps --query TEXT --content          Search every map's ideas, answers and sources\n  maps --archived include|only           List archived maps too, or only them\n  create --file idea.json                 {title, idea, mode?, objective?, successCriteria?}\n  export --map ID --out FILE               Complete map as JSON (no claim data); refuses to overwrite\n  export --map ID --out FILE --format mermaid|canvas|svg|print [--node ID]\n                                         A diagram or printable page of the map, or of one idea and all below it\n  import --file FILE [--as-copy]          Import an export or map.json; prints a conflict instead of choosing\n  next --wait 25 --worker <your-host-name> [--map ID]\n  pending [--map ID] [--quiet]            Work queued here and waiting for an agent; claims nothing, server optional.\n                                         --quiet prints nothing when none is waiting\n  result --job ID --file findings.json     {summary, body, questions?, suggestions?, sources?, links?, options?, recommendation?, limitations?, claims?, assumptions?, glossary?, hypothesis?}\n  result --job ID --file F --check        Check a result against the exploration rules without saving it\n  fail --job ID --reason "..."\n  read --map ID [--query TEXT] [--offset N --revision N] [--limit 20]\n  read --map ID --node ID [--section summary|premise|findings|questions|sources|options|limitations|claims|assumptions|notes|discussion|relationships]\n       [--query TEXT | --question ID] [--offset N --revision N] [--limit 4000]\n  brief --map ID [--node ID] [--format json|markdown] [--all-sections]\n                                         JSON leaves empty sections out and names them in emptySections\n  usage [--map ID]                        Recorded CLI output sizes, not model tokens; server optional\n  usage --features [--archived include]   Which features the saved maps have used, as JSON; reads only, server optional\n  act --map ID --file action.json         Requires expectedRevision\n  answers export --map ID --out FILE      The map's open questions as a Markdown file to answer in any editor\n  answers import --map ID --file FILE [--apply]\n                                         Preview the answers in a file; --apply saves each ready one. Only when the user asks\n\nAll commands accept --workspace PATH. Commands other than doctor/help/usage/pending require an active server.\nOnly user-activated jobs are returned. Claims are saved locally for result delivery.\nList pages return at most 40 entries. Continue with nextOffset and revision using the same query.\nNode section reads return bounded text excerpts; --limit counts characters there.`;
 const secrets = [];
+let logFailure = null;
 // `fields` are searched word by word; an item's ID only as the whole query, since a random hex ID would hold any short word.
 const page = (items, revision, fields = ['title']) => {
   const integer = (name, fallback, min, max) => {
@@ -72,12 +73,16 @@ try {
     if (!['status', 'maps', 'create', 'next', 'result', 'fail', 'read', 'brief', 'usage', 'act', 'export', 'import', 'answers'].includes(command)) throw new Error(usage);
     const connection = command === 'usage' ? null : await readConnection(workspace);
     if (connection) secrets.push(connection.token);
+    // A failed command is logged too, with its code and never its message (AGENT-33), so usage and the benchmark can
+    // count protocol errors. Only once connected: the runtime folder exists then, and is never created for this.
+    if (connection) logFailure = code => appendFile(path.join(runtime, 'context-usage.jsonl'), JSON.stringify({ at: new Date().toISOString(), command, mapId: option('map') || null,
+      failed: true, code: /^[A-Za-z0-9_-]{1,40}$/.test(code ?? '') ? code : 'cli-error' }) + '\n');
     async function api(route, data) {
       const response = await fetch(connection.address + route, { method: data ? 'POST' : 'GET',
         headers: { Authorization: `Bearer ${connection.token}`, ...(data ? { 'Content-Type': 'application/json' } : {}) },
         ...(data ? { body: JSON.stringify(data) } : {}), redirect: 'error', signal: AbortSignal.timeout(35000) });
       const value = await response.json();
-      if (!response.ok) throw Object.assign(new Error([value.error, ...(value.errors || []).map(e => `- ${e.code} ${e.field}: ${e.message}`)].join('\n')), { code: value.code });
+      if (!response.ok) throw Object.assign(new Error([value.error, ...(value.errors || []).map(e => `- ${e.code} ${e.field}: ${e.message}`)].join('\n')), { code: value.code ?? `http-${response.status}` });
       return value;
     }
     const input = async () => JSON.parse(await readFile(path.resolve(required('file')), 'utf8'));
@@ -171,10 +176,16 @@ try {
         let log = '';
         try { log = await readFile(path.join(runtime, 'context-usage.jsonl'), 'utf8'); } catch (error) { if (error.code !== 'ENOENT') throw error; }
         const entries = log.trim() ? log.trim().split('\n').map(line => JSON.parse(line)) : [];
-        const matching = option('map') ? entries.filter(e => e.mapId === option('map')) : entries;
-        output = { scope: 'Recorded CLI stdout only; not vendor tokens or active context. Excludes direct file reads, browser observations, research tools, model replies, failed commands, and host compaction.',
-          commands: matching.length, characters: matching.reduce((n,e) => n + e.characters, 0), utf8Bytes: matching.reduce((n,e) => n + e.utf8Bytes, 0),
-          byCommand: Object.fromEntries([...new Set(matching.map(e => e.command))].map(command => [command, { calls: matching.filter(e => e.command === command).length, characters: matching.filter(e => e.command === command).reduce((n,e) => n + e.characters, 0) }])) };
+        const inScope = option('map') ? entries.filter(e => e.mapId === option('map')) : entries;
+        // Failed commands are counted apart, by code; they printed no output, so they add no characters (AGENT-33).
+        const matching = inScope.filter(e => !e.failed), failed = inScope.filter(e => e.failed);
+        const failures = list => Object.fromEntries([...new Set(list.map(e => e.code))].sort().map(code => [code, list.filter(e => e.code === code).length]));
+        output = { scope: 'Recorded CLI stdout only; not vendor tokens or active context. Excludes direct file reads, browser observations, research tools, model replies, and host compaction. Failed commands are counted by code, not in characters.',
+          commands: matching.length, characters: matching.reduce((n,e) => n + e.characters, 0), utf8Bytes: matching.reduce((n,e) => n + e.utf8Bytes, 0), failures: failed.length,
+          byCommand: Object.fromEntries([...new Set(inScope.map(e => e.command))].map(command => {
+            const ok = matching.filter(e => e.command === command), bad = failed.filter(e => e.command === command);
+            return [command, { calls: ok.length, characters: ok.reduce((n,e) => n + e.characters, 0), ...(bad.length ? { failures: failures(bad) } : {}) }];
+          })) };
         break;
       }
       case 'answers': {
@@ -204,6 +215,7 @@ try {
     console.log(rendered);
   }
 } catch (error) {
+  await logFailure?.(error.code).catch(() => {});
   let message = error.message;
   for (const secret of secrets) message = message.replaceAll(secret, '[redacted]');
   console.error(message); process.exitCode = 1;

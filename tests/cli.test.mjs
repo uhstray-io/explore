@@ -59,10 +59,18 @@ test('the public CLI claims work, delivers results, and gives compact idle outpu
     const branches = await cli(['read', '--map', created.mapId]);
     assert.equal(branches.nodes[0].summary, 'Scope clarified.'); assert.equal(branches.nodes[1].status, 'suggested');
     const usage = await cli(['usage', '--map', created.mapId]);
-    const records = (await readFile(path.join(workspace, '.explore/context-usage.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse).filter(e => e.mapId === created.mapId);
+    const records = (await readFile(path.join(workspace, '.explore/context-usage.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse).filter(e => e.mapId === created.mapId && !e.failed);
     assert.equal(usage.characters, records.reduce((n,e) => n + e.characters, 0));
     assert.equal(usage.commands, records.length); assert.equal(usage.byCommand.read.calls, 3);
     assert.ok(records.every(e => !('claimKey' in e) && !('excerpt' in e)));
+    // The refused delivery and activation above are logged with a code and no text, and counted apart from output (AGENT-33).
+    const all = await cli(['usage']), lines = (await readFile(path.join(workspace, '.explore/context-usage.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse);
+    assert.deepEqual(lines.filter(e => e.failed).map(({ command, failed, code, mapId }) => ({ command, failed, code, mapId })),
+      [{ command: 'result', failed: true, code: 'already-completed', mapId: null }, { command: 'act', failed: true, code: 'http-409', mapId: created.mapId }]);
+    assert.ok(lines.filter(e => e.failed).every(e => !('characters' in e) && Object.keys(e).length === 5));
+    assert.equal(all.failures, 2); assert.deepEqual(all.byCommand.result.failures, { 'already-completed': 1 }); assert.equal(all.byCommand.result.calls, 2, 'the two that succeeded');
+    assert.equal((await cli(['usage', '--map', created.mapId])).failures, 1);
+    assert.equal(all.commands, lines.filter(e => !e.failed).length);
   } finally { await app.close(); }
 });
 
