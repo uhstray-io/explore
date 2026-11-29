@@ -24,7 +24,7 @@ async function setup() {
   for (const [i, answer] of ['The field team.', 'Once a day.', 'Older Android phones.'].entries()) saved = await act({ type: 'answer', nodeId: map.rootId, questionId: saved.nodes[0].questions[i].id, answer });
   const run = await store.claim('agent', map.id);
   await store.complete(map.id, run.jobId, run.claimKey, { summary: 'Store on the device, sync later.', body: 'Phones keep notes locally and sync once a day.' });
-  const { token } = await (await fetch(`${app.address}/api/session`)).json();
+  const { token } = app;
   const get = async route => (await fetch(`${app.address}/api${route}`, { headers: { Authorization: `Bearer ${token}` } })).json();
   const questions = (await store.get(map.id)).nodes[0].questions;
   const selection = [{ nodeId: map.rootId, questionId: questions[0].id }, { nodeId: map.rootId, questionId: questions[1].id }, { nodeId: map.rootId }];

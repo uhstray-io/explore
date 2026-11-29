@@ -379,7 +379,8 @@ export function researchSuggestion(jobs, jobId, optionId) {
   const job = (jobs || []).find(item => item.id === jobId && item.type === RESEARCH && item.status === 'completed' && !item.stale);
   return job?.result?.options?.find(option => option.id === optionId)?.suggestedAnswer ?? null;
 }
-// Git status for the open map (H9), in plain words. Unknown states fall back to the plain saved label.
+// Git status for the open map (H9), in plain words. A check that failed says so (UX-7); before the first check
+// the plain saved label shows.
 export function gitStatusLabel(status) {
   switch (status?.state) {
     case 'committed': return status.branch ? `Saved · committed on ${status.branch}` : 'Saved · committed';
@@ -388,14 +389,14 @@ export function gitStatusLabel(status) {
     case 'conflict': return 'Git conflict · merge not finished';
     case 'no-repository': return 'Saved locally · no Git repository';
     case 'ignored': return 'Saved locally · ignored by Git';
+    case 'unknown': return 'Save state not checked';
     default: return 'Saved in this repo';
   }
 }
-// The connection label in the top bar. A tab that must be reloaded says so first, then a reconnect in
-// progress (UX-6), then a server that cannot be reached, then whether an agent serves this map.
-export function bridgeLabel({ stale = '', reconnecting = false, offline = false, connected = false, listening = false } = {}) {
-  if (stale) return 'Reload to continue';
-  if (reconnecting) return 'Reconnecting…';
+// The connection label in the top bar. A tab that can no longer use the server says so first (the banner says
+// why), then a server that cannot be reached, then whether an agent serves this map.
+export function bridgeLabel({ stale = '', offline = false, connected = false, listening = false } = {}) {
+  if (stale) return 'Not connected';
   if (offline) return 'Server disconnected';
   if (connected) return 'Agent is listening';
   return listening ? 'Agent on another map' : 'Connect your agent';

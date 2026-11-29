@@ -96,7 +96,7 @@ test('the server reads every map without writing, survives a broken one, and nee
     await writeFile(file, JSON.stringify({ ...saved, title: 'Changed outside Explore' }, null, 2) + '\n'); await app.store.get(map.id);
     await writeFile(file, JSON.stringify({ ...saved, title: 'Changed outside again' }, null, 2) + '\n');
     const before = await tree();
-    const { token } = await (await fetch(`${app.address}/api/session`)).json();
+    const { token } = app;
     assert.equal((await fetch(`${app.address}/api/stats`)).status, 401);
     const stats = await (await fetch(`${app.address}/api/stats`, { headers: { Authorization: `Bearer ${token}` } })).json();
     assert.equal(stats.maps.counted, 1); assert.deepEqual(stats.maps.excluded.map(entry => entry.id), ['map-0000000f']);
