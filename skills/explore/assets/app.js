@@ -2,7 +2,8 @@ import { constellationLayout, connectionPath, presentation, kindOf, workStateOf,
 import { cssQuote } from './dialog-focus.js';
 import { growthTimeline, mapAtGrowthStep, readOnlyNote } from './history.js';
 import { railPanel } from './rail.js';
-import { agentDialog, offlineNotice } from './agent-dialog.js';
+import { agentDialog } from './agent-dialog.js';
+import { createConnectionView, connectWhenReachable, launchFragment } from './connection-view.js';
 import { changesDialog } from './changes-dialog.js';
 import { glossaryDialog } from './glossary-dialog.js';
 import { sourcesDialog } from './sources-dialog.js';
@@ -47,7 +48,7 @@ import { outlinePanel } from './outline.js';
 import { foldsPanel, foldMenuItems, hiddenLabel } from './folds.js';
 import { nextQuestionPanel } from './next-question.js';
 import { answerStates, answerStateLabels, isOpen, isBlocking, isSavedForLater, effectiveAnswerState, certaintyText, answeredSince, importanceLabel } from './questions.js';
-import { mapOverview, ideaMatches, visibleSelection, historyStepLabel, starterIdeas, openMapChange, unreadableLabel, outsideChangeNote, versionLabel, undoTarget, restoreSummary, optionsHtml, questionMenuHtml, menuFocusIndex, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml, nodeMenuHtml, nodeReference, parseNodeReference, nodeAddress, parseAddress, missingMapMessage, missingIdeaMessage, questionHelpHtml, gitStatusLabel, bridgeLabel, gitStatusDetail, gitCheckDelay, questionResearchHtml, questionTidyHtml, tidyArrived, connectionsHtml, linkEditorHtml, runNoteHtml, isInvestigationJob } from './workspace-view.js';
+import { mapOverview, ideaMatches, visibleSelection, historyStepLabel, starterIdeas, openMapChange, unreadableLabel, outsideChangeNote, versionLabel, undoTarget, restoreSummary, optionsHtml, questionMenuHtml, menuFocusIndex, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml, nodeMenuHtml, nodeReference, parseNodeReference, nodeAddress, parseAddress, missingMapMessage, missingIdeaMessage, questionHelpHtml, gitStatusLabel, gitStatusDetail, gitCheckDelay, questionResearchHtml, questionTidyHtml, tidyArrived, connectionsHtml, linkEditorHtml, runNoteHtml, isInvestigationJob } from './workspace-view.js';
 const $ = selector => document.querySelector(selector);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const state = { map: null, visibleMap: null, maps: [], selected: null, bridge: {}, scale: 1, x: 0, y: 0, positions: {}, drafts: {}, prefilled: {}, editors: {}, refreshing: null, heldToasts: null, filter: null, historyStep: null, historySource: null, doneWhenEditing: null, assignmentPassing: null, whatIf: null, mutations: 0, outsideSeen: {}, tidyRestore: {}, helpSeen: readSeenHelp() };
@@ -72,8 +73,8 @@ function theme() { document.documentElement.dataset.theme = dark ? 'dark' : 'lig
 $('#theme-toggle').onclick = () => { dark = !dark; theme(); }; theme();
 // Legacy prototype links now open the real workspace; theme is a preference, not a route.
 // The launch link's one-time code (SEC-9) leaves the address bar here, before anything reads the fragment.
-const startCode = launchCode(location.hash);
-const currentUrl = new URL(location.href); currentUrl.searchParams.delete('variant'); currentUrl.searchParams.delete('theme'); if (startCode) currentUrl.hash = ''; history.replaceState(null, '', currentUrl);
+const launch = launchFragment(location.hash, launchCode);
+const currentUrl = new URL(location.href); currentUrl.searchParams.delete('variant'); currentUrl.searchParams.delete('theme'); if (launch.strip) currentUrl.hash = ''; history.replaceState(null, '', currentUrl);
 function toast(message) {
   // While the tab is hidden, a message waits to be shown when the user comes back.
   if (document.hidden) { state.heldToasts = [...(state.heldToasts || []), message]; return; }
@@ -92,23 +93,9 @@ function prose(value) {
 function agentListening(mapId = state.map?.id) {
   return Boolean(state.bridge.listening && (!mapId || !Array.isArray(state.bridge.scopes) || state.bridge.scopes.some(scope => scope.listening && (scope.mapId === null || scope.mapId === mapId))));
 }
-// While the server cannot be reached, or this tab can no longer use it, nothing on the page claims that work is
-// queued or saved, and a banner says what to do (UX-7).
-function connectionView(offline = false) {
-  const cut = offline || !!client.stale, connected = agentListening() && !cut, changed = Boolean(state.cut) !== cut;
-  state.offline = offline; state.cut = cut;
-  $('#bridge-status').classList.toggle('connected', connected);
-  $('#bridge-status span').textContent = bridgeLabel({ stale: client.stale, offline, connected, listening: state.bridge.listening });
-  $('#bridge-status').title = client.stale;
-  const hint = $('#empty-hint');
-  hint.classList.toggle('hidden', cut || !state.map || state.historyStep !== null || connected || !state.map.jobs.some(j => j.status === 'queued' && !j.unsupported));
-  hint.textContent = 'Queued safely. Use the agent button above to continue.';
-  const banner = $('#connection-banner'), notice = client.stale || (offline ? offlineNotice(client.session, location.port) : '');
-  // An alert the first time, so a screen reader announces it once; after that a polite status.
-  if (notice && banner.hidden) { banner.setAttribute('role', state.bannerShown ? 'status' : 'alert'); state.bannerShown = true; }
-  banner.hidden = !notice; if (banner.textContent !== notice) banner.textContent = notice;
-  if (changed && state.map) showGitStatus();
-}
+// The top-bar label, the queued hint and the offline banner (UX-7); see connection-view.js.
+function connectionView(offline = false) { showConnection(offline); }
+const showConnection = createConnectionView({ $, client, state, listening: () => agentListening(), onCut: () => { if (state.map) showGitStatus(); } });
 function renderRail() { rail.render(); }
 // One refresh at a time: a caller waits for the one already running instead of skipping it, so a tab shown again
 // sees what that refresh brings.
@@ -995,22 +982,12 @@ $('#nodes').addEventListener('keydown', async event => {
 window.addEventListener('resize', () => { if (state.map && state.historyStep === null) { if (state.overview) fitMap(); else centerSelected(); } });
 // Editing the address, Back and Forward all fire hashchange: every Explore entry has its own fragment.
 window.addEventListener('hashchange', async () => { if (!(await followAddress()) && !location.hash.slice(1)) showWelcome(); });
-// A server that cannot be reached at load is tried again at the poll's pace; without a link or a kept token
-// the banner asks for one and nothing is sent (SEC-9).
-async function start() {
-  try {
-    const session = await client.connect(startCode);
-    $('#workspace-name').textContent = session.version ? `${session.workspace} · Explore ${session.version}` : session.workspace;
-    // Contributions are attributed by Git name; say plainly when there is none.
-    api('/contributor').then(person => { state.contributor = person.name; $('#contributor').textContent = person.name ? `You: ${person.name} (from Git)` : 'Answers aren’t attributed: Git has no user name.'; }).catch(() => {});
-    await refresh();
-    const saved = readPreference('explore-map');
-    if (!(await followAddress()) && saved && state.maps.some(m => m.id === saved)) await openMap(saved, { push: false });
-    schedulePoll();
-  } catch (error) {
-    connectionView(Boolean(error.offline));
-    if (error.offline) setTimeout(start, pollDelay(document.hidden));
-    else if (!client.stale) toast(`Cannot connect to the workspace: ${error.message}`);
-  }
-}
-start();
+connectWhenReachable({ connect: () => client.connect(launch.code), show: connectionView, toast, client, delay: () => pollDelay(document.hidden), async ready(session) {
+  $('#workspace-name').textContent = session.version ? `${session.workspace} · Explore ${session.version}` : session.workspace;
+  // Contributions are attributed by Git name; say plainly when there is none.
+  api('/contributor').then(person => { state.contributor = person.name; $('#contributor').textContent = person.name ? `You: ${person.name} (from Git)` : 'Answers aren’t attributed: Git has no user name.'; }).catch(() => {});
+  await refresh();
+  const saved = readPreference('explore-map');
+  if (!(await followAddress()) && saved && state.maps.some(m => m.id === saved)) await openMap(saved, { push: false });
+  schedulePoll();
+} });

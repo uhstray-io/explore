@@ -1,0 +1,47 @@
+import { offlineNotice } from './agent-dialog.js';
+import { bridgeLabel } from './workspace-view.js';
+
+// How the page shows its link to the local server (UX-7, #236; SEC-9, #186). While the server cannot be reached,
+// or this tab can no longer use it, nothing on the page claims that work is queued or saved, and a banner says
+// what to do. The banner asks for a restart and never promises one: the browser cannot start the server.
+
+// The launch link's fragment: its code when well formed, and whether the fragment must leave the address bar.
+// Any `#k=` fragment leaves it, even a damaged one, so no part of a code stays in the history.
+export function launchFragment(hash, launchCode) {
+  return { code: launchCode(hash), strip: /^#k=/.test(hash) };
+}
+
+// `$` finds an element; `client` is the API client (its `stale` and `session`); `state` holds the page's map,
+// bridge and history step and receives `offline` and `cut`; `listening()` says whether an agent serves the
+// open map; `onCut()` runs when the page becomes cut off or reconnects.
+export function createConnectionView({ $, client, state, listening, onCut = () => {}, port = () => globalThis.location?.port || '' }) {
+  return function show(offline = false) {
+    const cut = offline || !!client.stale, connected = listening() && !cut, changed = Boolean(state.cut) !== cut;
+    state.offline = offline; state.cut = cut;
+    $('#bridge-status').classList.toggle('connected', connected);
+    $('#bridge-status span').textContent = bridgeLabel({ stale: client.stale, offline, connected, listening: state.bridge.listening });
+    $('#bridge-status').title = client.stale;
+    const hint = $('#empty-hint');
+    hint.classList.toggle('hidden', cut || !state.map || state.historyStep !== null || connected || !state.map.jobs.some(j => j.status === 'queued' && !j.unsupported));
+    hint.textContent = 'Queued safely. Use the agent button above to continue.';
+    const banner = $('#connection-banner'), notice = client.stale || (offline ? offlineNotice(client.session, port()) : '');
+    // An alert the first time, so a screen reader announces it once; after that a polite status.
+    if (notice && banner.hidden) { banner.setAttribute('role', state.bannerShown ? 'status' : 'alert'); state.bannerShown = true; }
+    banner.hidden = !notice; if (banner.textContent !== notice) banner.textContent = notice;
+    if (changed) onCut(cut);
+  };
+}
+
+// Connects when the page loads. A server that cannot be reached is tried again after `delay()`; without a link
+// or a kept token the banner asks for one and nothing is sent. Any other failure is reported once.
+export function connectWhenReachable({ connect, ready, show, toast, client, delay, wait = setTimeout }) {
+  const attempt = async () => {
+    try { await ready(await connect()); }
+    catch (error) {
+      show(Boolean(error.offline));
+      if (error.offline) wait(attempt, delay());
+      else if (!client.stale) toast(`Cannot connect to the workspace: ${error.message}`);
+    }
+  };
+  return attempt();
+}

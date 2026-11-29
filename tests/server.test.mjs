@@ -86,16 +86,17 @@ test('the browser gets its token only by trading the launch code, once', async (
   } finally { await app.close(); }
 });
 
-test('the agent bridge gets a new launch link while no browser is connected, and it replaces the old one', async () => {
+test('the agent bridge gets the unused launch link again while no browser is connected', async () => {
   const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'launch-link-'));
   const app = await startServer({ workspace, port: 0 });
   try {
-    const response = await fetch(app.address + '/api/launch', { method: 'POST', headers: { Authorization: `Bearer ${app.token}`, 'Content-Type': 'application/json' }, body: '{}' });
-    const { link } = await response.json();
-    assert.equal(response.status, 200); assert.ok(link.startsWith(`${app.address}/#k=`)); assert.notEqual(link, app.link);
-    assert.equal((await exchange(app, codeOf(app.link))).status, 401);
-    assert.equal((await exchange(app, codeOf(link))).status, 200);
+    const launch = () => fetch(app.address + '/api/launch', { method: 'POST', headers: { Authorization: `Bearer ${app.token}`, 'Content-Type': 'application/json' }, body: '{}' });
+    const response = await launch();
+    assert.equal(response.status, 200); assert.equal((await response.json()).link, app.link, 'asking again keeps the printed link working');
+    const refused = await exchange(app, 'f'.repeat(64));
+    assert.equal(refused.status, 401); assert.equal((await refused.json()).code, 'launch-code');
+    assert.equal((await exchange(app, codeOf(app.link))).status, 200);
   } finally { await app.close(); }
 });
 

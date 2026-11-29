@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createApi, launchCode, reconnectMessage, otherVersion, offlineMessage, tokenKey } from '../skills/explore/assets/api.js';
+import { createApi, launchCode, reconnectMessage, usedLinkMessage, otherVersion, offlineMessage, tokenKey } from '../skills/explore/assets/api.js';
 
 // A fake server: one launch code, browser tokens it accepts, and a version it names in every answer.
 // `restart` keeps the accepted tokens, as a server restarted on the same workspace does; `otherWorkspace`
@@ -59,11 +59,11 @@ test('without a code or a kept token the page asks for a new link and sends noth
   assert.equal(server.calls.length, 0); assert.deepEqual(stale, [reconnectMessage]);
   await assert.rejects(client.request('/maps'), { message: reconnectMessage });
   assert.equal(server.calls.length, 0);
-  // A kept token the server no longer accepts, and a used code with nothing kept, end the same way.
+  // A kept token the server no longer accepts ends the same way; a used code with nothing kept says the link was used.
   const refused = createApi({ fetch: server.fetch, storage: memory({ [tokenKey]: 'old' }) });
   await assert.rejects(refused.connect(), { message: reconnectMessage });
   const used = fakeServer(); used.code = null;
-  await assert.rejects(createApi({ fetch: used.fetch, storage: memory() }).connect('c'.repeat(64)), { message: reconnectMessage });
+  await assert.rejects(createApi({ fetch: used.fetch, storage: memory() }).connect('c'.repeat(64)), { message: usedLinkMessage });
   // Storage the browser refuses is treated as empty.
   const blocked = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } };
   const fresh = fakeServer();

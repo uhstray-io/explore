@@ -88,7 +88,7 @@ try {
         // SEC-9 (#186): the link the user opens. A browser already connected keeps its access, so none is made.
         const launch = command === 'status' ? await api('/api/launch', {}).then(({ link }) => ({ link }), error => {
           if (error.code !== 'browser-connected') throw error;
-          return { browser: 'connected', note: 'A browser is already connected. Ask the user to use that tab; a new link is available once it has been closed for 30 seconds.' };
+          return { browser: 'connected', note: error.message };
         }) : {};
         output = { ...(command === 'status' ? { address: connection.address, ...launch, bridge: value.bridge } : {}), ...paging, maps: items };
         break;

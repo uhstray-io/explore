@@ -16,8 +16,9 @@ import { privateFileMode } from './server-lock.mjs';
 // token, so the file gives nothing to a program that reads it. The newest keptTokens tokens are kept; each
 // link opened adds one.
 export const launchCodeMinutes = 10, keptTokens = 20;
-// A tab polls every 2.5 s while shown and every 15 s while hidden; two missed hidden polls mean it is gone.
-export const connectedSeconds = 30;
+// A tab polls every 2.5 s while shown and every 15 s while hidden, and browsers may slow a hidden tab's timers to
+// about once a minute; 90 s without a request means the tab is gone.
+export const connectedSeconds = 90;
 const hash = value => createHash('sha256').update(String(value)).digest();
 // Compares two secrets in constant time. Hashing first gives both sides the same length.
 export const sameSecret = (a, b) => typeof a === 'string' && typeof b === 'string' && timingSafeEqual(hash(a), hash(b));
@@ -32,8 +33,10 @@ export async function createBrowserAccess(runtime, { now = Date.now } = {}) {
   let code = null, lastSeen = -Infinity, writing = Promise.resolve();
   const save = () => (writing = writing.then(() => atomicJson(file, { format: 1, hashes }, { mode: privateFileMode })));
   return {
-    // A new launch code, replacing any earlier one that was not used.
+    // The launch code: the current one while it is unused and unexpired, so asking again never breaks a link
+    // already given out; otherwise a new one.
     mint() {
+      if (code && now() <= code.expires) return code.value;
       const value = randomBytes(32).toString('hex');
       code = { value, expires: now() + launchCodeMinutes * 60_000 };
       return value;

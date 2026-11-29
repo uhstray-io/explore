@@ -14,6 +14,7 @@
 // Failures (UX-7, #236): a server that cannot be reached, or an answer that is not Explore's JSON, becomes a
 // plain message here, so every caller can show `error.message` as it is.
 export const reconnectMessage = 'This tab is not connected to Explore. Open the link Explore printed, or ask your agent to run status for a new one.';
+export const usedLinkMessage = 'This link was already used or has expired. Ask your agent to run status for a new one.';
 export const otherVersion = 'Explore was restarted with a different version. Reload this page to continue.';
 export const offlineMessage = 'Could not reach Explore’s local server, so nothing was saved. Ask your agent to restart Explore, then try again.';
 export const tokenKey = 'explore-browser-token';
@@ -59,7 +60,7 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
         if (response.status !== 401) throw failure(data);
       }
       const saved = kept.read();
-      if (!saved) throw refuse(reconnectMessage);
+      if (!saved) throw refuse(code ? usedLinkMessage : reconnectMessage);
       const { response, data } = await call('/workspace', null, saved);
       if (response.status === 401) throw refuse(reconnectMessage);
       if (!response.ok) throw failure(data);

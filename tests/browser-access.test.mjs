@@ -7,17 +7,19 @@ import { createBrowserAccess, launchCodeMinutes, keptTokens, connectedSeconds, s
 // SEC-9 (#186): the launch code and the browser tokens, with a clock the test moves.
 const runtime = async () => { const root = path.resolve('.test-output'); await mkdir(root, { recursive: true }); return mkdtemp(path.join(root, 'browser-access-')); };
 
-test('a launch code works once, only until it expires, and a new one replaces it', async () => {
+test('a launch code works once and only until it expires; asking again gives the same unused code', async () => {
   let clock = 1_000_000; const now = () => clock;
   const access = await createBrowserAccess(await runtime(), { now });
   const expiring = access.mint();
+  assert.equal(access.mint(), expiring, 'an unused, unexpired code is given again');
   clock += launchCodeMinutes * 60_000 + 1;
   assert.equal(await access.exchange(expiring), null, 'an unused code expires');
-  const replaced = access.mint(), code = access.mint();
-  assert.equal(await access.exchange(replaced), null, 'a newer code replaces it');
+  const code = access.mint();
+  assert.notEqual(code, expiring, 'an expired code is replaced');
   const token = await access.exchange(code);
   assert.match(token, /^[0-9a-f]{64}$/);
   assert.equal(await access.exchange(code), null, 'a used code stops working');
+  assert.notEqual(access.mint(), code, 'a used code is replaced');
   for (const wrong of [undefined, 42, '', code.toUpperCase()]) assert.equal(await access.exchange(wrong), null);
 });
 
