@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { constellationLayout, closePairs, minimumSpacing, connectionPath, presentation, kindOf, workStateOf, nodeKinds, workLabels, overviewView, focusedView, detailLevel, fitView, toScreen, toWorld, viewRect, centredView } from '../skills/explore/assets/graph.js';
+import { constellationLayout, canvasLayout, closePairs, minimumSpacing, connectionPath, presentation, kindOf, workStateOf, nodeKinds, workLabels, overviewView, focusedView, detailLevel, fitView, toScreen, toWorld, viewRect, centredView } from '../skills/explore/assets/graph.js';
 
 test('saved maps lay out deterministically without moving saved nodes or modifying research', () => {
   const map = { rootId: 'root', nodes: [{ id: 'root', status: 'explored' }, { id: 'a', parentId: 'root', status: 'suggested' }, { id: 'b', parentId: 'root', status: 'queued' }], view: { positions: { a: { x: -123.5, y: 410 } } }, jobs: [{ nodeId: 'b', status: 'queued' }] };
@@ -24,6 +24,37 @@ test('a 2,000-idea map lays out the same way twice and keeps every idea apart (#
   for (let a = 0; a < points.length; a++) for (let b = a + 1; b < points.length; b++) {
     assert.ok(Math.hypot(points[a].x - points[b].x, points[a].y - points[b].y) >= minimumSpacing - 1, `n${a + 1} and n${b + 1} overlap`);
   }
+});
+
+test('with the previous layout, a new idea is placed around the others and nothing else moves (#216)', () => {
+  const nodes = Array.from({ length: 200 }, (_, index) => ({ id: `n${index}`, parentId: index ? `n${Math.floor((index - 1) / 4)}` : null }));
+  const before = constellationLayout({ rootId: 'n0', nodes, view: null }).positions;
+  const grown = { rootId: 'n0', nodes: [...nodes, { id: 'new', parentId: 'n3' }], view: null };
+  const after = constellationLayout(grown, { previous: before });
+  for (const node of nodes) assert.deepEqual(after.positions[node.id], before[node.id], node.id);
+  for (const node of nodes) assert.ok(Math.hypot(after.positions.new.x - before[node.id].x, after.positions.new.y - before[node.id].y) >= minimumSpacing - 1, `new is too close to ${node.id}`);
+  assert.equal(after.domains.new, after.domains.n3);
+  // Without it, the layout is the from-scratch one, as before.
+  assert.deepEqual(constellationLayout(grown), constellationLayout(grown));
+  // Removing an idea moves none of the rest.
+  const shrunk = constellationLayout({ rootId: 'n0', nodes: nodes.filter(node => node.id !== 'n150'), view: null }, { previous: before });
+  for (const node of nodes) if (node.id !== 'n150') assert.deepEqual(shrunk.positions[node.id], before[node.id], node.id);
+  // Saved positions still win over the previous layout.
+  const saved = constellationLayout({ ...grown, view: { positions: { n5: { x: 9, y: 9 } } } }, { previous: before });
+  assert.deepEqual(saved.positions.n5, { x: 9, y: 9 });
+});
+
+test('the canvas keeps the live map still, and lays out another map or History afresh (#216)', () => {
+  const nodes = Array.from({ length: 50 }, (_, index) => ({ id: `n${index}`, parentId: index ? `n${Math.floor((index - 1) / 4)}` : null }));
+  const map = { id: 'map-a', rootId: 'n0', nodes, view: { positions: { n1: { x: 1, y: 1 } } } };
+  const first = canvasLayout(map, null), scratch = constellationLayout({ ...map, view: null });
+  assert.deepEqual(first.positions, scratch.positions); // Saved positions are the canvas's to lay over it.
+  const grown = { ...map, nodes: [...nodes, { id: 'new', parentId: 'n3' }] };
+  const kept = canvasLayout(grown, first);
+  for (const node of nodes) assert.deepEqual(kept.positions[node.id], first.positions[node.id]);
+  const fresh = constellationLayout({ ...grown, view: null });
+  assert.deepEqual(canvasLayout({ ...grown, id: 'map-b' }, first).positions, fresh.positions);
+  assert.deepEqual(canvasLayout(grown, first, { history: true }).positions, fresh.positions);
 });
 
 test('closePairs finds every pair closer than its range, each once, in a fixed order', () => {

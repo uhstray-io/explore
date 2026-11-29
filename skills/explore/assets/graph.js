@@ -132,13 +132,18 @@ function ringTurns(count) {
   return turnTables.get(count);
 }
 // Saved coordinates are absolute centers. Layout never writes, activates, or edits nodes.
-export function constellationLayout(map) {
+// `previous` is the automatic positions an earlier layout of the same map gave (#216). Every idea it has keeps its
+// place exactly, and only new ideas are placed and relaxed, around the others, so a result that adds suggestions does
+// not reshuffle the map being looked at. Without it the layout is computed from scratch and is the same every time,
+// which exports, the viewer and a freshly opened map rely on; so reopening a map can show a different arrangement once.
+export function constellationLayout(map, { previous = null } = {}) {
   const nodes = new Map(map.nodes.map(node => [node.id, node]));
   const children = new Map(map.nodes.map(node => [node.id, []]));
   for (const node of map.nodes) children.get(node.parentId)?.push(node);
   const positions = {}, domains = {}, occupied = new Map();
   const root = nodes.get(map.rootId) || map.nodes[0];
   if (!root) return { positions, domains };
+  const kept = id => (previous && Number.isFinite(previous[id]?.x) && Number.isFinite(previous[id]?.y) ? { x: previous[id].x, y: previous[id].y } : null);
   // Place each branch near its parent, independent of the total number of leaves.
   // A spatial grid keeps nodes apart without spreading every edge across the map.
   const gap = 84;
@@ -154,12 +159,16 @@ export function constellationLayout(map) {
     }
     return true;
   }
-  function reserve(id, point, domain) {
-    positions[id] = point; domains[id] = domain;
+  function occupy(point) {
     const cell = key(point.x, point.y);
     if (!occupied.has(cell)) occupied.set(cell, []);
     occupied.get(cell).push(point);
   }
+  function reserve(id, point, domain) {
+    positions[id] = point; domains[id] = domain;
+    if (!kept(id)) occupy(point); // Kept places are all taken before any idea is placed.
+  }
+  for (const node of map.nodes) { const point = kept(node.id); if (point) occupy(point); }
   // Each ring tries points evenly spread all the way round it. Places only ever fill up, so a ring where every try
   // failed for one child is full for its later siblings too, bar a sliver between tries: the next sibling starts one
   // ring inside the ring its sibling was placed on. Without this, a dense map of thousands spends most of its layout
@@ -180,7 +189,7 @@ export function constellationLayout(map) {
   const queue = [];
   function component(node, domain) {
     if (positions[node.id]) return;
-    reserve(node.id, queue.length ? nearby({ x: 0, y: 0 }, .5, queue.length) : { x: 0, y: 0 }, domain);
+    reserve(node.id, kept(node.id) ?? (queue.length ? nearby({ x: 0, y: 0 }, .5, queue.length) : { x: 0, y: 0 }), domain);
     queue.push(node);
     for (let cursor = queue.length - 1; cursor < queue.length; cursor++) {
       const parent = queue[cursor], point = positions[parent.id];
@@ -190,7 +199,7 @@ export function constellationLayout(map) {
       list.forEach((child, index) => {
         if (positions[child.id]) return;
         const angle = parent.id === root.id ? -1.2 + index * 2.399963 : outward + (index - (list.length - 1) / 2) * .9;
-        reserve(child.id, nearby(point, angle, queue.length), parent.id === root.id ? index : domains[parent.id]);
+        reserve(child.id, kept(child.id) ?? nearby(point, angle, queue.length), parent.id === root.id ? index : domains[parent.id]);
         queue.push(child);
       });
     }
@@ -201,10 +210,13 @@ export function constellationLayout(map) {
   // Relax crowded branches locally: short connections and readable node spacing
   // matter more than matching a symmetric ring. This runs once per topology.
   const points = map.nodes.map(node => positions[node.id]);
+  // The root never moves, and with `previous` neither does any idea it has.
+  const fixed = map.nodes.map(node => node.id === root.id || !!kept(node.id));
   const indices = new Map(map.nodes.map((node, index) => [node.id, index]));
   const springs = map.nodes.filter(node => indices.has(node.parentId)).map(node => [indices.get(node.id), indices.get(node.parentId)]);
   const offsetX = new Float64Array(points.length), offsetY = new Float64Array(points.length);
-  for (let step = 0; step < 120; step++) {
+  const relax = !fixed.every(Boolean);
+  for (let step = 0; relax && step < 120; step++) {
     offsetX.fill(0); offsetY.fill(0);
     for (const [a, b] of springs) {
       const dx = points[b].x - points[a].x, dy = points[b].y - points[a].y;
@@ -223,13 +235,13 @@ export function constellationLayout(map) {
       offsetX[b] += dx * push; offsetY[b] += dy * push;
     });
     points.forEach((point, index) => {
-      if (map.nodes[index].id === root.id) return;
+      if (fixed[index]) return;
       point.x += Math.max(-18, Math.min(18, offsetX[index]));
       point.y += Math.max(-18, Math.min(18, offsetY[index]));
     });
   }
   // Finish by separating circles; manual placements below always remain authoritative.
-  for (let step = 0; step < 35; step++) {
+  for (let step = 0; relax && step < 35; step++) {
     closePairs(points, 72, (a, b) => {
       const dx = points[b].x - points[a].x, dy = points[b].y - points[a].y;
       const clearance = (map.nodes[a].id === root.id || map.nodes[b].id === root.id) ? minimumSpacing + 10 : minimumSpacing;
@@ -237,7 +249,7 @@ export function constellationLayout(map) {
       const distance = Math.hypot(dx, dy) || 1;
       if (distance >= clearance) return;
       const push = (clearance - distance) / distance * .52;
-      const aFixed = map.nodes[a].id === root.id, bFixed = map.nodes[b].id === root.id;
+      const aFixed = fixed[a], bFixed = fixed[b];
       if (!aFixed) { points[a].x -= dx * push * (bFixed ? 2 : 1); points[a].y -= dy * push * (bFixed ? 2 : 1); }
       if (!bFixed) { points[b].x += dx * push * (aFixed ? 2 : 1); points[b].y += dy * push * (aFixed ? 2 : 1); }
     });
@@ -247,6 +259,14 @@ export function constellationLayout(map) {
     if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) positions[node.id] = { x: saved.x, y: saved.y };
   }
   return { positions, domains };
+}
+
+// The automatic layout the canvas shows for `map`, ignoring saved positions, which the canvas lays over it. `last` is
+// what this returned for the live map the time before. The same map keeps every idea where it was and places only
+// new ones (#216); another map, or History's view of the past (`history`), is laid out from scratch.
+export function canvasLayout(map, last, { history = false } = {}) {
+  const previous = !history && last?.mapId === map.id ? last.positions : null;
+  return { mapId: map.id, ...constellationLayout({ ...map, view: null }, { previous }) };
 }
 
 export function connectionPath(from, to) {

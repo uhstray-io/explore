@@ -1,4 +1,4 @@
-import { constellationLayout, connectionPath, presentation, kindOf, workStateOf, overviewView, focusedView, detailLevel, branchComplete } from './graph.js';
+import { canvasLayout, connectionPath, presentation, kindOf, workStateOf, overviewView, focusedView, detailLevel, branchComplete } from './graph.js';
 import { cssQuote } from './dialog-focus.js';
 import { mapAtGrowthStep, readOnlyNote } from './history.js';
 import { historyPanel } from './history-panel.js';
@@ -134,7 +134,9 @@ function layout() {
   const key = JSON.stringify([source.id, source.nodes.map(n => [n.id, n.parentId])]);
   if (state.graphKey !== key) {
     state.graphKey = key;
-    state.baseGraph = constellationLayout({ ...source, view: null });
+    // The live map's ideas stay where they were as ideas arrive (#216); History lays its past out afresh.
+    state.baseGraph = canvasLayout(source, state.liveLayout, { history: !!state.historySource });
+    if (!state.historySource) state.liveLayout = state.baseGraph;
   }
   state.positions = { ...state.baseGraph.positions }; state.domains = state.baseGraph.domains;
   for (const node of source.nodes) {
