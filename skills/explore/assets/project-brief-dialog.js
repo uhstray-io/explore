@@ -68,7 +68,10 @@ export function projectBriefDialog({ map, act, api, toast, live, listening, onSt
     if (data.briefSave) {
       const id = data.briefSave, text = state.editText ?? body.querySelector('[data-brief-text]')?.value ?? '', statements = statementsOf(), isStatement = statements.some(item => item.id === id);
       // A rewritten fact becomes the user's statement, with no file; the fact itself goes.
-      await update(isStatement ? { statements: statements.map(item => (item.id === id ? { id, text } : item)) } : { keep: { facts: brief().draft.facts.map(fact => fact.id).filter(fact => fact !== id) }, statements: [...statements, { text }] }, () => Object.assign(state, { editing: null, editText: null }));
+      await update(isStatement
+        ? { statements: statements.map(item => (item.id === id ? { id, text } : item)) }
+        : { keep: { facts: brief().draft.facts.map(fact => fact.id).filter(fact => fact !== id) }, statements: [...statements, { text }] },
+      () => Object.assign(state, { editing: null, editText: null }));
       focus('#project-brief-draft'); return;
     }
     if ('briefAdd' in data) {
