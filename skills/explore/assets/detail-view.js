@@ -26,7 +26,7 @@ import {
 } from './workspace-view.js';
 import { nodeReference } from './addresses.js';
 import { isInvestigationJob } from './jobs.js';
-import { escapeHtml as esc, sourceLinkHtml } from './html.js';
+import { escapeHtml as esc, sourceLinkHtml, contextFoldHtml } from './html.js';
 
 // The inspector's markup for one idea (UICODE-9, #214). Pure: everything it shows comes from `view`, which the
 // inspector (detail-panel.js) builds from the app's state.
@@ -164,13 +164,16 @@ export function detailHtml(n, view) {
     ${!historic ? `${suggestEditorHtml(n, view.drafts)}
     ${reviseEditorHtml(n, { completed, drafts: view.drafts, shown: editorShown(view.editors, n.id, 'revise') })}` : ''}
     ${!historic && n.id === view.map?.rootId ? goalEditorHtml(view.map, { drafts: view.drafts }) : ''}`;
+  // Nearby ideas and Impact are folded (#237), so the inspector stays close to the panel's height; `view.openFolds`
+  // holds the folds this browser keeps open.
+  const openFolds = view.openFolds ?? {};
   const nearbyHtml = nearby.length
-    ? `<h3 class="section-label">Nearby ideas</h3>${nearby.slice(0, 12).map(node => `<button class="relationship" data-select="${esc(node.id)}">${node.id === n.parentId ? 'Back to parent' : esc(presentation(node).label)}<strong>${esc(node.title)}</strong></button>`).join('')}`
-      + `${nearby.length > 12 ? '<p class="form-note">More directions are available through Find an idea.</p>' : ''}`
+    ? contextFoldHtml('nearby', 'Nearby ideas', nearby.slice(0, 12).map(node => `<button class="relationship" data-select="${esc(node.id)}">${node.id === n.parentId ? 'Back to parent' : esc(presentation(node).label)}<strong>${esc(node.title)}</strong></button>`).join('')
+      + `${nearby.length > 12 ? '<p class="form-note">More directions are available through Find an idea.</p>' : ''}`, { open: openFolds.nearby === true, after: ` <span class="fold-count">(${nearby.length})</span>` })
     : '';
   const context = `${nearbyHtml}
     ${connectionsHtml(n, view.visibleMap, { live: !historic })}${!historic ? linkEditorHtml(n, view.visibleMap, { drafts: view.drafts, shown: view.editors[`${n.id}:link`] === true }) : ''}
-    ${!historic ? impactHtml(view.visibleMap, n) : ''}
+    ${!historic ? impactHtml(view.visibleMap, n, { open: openFolds.impact === true }) : ''}
     ${discussionHtml(view.visibleMap, n, { live: !historic, drafts: view.drafts, starting: editorShown(view.editors, n.id, 'discussion'), me: view.contributor })}`;
   const menu = nodeMenuHtml(n, { live: !historic, items: [doneWhenMenuItem(n, { completed, live: !historic }), ...ideaEditorItems(n, { live: !historic, completed }), foldMenuItems(n, { map: view.visibleMap, view: view.shown, live: !historic })] });
   const kindHtml = `<div class="detail-kind"><span class="kind-tag"><b aria-hidden="true">${glyphs[kind]}</b>${kind.charAt(0).toUpperCase() + kind.slice(1)}</span>`

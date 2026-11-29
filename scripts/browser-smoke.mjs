@@ -74,7 +74,12 @@ try {
     await page.locator('#find-node').press('Enter');
     assert.match(await page.locator('#detail h2').innerText(), /Lost-device/);
     assert.deepEqual(await current(), before, 'search and selection must not activate work');
-    await page.locator(`[data-select="${rootId}"]`).click();
+    // Nearby ideas is folded until opened, and stays open in this browser once it is (#237).
+    assert.equal(await page.locator(`#detail [data-select="${rootId}"]`).isVisible(), false);
+    await page.locator('#detail [data-context-fold="nearby"] > summary').click();
+    await page.locator(`#detail [data-select="${rootId}"]`).click();
+    await page.locator(`#detail h2`).filter({ hasText: 'Browser review' }).waitFor();
+    assert.equal(await page.locator('#detail [data-context-fold="nearby"]').getAttribute('open'), '', 'the fold stays open on the next idea');
   });
   await check('polling preserves the actual input, selection, and native undo', async () => {
     const field = page.locator('textarea[name="answer"]');

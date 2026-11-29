@@ -2,6 +2,14 @@
 // cannot pass a weaker escape and no helper relies on its caller to have escaped something.
 export const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
 
+// A folded section of the inspector's Context band (#237), such as Nearby ideas or Impact: closed unless this browser
+// remembers it open (detail-panel.js keeps that per fold name, for every idea). `heading`, `after` (shown beside the
+// heading while folded) and `body` are HTML the caller escaped.
+export function contextFoldHtml(name, heading, body, { open = false, after = '' } = {}) {
+  return `<details class="context-fold" data-context-fold="${escapeHtml(name)}"${open ? ' open' : ''}>`
+    + `<summary><h3 class="section-label">${heading}</h3>${after}</summary>${body}</details>`;
+}
+
 // A source's address, unchanged, when the browser reads it as a web address (http or https); otherwise null. A map
 // pulled from Git is not checked on the way in, so a javascript:, data:, file: or custom-protocol link is never made
 // clickable (#146).

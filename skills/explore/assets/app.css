@@ -648,6 +648,13 @@ main:focus{outline:none}
 .detail-actions{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 25px}
 .detail-actions .primary{font-size:var(--text-sm);padding:10px 13px;min-height:38px}
 .section-label{font-size:var(--text-sm);font-weight:600;margin:27px 0 12px}
+/* Folded Context sections (#237): the heading is the disclosure's label, so a folded section costs one line. */
+.context-fold{margin:18px 0 0}
+.context-fold>summary{color:var(--ink)}
+.context-fold>summary .section-label{display:inline;margin:0}
+.context-fold>summary .impact-band{margin:0 0 0 6px}
+.context-fold[open]>summary{margin-bottom:12px}
+.fold-count{color:var(--muted);font-size:var(--text-sm)}
 .prose{font-size:var(--text-md);line-height:1.8;overflow-wrap:anywhere}
 .prose p{margin:0 0 12px;white-space:pre-wrap}
 .prose h3{font-size:var(--text-md);margin:20px 0 10px}
