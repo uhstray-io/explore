@@ -28,7 +28,7 @@ test('bridge presence identifies covered maps and preserves unscoped listeners',
     await get(`/next?map=${a.id}&worker=worker-a`);
     let result = await get('/maps');
     assert.equal(result.bridge.listening, true);
-    assert.deepEqual(result.bridge.scopes, [{ mapId: a.id, worker: 'worker-a', listening: true }]);
+    assert.deepEqual(result.bridge.scopes, [{ mapId: a.id, worker: 'worker-a', listening: true, minutesLeft: 2 }], 'with how long its window has left (#165)');
     assert.equal(result.maps.find(map => map.id === b.id).pending, 1, 'a scoped listener leaves another map queued');
     const doctor = await diagnose({ workspace });
     assert.deepEqual(doctor.bridge.scopes, result.bridge.scopes);

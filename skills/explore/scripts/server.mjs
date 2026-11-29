@@ -91,7 +91,8 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
     if (userRequest.getStore()) runner?.userSaved(); // Only the user's own change resumes a paused runner (#358).
   } });
   const contributor = gitContributor(workspace), version = await packageVersion();
-  const bridgeStatus = () => ({ ...listeners.status(), worker, ...(runner ? { runner: runner.status() } : {}) });
+  // `windowMinutes`, when known, adds each listener's minutes left (#165).
+  const bridgeStatus = (windowMinutes = null) => ({ ...listeners.status(Date.now(), windowMinutes), worker, ...(runner ? { runner: runner.status() } : {}) });
   if (!direct) try { await store.recover(); } catch (error) { await releaseOwnLock(); throw error; }
   // Every answer names the Explore version, so a tab left open across an update knows to reload (UX-6).
   const send = (res, status, data) => {
@@ -138,7 +139,7 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
       // Archived maps leave the default list, except one with work waiting, which is never hidden (I1).
       const archived = query.get('archived') || 'exclude';
       if (!['exclude', 'include', 'only'].includes(archived)) throw new Problem('Use archived=exclude, include or only.');
-      return { maps: listedMaps(await store.list(), archived), bridge: bridgeStatus() };
+      return { maps: listedMaps(await store.list(), archived), bridge: bridgeStatus(await store.getSettings().then(settings => settings.listenMinutes, () => defaultListenMinutes)) };
     }],
     ['GET', '/api/search', ({ query: q }) => searchMaps(store, { query: q.get('query'), offset: q.get('offset') ?? 0, limit: q.get('limit') ?? undefined, revision: q.get('revision') ?? undefined })],
     ['GET', '/api/settings', () => store.getSettings()],

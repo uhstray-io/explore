@@ -20,6 +20,15 @@ export function bridgeLabel({ stale = '', offline = false, connected = false, li
   return listening ? 'Agent on another map' : 'Connect your agent';
 }
 
+// What an agent is working on in the open map (#165): the idea of its running job, and how many more jobs wait
+// queued here, or null when nothing runs. The top bar shows it, and choosing it shows that idea.
+export function runningWork(map) {
+  const job = map?.jobs?.find(item => item.status === 'running' && item.nodeId), node = job && map.nodes.find(item => item.id === job.nodeId);
+  if (!node) return null;
+  return { nodeId: node.id, title: node.title, queued: map.jobs.filter(item => item.status === 'queued' && !item.unsupported && !isQueuedElsewhere(item)).length };
+}
+export const runningWorkLabel = ({ title, queued }) => `Researching: ${title}${queued ? ` · ${queued} queued` : ''}`;
+
 // The launch link's fragment: its code when well formed, and whether the fragment must leave the address bar.
 // Any `#k=` fragment leaves it, even a damaged one, so no part of a code stays in the history.
 export function launchFragment(hash, launchCode) {
@@ -38,6 +47,10 @@ export function createConnectionView({ $, client, state, listening, onCut = () =
     $('#bridge-status').title = client.stale;
     // Work queued here with no agent to take it: a status line in the canvas toolbar, never over the canvas (UX-24, #234).
     $('#queued-bar').hidden = cut || !state.map || state.historyStep !== null || connected || !state.map.jobs.some(j => j.status === 'queued' && !j.unsupported && !isQueuedElsewhere(j));
+    // What the agent is researching now, beside the connection label; data-focus-node makes a click show that idea.
+    const work = cut || state.historyStep !== null ? null : runningWork(state.map), pill = $('#running-work');
+    pill.hidden = !work;
+    if (work) { const label = runningWorkLabel(work); if (pill.textContent !== label) pill.textContent = label; pill.dataset.focusNode = work.nodeId; pill.title = `${label}. Show this idea.`; }
     const banner = $('#connection-banner'), notice = client.stale || (offline ? offlineNotice(client.session, port()) : '');
     // An alert the first time, so a screen reader announces it once; after that a polite status.
     if (notice && banner.hidden) { banner.setAttribute('role', state.bannerShown ? 'status' : 'alert'); state.bannerShown = true; }

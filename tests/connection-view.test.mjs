@@ -9,7 +9,7 @@ function element() {
   return { textContent: '', title: '', hidden: true, attributes, classList: { toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)), contains: name => classes.has(name) }, setAttribute: (name, value) => { attributes[name] = value; } };
 }
 function page({ stale = '', map = null } = {}) {
-  const elements = { '#bridge-status': element(), '#bridge-status span': element(), '#queued-bar': element(), '#connection-banner': element() };
+  const elements = { '#bridge-status': element(), '#bridge-status span': element(), '#queued-bar': element(), '#connection-banner': element(), '#running-work': element() };
   const client = { stale, session: { skillPath: '/s/explore/SKILL.md', workspacePath: '/w' } };
   const state = { map, bridge: { listening: false }, historyStep: null }, cuts = [];
   const show = createConnectionView({ $: selector => elements[selector], client, state, listening: () => false, onCut: cut => cuts.push(cut), port: () => '4317' });
@@ -44,7 +44,7 @@ test('a stopped server shows the restart banner once as an alert, hides the queu
 });
 
 test('queued work shows a status line in the canvas toolbar only while no agent listens, live and connected (UX-24)', async () => {
-  const listening = { value: false }, elements = { '#bridge-status': element(), '#bridge-status span': element(), '#queued-bar': element(), '#connection-banner': element() };
+  const listening = { value: false }, elements = { '#bridge-status': element(), '#bridge-status span': element(), '#queued-bar': element(), '#connection-banner': element(), '#running-work': element() };
   const state = { map: queued, bridge: { listening: false }, historyStep: null };
   const show = createConnectionView({ $: selector => elements[selector], client: { stale: '' }, state, listening: () => listening.value });
   show(); assert.equal(elements['#queued-bar'].hidden, false);

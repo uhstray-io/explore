@@ -277,6 +277,11 @@ body{background:var(--surface)}
 .bridge.connected{color:var(--teal)}
 .bridge i{background:var(--orange)}
 .bridge.connected i{background:var(--teal)}
+/* What the agent is researching now (#165): one line, cut short, beside the connection label; it shows that idea. */
+.running-work{max-width:min(280px,30vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:700px){
+  .running-work{display:none}
+}
 .rail{display:none;position:absolute;z-index:8;top:74px;bottom:18px;left:18px;width:250px;padding:24px 20px;background:var(--paper);border:1px solid var(--line);border-radius:12px;box-shadow:0 16px 70px var(--shadow)}
 .rail-open .rail{display:flex}
 .brand{color:var(--ink)}
