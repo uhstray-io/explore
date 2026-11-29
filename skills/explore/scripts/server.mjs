@@ -29,9 +29,9 @@ const assets = fileURLToPath(new URL('../assets/', import.meta.url));
 // Only the files the app loads are served, found once at start from the page and its imports (#224).
 const served = new Set(servedAssets(assets));
 export const internalMessage = 'Something went wrong in Explore. See the server log.';
-// The writes the agent bridge makes with its token (#145): create and import a map, a launch link, stop, deliver or fail
-// claimed work, and an action, which must then be one of the agent's own (isAgentAction).
-const agentWrites = /^\/api\/(?:maps|import|launch|shutdown|maps\/[a-z0-9-]+\/(?:action|result|fail))$/;
+// The writes the agent bridge makes with its token (#145): create and import a map, a launch link, stop, deliver, fail
+// or release claimed work (#167), and an action, which must then be one of the agent's own (isAgentAction).
+const agentWrites = /^\/api\/(?:maps|import|launch|shutdown|maps\/[a-z0-9-]+\/(?:action|result|fail|release))$/;
 // `onStopped` runs once a shutdown request has closed the server, with the error if closing failed.
 // `direct` (AGENT-14): a short-lived server for one CLI command when none is running. It skips recovery, so it never
 // interrupts a job another command or an earlier server claimed: that claim can still deliver.
@@ -161,7 +161,7 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
         if (req.method === 'GET' && exportRoute) return send(res, 200, await exportMap(store, exportRoute[1]));
         const contextRoute = url.pathname.match(/^\/api\/maps\/([a-z0-9-]+)\/context$/);
         if (req.method === 'GET' && contextRoute) return send(res, 200, contextExcerpt(await store.get(contextRoute[1]), url.searchParams.get('node'), Object.fromEntries(url.searchParams)));
-        const match = url.pathname.match(/^\/api\/maps\/([a-z0-9-]+)(?:\/(action|result|fail|viewer))?$/);
+        const match = url.pathname.match(/^\/api\/maps\/([a-z0-9-]+)(?:\/(action|result|fail|release|viewer))?$/);
         if (req.method === 'GET' && match && !match[2]) return send(res, 200, store.view(await store.get(match[1])));
         if (req.method === 'GET' && url.pathname === '/api/next') {
           const workerName = (url.searchParams.get('worker') || 'agent').slice(0, 100);
@@ -208,6 +208,7 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
         // A read-only viewer file of chosen ideas (I4), built from the saved map.
         if (match?.[2] === 'viewer') return send(res, 200, viewerFile(await store.get(match[1]), body));
         if (match?.[2] === 'fail') return send(res, 200, store.view(await store.fail(match[1], body.jobId, body.claimKey, body.reason)));
+        if (match?.[2] === 'release') return send(res, 200, store.view(await store.release(match[1], body.jobId, body.claimKey)));
         throw new Problem('Route not found.', 404);
       }
       const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);

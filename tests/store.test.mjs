@@ -359,6 +359,7 @@ test('malformed mutation and result objects return client errors without changin
       if (field === 'questions' && typeof malformed === 'string') continue;
       await assert.rejects(store.complete(map.id, job.jobId, job.claimKey, result({ [field]: [malformed] })), error => error.status === 400);
     }
+    store.rejections.clear(); // More than ten refused in a row would stop being taken (#167).
   }
   assert.equal(await readFile(store.file(map.id), 'utf8'), before);
   assert.equal((await store.list()).length, 1);

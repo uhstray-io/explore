@@ -16,6 +16,7 @@ node scripts/cli.mjs next --until-work --wait 25 --worker <your-host-name> --wor
 node scripts/cli.mjs pending [--map <map-id>] [--quiet] --workspace <repo>
 node scripts/cli.mjs result --job <job-id> --file <result.json> --workspace <repo>
 node scripts/cli.mjs fail --job <job-id> --reason "What prevented completion" --workspace <repo>
+node scripts/cli.mjs release --job <job-id> --workspace <repo>
 node scripts/cli.mjs read --map <map-id> [--node <node-id>] --workspace <repo>
 node scripts/cli.mjs read --map <map-id> --query "unresolved issue" --limit 20 --workspace <repo>
 node scripts/cli.mjs read --map <map-id> --offset <nextOffset> --revision <revision> --workspace <repo>
@@ -27,11 +28,11 @@ node scripts/cli.mjs usage --features --workspace <repo>
 node scripts/cli.mjs act --map <map-id> --file <action.json> --workspace <repo>
 ```
 
-Write result and action JSON to `.explore/drafts/` (never into the project) and delete each file once it is delivered, or pipe it with `--file -`. Do not interpolate user content into a shell command. Keep claim files in `.explore/claims`; the CLI saves and uses claim keys automatically, and deletes a claim file once its `result` (not `--check`) or `fail` is confirmed. After an error or a reply that never arrived, the file stays, so run the same command again; once confirmed, sending it again gets `claim-missing`. Never send runtime tokens to the user or include them in prompts. Retrying a `result` delivery after success is idempotent only for the same result: it repeats the saved reply with `"repeat": true`. A different result for a completed job is not saved; it is refused with 409 and code `already-completed`, and the CLI exits 1. A `next` packet may carry `warnings` with code `saved-with-problem`: the claim was saved, but the map's Markdown views or its version could not be written. Carry on and deliver as usual; do not edit the map's files to fix it.
+Write result and action JSON to `.explore/drafts/` (never into the project) and delete each file once it is delivered, or pipe it with `--file -`. Do not interpolate user content into a shell command. Keep claim files in `.explore/claims`; the CLI saves and uses claim keys automatically, and deletes a claim file once its `result` (not `--check`), `fail` or `release` is confirmed. To stop before delivering, `release` requeues the job; `fail` is for failed work. After an error or a reply that never arrived, the file stays, so run the same command again; once confirmed, sending it again gets `claim-missing`. Never send runtime tokens to the user or include them in prompts. Retrying a `result` delivery after success is idempotent only for the same result: it repeats the saved reply with `"repeat": true`. A different result for a completed job is not saved; it is refused with 409 and code `already-completed`, and the CLI exits 1. A `next` packet may carry `warnings` with code `saved-with-problem`: the claim was saved, but the map's Markdown views or its version could not be written. Carry on and deliver as usual; do not edit the map's files to fix it.
 
 Every successful command prints JSON on stdout. A failure prints one JSON object on stderr: `{ "error", "code", "status", "errors"?, "next" }`. `code` is the machine-readable cause (`null` when there is none), `status` the server's HTTP status (`null` when the server was not asked), `errors` the listed problems of a rejected result (`{ code, field, message }`), and `next` one recovery step, or `null`. A mistake in the command line itself (an unknown command, an option that command does not take, or a missing or invalid value) exits 2 with code `usage`: fix the call. Anything else exits 1. A `--file` that is missing or is not valid JSON names its path.
 
-When `result`, `result --check` or `fail` cannot use a claim, the code says why:
+When `result`, `result --check`, `fail` or `release` cannot use a claim, the code says why:
 
 - `claim-missing`: this workspace holds no claim for that job. Use the same `--workspace` you claimed it with, or run `next` for new work.
 - `claim-mismatch`: the claim does not match the job (it was claimed again, or the claim came from another copy). Discard the result.
@@ -39,6 +40,7 @@ When `result`, `result --check` or `fail` cannot use a claim, the code says why:
 - `job-interrupted`: the work was interrupted and can no longer deliver (see "Process lifetime" for when a restart still lets it). Tell the user it needs **Retry** in the browser.
 - `job-failed`: the job has already failed. Discard the result.
 - `job-unknown`: no job with that ID is on the map.
+- `too-many-rejections`: ten results were refused in a row; run `fail`.
 
 ## First use and reconnection
 
@@ -100,7 +102,7 @@ The server lives independently of a worker's research result. The browser polls 
 
 `next --until-work` does that polling itself, for a host that runs a command in the background and wakes the agent when it exits (verified in Claude Code; unverified elsewhere). It sends the same request as `next` (with `--wait`, `--worker` and `--map` as given) again and again, printing nothing in between, until a reply is a packet or an idle reply without `keepListening: true`, or until another poll could run past 25 minutes in all, under Claude Code's 30-minute default for a background command; then the idle reply may still say `keepListening: true`, and the agent runs it again. `--wait 0` is a usage error (exit 2) with `--until-work`, because the server would answer at once and be polled without a pause. It then prints that reply exactly as `next` would, saves the claim of a packet, writes one usage line and exits 0. If the server stops it exits 1 with `server-unreachable`.
 
-With no server for the workspace (no connection and a free lock), `create`, `next --wait 0`, `result`, `fail`, `read`, `brief`, `maps`, `act`, `export`, `import` and `answers` run directly: the CLI holds the server lock for that one command, does the work in-process and releases it, and its JSON reply adds `"mode": "direct"`, since no browser is running. It never interrupts a running job, so a claim from an earlier `next`, direct or from a server that has stopped, can still deliver. `next` cannot wait in direct mode: `--wait` above 0 or `--until-work` is a usage error. `status` and `stop` need the server. A server cannot start while a direct command holds the lock, nor a direct command run beside a server.
+With no server for the workspace (no connection and a free lock), `create`, `next --wait 0`, `result`, `fail`, `release`, `read`, `brief`, `maps`, `act`, `export`, `import` and `answers` run directly: the CLI holds the server lock for that one command, does the work in-process and releases it, and its JSON reply adds `"mode": "direct"`, since no browser is running. It never interrupts a running job, so a claim from an earlier `next`, direct or from a server that has stopped, can still deliver. `next` cannot wait in direct mode: `--wait` above 0 or `--until-work` is a usage error. `status` and `stop` need the server. A server cannot start while a direct command holds the lock, nor a direct command run beside a server.
 
 `stop` shuts the server down cleanly: it asks the server to close (authenticated `POST /api/shutdown`, which only the agent's token may send), then waits up to 10 seconds until `connection.json` and the lock are gone, and prints `{ stopped, address }`. Prefer it to killing the process, which on Windows leaves both files behind.
 

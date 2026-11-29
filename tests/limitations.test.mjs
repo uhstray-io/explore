@@ -59,6 +59,7 @@ test('a record that breaks the rules rejects the whole result and changes nothin
     [{ ...conflict, sources: [A, A] }, /twice/],
   ];
   for (const [record, message] of broken) await assert.rejects(deliver({ limitations: [record] }), error => error.status === 400 && message.test(error.message), message.source);
+  store.rejections.clear(); // More than ten refused in a row would stop being taken (#167).
   await assert.rejects(deliver({ limitations: [gap, gap] }), /unique/);
   await assert.rejects(deliver({ limitations: Array.from({ length: 9 }, (_, i) => ({ ...gap, id: `g${i}` })) }), /at most 8/);
   assert.equal(await readFile(store.file(map.id), 'utf8'), before, 'nothing saved');
