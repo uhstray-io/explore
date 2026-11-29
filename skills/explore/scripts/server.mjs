@@ -31,9 +31,9 @@ const assets = fileURLToPath(new URL('../assets/', import.meta.url));
 // Only the files the app loads are served, found once at start from the page and its imports (#224).
 const served = new Set(servedAssets(assets));
 export const internalMessage = 'Something went wrong in Explore. See the server log.';
-// The writes the agent bridge makes with its token (#145): create and import a map, a launch link, stop, deliver or fail
-// claimed work, and an action, which must then be one of the agent's own (isAgentAction).
-const agentWrites = /^\/api\/(?:maps|import|launch|shutdown|maps\/[a-z0-9-]+\/(?:action|result|fail))$/;
+// The writes the agent bridge makes with its token (#145): create and import a map, a launch link, stop, deliver, fail
+// or release claimed work (#167), and an action, which must then be one of the agent's own (isAgentAction).
+const agentWrites = /^\/api\/(?:maps|import|launch|shutdown|maps\/[a-z0-9-]+\/(?:action|result|fail|release))$/;
 // What each named part of a route path matches: one ID pattern for every map route.
 const routeParts = { map: '[a-z0-9-]+', version: '[A-Za-z0-9-]+' };
 // [method, path, handle, { status, body }] entries as routes with a pattern that names its parts.
@@ -189,6 +189,7 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
     // A read-only viewer file of chosen ideas (I4), built from the saved map.
     ['POST', '/api/maps/:map/viewer', async ({ params, body }) => viewerFile(await store.get(params.map), body)],
     ['POST', '/api/maps/:map/fail', async ({ params, body }) => store.view(await store.fail(params.map, body.jobId, body.claimKey, body.reason))],
+    ['POST', '/api/maps/:map/release', async ({ params, body }) => store.view(await store.release(params.map, body.jobId, body.claimKey))],
   ]);
   const server = http.createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');

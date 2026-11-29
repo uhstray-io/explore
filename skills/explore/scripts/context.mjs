@@ -16,9 +16,10 @@ const questionRecord = q => `## ${q.id}\nQuestion: ${q.text}\nImportance: ${impo
 
 // The sections `read --node ID --section NAME` returns, in the order they are listed, each with what builds its records
 // ({ map, node, options } in, a list of text records out). The CLI usage, the unknown-section error and the work
-// packet's retrieval hint are all built from it (CORE-21, #211). `inPacketHint: false` keeps a section out of that hint.
+// packet's retrieval hint, the summary's own section list, the brief's hand-off line and `read --help` are all built
+// from it (CORE-21, #211, #168). `inPacketHint: false` keeps a section out of that hint.
 export const sections = {
-  summary: { records: ({ map, node }) => [`# ${node.title}\nNode: ${node.id}\nWork: ${node.status}\nCompleted: ${isCompleted(map, node)}\nReview: ${node.reviewState}\nStale: ${!!node.stale}${node.doneWhen ? `\nDone when: ${normalizeDoneWhen(node.doneWhen)}` : ''}\n\n${node.summary}\n\nSections: premise, findings, questions, sources, relationships. Read only the section needed; query filters question/evidence records.`] },
+  summary: { records: ({ map, node }) => [`# ${node.title}\nNode: ${node.id}\nWork: ${node.status}\nCompleted: ${isCompleted(map, node)}\nReview: ${node.reviewState}\nStale: ${!!node.stale}${node.doneWhen ? `\nDone when: ${normalizeDoneWhen(node.doneWhen)}` : ''}\n\n${node.summary}\n\nSections: ${sectionNames.filter(name => name !== 'summary').join(', ')}. Read only the section needed; query filters question/evidence records.`] },
   premise: { records: ({ node }) => [node.prompt || node.body] },
   findings: { records: ({ node }) => [node.body] },
   questions: { records: ({ node, options }) => node.questions.filter(q => !options.question || q.id === options.question).map(questionRecord) },

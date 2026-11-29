@@ -1,12 +1,12 @@
 import path from 'node:path';
-import { mapFolderPattern } from './map-validation.mjs';
+import { mapFolderPattern, readMapFile, maxMapBytes } from './map-validation.mjs';
 import { packageVersion } from './package-version.mjs';
 import { runtimePath, runtimeFolder, legacyRuntimeFolder, inspectLock, lockIsFree, sameWorkspace, posix, openToOthers, writableByOthers } from './server-lock.mjs';
 import { git } from './git.mjs';
 import { toSupportReport, countUnreadableMaps, unreadableMaps, writeSupportReport, leftOut, maxReportBytes } from './support-report.mjs';
 import { fileURLToPath } from 'node:url';
 import { servedAssets } from './asset-graph.mjs';
-import { open, readdir, stat, access } from 'node:fs/promises';
+import { open, readdir, readFile, stat, access } from 'node:fs/promises';
 
 const skillDirectory = fileURLToPath(new URL('../', import.meta.url));
 
@@ -62,6 +62,21 @@ export function startCommand(workspace) {
   return { executable, args, command: { posix: [executable, ...args].map(quotePosix).join(' '), powershell: `& ${[executable, ...args].map(quotePowerShell).join(' ')}` } };
 }
 
+// Work an agent claimed and has not finished (#167): by which worker, and for how many minutes, so a job whose agent
+// went silent is visible. Read from the saved maps and never changed: Stop and Retry stay the user's, in the browser.
+async function claimedJobs(workspace, at = Date.now()) {
+  const entries = await readdir(path.join(workspace, 'ideas'), { withFileTypes: true }).catch(() => []), out = [];
+  for (const entry of entries.filter(item => item.isDirectory() && mapFolderPattern.test(item.name))) {
+    const bytes = await readFile(path.join(workspace, 'ideas', entry.name, 'map.json')).catch(() => null);
+    const map = bytes && bytes.length <= maxMapBytes ? readMapFile(bytes, entry.name).map : null;
+    for (const job of map?.jobs ?? []) if (job.status === 'running') {
+      const since = Date.parse(job.startedAt);
+      out.push({ mapId: map.id, jobId: job.id, worker: typeof job.worker === 'string' ? job.worker : null, claimedMinutes: Number.isFinite(since) ? Math.max(0, Math.floor((at - since) / 60000)) : null });
+    }
+  }
+  return out;
+}
+
 async function inspect({ workspace = process.cwd(), timeout = 2500 } = {}) {
   workspace = path.resolve(workspace);
   const checks = [];
@@ -79,9 +94,11 @@ async function inspect({ workspace = process.cwd(), timeout = 2500 } = {}) {
   // Maps that cannot be opened, by ID (J2): each can still be recovered from its saved versions in the app.
   const found = await unreadableMaps(workspace), damagedMaps = Array.isArray(found) && found.length ? found : null;
   if (damagedMaps) add('damaged-maps', 'warning', `These maps cannot be opened: ${damagedMaps.map(map => `${map.id} (${map.problem})`).join(', ')}. In Explore, choose one under Maps to copy an earlier version out as a new map.`);
+  const claimed = await claimedJobs(workspace);
+  if (claimed.length) add('claimed-jobs', 'info', `Claimed and not finished: ${claimed.map(job => `${job.jobId} on ${job.mapId}, by ${job.worker ?? 'an unnamed worker'}${job.claimedMinutes === null ? '' : ` for ${job.claimedMinutes} minutes`}`).join('; ')}. If its agent has stopped, Stop or Retry it in Explore in the browser; an agent that must stop runs release.`);
   const lock = await inspectLock(workspace);
   const version = await packageVersion();
-  const result = { ready: false, state: 'not-started', version: version ?? 'unversioned', workspace, skillDirectory, savedMaps, ...(damagedMaps ? { damagedMaps } : {}), lock, checks,
+  const result = { ready: false, state: 'not-started', version: version ?? 'unversioned', workspace, skillDirectory, savedMaps, ...(damagedMaps ? { damagedMaps } : {}), ...(claimed.length ? { claimedJobs: claimed } : {}), lock, checks,
     note: 'Read-only diagnostics. No server was started, files changed, or model/provider connection tested.' };
   let connection;
   try { connection = await readConnection(workspace); }

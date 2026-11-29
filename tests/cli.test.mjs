@@ -214,6 +214,21 @@ test('the CLI reads --name=value, -h, --file - and a file with a byte order mark
   assert.equal(usage.skippedLines, 1); assert.equal(usage.byCommand.maps.calls, 1);
   assert.match((await exec(process.execPath, [path.join(skill, 'scripts/doctor.mjs'), '--help'])).stdout, /^node doctor\.mjs/);
 });
+test('the usage log is capped at 5 MiB, keeping one previous file that usage still reads (#168)', async () => {
+  const workspace = await testDirectory('cli-usage-cap-'), runtime = path.join(workspace, '.explore');
+  const cli = args => exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), ...args, '--workspace', workspace]);
+  await mkdir(runtime, { recursive: true });
+  // One recorded call, then blank padding (skipped as empty) up to the cap.
+  const full = `${JSON.stringify({ at: '2026-01-01T00:00:00.000Z', command: 'maps', mapId: null, characters: 5, utf8Bytes: 5 })}\n`.padEnd(5 * 1024 * 1024, ' ');
+  await writeFile(path.join(runtime, 'context-usage.jsonl'), full);
+  await writeFile(path.join(workspace, 'idea.json'), JSON.stringify({ title: 'Capped log', idea: 'The usage log rotates.' }));
+  await cli(['create', '--file', path.join(workspace, 'idea.json')]).catch(error => assert.fail(error.stderr));
+  assert.equal(await readFile(path.join(runtime, 'context-usage.previous.jsonl'), 'utf8'), full, 'the full log became the previous file');
+  const current = (await readFile(path.join(runtime, 'context-usage.jsonl'), 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+  assert.deepEqual(current.map(entry => entry.command), ['create'], 'the new log starts with the next command');
+  const usage = JSON.parse((await cli(['usage'])).stdout);
+  assert.equal(usage.byCommand.maps.calls, 1); assert.equal(usage.byCommand.create.calls, 1); assert.equal(usage.skippedLines, undefined);
+});
 
 test('a reply that is not Explore\'s JSON says another program may hold the port (#168)', async () => {
   const workspace = await testDirectory('cli-not-json-');
