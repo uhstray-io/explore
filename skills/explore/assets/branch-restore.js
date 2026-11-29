@@ -22,7 +22,7 @@ export function branchRestoreHtml(preview, { esc }) {
     + (counts.reopened ? `<p class="form-note">Finished, now unfinished again: ${titles(preview.reopened, counts.reopened)}.</p>` : '')
     + (counts.flaggedInside ? `<p class="form-note">Flagged for review, because what they relied on changed since: ${titles(preview.flaggedInside, counts.flaggedInside)}.</p>` : '')
     + (counts.affected ? `<p class="form-note">Outside the branch, ${count(counts.affected, 'idea')} ${counts.affected === 1 ? 'depends' : 'depend'} on what changes: ${titles(preview.affected, counts.affected)}. ${counts.flagged ? `${count(counts.flagged, 'finding')} will be flagged for review` : 'None has findings to flag'}${counts.questionsSetAside ? `, and ${count(counts.questionsSetAside, 'question')} set aside (their answers are kept)` : ''}.</p>` : '')
-    + '<p class="form-note">The rest of the map stays as it is now. No research starts, and you can undo this from Versions.</p>'
+    + '<p class="form-note">The rest of the map stays as it is now. No research starts, and you can undo this from History.</p>'
     + `<div class="version-actions"><button type="button" class="primary" data-branch-confirm${conflicts.length ? ' disabled' : ''}>Restore this branch</button><button type="button" class="secondary" data-branch-cancel>Cancel</button></div></section>`;
 }
 
@@ -55,7 +55,7 @@ export function branchRestorePanel({ api, act, esc, mapId, version, returnLive, 
     const { preview } = open;
     returnLive();
     if (await act(null, 'restore-branch', { nodeId: preview.node.id, version: preview.version.id, previewHash: preview.hash, expectedRevision: preview.revision })) {
-      toast('Branch restored. You can undo this from Versions.'); afterRestore();
+      toast('Branch restored. You can undo this from History.'); afterRestore();
     } else reopen(preview.version.id);
   });
   return {

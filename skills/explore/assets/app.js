@@ -1,6 +1,7 @@
 import { constellationLayout, connectionPath, presentation, kindOf, workStateOf, overviewView, focusedView, detailLevel, branchComplete } from './graph.js';
 import { cssQuote } from './dialog-focus.js';
-import { growthTimeline, mapAtGrowthStep, readOnlyNote } from './history.js';
+import { mapAtGrowthStep, readOnlyNote } from './history.js';
+import { historyPanel } from './history-panel.js';
 import { railPanel } from './rail.js';
 import { agentDialog } from './agent-dialog.js';
 import { createConnectionView, connectWhenReachable, launchFragment } from './connection-view.js';
@@ -38,7 +39,7 @@ import { outlinePanel } from './outline.js';
 import { foldsPanel, foldMenuItems, hiddenLabel } from './folds.js';
 import { nextQuestionPanel } from './next-question.js';
 import { answerStates, answerStateLabels, isOpen, isBlocking, isSavedForLater, effectiveAnswerState, certaintyText, answeredSince, importanceLabel } from './questions.js';
-import { mapOverview, ideaMatches, visibleSelection, historyStepLabel, starterIdeas, openMapChange, unreadableLabel, outsideChangeNote, versionLabel, undoTarget, restoreSummary, optionsHtml, questionMenuHtml, menuFocusIndex, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml, nodeMenuHtml, nodeReference, parseNodeReference, nodeAddress, parseAddress, missingMapMessage, missingIdeaMessage, earlierExplanationHtml, gitStatusLabel, gitStatusDetail, gitCheckDelay, questionResearchHtml, connectionsHtml, linkEditorHtml, runNoteHtml, isInvestigationJob } from './workspace-view.js';
+import { mapOverview, ideaMatches, visibleSelection, starterIdeas, openMapChange, unreadableLabel, outsideChangeNote, optionsHtml, questionMenuHtml, menuFocusIndex, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml, nodeMenuHtml, nodeReference, parseNodeReference, nodeAddress, parseAddress, missingMapMessage, missingIdeaMessage, earlierExplanationHtml, gitStatusLabel, gitStatusDetail, gitCheckDelay, questionResearchHtml, connectionsHtml, linkEditorHtml, runNoteHtml, isInvestigationJob } from './workspace-view.js';
 const $ = selector => document.querySelector(selector);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const state = { map: null, visibleMap: null, maps: [], selected: null, bridge: {}, scale: 1, x: 0, y: 0, positions: {}, drafts: {}, prefilled: {}, editors: {}, refreshing: null, heldToasts: null, filter: null, historyStep: null, historySource: null, doneWhenEditing: null, assignmentPassing: null, whatIf: null, mutations: 0, outsideSeen: {}, helpSeen: readSeenHelp() };
@@ -152,7 +153,6 @@ function renderMap(fit = false, preserveView = false) {
   if (!state.map || gesture) return;
   const historic = state.historyStep !== null;
   sinceVisit.render(state.map, { historic });
-  state.timeline = growthTimeline(state.historySource || state.map);
   state.visibleMap = historic ? mapAtGrowthStep(state.historySource, state.historyStep) : state.map;
   state.selected = visibleSelection(state.visibleMap, state.selected); dialogs.mapChanged(); jot.render(); // Map tools and its dialogs follow the map.
   const topologyChanged = state.layoutMap !== state.map.id || state.layoutCount !== state.map.nodes.length;
@@ -163,7 +163,7 @@ function renderMap(fit = false, preserveView = false) {
   $('#canvas-subtitle').textContent = `${state.map.library?.archived ? 'Archived · ' : ''}${modeLabel(state.visibleMap) ? `${modeLabel(state.visibleMap)} · ` : ''}${overview.total} ${overview.total === 1 ? 'idea' : 'ideas'} · ${overview.explored} explored · ${overview.accepted} accepted${overview.running ? ` · ${overview.running} researching` : ''}${state.map.demo ? ' · Example map' : ''}`;
   showGitStatus();
   $('#workspace').classList.toggle('history-mode', historic);
-  $('#canvas').setAttribute('aria-label', historic ? 'Map growth history. Read-only. Drag the background to pan; select an idea to view today’s findings.' : 'Constellation. Drag a node to move it or the background to pan. Focus a node and use Alt plus arrow keys to move it.');
+  $('#canvas').setAttribute('aria-label', historic ? (state.versionPreview ? 'A saved version. Read-only. Drag the background to pan; select an idea to view its findings as they were.' : 'Map growth history. Read-only. Drag the background to pan; select an idea to view today’s findings.') : 'Constellation. Drag a node to move it or the background to pan. Focus a node and use Alt plus arrow keys to move it.');
   $('#canvas-instruction').textContent = historic ? 'Read-only history · pan or zoom to inspect · return to live to arrange ideas' : 'Drag nodes to arrange · Alt + arrow keys moves a focused node · / finds an idea';
   $('#focus-selected').disabled = !state.selected;
   layout();
@@ -176,8 +176,7 @@ function renderMap(fit = false, preserveView = false) {
     return `<button class="node ${kindOf(n)} ${workStateOf(n)} ${root ? 'root' : ''} ${major ? 'major' : ''} ${status.lit ? 'lit' : ''} ${n.stale ? 'stale' : ''} ${n.reviewState === 'accepted' ? 'accepted' : ''} ${n.id === state.selected ? 'selected' : ''}" data-node="${esc(n.id)}" style="left:${pos.x}px;top:${pos.y}px;--accent:${accents[state.domains[n.id] % accents.length]}" aria-label="${esc(n.title)}, ${esc(status.label)}${outcomeLabel(n)}${hidden ? `, ${hiddenLabel(hidden)}` : ''}" aria-pressed="${n.id === state.selected}"><span class="node-symbol" aria-hidden="true">${glyphs[kindOf(n)]}</span>${outcomeMarkHtml(n)}<span class="node-badge" aria-hidden="true">${n.stale ? '!' : n.status === 'awaiting-answer' ? '?' : n.reviewState === 'accepted' ? '✓' : ''}</span>${hidden ? `<span class="node-hidden" aria-hidden="true">+${hidden.total}</span>` : ''}<span class="node-tooltip">${esc(n.title)} · ${esc(status.label)}</span><span class="node-caption"><span class="caption-title">${esc(n.title)}</span><span class="caption-state">${esc(status.label)}</span></span></button>`;
   }).join('');
   renderEdges(); minimap.render();
-  renderDetail(); renderOverview(); outline.render(); renderHistory(); renderVersionsPanel();
-  if (state.versionsOpen && !state.versionChoice && state.versions?.revision !== state.map.revision) loadVersions();
+  renderDetail(); renderOverview(); outline.render(); historyView.mapChanged();
   if (focusedNode) nodeCard(focusedNode)?.focus({ preventScroll: true });
   if (!$('#node-results').hidden) searchNodes();
   connectionView();
@@ -234,7 +233,7 @@ async function openMap(id, { nodeId = null, push = true } = {}) {
   try {
     const map = await api(`/maps/${id}`); if (version !== openVersion) return;
     state.outsideSeen[id] = map.outsideChange?.at; // Only changes that arrive while the map is open are announced.
-    state.map = map; state.selected = map.nodes.some(node => node.id === nodeId) ? nodeId : map.rootId; state.branchFocus = null; state.historyStep = null; state.historySource = null; state.filter = null; state.versionPreview = null; state.versionChoice = null; state.versions = null; state.reviewing = null; state.restartPreview = null; navigation(false);
+    state.map = map; state.selected = map.nodes.some(node => node.id === nodeId) ? nodeId : map.rootId; state.branchFocus = null; state.historyStep = null; state.historySource = null; state.filter = null; state.versionPreview = null; state.versionChoice = null; state.versions = null; state.historyOpen = false; state.historyAt = null; state.reviewing = null; state.restartPreview = null; navigation(false);
     $('#find-node').value = ''; $('#node-results').hidden = true;
     writePreference('explore-map', id); showAddress({ push });
     sinceVisit.open(map); renderMap(true); renderRail(); checkGitStatus({ force: true });
@@ -251,7 +250,7 @@ function showAddress({ push = false } = {}) {
 async function openReference({ mapId, nodeId }, { push = true } = {}) {
   if (!state.maps.some(item => item.id === mapId)) { toast(missingMapMessage); showAddress(); return; }
   if (state.map?.id !== mapId) { await openMap(mapId, { nodeId, push }); if (state.map?.id !== mapId) return; }
-  if (state.historyStep !== null) returnLive();
+  if (state.historyStep !== null || state.historyOpen) historyView.close({ focus: false });
   const found = !nodeId || state.map.nodes.some(node => node.id === nodeId);
   if (!found) toast(missingIdeaMessage);
   focusNode(found ? nodeId ?? state.selected : state.map.rootId);
@@ -369,111 +368,8 @@ $('#overview-panel').addEventListener('keydown', event => {
   if (event.key === 'Escape') { const filter = state.filter; closeOverview(); filterControl(filter)?.focus(); }
 });
 
-function renderHistory() {
-  // A version preview reuses the read-only canvas but has its own panel.
-  const historic = state.historyStep !== null && !state.versionPreview;
-  $('#history-panel').hidden = !historic;
-  $('#show-history').dataset.commandLabel = state.historyStep !== null ? 'Return to live' : 'Growth history';
-  $('#show-history').setAttribute('aria-expanded', String(historic));
-  $('#show-history').disabled = !state.timeline.steps.length;
-  $('#show-brief').textContent = historic ? 'Today’s brief' : 'Map brief';
-  if (!historic) return;
-  const step = state.timeline.steps[state.historyStep], total = state.timeline.steps.length;
-  const label = historyStepLabel(step, total);
-  $('#history-slider').max = String(Math.max(0, total - 1)); $('#history-slider').value = String(state.historyStep);
-  $('#history-slider').disabled = total < 2;
-  $('#history-slider').setAttribute('aria-valuetext', label);
-  $('#history-description').textContent = label;
-  $('#history-previous').disabled = state.historyStep <= 0;
-  $('#history-next').disabled = state.historyStep >= total - 1;
-  $('#history-date').textContent = step?.at ? new Date(step.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'The date of these additions was not recorded.';
-  $('#history-note').textContent = `Shows when ideas and connections were added. Findings, status and layout are from today. Read-only.${state.timeline.incomplete ? ' Earlier maps may have incomplete dates; undated additions appear in their own step.' : ''}`;
-  $('#history-updates').hidden = state.map.revision === state.historySource.revision;
-}
-function setGrowthStep(index) {
-  if (!state.map || gesture || state.mutating) return;
-  if (!state.historySource) state.historySource = structuredClone(state.map);
-  const timeline = growthTimeline(state.historySource);
-  if (!timeline.steps.length) { state.historySource = null; return; }
-  state.historyStep = Math.min(timeline.latestStep, Math.max(0, Number(index)));
-  renderMap(false, true);
-}
-function returnLive() {
-  const fromVersion = !!state.versionPreview;
-  state.historySource = null; state.historyStep = null; state.versionPreview = null; state.versionChoice = null;
-  renderMap(false, true);
-  $(fromVersion ? '#show-versions' : '#show-history').focus({ preventScroll: true });
-}
-$('#show-history').addEventListener('click', () => { if (state.historyStep !== null) returnLive(); else setGrowthStep(state.timeline.latestStep); });
-$('#return-live').addEventListener('click', returnLive);
-$('#history-slider').addEventListener('input', event => setGrowthStep(event.target.value));
-$('#history-previous').addEventListener('click', () => setGrowthStep(state.historyStep - 1));
-$('#history-next').addEventListener('click', () => setGrowthStep(state.historyStep + 1));
-
-// Version history: one panel to undo, preview and restore. A preview shows the saved version on the
-// read-only canvas; nothing changes until the user restores.
-function renderVersionsPanel() {
-  const panel = $('#versions-panel'), open = !!state.versionsOpen && !!state.map;
-  panel.hidden = !open; $('#show-versions').setAttribute('aria-expanded', String(open));
-  if (!open) return;
-  const data = state.versions, choice = state.versionChoice;
-  const when = at => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-  const heading = `<div class="history-heading"><strong>Versions</strong><button class="secondary" data-version-close>${state.versionPreview ? 'Return to live' : 'Close'}</button></div>`;
-  if (choice) {
-    const undoing = choice.undo, also = undoing?.alsoUndone.length || 0;
-    const shown = undoing ? undoing.undoing : choice.version; // An undo names the change it undoes.
-    panel.innerHTML = `${heading}<p class="history-description" role="status">${esc(undoing ? `Undo “${versionLabel(shown)}”` : versionLabel(shown))} · ${esc(when(shown.at))}${shown.author ? ` · ${esc(shown.author)}` : ''}</p>
-      <p class="version-summary">${esc(restoreSummary(choice, { undo: !!undoing }))}${also ? ` This also undoes ${also === 1 ? 'a newer change' : `${also} newer changes`} saved after yours.` : ''}</p>
-      <div class="version-actions"><button class="primary" data-version-restore>${undoing ? 'Undo' : 'Restore this version'}</button><button class="secondary" data-version-back>Back to the list</button></div>
-      ${undoing ? '' : `<details class="version-name"><summary>${choice.version.name ? 'Rename this version' : 'Name this version'}</summary><form data-version-name><label class="visually-hidden" for="version-name">Version name</label><input id="version-name" name="name" maxlength="120" required value="${esc(choice.version.name || '')}" placeholder="For example: Before the workshop"><button class="secondary">Save name</button>${choice.version.name ? '<button type="button" class="text-button" data-version-unname>Remove name</button>' : ''}</form></details>`}`;
-    return;
-  }
-  if (!data) { panel.innerHTML = `${heading}<p class="history-description">Loading versions…</p>`; return; }
-  const undo = undoTarget(data.versions, state.contributor);
-  panel.innerHTML = `${heading}${undo ? `<button class="secondary version-undo" data-version-undo>Undo last change: ${esc(versionLabel(undo.undoing))}</button>` : ''}
-    ${data.versions.length ? `<ul class="version-list">${data.versions.map(version => `<li><button data-version="${esc(version.id)}"><strong>${esc(versionLabel(version))}</strong><small>${esc([version.author, when(version.at)].filter(Boolean).join(' · '))}${version.name ? ' · named' : ''}</small></button></li>`).join('')}</ul>` : '<p class="history-description">No versions yet. Each change you save is kept here.</p>'}
-    ${data.failed ? '<p class="version-note">Versions could not be loaded. Close and open the panel to try again.</p>' : ''}${data.earlierMissing ? '<p class="version-note">Earlier versions were not recorded or were tidied away. Committed ones remain in Git history.</p>' : ''}`;
-}
-async function loadVersions() {
-  if (!state.map || state.versionsLoading) return;
-  const mapId = state.map.id, revision = state.map.revision;
-  state.versionsLoading = true;
-  try { const data = await api(`/maps/${mapId}/versions`); if (state.map?.id === mapId) { state.versions = { ...data, revision }; renderVersionsPanel(); } }
-  catch (error) { toast(error.message); if (state.map?.id === mapId) { state.versions = { versions: [], earlierMissing: false, revision, failed: true }; renderVersionsPanel(); } }
-  finally { state.versionsLoading = false; }
-}
-async function previewVersion(id, undo = null) {
-  const mapId = state.map?.id; if (!mapId || gesture || state.mutating) return;
-  try {
-    const preview = await api(`/maps/${mapId}/versions/${encodeURIComponent(id)}`);
-    if (state.map?.id !== mapId) return;
-    if (preview.damaged) throw new Error('This map can no longer be opened. Recover a version from Maps instead.');
-    state.versionChoice = { ...preview, undo }; state.versionPreview = preview;
-    state.historySource = preview.map; state.historyStep = Math.max(0, growthTimeline(preview.map).latestStep);
-    renderMap(false, true);
-  } catch (error) { toast(error.message); }
-}
-async function restoreChosen() {
-  const choice = state.versionChoice; if (!choice) return;
-  returnLive();
-  if (await act(null, 'restore-version', { version: choice.version.id, expectedRevision: choice.revision, ...(choice.undo ? { undo: true } : {}) })) toast(choice.undo ? 'Undone. Versions keeps the change you undid.' : 'Restored. You can undo this from Versions.');
-  state.versions = null; loadVersions();
-}
-$('#show-versions').addEventListener('click', () => {
-  state.versionsOpen = !state.versionsOpen;
-  if (!state.versionsOpen && state.versionPreview) returnLive();
-  state.versionChoice = null; renderVersionsPanel();
-  if (state.versionsOpen) loadVersions();
-});
-$('#versions-panel').addEventListener('click', event => {
-  const button = event.target.closest('button'); if (!button) return;
-  if (button.dataset.version) previewVersion(button.dataset.version);
-  else if ('versionUndo' in button.dataset) { const undo = undoTarget(state.versions?.versions || [], state.contributor); if (undo) previewVersion(undo.target.id, undo); }
-  else if ('versionRestore' in button.dataset) restoreChosen();
-  else if ('versionBack' in button.dataset) { returnLive(); renderVersionsPanel(); }
-  else if ('versionClose' in button.dataset) { state.versionsOpen = false; returnLive(); }
-  else if ('versionUnname' in button.dataset) nameChosen(null);
-});
+// History (#361): one panel over the saved versions, with the growth steps from before the first one; see history-panel.js.
+const historyView = historyPanel({ $, state, api, act, esc, toast, redraw: () => renderMap(false, true), busy: () => Boolean(gesture || state.mutating) });
 // Loads the restart preview, or its next page of ideas to delete. If the branch changed meanwhile, the
 // preview starts again from the first page so it always matches what would be deleted.
 async function loadRestartPreview({ nodeId, questionId }, offset = 0) {
@@ -530,17 +426,6 @@ $('#detail').addEventListener('change', event => {
   const select = event.target.closest('[data-certainty]');
   if (select) act(select.dataset.nodeId, 'set-answer-state', { questionId: select.dataset.certainty, answerState: select.value });
 });
-$('#versions-panel').addEventListener('submit', event => { event.preventDefault(); nameChosen(new FormData(event.target).get('name')); });
-async function nameChosen(name) {
-  const choice = state.versionChoice; if (!choice) return;
-  const mapId = state.map.id;
-  try {
-    await api(`/maps/${mapId}/action`, { type: name === null ? 'unname-version' : 'name-version', version: choice.version.id, ...(name === null ? {} : { name }), expectedRevision: state.map.revision, expectedFingerprint: state.map.fingerprint ?? undefined });
-    toast(name === null ? 'Name removed.' : 'Version named. Named versions are always kept.');
-    choice.version = { ...choice.version, name: name === null ? undefined : String(name).trim() };
-    state.versions = null; renderVersionsPanel(); loadVersions();
-  } catch (error) { toast(error.message); }
-}
 
 function download(text, type, name) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -708,8 +593,8 @@ function showCreate() {
   $('#create-dialog').showModal(); $('#idea').focus();
 }
 function showWelcome() {
-  openVersion++; state.map = null; state.visibleMap = null; state.selected = null; state.historyStep = null; state.historySource = null; state.filter = null; state.versionPreview = null; state.versionChoice = null; state.versions = null; state.versionsOpen = false; state.reviewing = null; state.restartPreview = null; removePreference('explore-map'); navigation(false);
-  $('#welcome').classList.remove('hidden'); $('#workspace').classList.add('hidden'); $('#map-title').textContent = 'A place to think'; renderRail(); tools.render();
+  openVersion++; state.map = null; state.visibleMap = null; state.selected = null; state.historyStep = null; state.historySource = null; state.filter = null; state.versionPreview = null; state.versionChoice = null; state.versions = null; state.historyOpen = false; state.historyAt = null; state.reviewing = null; state.restartPreview = null; removePreference('explore-map'); navigation(false);
+  $('#welcome').classList.remove('hidden'); $('#workspace').classList.add('hidden'); $('#map-title').textContent = 'A place to think'; renderRail(); tools.render(); historyView.render();
 }
 $('.brand').addEventListener('click', event => { event.preventDefault(); showWelcome(); location.hash = ''; });
 $('#create-guidance-fields').innerHTML = goalFieldsHtml({ esc, prefix: 'create' });
@@ -751,8 +636,8 @@ const projectBrief = dialogs.register(projectBriefDialog({ map: () => state.visi
 const showBrief = briefDialog({ api, map: () => state.map, download }); $('#show-brief').addEventListener('click', () => showBrief());
 importDialog({ api, esc, toast, refresh, openMap });
 // Restore one branch (E2) from a previewed version's inspector.
-const branchRestore = branchRestorePanel({ api, act, esc, mapId: () => state.map?.id, version: () => state.versionPreview?.version, returnLive, reopen: id => previewVersion(id), toast, rerender: () => renderDetail(true),
-  afterRestore: () => { state.versions = null; loadVersions(); } });
+const branchRestore = branchRestorePanel({ api, act, esc, mapId: () => state.map?.id, version: () => state.versionPreview?.version, returnLive: () => historyView.close({ focus: false }), reopen: id => historyView.reopen(id), toast, rerender: () => renderDetail(true),
+  afterRestore: () => { state.versions = null; } });
 // The rail (I1): Pin and Archive act on any map through the action queue; the open map uses its own revision.
 const rail = railPanel({ esc, maps: () => state.maps, currentId: () => state.map?.id, unreadableLabel, api, openReference, recover: recoverDialog({ api, esc, openMap: id => openMap(id), refresh: () => refresh(), resolveConflict: target => merge().then(dialog => dialog.open({ mapId: target.id, title: target.title }), error => toast(`This tool could not be loaded: ${error.message}`)) }),
   // The open map goes through the action queue, except while growth history shows (act() refuses then);
