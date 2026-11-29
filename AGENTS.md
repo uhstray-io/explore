@@ -39,7 +39,7 @@ Do not use the owner's `ideas/` for tests. `.explore/` contains runtime credenti
 
 ## Planned work
 
-Work comes from open GitHub issues on `uhstray-io/explore`; an issue's own text is the spec. When an issue's text and an owner decision disagree, the decision in `docs/roadmap.md` (§ Decisions) wins. An owner decision goes in that table; an implementation choice goes in the pull request body (with reasons and verification, not hidden reasoning) and, where it binds future work, in the code comment or reference file it governs. `CONTEXT.md` defines the words the UI and docs use. `docs/history/` holds dated records that are not current guidance. A copied skill package or simulated worker test does not prove live host compatibility; the README's "Host support" table records what has been tested, so update it instead of restating the claim.
+Work comes from open GitHub issues on `uhstray-io/explore`; an issue's own text is the spec. When an issue's text and an owner decision disagree, the decision in `docs/roadmap.md` (§ Decisions) wins. An owner decision goes in that table; an implementation choice goes in the pull request body (with reasons and verification, not hidden reasoning) and, where it binds future work, in the code comment or reference file it governs. [`CONTEXT.md`](CONTEXT.md) defines the words the UI and docs use, and what each is called in the code and `map.json`. `docs/history/` holds dated records that are not current guidance. A copied skill package or simulated worker test does not prove live host compatibility; the README's "Host support" table records what has been tested, so update it instead of restating the claim.
 
 Commit owner map edits under `ideas/` separately from implementation work.
 

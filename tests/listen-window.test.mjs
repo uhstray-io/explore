@@ -158,6 +158,16 @@ test('a new agent session after a closed window starts a fresh window, even unde
   assert.deepEqual(listeners.listen(next, 2, 725_000), { windowMinutes: 2, idleSeconds: 0, keepListening: true });
 });
 
+test('listeners silent for hours are forgotten at the next poll, without a status read, unless still polling (#151)', () => {
+  const listeners = createListeners(), hours = 3 * 60 * 60 * 1000;
+  const old = listeners.seen(null, 'gone', 2, 0);
+  const held = listeners.seen(null, 'held', 2, 0); listeners.polling(held);
+  listeners.seen(null, 'new', 2, hours); // Only a poll, no status().
+  const fresh = listeners.seen(null, 'gone', 2, hours);
+  assert.notEqual(fresh, old, 'the old record was dropped, so the same name starts a new one');
+  assert.deepEqual(listeners.status(hours).scopes.map(scope => scope.worker).sort(), ['gone', 'held', 'new']);
+});
+
 test('a registry cannot replace the built-in listening setting', () => {
   assert.throws(() => createRegistry({ settings: { listenMinutes: { default: 5, validate: value => value } } }), /built in/);
 });
@@ -167,8 +177,8 @@ test('an agent polling for 25 seconds with 16-second turns is told to finish aft
   let start = 0, keepListening = true, replies = 0;
   while (keepListening && replies < 20) {
     const record = listeners.seen(null, 'codex', 2, start);
-    for (let t = start; t <= start + 25_000; t += 500) listeners.waiting(record, t); // The 25-second wait.
     const reply = start + 25_000;
+    listeners.polling(record)(reply); // The 25-second wait.
     ({ keepListening } = listeners.listen(record, 2, reply));
     replies++;
     assert.equal(listeners.status(reply + 16_000).listening, true, 'the browser still sees the agent between polls');

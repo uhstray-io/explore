@@ -1,4 +1,5 @@
 import { escapeHtml as esc } from './html.js';
+import { clip } from './text.js';
 // Jot a direction (#371): a field in the canvas heading, also in the command palette, that adds an inactive direction
 // at once, under the selected idea or else the starting idea. Change opens Find an idea, and choosing an idea there
 // moves it. An old map's open thoughts, from the inbox it replaced (K8), are listed with Add as direction. Nothing
@@ -19,7 +20,7 @@ export const openThoughts = map => (Array.isArray(map.inbox) ? map.inbox.filter(
 // A thought's title as a direction: its first line with text, spaces collapsed, shortened to fit.
 export function thoughtTitle(text) {
   const line = String(text).split('\n').map(part => part.replace(/\s+/g, ' ').trim()).find(Boolean) ?? 'An earlier thought';
-  return line.length > titleMax ? `${line.slice(0, titleMax - 1)}…` : line;
+  return clip(line, titleMax);
 }
 // Where a jotted direction goes: the selected idea, or else the starting idea.
 export const jotParent = (map, selected) => map.nodes.find(node => node.id === selected) ?? map.nodes.find(node => node.id === map.rootId) ?? null;

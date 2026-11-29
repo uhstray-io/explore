@@ -2,9 +2,9 @@
 // prompt, task list or architecture decision record for whoever implements the work. The user edits and accepts it,
 // then copies or downloads it with a footer Explore adds. Nothing is executed, sent or created anywhere: Explore writes
 // nothing into the project outside ideas/ and .explore/. Shared by the Store and the app.
-import { downloadName } from './text.js';
+import { clipLine, downloadName } from './text.js';
 import { certaintyText } from './questions.js';
-import { draftsOf, draftStatusHtml, draftReviewHtml, draftAskHtml, readsWords, localDay, oneLineText, recordIds } from './record-drafts.js';
+import { draftsOf, draftStatusHtml, draftReviewHtml, draftAskHtml, readsWords, localDay, recordIds } from './record-drafts.js';
 import { escapeHtml as esc } from './html.js';
 
 export const HANDOFF = 'handoff';
@@ -18,7 +18,7 @@ export const handoffsOf = map => draftsOf(map, HANDOFF);
 // A record as the user knows it, on one line: the question it answers, or the idea whose findings it is.
 function recordLabel(map, record) {
   const node = map.nodes.find(n => n.id === record.nodeId), question = record.questionId ? node?.questions.find(q => q.id === record.questionId) : null;
-  return record.questionId ? `${oneLineText(node?.title ?? 'A removed idea', 120)} · ${oneLineText(question?.text ?? 'A removed question', 200)}` : `${oneLineText(node?.title ?? 'A removed idea', 120)} (findings)`;
+  return record.questionId ? `${clipLine(node?.title ?? 'A removed idea', 120)} · ${clipLine(question?.text ?? 'A removed question', 200)}` : `${clipLine(node?.title ?? 'A removed idea', 120)} (findings)`;
 }
 const reviewWords = { accepted: 'accepted', cleared: 'no longer relied on' };
 // How settled a record is: an answer's certainty, or a finding's review state, flagged when it needs review.
@@ -74,10 +74,10 @@ export function earlierRecordsHtml(map) {
   const text = value => (typeof value === 'string' || typeof value === 'number' ? String(value) : '');
   const drafts = (map.proposals ?? []).filter(proposal => proposal?.type === ADR_DRAFT).flatMap(proposal => (Array.isArray(proposal.items) ? proposal.items : [])).filter(item => item && typeof item === 'object').map(item => {
     const state = item.file && typeof item.file === 'object' ? `saved to ${text(item.file.path)}` : item.review === 'accepted' ? 'accepted' : item.review === 'dismissed' ? 'dismissed' : 'not reviewed';
-    return `<li class="adr-item"><p class="adr-title"><strong>${esc(oneLineText(text(item.title) || 'Untitled', 120))}</strong> <span class="form-note">${esc(state)}</span></p>`
+    return `<li class="adr-item"><p class="adr-title"><strong>${esc(clipLine(text(item.title) || 'Untitled', 120))}</strong> <span class="form-note">${esc(state)}</span></p>`
       + `<details><summary>The record</summary><pre class="adr-file" tabindex="0">${esc(text(item.text))}</pre></details></li>`;
   });
-  const records = (Array.isArray(map.adrs) ? map.adrs : []).filter(record => record && typeof record === 'object').map(record => `<li class="adr-item"><p class="adr-title"><strong>${esc(text(record.number).padStart(4, '0'))} ${esc(oneLineText(text(record.title), 120))}</strong> <span class="form-note">${esc(text(record.status))}, ${esc(text(record.path))}</span></p></li>`);
+  const records = (Array.isArray(map.adrs) ? map.adrs : []).filter(record => record && typeof record === 'object').map(record => `<li class="adr-item"><p class="adr-title"><strong>${esc(text(record.number).padStart(4, '0'))} ${esc(clipLine(text(record.title), 120))}</strong> <span class="form-note">${esc(text(record.status))}, ${esc(text(record.path))}</span></p></li>`);
   if (!drafts.length && !records.length) return '';
   return `<h3 class="section-label">Earlier decision records</h3><p class="form-note">Drafted or saved by an earlier version of Explore, shown as they were kept. A new one is a handoff written as an Architecture decision record.</p><ul class="adr-items">${[...drafts, ...records].join('')}</ul>`;
 }

@@ -17,7 +17,8 @@ export function answerChoices(map, { findings = false } = {}) {
 export function answerChooserHtml(map, { prefix, chosen = [], findings = false } = {}) {
   const isChosen = (nodeId, questionId) => chosen.some(record => record.nodeId === nodeId && (record.questionId ?? null) === (questionId ?? null));
   const box = (nodeId, questionId, label) => `<label class="tools-choice"><input type="checkbox" data-${prefix}-node="${esc(nodeId)}"${questionId ? ` data-${prefix}-question="${esc(questionId)}"` : ''}${isChosen(nodeId, questionId) ? ' checked' : ''}> ${esc(label)}</label>`;
-  return answerChoices(map, { findings }).map(group => `<fieldset class="tools-group"><legend>${esc(group.title)}</legend>${group.findings ? box(group.nodeId, null, 'Its findings') : ''}${group.answers.map(answer => box(group.nodeId, answer.questionId, answer.question)).join('')}</fieldset>`).join('');
+  return answerChoices(map, { findings }).map(group => `<fieldset class="tools-group"><legend>${esc(group.title)}</legend>${group.findings ? box(group.nodeId, null, 'Its findings') : ''}${
+    group.answers.map(answer => box(group.nodeId, answer.questionId, answer.question)).join('')}</fieldset>`).join('');
 }
 // What a review point cites, as a label: its idea, then the question.
 export function answerRefLabel(map, ref) {
@@ -30,7 +31,8 @@ export function answerRefLabel(map, ref) {
 export function reviewItemHtml(map, item, { proposalId, words, live = true, extra = '', kept = '' } = {}) {
   const refs = item.refs.map(ref => `<button type="button" class="text-button" data-select="${esc(ref.nodeId)}">${esc(answerRefLabel(map, ref))}</button>`).join('');
   const decision = !live ? '' : item.review === 'unreviewed'
-    ? `<div class="review-actions"><button type="button" class="secondary" data-review-item="${esc(item.id)}" data-proposal="${esc(proposalId)}" data-decision="accepted">Keep</button><button type="button" class="text-button" data-review-item="${esc(item.id)}" data-proposal="${esc(proposalId)}" data-decision="dismissed">Dismiss</button></div>`
+    ? `<div class="review-actions"><button type="button" class="secondary" data-review-item="${esc(item.id)}" data-proposal="${esc(proposalId)}" data-decision="accepted">Keep</button>`
+      + `<button type="button" class="text-button" data-review-item="${esc(item.id)}" data-proposal="${esc(proposalId)}" data-decision="dismissed">Dismiss</button></div>`
     : `<p class="review-decision">${item.review === 'accepted' ? `Kept.${kept ? ` ${kept}` : ''}` : 'Dismissed.'}</p>`;
   return `<article class="review-item"><strong>${esc(words[item.category] || item.category)}</strong><p>${esc(item.explanation)}</p><p><strong>What would settle it:</strong> ${esc(item.resolution)}</p><div class="review-refs">${refs}</div>${extra}${decision}</article>`;
 }

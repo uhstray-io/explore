@@ -1,4 +1,5 @@
 import { escapeHtml as esc } from './html.js';
+import { clip } from './text.js';
 // The map's goal (A1): a mode, an objective and what done looks like. All three are optional, and a map without
 // them works as before. The agent receives them with every job as `goal` and applies a change to new work only.
 // Shared by the Store, the brief, the CLI and the app.
@@ -12,7 +13,6 @@ export const modes = {
 export const goalFields = ['mode', 'objective', 'successCriteria'];
 export const goalMax = 2000;
 export const modeLine = mode => `${modes[mode].label} — ${modes[mode].focus}`;
-const clip = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : text);
 
 // The map's goal with only the parts that are set, or null. A mode from a newer Explore is left out, and text from a
 // pulled or imported map is clipped to `max`, so views stay bounded.

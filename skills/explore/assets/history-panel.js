@@ -2,6 +2,7 @@ import { growthTimeline, historySteps } from './history.js';
 import { versionLabel, undoTarget, restoreSummary } from './versions-view.js';
 import { writeHtml } from './dialogs.js';
 import { escapeHtml as esc } from './html.js';
+import { plural as count } from './text.js';
 
 // The History panel (#361): one slider over the map's past, oldest first. Its steps are the saved versions, each
 // previewed read-only exactly as it was saved, and before them, for a map whose growth starts before its first version
@@ -9,7 +10,6 @@ import { escapeHtml as esc } from './html.js';
 // and layout. A version step offers Restore and a name; Undo and branch restore work as before. Browsing never writes
 // and never queues work: only Restore, Undo and naming a version change anything.
 export const additionsOnly = 'Additions only — findings and layout are from today';
-const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 // What one step is called on the slider: a growth step says it shows additions only; a version names its change.
 export function historyStepWords(step) {

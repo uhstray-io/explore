@@ -1,5 +1,6 @@
 import { changeLinks, changeWalk, treeOrder } from './graph.js';
 import { escapeHtml as esc } from './html.js';
+import { plural as count } from './text.js';
 
 // Impact level and critical paths (D4): how much of the map rests on each idea. A change to an idea reaches its
 // `contains` branch and, transitively, the ideas linked as depending on what it reached: the walk along which the Store
@@ -7,7 +8,6 @@ import { escapeHtml as esc } from './html.js';
 // map only: growth history shows today's content, and a saved version is read-only, so nothing there can be settled.
 export const impactBands = { high: { affected: 20, throughDependencies: 5 }, medium: { affected: 5, throughDependencies: 1 } };
 const bandWords = { high: 'High impact', medium: 'Medium impact', low: 'Low impact' };
-const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const bandOf = (affected, through) => (affected >= impactBands.high.affected || through >= impactBands.high.throughDependencies ? 'high'
   : affected >= impactBands.medium.affected || through >= impactBands.medium.throughDependencies ? 'medium' : 'low');
 // Untouched suggestions cost little to redo, so they never raise the band; an ID missing from the map is no idea.

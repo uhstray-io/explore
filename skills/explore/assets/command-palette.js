@@ -1,6 +1,7 @@
 import { commandResults } from './idea-search.js';
 import { cssQuote } from './dialog-focus.js';
 import { escapeHtml as esc } from './html.js';
+import { clipLine as clip } from './text.js';
 
 // The command palette (Z8): everything the user can do now, and the ideas on the map, in one searchable list.
 //
@@ -26,7 +27,6 @@ export function reachable(element, $) {
   return element.hasAttribute('data-command-anywhere') ? !element.closest('[hidden]') : visible(element);
 }
 
-const clip = (text, length) => { const flat = String(text ?? '').replace(/\s+/g, ' ').trim(); return flat.length > length ? `${flat.slice(0, length - 1)}…` : flat; };
 // What a control acts on: the question or idea it names, or the idea the inspector shows (#detail carries it).
 const scope = element => ({ nodeId: element.closest('[data-node-id]')?.dataset.nodeId || null, questionId: element.dataset.questionId ?? null });
 // The command's own name: its label, aria-label or text. Changing text (a count, a draft, a status) carries a label.

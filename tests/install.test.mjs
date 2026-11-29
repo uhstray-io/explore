@@ -173,6 +173,120 @@ test('an installed copy carries the LICENSE and none of the prototype study file
   assert.deepEqual(names.filter(name => path.basename(name).startsWith('prototype')), []);
 });
 
+// #174: only package files are copied; --dry-run, --status and --uninstall.
+test('an install copies only package files, and a stray file in the source stays behind', async () => {
+  const { dir, project } = await sandbox();
+  const source = await packageAt(dir, '0.2.0');
+  await writeFile(path.join(source, 'assets', 'scratch.js'), '// left by an editor\n');
+  await writeFile(path.join(source, 'notes.txt'), 'not part of the skill\n');
+  assert.equal((await install(source, project)).code, 0);
+  const names = (await readdir(installed(project), { recursive: true })).map(name => name.split(path.sep).join('/'));
+  assert.ok(!names.includes('assets/scratch.js') && !names.includes('notes.txt'));
+  const { packageFiles, strayFiles } = await import(pathToFileURL(path.join(source, 'scripts/package-files.mjs')).href);
+  for (const file of packageFiles(source)) assert.ok(names.includes(file), file);
+  assert.deepEqual(await strayFiles(source), ['assets/scratch.js', 'notes.txt'], 'the repository check names them');
+  assert.deepEqual(await strayFiles(skill), [], 'the repository has none');
+});
+
+test('--dry-run lists what an install or update would add, replace and remove, and writes nothing', async () => {
+  const { dir, project } = await sandbox();
+  const old = await packageAt(dir, '0.1.0'), next = await packageAt(dir, '0.2.0');
+  const fresh = await install(old, project, '--dry-run', '--json');
+  assert.equal(fresh.code, 0, fresh.stderr);
+  const planned = JSON.parse(fresh.stdout);
+  assert.equal(planned.action, 'would-install'); assert.ok(planned.add.includes('SKILL.md') && planned.add.includes('scripts/install.mjs'));
+  await assert.rejects(readdir(path.join(project, '.agents')), 'nothing was installed');
+  await assert.rejects(readdir(path.join(project, '.explore')), 'no runtime folder either');
+  await install(old, project);
+  await writeFile(path.join(installed(project), 'scripts', 'retired.mjs'), '// only in the old copy\n');
+  const before = await tree(project);
+  const refused = await install(next, project, '--dry-run');
+  assert.equal(refused.code, 1, 'an update still needs --update'); assert.match(refused.stderr, /--update/);
+  const update = await install(next, project, '--update', '--dry-run');
+  assert.equal(update.code, 0, update.stderr);
+  assert.match(update.stdout, /Would update Explore for codex from 0\.1\.0 to 0\.2\.0/); assert.match(update.stdout, /Replace \(1\): version\.json/);
+  assert.match(update.stdout, /Remove \(kept in the backup\) \(1\): scripts\/retired\.mjs/); assert.match(update.stdout, /Nothing was changed/);
+  assert.deepEqual(await tree(project), before);
+  assert.equal((await install(old, project, '--status', '--dry-run')).code, 1, 'one mode at a time');
+});
+
+test('--status reports each host against this package, and --uninstall backs the copy up and removes the Stop hook', async () => {
+  const { dir, project } = await sandbox();
+  const old = await packageAt(dir, '0.1.0'), next = await packageAt(dir, '0.2.0');
+  const run = async (source, ...flags) => {
+    try { const { stdout } = await exec(process.execPath, [path.join(source, 'scripts/install.mjs'), ...flags]); return { code: 0, stdout }; }
+    catch (error) { return { code: error.code, stdout: error.stdout, stderr: error.stderr }; }
+  };
+  await install(old, project);
+  await mkdir(path.join(project, '.claude'));
+  await writeFile(path.join(project, '.claude', 'settings.json'), JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo mine' }] }] } }));
+  assert.equal((await run(next, '--host', 'claude', '--project', project, '--stop-hook')).code, 0);
+  const status = JSON.parse((await run(next, '--status', '--project', project, '--json')).stdout);
+  assert.equal(status.version, '0.2.0');
+  assert.deepEqual(status.installs.map(({ host, installed: here, version, upToDate }) => ({ host, here, version, upToDate })), [
+    { host: 'codex', here: true, version: '0.1.0', upToDate: false },
+    { host: 'claude', here: true, version: '0.2.0', upToDate: true },
+    { host: 'copilot', here: false, version: undefined, upToDate: undefined },
+  ]);
+  assert.match((await run(next, '--status', '--project', project)).stdout, /codex: Explore 0\.1\.0 at .*not the same as this package/);
+
+  await mkdir(path.join(project, '.explore'), { recursive: true });
+  await writeFile(path.join(project, '.explore', 'server.lock'), JSON.stringify({ pid: process.pid }));
+  const busy = await run(next, '--uninstall', '--host', 'claude', '--project', project);
+  assert.equal(busy.code, 1); assert.match(busy.stderr, /Stop the Explore server/);
+  await rm(path.join(project, '.explore', 'server.lock'));
+  const kept = await tree(path.join(project, '.claude', 'skills', 'explore'));
+  // A hook that runs another copy (a user-level one that stays installed) is not this uninstall's to remove.
+  const settingsFile = path.join(project, '.claude', 'settings.json'), settings = JSON.parse(await readFile(settingsFile, 'utf8'));
+  const elsewhere = { hooks: [{ type: 'command', command: 'node "/home/me/.claude/skills/explore/scripts/stop-hook.mjs"' }] };
+  settings.hooks.Stop.push(elsewhere); await writeFile(settingsFile, JSON.stringify(settings));
+  const removed = await run(next, '--uninstall', '--host', 'claude', '--project', project);
+  assert.equal(removed.code, 0, removed.stderr); assert.match(removed.stdout, /Removed Explore 0\.2\.0 .*kept at/); assert.match(removed.stdout, /Removed the Explore Stop hook/);
+  assert.deepEqual(await readdir(path.join(project, '.claude', 'skills')), []);
+  const [backup] = await readdir(path.join(project, '.explore', 'skill-backups'));
+  assert.deepEqual(await tree(path.join(project, '.explore', 'skill-backups', backup)), kept, 'the backup is the whole copy');
+  assert.deepEqual(JSON.parse(await readFile(settingsFile, 'utf8')), { hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo mine' }] }, elsewhere] } }, 'other hooks are kept');
+  const again = await run(next, '--uninstall', '--host', 'claude', '--project', project);
+  assert.equal(again.code, 1); assert.match(again.stderr, /not installed/);
+  // Settings it cannot read are reported in words that fit a removal.
+  await writeFile(settingsFile, '{ "hooks": ');
+  const { planStopHook } = await import(pathToFileURL(path.join(next, 'scripts/install.mjs')).href);
+  await assert.rejects(planStopHook(project, { remove: true }), /could not be read as JSON, so the Stop hook was not changed/);
+});
+
+test('--uninstall --target leaves a different skill called explore where it is', async () => {
+  const { dir } = await sandbox();
+  const skills = path.join(dir, 'home', 'skills'), other = path.join(skills, 'explore');
+  await mkdir(other, { recursive: true });
+  await writeFile(path.join(other, 'SKILL.md'), '---\nname: explore-the-web\ndescription: Someone else\'s skill.\n---\n');
+  const { uninstall } = await import(pathToFileURL(path.join(skill, 'scripts/install.mjs')).href);
+  await assert.rejects(uninstall({ target: skills }), /is not an Explore skill/);
+  assert.deepEqual(await readdir(other), ['SKILL.md'], 'nothing was moved');
+  await assert.rejects(readdir(path.join(dir, 'home', '.explore-install')), 'no backup folder either');
+});
+
+// A listed file in the source that is a link, or sits in a linked folder, is refused rather than read through.
+test('an install refuses a package file that is a link and copies nothing', async t => {
+  const { dir, project } = await sandbox();
+  const source = await packageAt(dir, '0.2.0');
+  const outside = path.join(dir, 'outside'); await mkdir(outside); await writeFile(path.join(outside, 'LICENSE'), 'not ours\n');
+  await rm(path.join(source, 'LICENSE'));
+  try { await symlink(path.join(outside, 'LICENSE'), path.join(source, 'LICENSE'), 'file'); } catch (error) { t.skip(`file links cannot be made here (${error.code})`); return; }
+  const result = await install(source, project);
+  assert.equal(result.code, 1); assert.match(result.stderr, /LICENSE is a link or not a plain file, so nothing was changed/);
+  await assert.rejects(readdir(path.join(project, '.agents')), 'nothing was installed');
+});
+
+test('an install refuses package files in a linked folder', async t => {
+  const { dir, project } = await sandbox();
+  const source = await packageAt(dir, '0.2.0'), moved = path.join(dir, 'moved-assets');
+  await rename(path.join(source, 'assets'), moved);
+  try { await symlink(moved, path.join(source, 'assets'), 'junction'); } catch (error) { t.skip(`links cannot be made here (${error.code})`); return; }
+  const result = await install(source, project);
+  assert.equal(result.code, 1); assert.match(result.stderr, /assets\/.* is a link or not a plain file/);
+  await assert.rejects(readdir(path.join(project, '.agents')), 'nothing was installed');
+});
+
 // #147: the destination is compared with the source as the file system names them, and an installed copy's links
 // are never followed when deciding whether it is up to date.
 test('a destination inside the source through a link or other letter case is refused; a link in an installed copy is not followed', async t => {
