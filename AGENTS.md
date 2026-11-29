@@ -22,7 +22,6 @@ This repository contains a portable agent skill plus its dependency-free local w
 - `references/` holds conditional agent guidance; keep `SKILL.md` concise.
 - `tests/` uses Node's built-in test runner. Run `node scripts/test.mjs`, `node scripts/check.mjs`, and `node scripts/verify-prototypes.mjs` from the repository root. HTTP tests need local loopback connections.
 - `.github/workflows/checks.yml` (the `Checks` workflow) runs those three and `validate.mjs --strict` on the committed maps, on Linux and Windows with Node 20, 22, 24 and 26, for every pull request and every push to `main`. It reads `ideas/` and fails if anything changed there.
-- To try the app, use `npm start` (an isolated demo). `npm run start:maps` opens the owner's real maps and rewrites their views.
 - `node scripts/review-demo.mjs --serve` creates an isolated illustrative map under `.test-output/` and serves it on a free port.
 - `node scripts/benchmark.mjs` prepares, collects and compares guidance benchmark runs in isolated workspaces under `.test-output/`. It is optional: run it before and after a change to `SKILL.md` or `references/` that alters agent behaviour (see `docs/exploration-benchmark.md`). For any other guidance change, record in the pull request which job you ran live and its result.
 

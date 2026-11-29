@@ -31,21 +31,9 @@ Focused progress navigation, map and branch briefs, a read-only growth timeline,
 
 Requires Node.js 20 or later. No package installation or API key is needed for the local application.
 
-To try the app from a clone of this repository, start an isolated demo. It works in a temporary folder under `.test-output/` and leaves your saved ideas alone:
-
 ```sh
-npm start
+node skills/explore/scripts/server.mjs
 ```
-
-(`npm start` runs `node scripts/review-demo.mjs --serve`.) To run Explore on your own project, start the server on that project's workspace; it opens and rewrites the maps in that project's `ideas/`:
-
-```sh
-node skills/explore/scripts/server.mjs --workspace /path/to/your/project
-```
-
-In this repository, `npm run start:maps` does the same for the maps committed here: it opens them and regenerates their Markdown views.
-
-The demo picks a free port and prints its own link. For the real server:
 
 Open the launch link printed by the server, such as `http://127.0.0.1:4317/#k=…`. It works once, within 10 minutes: the page trades it for its own access and removes it from the address bar, and reloading that tab keeps working. For a new link, run `node skills/explore/scripts/cli.mjs status --workspace <repo>`; it gives one only while no browser tab is connected. If the server stops, a banner says how to start it again, and an open tab reconnects by itself once it runs on the same port. Use **Maps** to create an exploration or open a saved session. Select a constellation node to read it; choose **Explore this branch** to queue research. Drag individual nodes to move them, drag the background to pan, and use the zoom controls to navigate. Positions save to the map and survive restarts. Focus a node and use **Alt + arrow keys** for keyboard movement. The **Dark mode** toggle switches between light and dark themes and remembers your preference.
 
