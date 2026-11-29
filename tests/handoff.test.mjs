@@ -14,7 +14,6 @@ import { testRoot } from './helpers/temp.mjs';
 import { fakeDom, clickOn } from './helpers/fake-dom.mjs';
 
 // Implementation handoff (F4, #26). Illustrative fixtures only, never ideas/.
-const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 
 // A server on a temporary workspace, with a map that has saved answers and an explored idea.
 async function setup() {
@@ -123,7 +122,7 @@ test('the copied or downloaded file is the accepted text and Explore\'s footer, 
     assert.equal(shown.stale, true); assert.deepEqual(shown.changed.map(record => record.questionId), [questions[0].id], 'the server names the changed source');
     assert.match(handoffFooter(view, shown, accepted), /Changed since it was written: Field notebook · Who edits notes\?\. Check it before relying on this\.$/, 'one source, so it');
     assert.match(handoffFooter(view, shown, accepted), /Who edits notes\? \[answer, Assumption\]/);
-    assert.match(handoffDialogHtml({ map: view, esc, listening: false, live: true }), /Changed since it was written: Field notebook · Who edits notes\?\./, 'and the dialog names it too');
+    assert.match(handoffDialogHtml({ map: view, listening: false, live: true }), /Changed since it was written: Field notebook · Who edits notes\?\./, 'and the dialog names it too');
     assert.equal(handoffFilename('Offline notes: a plan'), 'Offline notes- a plan-handoff.md');
   } finally { await app.close(); }
 });
@@ -137,27 +136,27 @@ const fixture = () => {
 
 test('the dialog keeps Copy and Download disabled until the handoff is accepted, and is read-only in history', () => {
   const map = fixture();
-  let html = handoffDialogHtml({ map, esc, listening: false, live: true });
+  let html = handoffDialogHtml({ map, listening: false, live: true });
   assert.match(html, /Draft for review: Plan &lt;one&gt; <span class="form-note">Plan<\/span>/); assert.match(html, /<textarea id="handoff-text" class="adr-text" rows="16" data-handoff-text="item-1"># Plan\n<\/textarea>/);
   assert.match(html, /data-handoff-accept="item-1" data-proposal="proposal-1">Accept<\/button>/);
   assert.match(html, /<button type="button" class="secondary" disabled>Copy<\/button><button type="button" class="secondary" disabled>Download Markdown<\/button>/);
   assert.doesNotMatch(html, /data-handoff-(copy|download)=/, 'nothing to copy before acceptance'); assert.doesNotMatch(html, /Write a new handoff/, 'one at a time');
   map.proposals[0].items[0] = { ...map.proposals[0].items[0], review: 'accepted', editedByUser: true };
-  html = handoffDialogHtml({ map, esc, listening: false, live: true, chosen: [{ nodeId: 'root', questionId: 'q-1' }], format: 'spec' });
+  html = handoffDialogHtml({ map, listening: false, live: true, chosen: [{ nodeId: 'root', questionId: 'q-1' }], format: 'spec' });
   assert.match(html, /<strong>Plan &lt;one&gt;<\/strong> <span class="form-note">Plan, edited by you<\/span>/);
   assert.match(html, /data-handoff-copy="item-1" data-proposal="proposal-1">Copy<\/button><button type="button" class="secondary" data-handoff-download="item-1" data-proposal="proposal-1">Download Markdown/);
   assert.match(html, /<option value="spec" selected>Specification<\/option>/); assert.match(html, /data-handoff-question="q-1" checked>/);
-  assert.match(handoffDialogHtml({ map, esc, listening: false, live: true, chosen: [{ nodeId: 'root' }], preview: { format: 'tasks', records: [{ questionId: 'q-1' }, {}] } }), /Your agent will read the original idea, 1 answer and the findings of 1 idea, with the map's title, and its goal and agreed terms when it has them, and write a task list from those alone\. Nothing is executed or sent anywhere\./);
-  const history = handoffDialogHtml({ map: fixture(), esc, listening: false, live: false });
+  assert.match(handoffDialogHtml({ map, listening: false, live: true, chosen: [{ nodeId: 'root' }], preview: { format: 'tasks', records: [{ questionId: 'q-1' }, {}] } }), /Your agent will read the original idea, 1 answer and the findings of 1 idea, with the map's title, and its goal and agreed terms when it has them, and write a task list from those alone\. Nothing is executed or sent anywhere\./);
+  const history = handoffDialogHtml({ map: fixture(), listening: false, live: false });
   assert.match(history, /return to the live map/); assert.doesNotMatch(history, /data-handoff-(accept|preview|send)/);
   const failed = { ...fixture(), proposals: [], jobs: [{ id: 'job-1', type: HANDOFF, status: 'failed', error: 'Too <long>.' }] };
-  assert.match(handoffDialogHtml({ map: failed, esc, listening: false, live: true }), /Your agent could not write this handoff\. Too &lt;long&gt;\./);
-  assert.match(handoffDialogHtml({ map: { ...failed, jobs: [{ id: 'job-2', type: HANDOFF, status: 'running' }] }, esc, listening: false, live: true }), /Your agent is writing the handoff\. <button type="button" class="text-button" data-handoff-stop="job-2">Stop/);
+  assert.match(handoffDialogHtml({ map: failed, listening: false, live: true }), /Your agent could not write this handoff\. Too &lt;long&gt;\./);
+  assert.match(handoffDialogHtml({ map: { ...failed, jobs: [{ id: 'job-2', type: HANDOFF, status: 'running' }] }, listening: false, live: true }), /Your agent is writing the handoff\. <button type="button" class="text-button" data-handoff-stop="job-2">Stop/);
 });
 
 function fakeDialog({ map, act, api, downloads, live = () => true }) {
   const { element, focused } = fakeDom(), toasts = [];
-  const dialog = handoffDialog({ map, act, api, esc, toast: message => toasts.push(message), live, listening: () => false, download: (...args) => downloads.push(args) });
+  const dialog = handoffDialog({ map, act, api, toast: message => toasts.push(message), live, listening: () => false, download: (...args) => downloads.push(args) });
   const body = element('handoff-body');
   const click = dataset => clickOn(body, dataset);
   return { element, body, dialog, click, focused, toasts };
@@ -215,16 +214,16 @@ test('no text from the map can forge a footer line, and each source says how set
 test('in history the dialog offers nothing to copy, and names a changed source as literal text', () => {
   const map = fixture();
   map.proposals[0].items[0].review = 'accepted';
-  assert.doesNotMatch(handoffDialogHtml({ map, esc, listening: false, live: false }), /data-handoff-(copy|download)/, 'its footer would describe an earlier map');
+  assert.doesNotMatch(handoffDialogHtml({ map, listening: false, live: false }), /data-handoff-(copy|download)/, 'its footer would describe an earlier map');
   map.proposals[0] = { ...map.proposals[0], stale: true, changed: [{ nodeId: 'root', questionId: 'q-1' }] };
-  assert.match(handoffDialogHtml({ map, esc, listening: false, live: true }), /Changed since it was written: Root &lt;a&gt; · Who &lt;edits&gt;\?\. Check it before relying on it\./);
+  assert.match(handoffDialogHtml({ map, listening: false, live: true }), /Changed since it was written: Root &lt;a&gt; · Who &lt;edits&gt;\?\. Check it before relying on it\./);
   map.proposals[0] = { ...map.proposals[0], changed: [] }; // Stale, without saying which.
-  assert.match(handoffDialogHtml({ map, esc, listening: false, live: true }), /Changed since it was written: some of its sources\. Check them before relying on it\./);
+  assert.match(handoffDialogHtml({ map, listening: false, live: true }), /Changed since it was written: some of its sources\. Check them before relying on it\./);
   map.proposals[0].items[0].review = 'unreviewed'; map.jobs = [{ id: 'job-1', type: HANDOFF, status: 'queued' }]; map.proposals = [];
-  assert.match(handoffDialogHtml({ map, esc, listening: true, live: true }), /Your agent will pick this up next\. <button type="button" class="text-button" data-handoff-stop="job-1">Stop/);
+  assert.match(handoffDialogHtml({ map, listening: true, live: true }), /Your agent will pick this up next\. <button type="button" class="text-button" data-handoff-stop="job-1">Stop/);
   map.jobs = [{ id: 'job-1', type: HANDOFF, status: 'interrupted' }];
-  assert.match(handoffDialogHtml({ map, esc, listening: true, live: true }), /Your agent could not write this handoff\. It stopped before it finished\./);
-  assert.match(draftStatusHtml({ pending: null, failed: null }, { esc, listening: false, live: false, prefix: 'x', earlier: 'Earlier.' }), /Earlier\./);
+  assert.match(handoffDialogHtml({ map, listening: true, live: true }), /Your agent could not write this handoff\. It stopped before it finished\./);
+  assert.match(draftStatusHtml({ pending: null, failed: null }, { listening: false, live: false, prefix: 'x', earlier: 'Earlier.' }), /Earlier\./);
 });
 
 test('each format has its own instruction; an unknown or inherited name, or a choice too large to send, is refused before queueing', async () => {

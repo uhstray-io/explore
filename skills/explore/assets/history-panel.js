@@ -1,6 +1,7 @@
 import { growthTimeline, historySteps } from './history.js';
-import { versionLabel, undoTarget, restoreSummary } from './workspace-view.js';
+import { versionLabel, undoTarget, restoreSummary } from './versions-view.js';
 import { writeHtml } from './dialogs.js';
+import { escapeHtml as esc } from './html.js';
 
 // The History panel (#361): one slider over the map's past, oldest first. Its steps are the saved versions, each
 // previewed read-only exactly as it was saved, and before them, for a map whose growth starts before its first version
@@ -20,8 +21,8 @@ export function historyStepWords(step) {
 // (historySource, historyStep, versionPreview, versionChoice). Whether it is open, the slider's step and the server's
 // list of versions are its own; `reset()` forgets them when another map opens. `redraw()` renders the map without
 // moving the view, and calls `render()` back; `busy()` is true while a drag or a save is in flight. `timers` lets tests
-// run the slider's debounce at once.
-export function historyPanel({ $, state, api, act, esc, toast, redraw, busy, delay = 200, timers = { set: (run, ms) => setTimeout(run, ms), clear: id => clearTimeout(id) } }) {
+// run the slider's debounce at once. `savedMap()` is the open map's saved copy, or null when it has none (the example).
+export function historyPanel({ $, state, api, act, toast, redraw, busy, savedMap = () => state.map, delay = 200, timers = { set: (run, ms) => setTimeout(run, ms), clear: id => clearTimeout(id) } }) {
   const panel = $('#history-panel'), button = $('#show-history'), slider = $('#history-slider');
   const when = at => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
   let timer = null, request = 0, loading = null;
@@ -31,9 +32,9 @@ export function historyPanel({ $, state, api, act, esc, toast, redraw, busy, del
 
   function render() {
     const open = isOpen && !!state.map;
-    panel.hidden = !open; button.setAttribute('aria-expanded', String(open)); button.disabled = !state.map;
+    panel.hidden = !open; button.setAttribute('aria-expanded', String(open)); button.disabled = !savedMap();
     button.dataset.commandLabel = open ? 'Return to live' : 'History';
-    $('#show-brief').textContent = state.historyStep !== null && !state.versionPreview ? 'Today’s brief' : 'Map brief';
+    $('#show-brief').textContent = state.historyStep !== null && !state.versionPreview ? 'Map brief for today' : 'Map brief';
     if (!open) return;
     const list = steps(), at = Math.max(0, Math.min(stepAt ?? list.length - 1, list.length - 1)), step = list[at];
     const label = step ? `Step ${at + 1} of ${list.length} · ${historyStepWords(step)}` : versions ? 'Nothing saved yet. Each change you save is kept here.' : 'Loading history…';

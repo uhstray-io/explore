@@ -2,9 +2,10 @@
 // prompt, task list or architecture decision record for whoever implements the work. The user edits and accepts it,
 // then copies or downloads it with a footer Explore adds. Nothing is executed, sent or created anywhere: Explore writes
 // nothing into the project outside ideas/ and .explore/. Shared by the Store and the app.
-import { downloadName } from './workspace-view.js';
+import { downloadName } from './text.js';
 import { certaintyText } from './questions.js';
 import { draftsOf, draftStatusHtml, draftReviewHtml, draftAskHtml, readsWords, localDay, oneLineText, recordIds } from './record-drafts.js';
+import { escapeHtml as esc } from './html.js';
 
 export const HANDOFF = 'handoff';
 export const maxHandoffRecords = 40, handoffTitleMax = 120, handoffTextMax = 24000;
@@ -47,29 +48,29 @@ export const handoffFileText = (map, proposal, item) => `${item.text}\n\n${hando
 // The dialog: progress, the newest handoff waiting for review (Copy and Download only once accepted), accepted ones,
 // and a new handoff's format and records. `chosen` the records ticked; `format` the one picked; `preview` F1's job
 // preview of them; `edits` the user's unsaved edits, by item; `live` false (history) is read-only, with nothing to copy.
-export function handoffDialogHtml({ map, esc, listening, live = true, chosen = [], format = 'brief', preview = null, edits = {} }) {
+export function handoffDialogHtml({ map, listening, live = true, chosen = [], format = 'brief', preview = null, edits = {} }) {
   const drafts = handoffsOf(map), { pending, items } = drafts;
-  const status = draftStatusHtml(drafts, { esc, listening, live, prefix: 'handoff', doing: 'writing the handoff', failure: 'Your agent could not write this handoff.', earlier: 'An earlier view of the map: return to the live map to write, accept or copy a handoff.' });
+  const status = draftStatusHtml(drafts, { listening, live, prefix: 'handoff', doing: 'writing the handoff', failure: 'Your agent could not write this handoff.', earlier: 'An earlier view of the map: return to the live map to write, accept or copy a handoff.' });
   const changedNote = proposal => { const changed = changedSources(map, proposal); return changed ? `<p class="state-note warning">Changed since it was written: ${esc(checkWords(changed, proposal))} before relying on it.</p>` : ''; };
   const draft = live ? items.find(entry => entry.item.review === 'unreviewed') : null;
-  const review = draft ? draftReviewHtml({ esc, prefix: 'handoff', draft, edits, heading: `Draft for review: ${esc(draft.item.title)} <span class="form-note">${esc(formatName(draft.item.format))}</span>`, label: 'The handoff, as Markdown',
+  const review = draft ? draftReviewHtml({ prefix: 'handoff', draft, edits, heading: `Draft for review: ${esc(draft.item.title)} <span class="form-note">${esc(formatName(draft.item.format))}</span>`, label: 'The handoff, as Markdown',
     warning: changedNote(draft.proposal), note: 'Edit it as you like. Copy and Download become available once you accept it.',
     after: '<button type="button" class="secondary" disabled>Copy</button><button type="button" class="secondary" disabled>Download Markdown</button>' }) : '';
   const accepted = items.filter(entry => entry.item.review === 'accepted').map(({ proposal, item }) => `<li class="adr-item" id="handoff-item-${esc(item.id)}"><p class="adr-title"><strong>${esc(item.title)}</strong> <span class="form-note">${esc(formatName(item.format))}${item.editedByUser ? ', edited by you' : ''}</span></p>${changedNote(proposal)}`
     + (live ? `<div class="brief-actions"><button type="button" class="secondary" data-handoff-copy="${esc(item.id)}" data-proposal="${esc(proposal.id)}">Copy</button><button type="button" class="secondary" data-handoff-download="${esc(item.id)}" data-proposal="${esc(proposal.id)}">Download Markdown</button></div>` : '') + '</li>').join('');
   const formats = Object.entries(handoffFormats).map(([key, label]) => `<option value="${key}"${key === format ? ' selected' : ''}>${esc(label)}</option>`).join('');
-  const ask = !live || pending || draft ? '' : draftAskHtml({ map, esc, prefix: 'handoff', chosen, preview, heading: 'Write a new handoff', intro: `Choose up to ${maxHandoffRecords} answers or findings it rests on.`,
+  const ask = !live || pending || draft ? '' : draftAskHtml({ map, prefix: 'handoff', chosen, preview, heading: 'Write a new handoff', intro: `Choose up to ${maxHandoffRecords} answers or findings it rests on.`,
     before: `<label for="handoff-format">What to write</label><select id="handoff-format">${formats}</select>`,
     reads: shown => `<p class="form-note" id="handoff-preview">Your agent will read the original idea, ${readsWords(shown)}, with the map's title, and its goal and agreed terms when it has them, and write ${esc(withArticle(formatName(shown.format).toLowerCase()))} from those alone. Nothing is executed or sent anywhere.</p>`,
     empty: 'Answer some questions or explore an idea first: a handoff is written from saved answers and findings.' });
-  return status + review + (accepted ? `<h3 class="section-label">Accepted handoffs</h3><ul class="adr-items">${accepted}</ul>` : '') + ask + earlierRecordsHtml(map, esc);
+  return status + review + (accepted ? `<h3 class="section-label">Accepted handoffs</h3><ul class="adr-items">${accepted}</ul>` : '') + ask + earlierRecordsHtml(map);
 }
 
 // Decision records an older Explore drafted (`adr-draft` proposals, F5) or recorded (`adrs`, F6), listed read-only so
 // nothing in an old map is lost from view. Everything here comes from map.json, so every value is escaped, and a record
 // missing a field is shown with what it has.
 const ADR_DRAFT = 'adr-draft';
-export function earlierRecordsHtml(map, esc) {
+export function earlierRecordsHtml(map) {
   const text = value => (typeof value === 'string' || typeof value === 'number' ? String(value) : '');
   const drafts = (map.proposals ?? []).filter(proposal => proposal?.type === ADR_DRAFT).flatMap(proposal => (Array.isArray(proposal.items) ? proposal.items : [])).filter(item => item && typeof item === 'object').map(item => {
     const state = item.file && typeof item.file === 'object' ? `saved to ${text(item.file.path)}` : item.review === 'accepted' ? 'accepted' : item.review === 'dismissed' ? 'dismissed' : 'not reviewed';

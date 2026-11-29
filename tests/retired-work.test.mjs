@@ -8,7 +8,6 @@ import { createRegistry } from '../skills/explore/scripts/job-types.mjs';
 import { earlierExplanationHtml, questionMenuHtml } from '../skills/explore/assets/workspace-view.js';
 import { testRoot } from './helpers/temp.mjs';
 
-const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 // Work kinds this Explore no longer offers, in maps saved by an earlier one. Illustrative fixtures under
 // .test-output, never ideas/.
 async function oldMap(jobs) {
@@ -53,13 +52,13 @@ test('an old map keeps its finished explanations read-only and stops the queued 
   const [done, queued] = view.jobs.filter(job => job.type === 'question-help');
   assert.equal(queued.status, 'cancelled'); assert.equal(store.runnableQueued(await store.get(mapId)).length, 0);
   assert.equal(done.status, 'completed'); assert.equal(done.result.help, 'It asks <who> writes.', 'the explanation is kept');
-  const html = earlierExplanationHtml({ question: { id: questionId }, jobs: view.jobs, seen: new Set(), esc });
+  const html = earlierExplanationHtml({ question: { id: questionId }, jobs: view.jobs, seen: new Set() });
   assert.match(html, /<details class="question-help" data-help="job-0000bb01"[^>]* open><summary>Help from your agent, not an answer · [^<]+<\/summary><p class="question-help-text">It asks &lt;who&gt; writes\.<\/p><\/details>/);
   assert.doesNotMatch(html, /Ask again|data-reuse-again/, 'read-only: nothing asks for more');
-  assert.equal(earlierExplanationHtml({ question: { id: questionId }, jobs: [{ ...done, stale: true }], seen: new Set(), esc }), '', 'stale help is not shown as current');
-  assert.equal(earlierExplanationHtml({ question: { id: 'q-other' }, jobs: view.jobs, seen: new Set(), esc }), '');
+  assert.equal(earlierExplanationHtml({ question: { id: questionId }, jobs: [{ ...done, stale: true }], seen: new Set() }), '', 'stale help is not shown as current');
+  assert.equal(earlierExplanationHtml({ question: { id: 'q-other' }, jobs: view.jobs, seen: new Set() }), '');
   await assert.rejects(store.action(mapId, { expectedRevision: (await store.get(mapId)).revision, nodeId, type: 'request-help', questionId }), error => error.status === 400, 'the action is gone');
-  assert.ok(!questionMenuHtml({ id: questionId }, { nodeId, kind: 'open', esc }).includes('Explain this question'), 'the menu no longer offers it');
+  assert.ok(!questionMenuHtml({ id: questionId }, { nodeId, kind: 'open' }).includes('Explain this question'), 'the menu no longer offers it');
 });
 
 test('retiring work changes nothing in a map without it, and says whether it changed one', () => {

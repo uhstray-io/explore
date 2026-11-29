@@ -26,7 +26,7 @@ export const eventFeatures = {
   'alternative-suggested': 'What-if alternatives', 'alternative-preferred': 'What-if alternatives',
   'commented': 'Discussions', 'discussion-resolved': 'Discussions', 'discussion-reopened': 'Discussions', 'discussion-passed': 'Discussions',
   'assignment-requested': 'Assignments', 'assignment-taken': 'Assignments', 'assignment-passed': 'Assignments', 'assignment-done': 'Assignments',
-  'project-brief-edited': 'Project brief', 'project-brief-approved': 'Project brief', 'project-brief-discarded': 'Project brief', 'project-brief-cleared': 'Project brief',
+  'project-brief-edited': 'Project context', 'project-brief-approved': 'Project context', 'project-brief-discarded': 'Project context', 'project-brief-cleared': 'Project context',
   'map-merged': 'Resolve a Git conflict',
   'thought-added': 'Inbox', 'thought-edited': 'Inbox', 'thought-discarded': 'Inbox', 'thought-placed': 'Inbox',
   'criteria-set': 'Compare with my criteria', 'reconsideration-adopted': 'Compare with my criteria', 'reconsideration-dismissed': 'Compare with my criteria',
@@ -36,7 +36,7 @@ export const eventFeatures = {
 // Every job type, by feature. A job without a type is a branch investigation.
 export const jobFeatures = {
   'investigate': 'Branch investigations', 'check-answers': 'Check answers', 'challenge': 'Challenge decisions',
-  'question-research': 'Help me answer', 'regenerate-question': 'Regenerate a question', 'handoff': 'Implementation handoff', 'project-brief': 'Project brief',
+  'question-research': 'Help me answer', 'regenerate-question': 'Regenerate a question', 'handoff': 'Implementation handoff', 'project-brief': 'Project context',
   'clean-answer': 'Tidy my wording', 'question-help': 'Explain this question', 'reconsider': 'Compare with my criteria', 'sort-thoughts': 'Inbox',
   'adr-draft': 'Draft an ADR', 'adr-questions': 'Draft an ADR', 'adr-update': 'ADR process',
 };

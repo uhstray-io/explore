@@ -8,7 +8,7 @@ import { mapToolDialog, writeHtml, forgetHtml } from './dialogs.js';
 // point can be explored as a direction: that opens Add a direction prefilled on an idea it cites, and only submitting
 // that form adds anything. `act`, `api` and `select(nodeId)` come from the app; `exploreAsDirection({ nodeId, title,
 // body })` opens the form.
-export function reviewDialog({ map, act, api, esc, toast, live, listening, select, exploreAsDirection }) {
+export function reviewDialog({ map, act, api, toast, live, listening, select, exploreAsDirection }) {
   const $ = selector => document.querySelector(selector), body = $('#review-body');
   const lensDefault = reviewLenses[0].type;
   let lens = lensDefault, chosen = [], preview = null;
@@ -20,7 +20,7 @@ export function reviewDialog({ map, act, api, esc, toast, live, listening, selec
     if (kept.length !== chosen.length) { chosen = kept; preview = null; }
     if (preview && preview.mapRevision !== shown.revision) preview = null;
     const active = document.activeElement, key = active && body.contains?.(active) ? controlKey(active) : null;
-    if (writeHtml(body, answerReviewHtml({ map: shown, esc, listening: listening(), live: live(), lens, chosen, preview })) && key) focus(key, '[data-review-stop]', '[data-review-preview]');
+    if (writeHtml(body, answerReviewHtml({ map: shown, listening: listening(), live: live(), lens, chosen, preview })) && key) focus(key, '[data-review-stop]', '[data-review-preview]');
     return true;
   };
   // Focus stays in the dialog: on the first of `selectors` found and enabled, else its heading.

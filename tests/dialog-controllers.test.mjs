@@ -9,14 +9,13 @@ import { fakeDom, control } from './helpers/fake-dom.mjs';
 
 // The dialog controllers: what each click sends to the app, and what the dialog does with the answer. Illustrative
 // maps only. Each test installs its own fake document and removes it.
-const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 const settled = () => new Promise(resolve => setImmediate(resolve));
 
 // ---- Glossary ----
 const term = (id, status, extra = {}) => ({ id, term: `Term ${id}`, definition: `Meaning ${id}.`, status, origin: 'user', ...extra });
 function glossarySetup({ acts = true } = {}) {
   const dom = fakeDom(), calls = [], toasts = [], state = { map: { id: 'map-1', glossary: [term('t1', 'agreed'), term('t2', 'proposed')] } };
-  const dialog = glossaryDialog({ act: async (...args) => { calls.push(args); return acts; }, map: () => state.map, esc, toast: message => toasts.push(message) });
+  const dialog = glossaryDialog({ act: async (...args) => { calls.push(args); return acts; }, map: () => state.map, toast: message => toasts.push(message) });
   const body = dom.element('glossary-body');
   const click = (dataset, tag = 'button') => body.fire('click', { target: control(dataset, null, tag) });
   return { dom, calls, toasts, state, dialog, body, click, shown: dom.element('glossary-dialog') };
@@ -85,7 +84,7 @@ function railSetup({ acts = true } = {}) {
   const list = dom.element('map-list'), search = dom.element('map-search'), box = dom.element('map-search-results');
   // The list answers the two lookups the panel makes: an open menu (none), and a map's ⋯ button.
   list.querySelector = selector => (selector.startsWith('[data-menu="rail-') ? (list.innerHTML.includes(selector.slice(1, -1)) ? { focus() { dom.focused.push(selector); } } : null) : null);
-  const panel = railPanel({ esc, maps: () => state.maps, currentId: () => 'map-a', unreadableLabel: problem => `Problem: ${problem}`,
+  const panel = railPanel({ maps: () => state.maps, currentId: () => 'map-a', unreadableLabel: problem => `Problem: ${problem}`,
     act: async (...args) => { calls.push(args); if (acts) state.maps = state.maps.map(map => (map.id === args[0] && args[1].type === 'archive' ? { ...map, archived: args[1].archived } : map)); return acts; },
     api: async route => { calls.push(['api', route]); return state.replies[route] ?? { hits: [], nextOffset: null }; }, openReference: ref => opened.push(ref), recover: entry => recovered.push(entry) });
   const menu = Object.assign(control({}), { setAttribute() {}, hidden: false });
@@ -158,7 +157,7 @@ function recoverSetup({ api } = {}) {
   const dom = fakeDom(), calls = [], opened = [], conflicts = [];
   const replies = { '/maps/map-1/versions': { versions: [version('v-1'), version('v-2', { problem: 'unsupported-version' })], unusable: [] } };
   const open = recoverDialog({ api: api ?? (async (route, body) => { calls.push([route, body]); const reply = replies[route]; if (reply instanceof Error) throw reply; return reply; }),
-    esc, openMap: id => opened.push(id), refresh: async () => { calls.push(['refresh']); }, resolveConflict: map => conflicts.push(map) });
+    openMap: id => opened.push(id), refresh: async () => { calls.push(['refresh']); }, resolveConflict: map => conflicts.push(map) });
   const body = dom.element('recover-body'), status = dom.element('recover-status'), dialog = dom.element('recover-dialog');
   const click = (dataset, parent) => body.fire('click', { target: control(dataset, parent) });
   return { dom, calls, opened, conflicts, replies, open, body, status, dialog, click };
@@ -226,7 +225,7 @@ test('Preview shows the version read-only, and a map Git left conflict markers i
 const stats = (counted, extra = {}) => ({ maps: { counted, archivedLeftOut: 0, excluded: [], excludedMore: 0 }, features: [{ feature: 'Answers', maps: counted, uses: 4, lastUsed: '2026-11-20T10:00:00Z' }], unused: ['Merge'], ...extra });
 function usageSetup({ api } = {}) {
   const dom = fakeDom(), calls = [];
-  const open = usageDialog({ api: api ?? (async route => { calls.push(route); return stats(2); }), esc });
+  const open = usageDialog({ api: api ?? (async route => { calls.push(route); return stats(2); }) });
   return { dom, calls, open, body: dom.element('usage-body'), status: dom.element('usage-status'), archived: dom.element('usage-archived'), dialog: dom.element('usage-dialog') };
 }
 

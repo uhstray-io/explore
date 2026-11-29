@@ -19,7 +19,7 @@ If someone pulled or switched branches since you last read the map, an action fa
 | `position` | `x`, `y` | agent | Presentation only. |
 | `link`, `unlink` | | user-only | The user's own connections; these edges carry `addedBy: "user"`. Record your links in a result. |
 | `request-research` | `questionId` | user-only | Queues Help me answer for one question. |
-| `request-map-job` | `jobType`, `selection` or `options` | user-only | Queues a map job: Review my answers, an implementation handoff or a project brief. |
+| `request-map-job` | `jobType`, `selection` or `options` | user-only | Queues a map job: Review my answers, an implementation handoff or Project context. |
 | `review-proposal` | `decision`, edited `text` | user-only | Keeps, dismisses or accepts an agent's proposal, such as a handoff document. |
-| `update-project-brief`, `approve-project-brief`, `cancel-project-brief`, `clear-project-brief` | | user-only | Edits, approves or clears the project brief; only an approved brief reaches investigations. |
+| `update-project-brief`, `approve-project-brief`, `cancel-project-brief`, `clear-project-brief` | | user-only | Edits, approves or clears Project context; only approved project context reaches investigations. |
 | every other action | | user-only | Answering, activating, accepting, restoring, commenting and the rest. |

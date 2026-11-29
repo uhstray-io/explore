@@ -1,7 +1,7 @@
 // Claims linked to evidence (C2). A result may list its key claims, each with up to three passages of its own
 // sources that support it, or none ("support unknown"). The app records the agent's link; it never verifies it.
 import { textField, recordId, citedSource } from './fields.mjs';
-import { markdownText, sourceTitle } from '../assets/workspace-view.js';
+import { markdownText, sourceTitle } from '../assets/text.js';
 
 const maxClaims = 12;
 

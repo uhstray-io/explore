@@ -111,19 +111,18 @@ test('older maps without a glossary load and send an empty one; README and brief
 
 test('the dialog lists agreed terms and proposals apart, shows a replacement beside the current meaning, and escapes text', async () => {
   const { glossaryHtml } = await import('../skills/explore/assets/glossary-dialog.js');
-  const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
   const map = { glossary: [
     { id: 'term-1', term: 'Sync', definition: 'Copying <notes> to the server.', status: 'agreed' },
     { id: 'term-2', term: 'sync', definition: 'Copying notes both ways.', status: 'proposed', replaces: 'term-1' },
     { id: 'term-3', term: 'Depot', definition: 'A building.', status: 'proposed' },
   ] };
-  const html = glossaryHtml(map, { esc });
+  const html = glossaryHtml(map);
   assert.match(html, /Agreed terms<\/h3><dl class="glossary-list"><div class="glossary-entry"><dt>Sync<\/dt><dd>Copying &lt;notes&gt; to the server\.<\/dd>/);
   assert.match(html, /data-glossary-edit="term-1"/); assert.match(html, /data-glossary-remove="term-1"/);
   assert.match(html, /Proposed by your agent — not agreed/);
   assert.match(html, /would replace the agreed definition[\s\S]*<small>Agreed now<\/small>Copying &lt;notes&gt; to the server\.[\s\S]*<small>Proposed<\/small>Copying notes both ways\./);
   for (const action of ['accept', 'edit-accept', 'dismiss']) assert.match(html, new RegExp(`data-glossary-${action}="term-3"`));
-  assert.match(glossaryHtml(map, { esc, editing: 'term-1' }), /<input id="glossary-edit-term" maxlength="80" value="Sync">/);
-  assert.match(glossaryHtml(map, { esc, editing: 'term-3' }), /<textarea id="glossary-accept-definition" maxlength="600" rows="3">A building\.<\/textarea>/);
-  assert.match(glossaryHtml({}, { esc }), /No terms yet/);
+  assert.match(glossaryHtml(map, { editing: 'term-1' }), /<input id="glossary-edit-term" maxlength="80" value="Sync">/);
+  assert.match(glossaryHtml(map, { editing: 'term-3' }), /<textarea id="glossary-accept-definition" maxlength="600" rows="3">A building\.<\/textarea>/);
+  assert.match(glossaryHtml({}), /No terms yet/);
 });

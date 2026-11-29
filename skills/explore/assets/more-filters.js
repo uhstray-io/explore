@@ -1,8 +1,9 @@
+import { escapeHtml as esc } from './html.js';
 // The More filters panel (Z9): its markup and controller. The filters themselves are in workspace-view.js, and the
 // impact filter (D4) in impact.js.
 
 const headings = { state: 'How settled answers are', importance: 'Importance of open questions', impact: 'Impact' };
-export function moreFiltersHtml(groups, { esc, active }) {
+export function moreFiltersHtml(groups, { active } = {}) {
   const section = (kind, heading) => `<div class="more-filters-group" role="group" aria-label="${heading}"><h3>${heading}</h3>${groups.filter(group => group.kind === kind)
     .map(group => `<button type="button" data-more-filter="${group.id}" aria-pressed="${group.id === active}"><span>${esc(group.short)}</span><strong>${group.nodes.length}</strong></button>`).join('')}</div>`;
   return Object.entries(headings).filter(([kind]) => groups.some(group => group.kind === kind)).map(([kind, heading]) => section(kind, heading)).join('');
@@ -11,13 +12,13 @@ export function moreFiltersHtml(groups, { esc, active }) {
 // The More filters button, its panel and Clear filter. `openFilter(id)` sets the one shared filter (null clears it);
 // `focusList()` moves into the overview list. render(groups, filter) runs with every overview render, with these
 // filters' groups only.
-export function moreFiltersPanel({ esc, openFilter, focusList }) {
+export function moreFiltersPanel({ openFilter, focusList }) {
   const wrap = document.querySelector('.more-filters'), button = document.querySelector('#more-filters'), panel = document.querySelector('#more-filters-panel'), clear = document.querySelector('#clear-filter');
   let groups = [], active = null, written = '';
   const mine = filter => groups.some(group => group.id === filter);
   // Redrawn only when it changed, keeping focus on the same choice when counts change under it.
   const draw = () => {
-    const html = moreFiltersHtml(groups, { esc, active }); if (html === written) return;
+    const html = moreFiltersHtml(groups, { active }); if (html === written) return;
     const focused = panel.contains(document.activeElement) ? document.activeElement.dataset.moreFilter : null;
     panel.innerHTML = html; written = html;
     if (focused) panel.querySelector(`[data-more-filter="${focused}"]`)?.focus();

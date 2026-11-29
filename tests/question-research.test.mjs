@@ -222,20 +222,18 @@ test('research is refused on a finished branch and on a dismissed question', asy
 });
 
 test('the menu offers Help me answer first, also on answered questions of unfinished branches', () => {
-  const esc = String;
   const labels = html => [...html.matchAll(/role="menuitem"[^>]*>([^<]+)</g)].map(match => match[1]);
-  assert.deepEqual(labels(questionMenuHtml({ id: 'q-1' }, { nodeId: 'node-1', kind: 'open', esc })).slice(0, 2), ['Help me answer', 'Answer later']);
-  assert.deepEqual(labels(questionMenuHtml({ id: 'q-1', answer: 'x' }, { nodeId: 'node-1', kind: 'answered', esc })).slice(0, 2), ['Help me answer', 'Change answer']);
-  assert.ok(!labels(questionMenuHtml({ id: 'q-1', answer: 'x' }, { nodeId: 'node-1', kind: 'answered', completed: true, esc })).includes('Help me answer'), 'not on a finished branch');
-  assert.deepEqual(labels(questionMenuHtml({ id: 'q-1', deferredAt: 'x' }, { nodeId: 'node-1', kind: 'waiting', esc })), ['Help me answer', 'Good question', 'Bad question'], 'saved for later: nothing that disturbs a running branch');
-  assert.ok(!labels(questionMenuHtml({ id: 'q-1', dismissedAt: 'x' }, { nodeId: 'node-1', kind: 'answered', esc })).includes('Help me answer'), 'not on a dismissed question');
+  assert.deepEqual(labels(questionMenuHtml({ id: 'q-1' }, { nodeId: 'node-1', kind: 'open' })).slice(0, 2), ['Help me answer', 'Answer later']);
+  assert.deepEqual(labels(questionMenuHtml({ id: 'q-1', answer: 'x' }, { nodeId: 'node-1', kind: 'answered' })).slice(0, 2), ['Help me answer', 'Change answer']);
+  assert.ok(!labels(questionMenuHtml({ id: 'q-1', answer: 'x' }, { nodeId: 'node-1', kind: 'answered', completed: true })).includes('Help me answer'), 'not on a finished branch');
+  assert.deepEqual(labels(questionMenuHtml({ id: 'q-1', deferredAt: 'x' }, { nodeId: 'node-1', kind: 'waiting' })), ['Help me answer', 'Good question', 'Bad question'], 'saved for later: nothing that disturbs a running branch');
+  assert.ok(!labels(questionMenuHtml({ id: 'q-1', dismissedAt: 'x' }, { nodeId: 'node-1', kind: 'answered' })).includes('Help me answer'), 'not on a dismissed question');
 });
 
 test('research shows its options, recommendation and sources under the question, with copy only while current', () => {
-  const esc = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   const question = { id: 'q-1', text: 'Which sync model?' };
   const job = (status, extra = {}) => ({ id: `job-${status}`, type: 'question-research', subjectId: 'q-1', status, stale: false, ...(status === 'completed' ? { result } : {}), ...extra });
-  const html = (jobs, more = {}) => questionResearchHtml({ question, jobs, listening: false, seen: new Set(), esc, ...more });
+  const html = (jobs, more = {}) => questionResearchHtml({ question, jobs, listening: false, seen: new Set(), ...more });
   assert.match(html([job('queued')]), /Queued for your agent\./);
   assert.match(html([job('queued')], { listening: true }), /Your agent will pick this up next\./, 'a queued job is not yet being researched');
   assert.match(html([job('running')], { listening: true }), /Your agent is researching this question/);

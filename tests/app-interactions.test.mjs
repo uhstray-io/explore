@@ -21,9 +21,13 @@ import { changeEditorHtml } from '../skills/explore/assets/change-answer.js';
 import { reconsideredHtml } from '../skills/explore/assets/criteria.js';
 import { hypothesisHtml, directionKindHtml, suggestPayload } from '../skills/explore/assets/hypothesis.js';
 import { readOnlyNote } from '../skills/explore/assets/history.js';
-import { isInvestigationJob } from '../skills/explore/assets/workspace-view.js';
+import { escapeHtml } from '../skills/explore/assets/html.js';
+import { isInvestigationJob } from '../skills/explore/assets/jobs.js';
 import { answerSavedText, continueText } from '../skills/explore/assets/listening.js';
-import { openMapChange, unreadableLabel, outsideChangeNote, versionLabel, undoTarget, restoreSummary, optionsHtml, appendSuggestion, questionMenuHtml, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml, nodeMenuHtml, nodeReference, connectionsHtml, linkEditorHtml, earlierExplanationHtml, questionResearchHtml, researchSuggestion, runNoteHtml } from '../skills/explore/assets/workspace-view.js';
+import { openMapChange, unreadableLabel, outsideChangeNote } from '../skills/explore/assets/map-changes.js';
+import { optionsHtml, appendSuggestion, questionMenuHtml, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml, nodeMenuHtml, connectionsHtml, linkEditorHtml, earlierExplanationHtml, questionResearchHtml, researchSuggestion, runNoteHtml } from '../skills/explore/assets/workspace-view.js';
+import { versionLabel, undoTarget, restoreSummary } from '../skills/explore/assets/versions-view.js';
+import { nodeReference } from '../skills/explore/assets/addresses.js';
 
 const app = await readFile(new URL('../skills/explore/assets/app.js', import.meta.url), 'utf8');
 const viewHelpers = { openMapChange, unreadableLabel, outsideChangeNote, versionLabel, undoTarget, restoreSummary, optionsHtml, appendSuggestion, ...questionHelpers };
@@ -78,8 +82,8 @@ function harness({ question = false, hypothesis = false, formAs = null } = {}) {
   focusDraft('node-a-title', 'Submitted title');
   const pending = new Promise(resolve => { complete = resolve; });
   const selectors = [];
-  const context = vm.createContext({ state, document, $: selector => { selectors.push(selector); return detail; },
-    glyphs: { research: 'x' }, kindOf, esc: String, prose: String, notesHtml, promptedByHtml, whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml, changeEditorHtml, projectBrief: { status: () => null }, ideaEditorItems, editorShown, reviseEditorHtml, closeSavedEditor, discussionHtml, discussionRequest, discussionFocus, reconsideredHtml, hypothesisHtml, directionKindHtml, suggestPayload, readOnlyNote, isInvestigationJob, presentation: () => ({ label: 'Unexplored' }), ...questionHelpers, branchComplete, limitationsHtml, optionLimitationNotes, claimsHtml, basisHtml, impactHtml, foldMenuItems, goalSectionHtml, goalEditorHtml, goalEdits, connectionsHtml, linkEditorHtml, earlierExplanationHtml, questionResearchHtml, researchSuggestion, nodeMenuHtml, runNoteHtml, doneWhenSection, doneWhenMenuItem, canExplore, inspectorElsewhere, pinsOf, pinnedAnswersHtml, pinMenuItem, pinnedLabel, nodeReference, optionsHtml, appendSuggestion, questionMenuHtml, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml, answerSavedText, continueText,
+  const context = vm.createContext({ state, document, esc: escapeHtml, $: selector => { selectors.push(selector); return detail; },
+    glyphs: { research: 'x' }, kindOf, prose: String, notesHtml, promptedByHtml, whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml, changeEditorHtml, projectBrief: { status: () => null }, ideaEditorItems, editorShown, reviseEditorHtml, closeSavedEditor, discussionHtml, discussionRequest, discussionFocus, reconsideredHtml, hypothesisHtml, directionKindHtml, suggestPayload, readOnlyNote, isInvestigationJob, presentation: () => ({ label: 'Unexplored' }), ...questionHelpers, branchComplete, limitationsHtml, optionLimitationNotes, claimsHtml, basisHtml, impactHtml, foldMenuItems, goalSectionHtml, goalEditorHtml, goalEdits, connectionsHtml, linkEditorHtml, earlierExplanationHtml, questionResearchHtml, researchSuggestion, nodeMenuHtml, runNoteHtml, doneWhenSection, doneWhenMenuItem, canExplore, inspectorElsewhere, pinsOf, pinnedAnswersHtml, pinMenuItem, pinnedLabel, nodeReference, optionsHtml, appendSuggestion, questionMenuHtml, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml, answerSavedText, continueText,
     act: (...args) => { actCalls.push(args); return pending; }, toast: () => {}, FormData: class {
       constructor(form) { this.entries = form.querySelectorAll().map(field => [field.name, field.value]); }
       [Symbol.iterator]() { return this.entries[Symbol.iterator](); }
@@ -245,7 +249,7 @@ function pinSpecs(html) {
 
 test('refresh restores focus to the same pin control, even when two pins come from one idea', () => {
   const map = { nodes: [{ id: 'node-b', title: 'Budget', questions: [{ id: 'q-1', text: 'How much?', answer: 'x'.repeat(400) }, { id: 'q-2', text: 'Who for?', answer: 'Rangers.' }] }] };
-  const specs = pinSpecs(pinnedAnswersHtml(map, [{ nodeId: 'node-b', questionId: 'q-1' }, { nodeId: 'node-b', questionId: 'q-2' }], { esc: String, selectedId: 'node-a', open: true, live: true }));
+  const specs = pinSpecs(pinnedAnswersHtml(map, [{ nodeId: 'node-b', questionId: 'q-1' }, { nodeId: 'node-b', questionId: 'q-2' }], { selectedId: 'node-a', open: true, live: true }));
   assert.equal(specs.filter(spec => spec.tagName === 'BUTTON').length, 4); assert.equal(specs.filter(spec => spec.tagName === 'SUMMARY').length, 2);
   for (const target of specs) {
     const h = harness(); h.render();
@@ -296,6 +300,23 @@ test('the inspector says who answered and who accepted, and nothing for unattrib
   assert.doesNotMatch(h.markup(), /Accepted by/);
 });
 
+test('the inspector reads findings first, then what to do, then where the idea sits; empty sections are left out (UX-9)', () => {
+  const h = harness();
+  const [node, other] = h.state.visibleMap.nodes;
+  Object.assign(node, { status: 'awaiting-answer', body: 'What the agent found.', sources: [{ title: 'A source', url: 'https://example.com', note: 'Why it matters' }],
+    questions: [{ id: 'q-1', text: 'Which way?' }] });
+  h.document.activeElement = null; h.render(true);
+  const headings = markup => [...markup.matchAll(/<h3 class="section-label">([^<]+)<\/h3>/g)].map(match => match[1]);
+  assert.deepEqual(headings(h.markup()), ['Notes & findings', 'Sources & evidence'], 'an idea with no neighbours, links, impact or threads shows none of those sections');
+  assert.doesNotMatch(h.markup(), /Impact|Connected thinking|discussion-heading/);
+  other.parentId = node.id; h.state.visibleMap = { ...h.state.visibleMap, edges: [{ from: node.id, to: other.id, type: 'contains' }, { from: other.id, to: node.id, type: 'depends_on', addedBy: 'user' }] }; // A new map object, as each fetch brings.
+  h.render(true);
+  const markup = h.markup(), at = text => markup.indexOf(text);
+  assert.deepEqual(headings(markup), ['Notes & findings', 'Sources & evidence', 'Nearby ideas', 'Connected thinking', 'Impact']);
+  assert.ok(at('detail-summary') < at('Notes & findings') && at('Sources & evidence') < at('class="detail-actions"') && at('class="detail-actions"') < at('Which way?')
+    && at('Which way?') < at('Add a direction') && at('Add a direction') < at('Nearby ideas'), 'Read, then Act, then Context');
+});
+
 test('the inspector reports the branch investigation, not later helper work on the same idea', () => {
   const h = harness();
   h.state.visibleMap.nodes[0].status = 'interrupted';
@@ -322,7 +343,7 @@ test('queued branches promise pickup only when a listener covers their map', () 
     h.state.visibleMap.nodes[0].status = 'queued';
     h.document.activeElement = null; h.render();
     assert.equal(h.markup().includes('Your agent will pick up this branch next.'), connected);
-    assert.equal(h.markup().includes('Saved in the queue. Connect your agent to start this investigation.'), !connected);
+    assert.equal(h.markup().includes('Saved in the queue. Connect your agent to start exploring it.'), !connected);
   }
 });
 
@@ -345,7 +366,7 @@ test('agent coverage changes refresh queued guidance even without a map revision
     const bridge = covered => ({ listening: true, scopes: [{ mapId: covered ? 'map-a' : 'map-b', listening: true }] });
     const state = { map: { id: 'map-a', revision: 2 }, bridge: bridge(before) };
     let renders = 0;
-    const context = vm.createContext({ state, document: { hidden: false }, openVersion: 0, gesture: null, ...viewHelpers, alerts: { notice() {} },
+    const context = vm.createContext({ state, savedMap: () => state.map, document: { hidden: false }, openVersion: 0, gesture: null, ...viewHelpers, alerts: { notice() {} },
       api: async () => ({ maps: [{ id: 'map-a', revision: 2 }], bridge: bridge(after) }),
       renderRail() {}, connectionView() {}, renderDetail() { renders++; } });
     vm.runInContext(between('function agentListening(', '\nfunction connectionView(') + '\n' + between('function refresh(', '\nfunction layout('), context);
@@ -357,7 +378,7 @@ test('agent coverage changes refresh queued guidance even without a map revision
 function refreshHarness({ listed, fetched, mutateDuringFetch = false }) {
   const state = { map: { id: 'map-a', revision: 5, fingerprint: 'f1', title: 'Shown' }, bridge: {}, mutations: 0, outsideSeen: {} };
   const events = { renders: 0, toasts: [], welcome: 0, noticed: [] };
-  const context = vm.createContext({ state, document: { hidden: false }, openVersion: 0, gesture: null, ...viewHelpers, alerts: { notice: (before, after) => events.noticed.push([before.title, after.title]) },
+  const context = vm.createContext({ state, savedMap: () => state.map, document: { hidden: false }, openVersion: 0, gesture: null, ...viewHelpers, alerts: { notice: (before, after) => events.noticed.push([before.title, after.title]) },
     api: async route => {
       if (route.startsWith('/maps?')) return { maps: listed ? [listed] : [], bridge: {} };
       if (mutateDuringFetch) state.mutations++;
@@ -414,7 +435,7 @@ function createHarness() {
       get(key) { return this.values[key]; }
     } });
   vm.runInContext('let createVersion = 0;\n' + between('function showCreate(', '\nfunction showWelcome(') + '\n' +
-    between("$('#create-form').addEventListener('submit'", "\n$('#open-example')"), context);
+    between("$('#create-form').addEventListener('submit'", '\n// The example map (PRODUCT-24)'), context);
   context.showCreate();
   return { dialog, idea, title, error, button, requests, opened, messages, open: context.showCreate,
     resets: () => resets, refreshes: () => refreshes, navigate: () => { context.openVersion++; },
@@ -486,7 +507,7 @@ test('creation errors attach only to the unchanged submitted dialog', async () =
 test('a map list that was requested before another map opened never closes the new map', async () => {
   const state = { map: { id: 'map-a', revision: 5, fingerprint: 'f1' }, bridge: {}, mutations: 0, outsideSeen: {} };
   const events = { welcome: 0, toasts: [] };
-  const context = vm.createContext({ state, document: { hidden: false }, openVersion: 0, gesture: null, ...viewHelpers, alerts: { notice() {} },
+  const context = vm.createContext({ state, savedMap: () => state.map, document: { hidden: false }, openVersion: 0, gesture: null, ...viewHelpers, alerts: { notice() {} },
     api: async () => {
       // While this list is in flight the user creates and opens a new map.
       context.openVersion++; state.map = { id: 'map-new', revision: 1, fingerprint: 'f9' };
@@ -680,7 +701,7 @@ test('every idea has a ⋯ menu with Copy link, and a clipboard failure shows th
   assert.match(h.markup(), /data-menu="node-a"[^>]*aria-label="More for this idea"/);
   assert.match(h.markup(), /data-copy-link="node-a">Copy link</);
   h.state.linkFallbackFor = 'node-a'; h.render();
-  assert.match(h.markup(), /<input id="link-fallback" readonly value="Explore idea map-a\/node-a: "node-a" \(ideas\/map-a\/nodes\/node-a\.md\)">/, 'built from today\'s title');
+  assert.match(h.markup(), /<input id="link-fallback" readonly value="Explore idea map-a\/node-a: &quot;node-a&quot; \(ideas\/map-a\/nodes\/node-a\.md\)">/, 'built from today\'s title');
 });
 
 test('an old map’s explanation shows under the question, read-only, and never touches the answer or its draft', () => {
@@ -837,7 +858,8 @@ test('choosing a form from the idea\'s ⋯ menu opens and focuses it; Cancel clo
 });
 
 test('the inspector hands discussion and what-if clicks to their modules, and the overview offers one Open discussions filter that knows who you are (H6, #365, E3)', () => {
-  assert.match(app, /if \(await discussionClick\(event, \{ act, toast, renderDetail \}\) \|\| await alternativeClick\(event, \{ state, act, toast, renderDetail, compare: showCompare \}\)\) \{ closeMenus\(\); return; \}/);
+  assert.match(app, /clicks\.register\('discussions', discussionClicks\(\{ act, toast, renderDetail, closeMenus \}\)\)/);
+  assert.match(app, /clicks\.register\('alternatives', alternativeClicks\(\{ state, act, toast, renderDetail, compare: showCompare, closeMenus \}\)\)/);
   assert.match(app, /mapOverview\(state\.visibleMap, \{ filters: \[.*, openDiscussionsFilter\(state\.visibleMap, \{ me: state\.contributor \}\)\] \}\)/);
   assert.doesNotMatch(app, /assignment|assignedFilter|assignForm/i, 'no assignment code is left in the app');
 });

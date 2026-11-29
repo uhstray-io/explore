@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
-import { nodeReference, parseNodeReference, nodeAddress, parseAddress, missingMapMessage, missingIdeaMessage, nodeMenuHtml, questionMenuHtml } from '../skills/explore/assets/workspace-view.js';
+import { nodeReference } from '../skills/explore/assets/addresses.js';
+import { nodeMenuHtml, questionMenuHtml } from '../skills/explore/assets/workspace-view.js';
+import { parseNodeReference, nodeAddress, parseAddress, missingMapMessage, missingIdeaMessage } from '../skills/explore/assets/addresses.js';
 
 // Link to an idea (H2, #31).
 const map = { id: 'map-3e4d4390', rootId: 'node-00000001', nodes: [{ id: 'node-00000001', title: 'Root' }, { id: 'node-20f918e5', title: 'Offline *sync* [v2]' }] };
@@ -32,11 +34,10 @@ test('the address names a map or one idea in it, exactly', () => {
 });
 
 test('the idea menu offers Copy link and shares the question menu\'s structure', () => {
-  const esc = String;
-  const menu = nodeMenuHtml(map.nodes[1], { esc });
+  const menu = nodeMenuHtml(map.nodes[1]);
   assert.match(menu, /<button type="button" class="item-more" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-node-20f918e5" data-menu="node-20f918e5" aria-label="More for this idea">⋯<\/button>/);
   assert.match(menu, /role="menuitem"[^>]*data-copy-link="node-20f918e5"[^>]*>Copy link</);
-  const questions = questionMenuHtml({ id: 'q-1' }, { nodeId: 'node-1', kind: 'answered', esc });
+  const questions = questionMenuHtml({ id: 'q-1' }, { nodeId: 'node-1', kind: 'answered' });
   assert.match(questions, /class="item-more"[^>]*data-menu="q-1"/); assert.match(questions, /class="item-menu"/);
 });
 
@@ -57,7 +58,7 @@ function browser(address = '') {
   const context = vm.createContext({ state, location, history, toast: message => toasts.push(message), nodeAddress, parseAddress, missingMapMessage, missingIdeaMessage,
     showWelcome: () => { state.map = null; state.selected = null; }, historyView: { close: () => { state.historyStep = null; }, reset: () => { state.historyStep = null; }, isOpen: () => false },
     // The real openMap runs; only its page and server edges are stubbed.
-    api: async route => structuredClone(maps[route.split('/').pop()]), openVersion: 0, writePreference() {}, $: () => ({}), navigation() {}, renderMap() {}, renderRail() {}, checkGitStatus() {}, sinceVisit: { open() {}, render() {} },
+    api: async route => structuredClone(maps[route.split('/').pop()]), openVersion: 0, writePreference() {}, leaveExample() {}, savedMap: () => state.map, $: () => ({}), navigation() {}, renderMap() {}, renderRail() {}, checkGitStatus() {}, sinceVisit: { open() {}, render() {} },
     focusNode: id => { state.selected = id; context.showAddress(); } });
   vm.runInContext(routing, context);
   return { context, state, toasts, entries: () => entries.slice(), at: () => index,

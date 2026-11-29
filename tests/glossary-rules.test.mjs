@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { mapBrief } from '../skills/explore/scripts/brief.mjs';
 import { validateMap } from '../skills/explore/scripts/map-validation.mjs';
-import { restoreSummary } from '../skills/explore/assets/workspace-view.js';
+import { restoreSummary } from '../skills/explore/assets/versions-view.js';
 import { glossaryHtml } from '../skills/explore/assets/glossary-dialog.js';
 import { newMap } from './helpers/maps.mjs';
 
@@ -50,7 +50,7 @@ test('a proposal changes the agreed term with the same name, and removing a term
   let saved = await store.complete(map.id, job.jobId, job.claimKey, { summary: 'S.', body: 'B.', glossary: [{ term: 'Depot', definition: 'Agent meaning.' }, { term: 'sync', definition: 'Copy both ways.' }] });
   saved = await act({ type: 'glossary-add', term: 'depot', definition: 'My meaning.' });
   saved = await act({ type: 'glossary-add', term: 'Sync', definition: 'Upload only.' });
-  assert.match(glossaryHtml(saved, { esc: String }), /Depot <small>would replace the agreed definition/, 'the dialog shows what Accept will change');
+  assert.match(glossaryHtml(saved), /Depot <small>would replace the agreed definition/, 'the dialog shows what Accept will change');
   const sync = saved.glossary.find(item => item.status === 'agreed' && item.term === 'Sync');
   saved = await act({ type: 'glossary-edit', termId: sync.id, term: 'Upload' });
   saved = await act({ type: 'glossary-accept', termId: saved.glossary.find(item => item.term === 'sync').id });

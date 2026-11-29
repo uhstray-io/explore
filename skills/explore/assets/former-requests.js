@@ -1,3 +1,4 @@
+import { escapeHtml as esc } from './html.js';
 // Requests to look at a branch (H7) from before #365 folded them into discussions: a map saved then may still carry
 // `assignments`. They are read and never changed, so each is closed history whatever its status: a read-only entry
 // with the resolved threads of its idea's Discussion section, never in Open discussions, and counted as a discussion
@@ -23,7 +24,7 @@ export function eventLine(event, { iso = false, name = String } = {}) {
 }
 
 // The read-only entry in the Discussion section: who it was for and who took it, its note and its events.
-export function formerRequestHtml(item, { esc }) {
+export function formerRequestHtml(item) {
   return `<article class="discussion-thread former-request resolved" data-request="${esc(item.id)}" aria-label="Earlier request for ${esc(item.requestedFor)}">`
     + `<p class="discussion-for">${esc(requestSummary(item))}</p>${item.note ? `<p class="discussion-text">${esc(item.note)}</p>` : ''}`
     + `<ol class="discussion-messages">${item.events.map(event => `<li><p class="discussion-meta">${esc(eventLine(event))}</p>${event.note ? `<p class="discussion-text">${esc(event.note)}</p>` : ''}</li>`).join('')}</ol>`

@@ -2,7 +2,7 @@
 // saved. Errors are certain breaches (re-asking what the user already answered, or dismissed on this idea, or
 // repeating something in one result): the result is rejected and the agent fixes and resends it with the same claim.
 // Everything heuristic is only a warning, so a false positive never blocks delivery.
-import { comparableText as normal } from '../assets/workspace-view.js';
+import { comparableText as normal } from '../assets/text.js';
 import { hypothesisOf, isOutcomeQuestion, outcomeQuestionText } from '../assets/hypothesis.js';
 
 const keys = texts => new Set(texts.map(normal));

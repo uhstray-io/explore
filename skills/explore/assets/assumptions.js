@@ -1,6 +1,7 @@
 import { isAssumption, disproveIfMax } from './questions.js';
 import { changeLinks, changeWalk, treeOrder } from './graph.js';
 import { impactOf } from './impact.js';
+import { escapeHtml as esc } from './html.js';
 
 // The assumptions register (K6): everything the exploration rests on without proof, in one list. The user's own
 // answers marked Assumption, and the agent's stated interpretations, each with what would change it and how many ideas
@@ -56,7 +57,7 @@ export function assumptionRegister(map) {
 }
 
 // The ideas resting on one entry's idea, nearest first: listed only when the user opens the list.
-export const dependentsHtml = (map, nodeId, { esc }) => {
+export const dependentsHtml = (map, nodeId) => {
   const titles = new Map(map.nodes.map(node => [node.id, node.title]));
   return impactOf(map, nodeId).affected.map(id => `<button type="button" class="relationship" data-focus-node="${esc(id)}"><strong>${esc(titles.get(id))}</strong></button>`).join('');
 };
@@ -64,7 +65,7 @@ export const dependentsHtml = (map, nodeId, { esc }) => {
 // The dialog body: "Your assumptions", then "Agent interpretations". `editing` is the "nodeId questionId" key of the
 // note being edited; `live` false (growth history or a saved version) offers no edits and, as impact is live-only
 // (D4), no counts of what rests on an entry.
-export function assumptionsHtml(entries, { esc, live, editing }) {
+export function assumptionsHtml(entries, { live, editing } = {}) {
   const keyOf = entry => `${entry.nodeId} ${entry.questionId}`;
   const change = entry => {
     if (entry.kind === 'answer' && live && editing === keyOf(entry)) {

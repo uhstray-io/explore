@@ -1,5 +1,5 @@
 import { exportAs } from './export-formats.js';
-import { downloadName } from './workspace-view.js';
+import { downloadName } from './text.js';
 import { viewerPicker } from './viewer-picker.js';
 import { openFromTools } from './dialogs.js';
 

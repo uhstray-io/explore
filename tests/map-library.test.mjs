@@ -160,11 +160,11 @@ test('the CLI keeps title search, adds content search and shows archived maps on
 
 test('the rail lists pinned maps first, offers Pin and Archive in each map\'s ⋯ menu, and hides archived ones', () => {
   const maps = [{ id: 'map-a', title: 'Pinned', count: 2, pinned: true }, { id: 'map-b', title: 'Plain', count: 1 }, { id: 'map-c', title: 'Old', count: 3, archived: true }];
-  const html = railHtml(maps, { esc: String, currentId: 'map-b', showArchived: false });
+  const html = railHtml(maps, { currentId: 'map-b', showArchived: false });
   assert.ok(html.indexOf('Pinned') < html.indexOf('Plain')); assert.doesNotMatch(html, /Old/);
   assert.match(html, /data-map-pin="map-a"[^>]*>Unpin</); assert.match(html, /data-map-pin="map-b"[^>]*>Pin</);
   assert.match(html, /data-map-archive="map-b"[^>]*>Archive</);
-  const archivedView = railHtml(maps, { esc: String, currentId: null, showArchived: true });
+  const archivedView = railHtml(maps, { currentId: null, showArchived: true });
   assert.match(archivedView, /Old/); assert.match(archivedView, /data-map-archive="map-c"[^>]*>Unarchive</);
 });
 
@@ -222,7 +222,7 @@ test('a poll that changes nothing leaves the rail alone, so keyboard focus and m
   const elements = { '#map-list': list, '#map-search-results': element(), '#map-search': element(), '#archived-toggle': element() };
   globalThis.document = { querySelector: selector => elements[selector] };
   const maps = [{ id: 'map-a', title: 'Garden plan', count: 2 }];
-  const rail = railPanel({ esc: String, maps: () => maps, currentId: () => 'map-a', unreadableLabel: String, act: async () => true, api: async () => ({}), openReference() {} });
+  const rail = railPanel({ maps: () => maps, currentId: () => 'map-a', unreadableLabel: String, act: async () => true, api: async () => ({}), openReference() {} });
   rail.render(); rail.render(); rail.render();
   assert.equal(writes, 1);
   maps[0].count = 3; rail.render();
@@ -267,7 +267,7 @@ test('the home screen lists up to six maps, pinned first, with their ideas, wait
   const cards = homeCards(listed);
   assert.deepEqual(cards.map(card => card.title), ['Garden plan', 'Field notebook'], 'pinned first, archived left out');
   assert.deepEqual({ ...cards[1], changedAt: typeof cards[1].changedAt }, { id: asked.id, title: 'Field notebook', ideas: 1, needAnswer: 1, changedAt: 'string', pinned: false, demo: false });
-  const html = homeHtml(cards, { esc: String });
+  const html = homeHtml(cards);
   assert.match(html, new RegExp(`<li><button type="button" class="home-card" data-map="${asked.id}"><strong>Field notebook</strong><small>1 idea · 1 needs your answer · Updated `));
   assert.match(html, /★ <\/span>Garden plan<\/strong>.*, pinned<\/span>/);
   const many = Array.from({ length: 9 }, (_, i) => ({ id: `map-${i}`, title: `Map ${i}`, count: 2 }));
@@ -280,7 +280,7 @@ test('home shows a busy placeholder until the list is known, then the cards or, 
   const elements = { '#loading': element(), '#welcome': element(), '#home': element(), '#home-maps': element() };
   let writes = 0; const list = elements['#home-maps'];
   Object.defineProperty(list, 'innerHTML', { set(value) { writes++; this.html = value; }, get() { return this.html; } });
-  const home = homeView({ $: selector => elements[selector], esc: String });
+  const home = homeView({ $: selector => elements[selector] });
   const hidden = id => elements[id].hidden === true;
   home.show(null);
   assert.deepEqual([hidden('#loading'), hidden('#welcome'), hidden('#home')], [false, true, true], 'loading: no hero yet');

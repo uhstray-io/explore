@@ -9,6 +9,7 @@ import { startServer } from '../skills/explore/scripts/server.mjs';
 import { packageFiles } from '../skills/explore/scripts/doctor.mjs';
 import { previewCurrent, selectionKey } from '../skills/explore/assets/viewer-picker.js';
 import { testRoot } from './helpers/temp.mjs';
+import { savedExample } from './helpers/maps.mjs';
 import { browserToken } from './helpers/browser.mjs';
 
 // Read-only viewer file (I4, #42). Illustrative maps only, never ideas/.
@@ -105,7 +106,7 @@ test('the server builds the file for the signed-in page only, checks the revisio
   const dir = await mkdtemp(path.join(root, 'viewer-'));
   const app = await startServer({ workspace: dir, port: 0 });
   try {
-    const map = await app.store.demo(), token = await browserToken(app);
+    const map = await savedExample(app.store), token = await browserToken(app);
     const post = (body, headers = { Authorization: `Bearer ${token}` }) => fetch(`${app.address}/api/maps/${map.id}/viewer`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
     const nodes = [{ id: map.nodes[1].id, answers: true, findings: true }];
     assert.equal((await post({ expectedRevision: map.revision, nodes }, {})).status, 401);

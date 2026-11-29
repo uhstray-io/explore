@@ -3,7 +3,7 @@
 import { INVESTIGATE, object, text, resultOwnedFields, flagForReview, event, node, recordGrowth } from './map-rules.mjs';
 import { normalizeDoneWhen, doneWhenMax } from '../assets/done-when.js';
 import { projectForPacket, projectInstruction, promptedBy } from './project-brief.mjs';
-import { topicProfiles, topicProfileLabel } from '../assets/workspace-view.js';
+import { topicProfiles, topicProfileLabel } from '../assets/topic-profiles.js';
 import { normalizeQuestion } from '../assets/questions.js';
 import { normalizeComparison } from './options.mjs';
 import { notesForPacket, notesInstruction } from './thoughts.mjs';

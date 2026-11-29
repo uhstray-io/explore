@@ -9,7 +9,6 @@ import { claimsHtml, basisHtml } from '../skills/explore/assets/claims.js';
 import { testRoot } from './helpers/temp.mjs';
 
 // Claims linked to evidence (C2, #11). Illustrative maps under .test-output, never ideas/.
-const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 const A = 'https://example.org/a', B = 'https://example.org/b';
 const sources = [{ title: 'Vendor docs', url: A, note: 'Sync works offline.' }, { title: 'Field report', url: B, note: 'Conflicts were rare.' }];
 const supported = { id: 'offline', text: 'The app keeps working without a signal.', support: [{ source: A, passage: 'All edits are stored on the device first.', locator: 'Offline mode' }] };
@@ -73,7 +72,7 @@ test('findings with no sources are labelled as reasoning, including ideas saved 
   const node = store.view(saved).nodes.find(n => n.id === map.rootId);
   assert.equal(node.hasFindings, true); assert.equal(Object.hasOwn(node, 'claims'), false);
   assert.match(basisHtml(node), /Reasoning — no sources consulted/);
-  assert.equal(claimsHtml(node, { esc }), '', 'no claims section for a result without claims');
+  assert.equal(claimsHtml(node), '', 'no claims section for a result without claims');
   const entry = mapBrief(saved).sections.find(section => section.id === 'findings').items[0];
   assert.equal(entry.basis, 'reasoning'); assert.match(mapBrief(saved).markdown, /reasoning only/);
   assert.match(await readFile(path.join(path.dirname(store.file(map.id)), 'nodes', `${map.rootId}.md`), 'utf8'), /_Reasoning — no sources consulted\._/);
@@ -104,12 +103,12 @@ test('a stale result keeps its claims in job history only; revise clears them; a
 
 test('the inspector names each claim’s support or says it is unknown, never “verified”, and escapes text', () => {
   const node = { id: 'n', hasFindings: true, sources, claims: [{ ...supported, text: 'Works <offline>.' }, unknown] };
-  const html = claimsHtml(node, { esc });
+  const html = claimsHtml(node);
   assert.match(html, /<h3 class="section-label">Key claims<\/h3><p class="form-note">[^<]*<\/p><div class="claims"><div class="claim">/);
   assert.match(html, /Works &lt;offline&gt;\./); assert.doesNotMatch(html, /<offline>/);
   assert.match(html, /<summary>Supported by Vendor docs<\/summary>[\s\S]*All edits are stored on the device first\.[\s\S]*Offline mode[\s\S]*<a href="https:\/\/example\.org\/a" target="_blank" rel="noreferrer">/);
   assert.match(html, /class="claim-unknown">Support unknown</);
-  const twice = claimsHtml({ ...node, claims: [{ ...supported, support: [supported.support[0], { source: B, passage: 'Rare.' }] }] }, { esc });
+  const twice = claimsHtml({ ...node, claims: [{ ...supported, support: [supported.support[0], { source: B, passage: 'Rare.' }] }] });
   assert.deepEqual([...twice.matchAll(/<details class="claim-support" data-editor="([^"]+)">/g)].map(match => match[1]), ['claim-offline-0', 'claim-offline-1'],
     'the inspector keeps each passage open or closed across a redraw, as it does for other disclosures');
   assert.doesNotMatch(html, /verified/i);

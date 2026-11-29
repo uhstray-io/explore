@@ -1,5 +1,7 @@
 import { shownNodes } from './workspace-view.js';
 import { branchIds } from './graph.js';
+import { escapeHtml as esc } from './html.js';
+import { clickMap } from './clicks.js';
 
 // Collapse and focus branches (Z6) in the workspace. Folds are saved with the map (the `fold` and `reveal` actions),
 // like positions; branch focus is this browser's own (state.branchFocus). Neither queues research or changes an idea.
@@ -16,7 +18,7 @@ const noView = { folded: new Set(), locked: new Set(), focus: null };
 
 // The idea's ⋯ menu items, from the view on screen. A fold on the path to a focused branch cannot change; in growth
 // history (`live` false) a folded idea can only be opened, in this browser.
-export function foldMenuItems(node, { esc, map, view = noView, live }) {
+export function foldMenuItems(node, { map, view = noView, live } = {}) {
   const id = esc(node.id), item = (attribute, value, label) => `<button type="button" role="menuitem" tabindex="-1" ${attribute}="${value}">${label}</button>`;
   const below = branchIds(map, node.id).size - 1;
   const fold = below < 1 || view.locked.has(node.id) ? '' : view.folded.has(node.id) ? item('data-unfold', id, 'Show its directions') : live ? item('data-fold', id, `Hide its directions (${below})`) : '';
@@ -25,7 +27,7 @@ export function foldMenuItems(node, { esc, map, view = noView, live }) {
 }
 
 // Above the canvas while one branch is shown.
-export function branchBarHtml(map, focus, { esc }) {
+export function branchBarHtml(map, focus) {
   const node = focus ? map.nodes.find(item => item.id === focus) : null;
   return node ? `<p>Showing one branch: <strong>${esc(node.title)}</strong></p><button type="button" class="secondary" data-branch-focus="" data-command="whole-map" data-command-label="Show whole map">Show whole map</button>` : '';
 }
@@ -50,11 +52,11 @@ export function revealPlan(map, id, { folded = [], focus = null }) {
 // The folds in the workspace.
 //   render()        the view for this redraw (the same object while nothing changed), with the selection a fold hid
 //                   moved to the folded idea above it (and the address with it), and the branch bar
-//   reveal(id)      shows a hidden idea, then chooses it: Find an idea, filter lists, links, the palette
+//   click(event)    the ⋯ menu items and the bar; true when handled. `clicks` routes them on the page (UICODE-22)
 //   click(event)    the ⋯ menu items and the bar; true when handled
 //   foldRow(id, collapsed)  the outline's Left and Right; false where the fold cannot change (then the key moves)
 // `redraw()` redraws the map as it is; `showAddress()` writes the selection into the address bar.
-export function foldsPanel({ $, esc, state, act, toast, closeMenus, redraw, fitMap, focusNode, showAddress }) {
+export function foldsPanel({ $, state, act, toast, closeMenus, redraw, fitMap, focusNode, showAddress }) {
   const opened = new Set(); // Folds opened in a read-only view, in this browser only.
   const pending = new Set(); // Folds being saved: a second press while one is on its way sends nothing.
   let cached = null, bar = '';
@@ -72,7 +74,7 @@ export function foldsPanel({ $, esc, state, act, toast, closeMenus, redraw, fitM
     if (live()) opened.clear();
     const current = view(), selected = shownSelection(state.visibleMap, current, state.selected);
     if (selected !== state.selected) { state.selected = selected; showAddress(); }
-    const html = branchBarHtml(state.visibleMap, current.focus, { esc });
+    const html = branchBarHtml(state.visibleMap, current.focus);
     if (html !== bar) { $('#branch-bar').innerHTML = bar = html; $('#branch-bar').hidden = !html; }
     return current;
   }
@@ -115,5 +117,5 @@ export function foldsPanel({ $, esc, state, act, toast, closeMenus, redraw, fitM
     setFold(id, collapsed);
     return true;
   }
-  return { render, view, reveal, click, foldRow };
+  return { render, view, reveal, click, clicks: clickMap(['data-fold', 'data-unfold', 'data-branch-focus'], click), foldRow };
 }

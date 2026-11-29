@@ -4,12 +4,12 @@ import { mapToolDialog, writeHtml } from './dialogs.js';
 // The source library dialog (K10), opened from Map tools. Choosing a citing idea closes it and focuses that idea.
 // `map()` is the map shown, and `note()` the inspector's read-only note for growth history or a saved version ('' on
 // the live map). `mapChanged()` redraws it when the map changes while it is open.
-export function sourcesDialog({ esc, map, note, focusNode }) {
+export function sourcesDialog({ map, note, focusNode }) {
   const $ = selector => document.querySelector(selector), body = $('#sources-body'), filter = $('#sources-filter'), flagged = $('#sources-flagged');
   const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   let entries = [];
   const draw = () => {
-    const options = { esc, query: filter.value, flaggedOnly: flagged.checked, note: note() };
+    const options = { query: filter.value, flaggedOnly: flagged.checked, note: note() };
     writeHtml(body, sourcesHtml(entries, options));
     $('#sources-count').textContent = entries.length ? `${count(matchingSources(entries, options).length, 'source', 'sources')} shown` : '';
   };

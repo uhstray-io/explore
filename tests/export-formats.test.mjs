@@ -10,6 +10,7 @@ import { startServer } from '../skills/explore/scripts/server.mjs';
 import { packageFiles } from '../skills/explore/scripts/doctor.mjs';
 import { constellationLayout, minimumSpacing } from '../skills/explore/assets/graph.js';
 import { testRoot } from './helpers/temp.mjs';
+import { savedExample } from './helpers/maps.mjs';
 
 // Diagram and document exports (I3, #41). Illustrative maps only, never ideas/.
 const node = (id, parentId, extra = {}) => ({ id, parentId, title: `Idea ${id}`, kind: 'research', prompt: `Premise ${id}.`, body: `Premise ${id}.`, summary: `Premise ${id}.`,
@@ -78,7 +79,7 @@ test('JSON Canvas follows the 1.0 shapes, and cards never overlap', async () => 
   const overlaps = cards => cards.some((a, i) => cards.slice(i + 1).some(b => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height));
   const root = testRoot; await mkdir(root, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(root, 'export-')), 'ideas'));
-  const demo = await store.demo();
+  const demo = await savedExample(store);
   assert.equal(overlaps(JSON.parse(exportAs(demo, 'canvas').text).nodes), false, 'the demo map');
   // Saved positions piled on one spot still give separate cards.
   const crowded = fixture(); crowded.view.positions = Object.fromEntries(crowded.nodes.map(entry => [entry.id, { x: 10, y: 10 }]));
@@ -134,7 +135,7 @@ test('the CLI writes each format for a map or a branch, refuses to overwrite, an
   const app = await startServer({ workspace: dir, port: 0 });
   const cli = args => promisify(execFile)(process.execPath, [path.resolve('skills/explore/scripts/cli.mjs'), ...args, '--workspace', dir]);
   try {
-    const map = await app.store.demo(), branch = map.nodes[1];
+    const map = await savedExample(app.store), branch = map.nodes[1];
     await cli(['export', '--map', map.id, '--format', 'mermaid', '--out', path.join(dir, 'map.mmd')]);
     assert.match(await readFile(path.join(dir, 'map.mmd'), 'utf8'), /^flowchart TD/);
     await cli(['export', '--map', map.id, '--format', 'canvas', '--node', branch.id, '--out', path.join(dir, 'branch.canvas')]);
