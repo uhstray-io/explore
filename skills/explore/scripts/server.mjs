@@ -44,6 +44,8 @@ function compileRoutes(entries) {
     return { method, pattern: new RegExp(`^${source}$`), names, handle, ...options };
   });
 }
+// What a handler returns when it sent no reply on purpose (the client went away), so nothing is sent.
+const handled = Symbol('handled');
 // The route for a request and the parts its path named, or null.
 function routeFor(routes, method, pathname) {
   for (const route of routes) {
@@ -94,7 +96,7 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
   const workspaceInfo = () => ({ version, workspace: path.basename(workspace), workspacePath: workspace, skillPath: fileURLToPath(new URL('../SKILL.md', import.meta.url)), dataDirectory: store.directory });
   const launchLink = () => `${address}/#k=${access.mint()}`;
   // Every API route after the session exchange and the token checks (#172). `:map` is a map ID and `:version` a
-  // version ID; each handler resolves what is sent, with `status` or 200, or undefined when it answered itself.
+  // version ID; each handler resolves what is sent, with `status` or 200, or `handled` when nothing is to be sent.
   const routes = compileRoutes([
     ['GET', '/api/workspace', () => workspaceInfo()],
     // A fresh launch link for the agent to give the user (`cli.mjs status`), only while no browser is connected.
@@ -156,7 +158,7 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
       const windowMinutes = await store.getSettings().then(settings => settings.listenMinutes, () => defaultListenMinutes);
       const listener = listeners.seen(mapId, workerName, windowMinutes);
       do {
-        if (res.destroyed || closing) return undefined;
+        if (res.destroyed || closing) return handled;
         const packet = await store.claim(workerName, mapId || undefined);
         worker = workerName; listeners.waiting(listener);
         if (packet) return packet;
@@ -218,7 +220,7 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
         const { route, params } = found;
         const body = route.method === 'POST' && route.body !== false ? await readBody() : undefined;
         const reply = await route.handle({ params, query: url.searchParams, body, agent, res });
-        if (reply !== undefined) send(res, route.status ?? 200, reply);
+        if (reply !== handled) send(res, route.status ?? 200, reply);
         return;
       }
       const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);

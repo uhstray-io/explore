@@ -3,10 +3,13 @@
 // Explore version are kept when this version saves; retired fields are ignored on read and dropped on the next save.
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { retiredSettings } from './job-types.mjs';
 import { atomicJson } from './files.mjs';
 import { object } from './map-rules.mjs';
 import { need } from './problem.mjs';
+
+// Settings Explore no longer has. An older settings file may still carry them: they are ignored on read, dropped on
+// the next save, and no registry may reuse their names (job-types.mjs). The research-model hint (Z5) was removed by #372.
+export const retiredSettings = new Set(['researchModelHint']);
 
 const settingsFile = directory => path.join(directory, 'settings.json');
 

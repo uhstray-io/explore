@@ -29,7 +29,7 @@ const readableFiles = ['store.mjs', 'map-rules.mjs', 'investigation.mjs', 'core-
   .map(name => `skills/explore/scripts/${name}`);
 const longLines = [];
 for (const file of readableFiles) {
-  (await readFile(path.join(root, file), 'utf8')).split('\n').forEach((line, i) => { if (line.length > 300 && !/data:|<svg/.test(line)) longLines.push(`${file}:${i + 1}`); });
+  (await readFile(path.join(root, file), 'utf8')).split('\n').forEach((line, i) => { if (line.length > 300 && !/data:[a-z]+\/|<svg/.test(line)) longLines.push(`${file}:${i + 1}`); });
 }
 if (longLines.length) throw new Error(`Lines over 300 characters (#171): ${longLines.join(', ')}`);
 const versionErrors = versionProblems({ packageJson: JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')), versionJson: await readVersionFile(path.join(root, 'skills/explore')) });

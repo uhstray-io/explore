@@ -99,6 +99,7 @@ import { jobTypeWidth } from './guidance.mjs';
 import { retiredJobTypes as retiredByReading } from './retired-work.mjs';
 import { INVESTIGATE } from './map-rules.mjs';
 import { coreActions } from './core-actions.mjs';
+import { retiredSettings } from './settings.mjs';
 
 // Kinds of work Explore no longer offers: no registry may reuse their names, and an old map's queued or running one
 // is cancelled when the server starts, so nothing waits on it. Its finished jobs stay in the history. The kinds
@@ -109,9 +110,6 @@ export const retiredJobTypes = new Set([...retiredByReading, 'reconsider', 'sort
 const builtInJobTypes = { [INVESTIGATE]: { label: 'Branch investigation', target: 'node' } };
 // How long an agent keeps listening for work (K1): the server reads it, so every registry has it.
 const builtInSettings = { listenMinutes: listenSetting };
-// Settings Explore no longer has. An older settings file may still carry them: they are ignored on read, dropped on
-// the next save, and no registry may reuse their names. The research-model hint (Z5) was removed by #372.
-export const retiredSettings = new Set(['researchModelHint']);
 // What every registry has: the investigation, the listening window and the core actions (core-actions.mjs).
 const core = { jobTypes: builtInJobTypes, actions: coreActions, settings: builtInSettings };
 const targets = new Set(['node', 'map']);
