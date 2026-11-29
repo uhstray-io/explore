@@ -39,7 +39,7 @@ function page({ hidden = true, permission = 'granted', wanted = 'on', notificati
   const storage = { getItem: key => stored[key] ?? null, setItem: (key, value) => { stored[key] = value; } };
   const announced = [];
   const alerts = createAlerts({ open: event => opened.push(event), announce: text => announced.push(text), doc, win, storage, groupMs: 0 });
-  return { alerts, doc, shown, opened, stored, asked, announced, show: () => { doc.hidden = false; listeners.visibilitychange(); } };
+  return { alerts, doc, shown, opened, stored, asked, announced, show: () => { doc.hidden = false; listeners.visibilitychange(); }, hide: () => { doc.hidden = true; listeners.visibilitychange(); } };
 }
 const tick = () => new Promise(resolve => setTimeout(resolve, 5));
 
@@ -85,6 +85,15 @@ test('while the tab is shown, results grouped together are announced once, by id
   const hidden = page();
   hidden.alerts.notice(before, after); await tick();
   assert.deepEqual(hidden.announced, [], 'a hidden tab gets the badge and notification instead');
+});
+
+test('results still waiting to be announced when the tab is hidden go to the count and the notification (#455)', async () => {
+  const p = page({ hidden: false });
+  p.alerts.notice(before, after); p.hide(); await tick();
+  assert.deepEqual(p.announced, [], 'nothing is announced to a hidden page');
+  assert.equal(p.doc.title, '(2) Explore');
+  assert.equal(p.shown.length, 1); assert.equal(p.shown[0].title, 'Field notebook'); assert.equal(p.shown[0].options.body, '2 ideas updated, 1 with a question for you');
+  p.show(); assert.equal(p.doc.title, 'Explore');
 });
 
 test('the live region is emptied before each message, so the same words are announced again', () => {

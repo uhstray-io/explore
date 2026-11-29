@@ -132,7 +132,7 @@ test('the sentence says how many affected ideas are untouched suggestions, which
   const map = { rootId: 'hub', nodes, edges: nodes.slice(1).map(node => contains('hub', node.id)) };
   const html = impactHtml(map, nodes[0], { esc });
   assert.match(html, /Low impact<\/span> <span class="impact-reason">\(2 ideas affected, not counting suggestions; medium starts at 5, or at 1 through dependencies\)<\/span><\/p><p class="impact-sentence">Changing this would affect 6 ideas: 6 in this branch\. 4 of them are untouched suggestions, which cost little to redo\.<\/p>/, 'the band says the count it rests on and where the next band starts (UX-35)');
-  assert.equal(bandLine({ band: 'high', weighed: 25, weighedThrough: 1 }), 'High impact (25 ideas affected, not counting suggestions, 1 of them through dependencies; high starts at 20, or at 5 through dependencies)');
+  assert.equal(bandLine({ band: 'high', weighed: 25, weighedThrough: 1 }), 'High impact (25 ideas affected, not counting suggestions, 1 of them through dependencies; high from 20, or 5 through dependencies)', 'the high band has no next band, so it says its own threshold');
 });
 
 test('affected ideas are listed nearest first, and ideas as near as each other in reading order', () => {

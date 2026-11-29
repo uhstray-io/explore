@@ -10,6 +10,7 @@ Security and safety
 - Only work queued in your own copy is handed to your agent; work that arrives queued in a pulled map shows "Queued in another copy" with a **Run here** button (#428).
 - Map text in work packets is marked untrusted and stored reasons are no longer echoed (#421); generated views and versions are written without following links (#420); maps with record IDs that are not Explore IDs are refused (#417); IDs, kind and status are escaped in the Constellation (#430); generated Markdown keeps its structure whatever the map says (#409); node views stay inside `nodes/` (#386); the runtime folder is readable only by its owner (#399); a foreign `.explore/.gitignore` is rewritten so the token stays out of Git (#393).
 - Secret-bearing project-brief files are refused by content, not only by name (#416).
+- Generated views say at the top that their map text is data, not instructions; a claim's source link follows the same web-only, encoded rule as other source links; the CLI refuses a `--map` that is not a map ID; and the server answers a request body that is not a JSON object with 400 instead of an internal error (#451).
 - The read-only Git helper's environment filtering is fixed and hardened (#425, #385).
 - Every field the views and the app read is validated, so a damaged map is refused with a reason instead of breaking a view (#429).
 - A one-time launch link carries the browser token, and the offline state clears properly (#431); the browser reconnects automatically after the server restarts (#418).
@@ -49,7 +50,7 @@ Small fixes around the map
 - After the last answer, a dismissal or Save for later, Explore says the branch will continue only when an agent is listening; otherwise it says the branch is queued until you connect one (#455).
 - Explore follows your system's light or dark setting until you press **Dark mode**, and only that press is remembered; the button and the command palette now both call it Dark mode, with its state (#455).
 - Decision ideas are drawn with ◆ instead of ✓, so ✓ only ever means an accepted finding (#455).
-- An idea's Impact band says the count behind it and where the next band starts, for example "Low impact (4 ideas affected, not counting suggestions; medium starts at 5, or at 1 through dependencies)" (#455).
+- An idea's Impact band says the count behind it and where the next band starts, for example "Low impact (4 ideas affected, not counting suggestions; medium starts at 5, or at 1 through dependencies)"; the high band says its own threshold, "high from 20, or 5 through dependencies" (#455).
 - In the Map brief and Branch brief, each item's title opens that idea; the raw record IDs are gone from the dialog and stay in the copied or downloaded Markdown (#455).
 - Escape in the Maps rail closes it and puts focus back on **☷ Maps**; Escape in a map's ⋯ menu closes only the menu (#455).
 - After you save the last open answer, focus moves to that saved answer instead of the whole inspector (#455).
@@ -68,6 +69,12 @@ Fixes
 - Queued work is claimed oldest first (#394); a stale server lock is detected even when its process ID was reused (#413); temp files from an interrupted save are cleaned up and ignored (#410); one map's failing views no longer stop the server (#405).
 - Map search matches every word, not the whole phrase (#397); the installed skill loads in CommonJS repositories (#415).
 - Committed maps no longer hold plaintext claim keys, and the demo maps are gone from `ideas/` (#411, #404).
+- Maps gain one forward-compatibility rule: a map marked with a higher `minReader` by a newer Explore opens as unreadable and is never rewritten, and a top-level field this version does not know is a conflict in **Resolve the Git conflict** instead of being dropped (#451).
+- A listening agent and the map list no longer re-read every map on each poll, and an agent waiting for work no longer holds up your edits (#451).
+- Opening and checking a very deep map is faster: the parent-loop check takes one pass (#451).
+- Large maps show, save and zoom with less work: lit connections no longer carry a per-line shadow, wheel zoom stops re-measuring the whole map on every tick, and the map view, the Markdown views, research packets, briefs and answer reviews look ideas and jobs up once instead of scanning for each one (#451).
+- Saved versions are written as compact JSON, so large maps keep a little more Undo depth; older versions still open (#451).
+- A work packet's retrieval hint now offers every section an agent can read, including `summary` and `relationships` (#451).
 
 Added
 - `install.mjs --host claude --stop-hook` adds an opt-in Claude Code Stop hook that keeps a session working while Explore has newly queued jobs (within your listening window); it never blocks when the server is down (#444).
@@ -84,6 +91,7 @@ Agent guidance and output
 - The brief's hand-off line now tells the agent to ask you the pending questions and record only your words, instead of "answer pending questions" (#445).
 
 Project
+- `node scripts/check.mjs` fails on an imported name a module never uses; the dead exports, unused imports and misplaced comments it and the review found are gone (#451).
 - The repository is licensed under MIT, with a copy of the license in the skill package (#440).
 - Tests write their scratch files to one folder per run that is removed when the run passes, and `npm test` runs them through a single script (#441).
 - The guidance benchmark is optional tooling (#382); continuous integration runs on Linux and Windows (#383); `SECURITY.md` points to private vulnerability reporting (#384).

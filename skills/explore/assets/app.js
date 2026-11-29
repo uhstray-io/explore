@@ -15,7 +15,7 @@ import { briefDialog } from './brief-dialog.js';
 import { importDialog } from './import-dialog.js';
 import { pinsOf, pinnedAnswersHtml, pinMenuItem, pinnedLabel, pinClick } from './pinned-answers.js';
 import { doneWhenSection, doneWhenClick, doneWhenKey, doneWhenMenuItem, canExplore } from './done-when.js';
-import { isQueuedElsewhere, renderElsewhereBar, inspectorElsewhere, runHereClick } from './queued-elsewhere.js';
+import { renderElsewhereBar, inspectorElsewhere, runHereClick } from './queued-elsewhere.js';
 import { discussionHtml, discussionRequest, discussionClick, discussionFocus, openDiscussionsFilter } from './discussions.js';
 import { ideaEditorItems, editorShown, reviseEditorHtml, closeSavedEditor, ideaEditorClick } from './idea-editors.js';
 import { branchRestorePanel } from './branch-restore.js';
@@ -44,7 +44,7 @@ import { minimapPanel } from './minimap.js';
 import { outlinePanel } from './outline.js';
 import { foldsPanel, foldMenuItems, hiddenLabel } from './folds.js';
 import { nextQuestionPanel } from './next-question.js';
-import { answerStates, answerStateLabels, isOpen, isBlocking, canContinue, isSavedForLater, effectiveAnswerState, certaintyText, answeredSince, importanceLabel } from './questions.js';
+import { answerStates, answerStateLabels, isBlocking, canContinue, isSavedForLater, effectiveAnswerState, certaintyText, answeredSince, importanceLabel } from './questions.js';
 import { mapOverview, ideaSearch, visibleSelection, starterIdeas, openMapChange, unreadableLabel, outsideChangeNote, optionsHtml, questionMenuHtml, menuFocusIndex, questionSequence, reviewQueue, reviewStepHtml, importanceHtml, nodeMenuHtml, nodeReference, parseNodeReference, nodeAddress, parseAddress, missingMapMessage, missingIdeaMessage, earlierExplanationHtml, gitStatusLabel, gitStatusDetail, gitCheckDelay, questionResearchHtml, connectionsHtml, linkEditorHtml, runNoteHtml, isInvestigationJob } from './workspace-view.js';
 const $ = selector => document.querySelector(selector);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -195,9 +195,18 @@ function fitMap() {
   if (!state.map || !$('#canvas').clientWidth) return; // Hidden behind the outline: the return to the map fits it.
   setView(overviewView(visiblePositions(), viewport()), { overview: true });
 }
+// How far out the wheel may zoom: the whole map's overview, at most 5%. Working out the overview walks every visible
+// idea, so it is kept until the ideas shown, their positions or the canvas size change, not redone on each wheel tick
+// (#154). A drag moves an idea in place, so it clears this itself.
+let zoomFloor = null;
+function minimumZoom() {
+  const { width, height } = viewport(), key = [state.visibleMap, state.view, state.positions, width, height];
+  if (!zoomFloor || zoomFloor.key.some((value, i) => value !== key[i])) zoomFloor = { key, scale: Math.min(.05, overviewView(visiblePositions(), { width, height }).scale) };
+  return zoomFloor.scale;
+}
 function zoom(factor, cx = $('#canvas').clientWidth / 2, cy = $('#canvas').clientHeight / 2) {
   state.overview = false;
-  const minimum = Math.min(.05, overviewView(visiblePositions(), viewport()).scale);
+  const minimum = minimumZoom();
   const next = Math.max(minimum, Math.min(3, state.scale * factor)); const ratio = next / state.scale;
   state.x = cx - (cx - state.x) * ratio; state.y = cy - (cy - state.y) * ratio; state.scale = next; transform();
 }
@@ -240,7 +249,8 @@ async function openMap(id, { nodeId = null, push = true } = {}) {
     state.map = map; state.selected = map.nodes.some(node => node.id === nodeId) ? nodeId : map.rootId; state.branchFocus = null; historyView.reset(); state.filter = null; state.reviewing = null; state.restartPreview = null; navigation(false);
     $('#find-node').value = ''; $('#node-results').hidden = true;
     writePreference('explore-map', id); showAddress({ push });
-    sinceVisit.open(map); renderMap(nodeId && nodeId !== map.rootId ? true : 'open'); // A link to an idea centres on it. renderRail(); checkGitStatus({ force: true });
+    // A link to an idea centres on it.
+    sinceVisit.open(map); renderMap(nodeId && nodeId !== map.rootId ? true : 'open'); renderRail(); checkGitStatus({ force: true });
   } catch (error) { toast(error.message); }
 }
 // Address routing (H2). The address bar always names the open map and the selected idea, so it can be copied as
@@ -834,7 +844,7 @@ $('#canvas').addEventListener('pointermove', event => {
   if (!gesture.moved && Math.hypot(dx, dy) < 4) return;
   gesture.moved = true; $('#canvas').classList.add('dragging');
   if (gesture.nodeId) {
-    const pos = { x: gesture.position.x + dx / gesture.scale, y: gesture.position.y + dy / gesture.scale }; state.positions[gesture.nodeId] = pos;
+    const pos = { x: gesture.position.x + dx / gesture.scale, y: gesture.position.y + dy / gesture.scale }; state.positions[gesture.nodeId] = pos; zoomFloor = null;
     const el = nodeCard(gesture.nodeId); el.style.left = `${pos.x}px`; el.style.top = `${pos.y}px`; renderEdges();
   } else { state.overview = false; state.x = gesture.x + dx; state.y = gesture.y + dy; transform(); }
 });

@@ -1,6 +1,6 @@
 import { Problem, hasFindings } from './store.mjs';
 import { normalizeDoneWhen, doneWhenMax } from '../assets/done-when.js';
-import { isOpen, isBlocking, isSavedForLater, certaintyText, effectiveAnswerState, importanceRank, importanceLabel } from '../assets/questions.js';
+import { isBlocking, isSavedForLater, certaintyText, importanceRank, importanceLabel } from '../assets/questions.js';
 import { proposalOutdated } from './map-jobs.mjs';
 import { linkSuffix } from './links.mjs';
 import { markdownText as line } from '../assets/workspace-view.js';
@@ -125,11 +125,23 @@ export function mapBrief(map, nodeId = null) {
     brief.markdown = lines.join('\n') + '\n';
   };
   render();
-  // Bound both representations together, including JSON escaping, with explicit omissions.
-  while (JSON.stringify(brief, null, 2).length > 24000) {
-    const largest = [...brief.sections, brief.glossary.agreed, brief.glossary.proposed].filter(s => s.items.length).sort((a, b) => b.items.length - a.items.length)[0];
-    if (!largest) break;
-    largest.items.pop(); largest.omitted++; render();
-  }
+  // Bound both representations together, including JSON escaping, with explicit omissions. Records are dropped from
+  // the end of the largest list first (the earliest such list on a tie), so the lists after `drops` drops depend only
+  // on how many each holds. The fewest drops that fit is found by halving, rendering about seven times rather than
+  // once per dropped record (#154).
+  const fits = () => JSON.stringify(brief, null, 2).length <= 24000;
+  if (fits()) return brief;
+  const lists = [...brief.sections, brief.glossary.agreed, brief.glossary.proposed], full = lists.map(list => ({ items: list.items, omitted: list.omitted }));
+  const dropTo = drops => {
+    const kept = full.map(list => list.items.length);
+    for (let i = 0; i < drops; i++) kept[kept.indexOf(Math.max(...kept))]--;
+    lists.forEach((list, i) => { list.items = full[i].items.slice(0, kept[i]); list.omitted = full[i].omitted + full[i].items.length - kept[i]; });
+    render();
+  };
+  let over = 0, enough = full.reduce((sum, list) => sum + list.items.length, 0);
+  dropTo(enough);
+  if (!fits()) return brief; // Even with every record dropped it is too long; nothing more can go.
+  while (enough - over > 1) { const middle = Math.floor((over + enough) / 2); dropTo(middle); if (fits()) enough = middle; else over = middle; }
+  dropTo(enough);
   return brief;
 }

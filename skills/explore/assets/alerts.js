@@ -38,10 +38,21 @@ export const liveRegion = (element, wait = setTimeout) => text => { element.text
 // naming the ideas only, as a notification would.
 export function createAlerts({ open, announce = () => {}, doc = document, win = window, storage = preferences, groupMs = 3000 }) {
   const base = doc.title, key = 'explore-notify';
-  let unseen = [], timer = null, heard = [], spoken = null;
+  let unseen = [], timer = null, heard = [], spoken = null, heardTitle = '';
   const permission = () => typeof win.Notification === 'function' ? win.Notification.permission : 'unavailable';
   const wanted = () => storage.getItem(key) === 'on';
-  doc.addEventListener('visibilitychange', () => { if (!doc.hidden) { unseen = []; doc.title = base; } });
+  // Hidden before a waiting announcement was spoken: those results join the count and the notification instead.
+  doc.addEventListener('visibilitychange', () => {
+    if (!doc.hidden) { unseen = []; doc.title = base; return; }
+    if (!spoken) return;
+    clearTimeout(spoken); spoken = null;
+    const waiting = heard; heard = [];
+    hiddenResults(heardTitle, waiting);
+  });
+  function hiddenResults(mapTitle, events) {
+    unseen = unique([...unseen, ...events]); doc.title = badgeTitle(unseen.length, base);
+    clearTimeout(timer); timer = setTimeout(() => send(mapTitle), groupMs); // Results a few seconds apart arrive as one.
+  }
   const enabled = () => wanted() && permission() === 'granted';
   function send(mapTitle) {
     timer = null;
@@ -54,12 +65,11 @@ export function createAlerts({ open, announce = () => {}, doc = document, win = 
     notice(before, after) {
       const events = resultEvents(before, after); if (!events.length) return;
       if (!doc.hidden) {
-        heard = unique([...heard, ...events]); clearTimeout(spoken);
+        heard = unique([...heard, ...events]); heardTitle = after.title; clearTimeout(spoken);
         spoken = setTimeout(() => { spoken = null; const text = alertText(after.title, heard).body; heard = []; announce(text); }, groupMs);
         return;
       }
-      unseen = unique([...unseen, ...events]); doc.title = badgeTitle(unseen.length, base);
-      clearTimeout(timer); timer = setTimeout(() => send(after.title), groupMs); // Results a few seconds apart arrive as one.
+      hiddenResults(after.title, events);
     },
     // Whether this browser can show notifications here at all.
     available: () => permission() === 'default' || permission() === 'granted',

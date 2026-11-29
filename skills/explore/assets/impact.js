@@ -96,10 +96,13 @@ export function impactSentence(entry, map) {
 
 // The band with the count it rests on and the threshold above it (UX-35), so "Low impact" above a sentence about six
 // affected ideas explains itself: "Low impact (4 ideas affected, not counting suggestions; medium starts at 5, or at
-// 1 through dependencies)".
+// 1 through dependencies)". High has no band above it, so it says its own threshold: "high from 20, or 5 through
+// dependencies".
 const bandReason = entry => {
   const counted = `${count(entry.weighed, 'idea', 'ideas')} affected, not counting suggestions${entry.weighedThrough ? `, ${entry.weighedThrough} of them through dependencies` : ''}`;
-  const [name, limits] = entry.band === 'low' ? ['medium', impactBands.medium] : ['high', impactBands.high];
+  const { high, medium } = impactBands;
+  if (entry.band === 'high') return `${counted}; high from ${high.affected}, or ${high.throughDependencies} through dependencies`;
+  const [name, limits] = entry.band === 'low' ? ['medium', medium] : ['high', high];
   return `${counted}; ${name} starts at ${limits.affected}, or at ${limits.throughDependencies} through dependencies`;
 };
 export const bandLine = entry => `${bandWords[entry.band]} (${bandReason(entry)})`;

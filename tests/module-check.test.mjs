@@ -6,6 +6,7 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testDirectory } from './helpers/temp.mjs';
+import { unusedImports } from '../scripts/unused-imports.mjs';
 
 // scripts/module-check.mjs parses and links every module without running it (#303).
 const exec = promisify(execFile);
@@ -59,6 +60,25 @@ test('an import of a missing file is reported, naming the importer', async () =>
   assert.equal(result.code, 1);
   assert.match(result.stderr, /importer\.mjs/);
   assert.match(result.stderr, /gone\.mjs/);
+});
+
+test('an imported name the module never uses is reported; a use in code, a spread or an export counts, a comment does not (#208)', async () => {
+  const folder = await scratch({
+    'lib.mjs': 'export const a = 1, b = [2], c = 3, d = 4, e = 5;\nexport default 6;\n',
+    'unused.mjs': "import six, { a, b as list, c, d } from './lib.mjs';\nimport * as all from './lib.mjs';\n// c is only named in a comment.\n/* so is d */\nexport const sum = a + [...list].length + all.e + six.valueOf() + d.toString().length * 0 + obj().d;\nconst obj = () => ({ d: 1 });\n",
+    'clean.mjs': "import { e } from './lib.mjs';\nexport { e };\n",
+  });
+  const result = await run(folder);
+  assert.equal(result.code, 1);
+  assert.match(result.stderr, /unused\.mjs: imports c but never uses it/);
+  assert.doesNotMatch(result.stderr, /clean\.mjs/);
+});
+
+test('a /* inside a string does not start a comment, and an import line inside a template is not an import (#451 review)', () => {
+  assert.deepEqual(unusedImports("import { x } from './a.mjs';\nconst glob = 'src/*.md';\nexport const y = x(glob);\n/* note */\n"), []);
+  assert.deepEqual(unusedImports("import { x } from './a.mjs';\nexport const source = `\nimport { x } from './a.mjs';\n`;\n"), ['x']);
+  assert.deepEqual(unusedImports("import { x, z } from './a.mjs';\nexport const s = `${x}`, re = /'z/;\n"), ['z']);
+  assert.deepEqual(unusedImports("import { x } from './a.mjs';\nexport const s = \"x\"; // x\n"), ['x']);
 });
 
 test('the repository itself links cleanly', async () => {

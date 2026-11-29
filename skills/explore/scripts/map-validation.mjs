@@ -10,6 +10,8 @@ import { nodeKinds as kindList } from '../assets/graph.js';
 // `nodes[3].parentId` and a fixed message, never a value from the file, which may be private or crafted.
 
 export const mapFolderPattern = /^map-[a-f0-9]{8}$/;
+// The map reader this Explore is. A map whose `minReader` is higher was written for a newer one (#201).
+export const readerVersion = 1;
 export const validId = value => typeof value === 'string' && /^[a-z0-9-]{1,64}$/.test(value);
 // Every job Explore has queued is `job-` and eight hex digits, and the CLI names its claim file after it, so a map
 // with any other job ID is refused rather than having a job claimed that the CLI cannot record (SEC-4).
@@ -78,7 +80,7 @@ const messages = {
   'invalid-id': 'This is not a valid Explore ID (lowercase letters, digits and hyphens).',
   'invalid-job-id': 'This is not a valid job ID (job- followed by eight hexadecimal digits).',
   'unknown-value': 'This is not one of the values Explore knows.',
-  'unsupported-version': 'Only schema version 1 is supported.',
+  'unsupported-version': 'This version of Explore cannot read this schema version; a newer Explore may have written it.',
   'id-mismatch': 'The map ID does not match its folder.',
   'duplicate-id': 'This ID is used more than once.',
   'missing-node': 'This points at an idea that does not exist.',
@@ -221,6 +223,10 @@ export function validateMap(map, { folderId } = {}) {
   };
   if (!isRecord(map)) { report('invalid-field', top('map'), true); return { errors, warnings }; }
   if (map.schemaVersion !== 1) { report('unsupported-version', top('schemaVersion'), true); return { errors, warnings }; }
+  // The oldest Explore that may write this map (#201); a map without one reads as 1. A newer Explore sets it when an
+  // older one would mishandle what it wrote, and then this one opens the map as unreadable and never rewrites it.
+  if (map.minReader !== undefined && !(Number.isSafeInteger(map.minReader) && map.minReader >= 1)) report('invalid-field', top('minReader'), true);
+  else if (map.minReader > readerVersion) report('unsupported-version', top('minReader'), true);
 
   // Shapes.
   check(map, shapes.map);
@@ -289,15 +295,30 @@ export function validateMap(map, { folderId } = {}) {
   });
   const missing = id => isText(id) && !ids.has(id);
   if (nodes.length && missing(map.rootId)) report('missing-node', top('rootId'));
+  // Whether walking up from an idea ends at the top, or goes round a loop forever (an idea on the loop, or one
+  // whose parents lead into it). Each idea's answer is remembered, so the whole map takes one pass (#206).
+  const endsAtTop = new Map();
+  const reachesTop = start => {
+    const path = [], onPath = new Set();
+    let at = start, result;
+    for (;;) {
+      if (endsAtTop.has(at)) { result = endsAtTop.get(at); break; }
+      if (onPath.has(at)) { result = false; break; }
+      path.push(at); onPath.add(at);
+      const parent = isText(at.parentId) ? ids.get(at.parentId) : undefined;
+      if (!parent) { result = true; break; }
+      at = parent;
+    }
+    for (const visited of path) endsAtTop.set(visited, result);
+    return result;
+  };
   nodes.forEach((node, i) => {
     if (!isRecord(node) || !isText(node.parentId)) return;
     const where = place('nodes', i, node);
     if (isRecord(node.alternativeOf) && isText(node.alternativeOf.nodeId) && !ids.has(node.alternativeOf.nodeId)) warnings.push({ code: 'missing-original', at: `nodes[${i}].alternativeOf`, message: messages['missing-original'] });
     if (missing(node.parentId)) { report('missing-node', field(where, 'parentId')); return; }
-    // Walking up must reach the top; meeting this idea again means its parents form a loop.
-    for (let at = ids.get(node.parentId), steps = 0; at; at = isText(at.parentId) ? ids.get(at.parentId) : null) {
-      if (at === node || ++steps > nodes.length) { report('parent-cycle', field(where, 'parentId')); break; }
-    }
+    // Walking up must reach the top; otherwise its parents form a loop.
+    if (!reachesTop(ids.get(node.parentId))) report('parent-cycle', field(where, 'parentId'));
   });
   edges.forEach((edge, i) => {
     if (!isRecord(edge)) return;

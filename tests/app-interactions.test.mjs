@@ -14,7 +14,7 @@ import { goalSectionHtml, goalEditorHtml, goalInput, goalEdits } from '../skills
 import { branchComplete, kindOf } from '../skills/explore/assets/graph.js';
 import { notesHtml } from '../skills/explore/assets/jot.js';
 import { ideaEditorItems, editorShown, reviseEditorHtml, closeSavedEditor, ideaEditorClick } from '../skills/explore/assets/idea-editors.js';
-import { discussionHtml, discussionRequest, discussionClick, discussionFocus } from '../skills/explore/assets/discussions.js';
+import { discussionHtml, discussionRequest, discussionFocus } from '../skills/explore/assets/discussions.js';
 import { promptedByHtml } from '../skills/explore/assets/project-brief.js';
 import { whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml } from '../skills/explore/assets/alternatives.js';
 import { changeEditorHtml } from '../skills/explore/assets/change-answer.js';
@@ -898,4 +898,9 @@ test('an answered question still says which fact of the project brief prompted i
   node.questions = [{ id: 'q-a', text: 'Which phones?', answer: 'Android.', answerState: 'decided', promptedBy: [{ id: 'f2', text: 'Built with Node 20.', file: 'README.md', sha256: 'a' }] }];
   h.document.activeElement = null; h.render();
   assert.match(h.markup(), /Which phones\?<\/strong>[\s\S]*?Prompted by: Built with Node 20\./);
+});
+
+test('opening a map re-renders the rail and checks Git status, not only in a comment (#455)', () => {
+  const code = between('async function openMap(', '\nfunction showAddress(').replace(/\/\/[^\n]*/g, '');
+  assert.match(code, /renderMap\([^\n]*\);\s*renderRail\(\);\s*checkGitStatus\(\{ force: true \}\);/);
 });
