@@ -7,6 +7,7 @@ import { startServer } from '../skills/explore/scripts/server.mjs';
 import { snapshotOf } from '../skills/explore/scripts/versions.mjs';
 import { exportMap } from '../skills/explore/scripts/transfer.mjs';
 import { reuseKey, reusableResult, contentKey } from '../skills/explore/scripts/reuse.mjs';
+import { untrustedUse } from '../skills/explore/scripts/packet-trust.mjs';
 import { questionJobTypes } from '../skills/explore/scripts/question-actions.mjs';
 import { RESEARCH, EXPLAIN } from '../skills/explore/assets/questions.js';
 import { questionResearchHtml, questionHelpHtml } from '../skills/explore/assets/workspace-view.js';
@@ -44,8 +45,12 @@ test('the claim keys what the agent read from the packet it built, and the key s
   const { store, map, ask, reusable, questions } = await setup();
   const packet = await ask(questions[0].id);
   const saved = await store.get(map.id), stored = saved.jobs.find(job => job.id === packet.jobId);
-  const identifying = ['mapId', 'mapTitle', 'mapRevision', 'jobId', 'jobType', 'claimKey', 'reason', 'contextCharacters', 'approximateTokens'];
-  assert.equal(stored.reuseKey, reuseKey(Object.fromEntries(Object.entries(packet).filter(([key]) => !identifying.includes(key)))), 'exactly what the agent got, without the fields that identify the work');
+  // The notice and the instruction's last sentence (SEC-7) are Explore's fixed words about the rest, so they are left out too.
+  const identifying = ['mapId', 'mapTitle', 'mapRevision', 'jobId', 'jobType', 'claimKey', 'reason', 'dataNotice', 'untrusted', 'contextCharacters', 'approximateTokens'];
+  const read = { ...packet, instruction: packet.instruction.slice(0, -` ${untrustedUse}`.length) };
+  assert.ok(packet.instruction.endsWith(` ${untrustedUse}`));
+  assert.equal(stored.reuseKey, reuseKey(packet[contentKey]));
+  assert.deepEqual(packet[contentKey], Object.fromEntries(Object.entries(read).filter(([key]) => !identifying.includes(key))), 'exactly what the agent got, without the fields that identify the work');
   assert.equal(await reusable(questions[0].id), packet.jobId);
   assert.equal(Object.hasOwn(store.view(saved).jobs.find(job => job.id === packet.jobId), 'reuseKey'), false, 'views leave it out');
   assert.equal(JSON.stringify(store.view(saved)).includes('contextUnchanged'), false, 'and views carry no mark: the check runs only when asked');

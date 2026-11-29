@@ -186,7 +186,8 @@ test('imported work releases what it held, and views that cannot be made stop th
   const broken = await exportMap(from.store, map.id);
   Object.assign(broken.map.nodes[0], { stale: true, reviewCauses: [null] }); broken.map.id = 'map-0000beef';
   const target = await workspace();
-  await assert.rejects(target.store.importMap(broken), error => error.status === 400 && /cannot show/.test(error.message));
+  // The validator now refuses a shape the views cannot go through (#194); rendering first stays the backstop for any other.
+  await assert.rejects(target.store.importMap(broken), error => error.status === 400 && /cannot be imported.*reviewCauses/.test(error.message));
   await assert.rejects(readdir(target.store.directory), 'nothing written');
 });
 

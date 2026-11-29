@@ -91,7 +91,7 @@ export const questionActions = {
     need(!completed, 'This branch is complete. Add a new direction instead.', 409);
     const question = findQuestion(node, input.questionId);
     need(canResearch(question, { completed }), 'Only a current question can be researched.', 409);
-    store.enqueueJob(map, { type: RESEARCH, nodeId: node.id, subjectId: question.id, reason: 'The user asked for help answering this question.', input: { question: question.text } });
+    store.enqueueJob(map, { type: RESEARCH, nodeId: node.id, subjectId: question.id, input: { question: question.text } });
   } },
   // Tidy my wording: the draft goes to the agent; the branch keeps waiting and nothing is answered.
   'clean-answer': { target: 'node', apply: ({ map, node, input, store }) => {
@@ -116,7 +116,7 @@ export const questionActions = {
     const reason = reasonText(input.reason);
     Object.assign(question, { dismissedAt: now(), ...(by(actor) ? { dismissedBy: by(actor) } : {}), replacedBy: 'pending',
       ...(reason ? { rating: 'bad', ratingReason: reason, ratedAt: now(), ...(by(actor) ? { ratedBy: by(actor) } : {}) } : {}) });
-    store.enqueueJob(map, { type: REGENERATE, nodeId: node.id, subjectId: question.id, reason: 'The user asked for a better question.', input: reason ? { reason } : {} });
+    store.enqueueJob(map, { type: REGENERATE, nodeId: node.id, subjectId: question.id, input: reason ? { reason } : {} });
   } },
 };
 
@@ -166,7 +166,7 @@ export const questionJobTypes = {
   },
   [RESEARCH]: {
     reusable: true, // Z4: the earlier result is offered again while nothing it read has changed.
-    label: 'Research a question', target: 'node',
+    label: 'Research a question', target: 'node', reason: 'The user asked for help answering this question.',
     // The question (with its current answer, if any), its idea with findings and the user's other answers there,
     // and the same nearby ideas an investigation reads, nearest first; the farthest are left out first when the
     // packet would be too long, and counted.
@@ -224,7 +224,7 @@ export const questionJobTypes = {
     isStale: ({ job, node }) => { const question = subjectOf(job, node); return !question || !isOpen(question) || question.text !== job.input?.question; },
   },
   [REGENERATE]: {
-    label: 'Regenerate a question', target: 'node',
+    label: 'Regenerate a question', target: 'node', reason: 'The user asked for a better question.',
     packet: ({ map, job, node }) => {
       const original = subjectOf(job, node);
       return {
