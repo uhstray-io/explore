@@ -131,6 +131,40 @@ test('next waits 25 seconds by default, refuses a --wait it cannot use, and time
   } finally { for (const res of held) res.destroy(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
 });
 
+test('each command accepts only its own options: a typo or an unknown command is a short usage error (AGENT-27)', async () => {
+  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const workspace = await mkdtemp(path.join(root, 'cli-options-'));
+  const cliPath = path.join(skill, 'scripts/cli.mjs');
+  const run = args => exec(process.execPath, [cliPath, ...args, '--workspace', workspace]).then(({ stdout }) => ({ code: 0, stdout }), error => ({ code: error.code, stderr: error.stderr }));
+  const typo = await run(['next', '--wiat', '1']);
+  assert.equal(typo.code, 2); assert.equal(JSON.parse(typo.stderr).error, 'Unknown option --wiat for next. Did you mean --wait?');
+  const mapp = await run(['read', '--mapp', 'map-00000001']);
+  assert.equal(mapp.code, 2); assert.match(JSON.parse(mapp.stderr).error, /Unknown option --mapp for read\. Did you mean --map\?/);
+  assert.equal((await run(['next', '25'])).code, 2, 'a stray argument is refused too');
+  const unknown = await run(['frobnicate']);
+  const message = JSON.parse(unknown.stderr).error;
+  assert.equal(unknown.code, 2); assert.ok(message.length <= 300, message); assert.match(message, /^Unknown command frobnicate\. Commands: doctor, .*stop.*; run help for details\.$/);
+  // Every option help lists for a command is accepted by that command. Nothing here has a server, so each call
+  // fails later (or succeeds, for the commands that need none), but never on its arguments.
+  const help = (await run(['help'])).stdout.split('\n');
+  // A command line is two spaces, the command and its syntax, then two or more spaces before any description; an
+  // indented line that starts with an option continues the one above.
+  const lines = []; let current = null;
+  for (const line of help) {
+    const start = line.match(/^ {2}([a-z]+)(?: (export|import)\b)?(.*)$/);
+    if (start) { current = { command: start[1], sub: start[2], text: start[3].split(/ {2,}/)[0] }; lines.push(current); }
+    else if (current && /^ {3,}\[?--/.test(line)) current.text += ` ${line.trim().split(/ {2,}/)[0]}`;
+    else if (!/^ {3}/.test(line)) current = null;
+  }
+  assert.ok(lines.length >= 20, `help lists the commands (${lines.length})`);
+  for (const { command, sub, text } of lines) {
+    const tokens = text.replace(/[[\]]/g, ' ').split(/\s+/).filter(token => token && token !== '|');
+    const flags = tokens.flatMap((token, i) => !token.startsWith('--') ? [] : tokens[i + 1] && !tokens[i + 1].startsWith('--') ? [token, tokens[i + 1]] : [token]);
+    const reply = await run([command, ...(sub ? [sub] : []), ...flags]);
+    assert.doesNotMatch(reply.stderr ?? '', /Unknown option|Unexpected argument|Unknown command/, `${command} ${flags.join(' ')}`);
+  }
+});
+
 test('act and result print the IDs of the ideas and questions they created, and a repeated delivery the same ones (AGENT-26)', async () => {
   const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'cli-created-'));

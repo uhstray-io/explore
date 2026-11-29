@@ -88,16 +88,45 @@ const page = (items, revision, fields = ['title']) => {
   const selected = matches.slice(offset, offset + limit);
   return { revision, total: items.length, matching: matches.length, offset, nextOffset: offset + selected.length < matches.length ? offset + selected.length : null, items: selected };
 };
+// Each command's options (AGENT-27); --workspace and --help are global. Anything else is a usage error rather than
+// silently ignored, so a typo such as --wiat never changes what a command does.
+const commandOptions = {
+  help: [], doctor: ['support', 'out'], status: ['query', 'offset', 'revision', 'limit', 'archived'], stop: [],
+  maps: ['query', 'offset', 'revision', 'limit', 'content', 'archived'], create: ['file'], export: ['map', 'out', 'format', 'node'],
+  import: ['file', 'as-copy'], next: ['wait', 'worker', 'map'], result: ['job', 'file', 'check'], fail: ['job', 'reason'],
+  read: ['map', 'node', 'section', 'query', 'question', 'offset', 'revision', 'limit'], brief: ['map', 'node', 'format'],
+  usage: ['map', 'features', 'archived'], act: ['map', 'file'], answers: ['map', 'out', 'file', 'apply'],
+};
+const switches = new Set(['help', 'support', 'content', 'as-copy', 'check', 'features', 'apply']); // Options that take no value.
+const globalOptions = ['workspace', 'help'];
+const distance = (a, b) => { // Edit distance, for "did you mean".
+  let row = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); row = next; }
+  return row[b.length];
+};
+function checkArguments() {
+  if (!Object.hasOwn(commandOptions, command)) throw usageError(`Unknown command ${command}. Commands: ${Object.keys(commandOptions).filter(name => name !== 'help').join(', ')}; run help for details.`);
+  const allowed = [...commandOptions[command], ...globalOptions];
+  for (let i = command === 'answers' ? 2 : 1; i < args.length; i++) {
+    const arg = args[i];
+    if (!arg.startsWith('--')) throw usageError(`Unexpected argument ${arg} for ${command}.`);
+    const name = arg.slice(2);
+    if (!allowed.includes(name)) {
+      const near = allowed.filter(known => distance(name, known) <= 2).sort((a, b) => distance(name, a) - distance(name, b))[0];
+      throw usageError(`Unknown option --${name} for ${command}.${near ? ` Did you mean --${near}?` : ''}`);
+    }
+    if (!switches.has(name)) i++; // Its value; a missing one is reported where the option is read.
+  }
+}
 try {
   const workspace = path.resolve(option('workspace', process.cwd()));
   const runtime = runtimePath(workspace);
   if (command === 'help' || args.includes('--help')) { console.log(usage); }
-  else if (command === 'doctor') {
+  else if (checkArguments(), command === 'doctor') {
     const { stdout, stderr } = await runDoctor({ workspace, support: args.includes('--support'), out: option('out') });
     if (stdout) console.log(stdout);
     if (stderr) console.error(stderr);
   } else {
-    if (!['status', 'stop', 'maps', 'create', 'next', 'result', 'fail', 'read', 'brief', 'usage', 'act', 'export', 'import', 'answers'].includes(command)) throw usageError(usage);
     const connection = command === 'usage' ? null : await readConnection(workspace);
     if (connection) secrets.push(connection.token);
     async function api(route, data, { timeoutSeconds = 35 } = {}) {
