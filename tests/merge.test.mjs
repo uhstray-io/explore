@@ -13,6 +13,7 @@ import { recoverHtml, recoverDialog } from '../skills/explore/assets/recover-dia
 import { versionLabel, reviewStepHtml } from '../skills/explore/assets/workspace-view.js';
 import { testRoot } from './helpers/temp.mjs';
 import { browserToken } from './helpers/browser.mjs';
+import { fakeDom } from './helpers/fake-dom.mjs';
 
 // Resolving a Git conflict on one map (H4, #33), in real repositories under .test-output; never ideas/.
 // The fixtures use Git write commands to build history and to start the merge; Explore itself only ever reads.
@@ -139,7 +140,7 @@ test('a Git conflict on map.json becomes a readable map with regenerated views; 
   const before = state(r.workspace), store = r.store();
   const preview = await previewMerge(store, r.mapId, { conflict: true });
   assert.equal(preview.source.mode, 'conflict'); assert.deepEqual(preview.conflicts.map(conflict => conflict.key), [`nodes:${r.rootId}`]);
-  await assert.rejects(applyMerge(store, r.mapId, { source: { ...preview.source, stages: { ...preview.source.stages, incoming: preview.source.stages.base } }, choices: { [`nodes:${r.rootId}`]: 'incoming' }, expectedFingerprint: preview.fingerprint }), /changed since the preview/, 'the stages Git lists, not the ones sent');
+  await assert.rejects(applyMerge(store, r.mapId, { source: { ...preview.source, stages: { ...preview.source.stages, incoming: preview.source.stages.base } }, choices: { [`nodes:${r.rootId}`]: 'incoming' }, expectedFingerprint: preview.fingerprint }), error => error.status === 409, 'the stages Git lists, not the ones sent (the wording is asserted above)');
   await apply(store, r.mapId, preview, { [`nodes:${r.rootId}`]: 'incoming' });
   const map = await r.store().get(r.mapId);
   assert.equal(readProblem(map), null); assert.equal(map.nodes[0].questions[0].answer, 'The whole team.'); assert.equal('merged' in map, false, 'Git records this merge itself');
@@ -454,20 +455,7 @@ test('Map tools has no Merge from a branch: the merge opens only from Recover on
 });
 
 // A dialog in a fake page: elements by id, and clicks by data attributes.
-function fakePage() {
-  const elements = new Map(), page = { focused: [] };
-  page.element = id => {
-    if (!elements.has(id)) {
-      const handlers = {};
-      elements.set(id, { id, innerHTML: '', textContent: '', open: false, addEventListener: (type, fn) => { (handlers[type] ??= []).push(fn); }, fire: (type, event = {}) => Promise.all((handlers[type] ?? []).map(fn => fn(event))),
-        showModal() { this.open = true; }, close() { this.open = false; }, focus() { page.focused.push(`#${id}`); },
-        querySelector: selector => ({ focus: () => page.focused.push(selector) }) });
-    }
-    return elements.get(id);
-  };
-  globalThis.document = { querySelector: selector => page.element(selector.replace(/^#/, '')) };
-  return page;
-}
+const fakePage = fakeDom;
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
 test('the dialog previews a Git conflict at once, previews again with each choice, steps between conflicts and applies', async () => {

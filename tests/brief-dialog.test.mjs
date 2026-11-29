@@ -1,26 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { briefDialog, briefFilename, briefPreview } from '../skills/explore/assets/brief-dialog.js';
+import { fakeDom } from './helpers/fake-dom.mjs';
 
 // The brief dialog, moved out of app.js. A small fake DOM; no server.
-function fakeDocument() {
-  const elements = new Map();
-  const element = id => {
-    if (!elements.has(id)) {
-      const handlers = {};
-      elements.set(id, { id, textContent: '', innerHTML: '', value: '', hidden: false, disabled: false, open: false,
-        addEventListener(type, fn) { (handlers[type] ??= []).push(fn); }, fire(type, event = {}) { return Promise.all((handlers[type] || []).map(fn => fn(event))); },
-        showModal() { this.open = true; }, close() { this.open = false; }, focus() {}, select() {} });
-    }
-    return elements.get(id);
-  };
-  return { querySelector: selector => element(selector.replace(/^#/, '')), element };
-}
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 const brief = (title, revision) => ({ title, revision, markdown: `# ${title}`, sections: [], counts: {} });
 
 test('only the latest request shows, whether an older one succeeds or fails late', async () => {
-  const doc = fakeDocument(); globalThis.document = doc;
+  const doc = fakeDom();
   const pending = [];
   try {
     const show = briefDialog({ api: route => new Promise((resolve, reject) => pending.push({ route, resolve, reject })), map: () => ({ id: 'map-1' }), download() {} });
@@ -34,11 +22,11 @@ test('only the latest request shows, whether an older one succeeds or fails late
     pending[3].resolve(brief('Branch', 5)); await settle();
     pending[2].reject(new Error('offline')); await settle();
     assert.match(doc.element('brief-status').textContent, /^Saved revision 5\./, 'an older failure is ignored too');
-  } finally { delete globalThis.document; }
+  } finally { doc.remove(); }
 });
 
 test('Retry asks again for the same branch, and copying falls back to selected text', async () => {
-  const doc = fakeDocument(); globalThis.document = doc;
+  const doc = fakeDom();
   const routes = []; let fail = true;
   try {
     const show = briefDialog({ api: async route => { routes.push(route); if (fail) throw new Error('offline'); return brief('Branch', 4); }, map: () => ({ id: 'map-1' }), download() {} });
@@ -54,7 +42,7 @@ test('Retry asks again for the same branch, and copying falls back to selected t
       await doc.element('copy-brief').fire('click');
       assert.equal(doc.element('brief-copy-fallback').value, '# Branch'); assert.equal(doc.element('brief-copy-fallback').hidden, false);
     } finally { if (clipboard) Object.defineProperty(globalThis.navigator, 'clipboard', clipboard); else delete globalThis.navigator.clipboard; }
-  } finally { delete globalThis.document; }
+  } finally { doc.remove(); }
 });
 test('brief filenames remain usable for titles containing platform path characters', () => {
   assert.equal(briefFilename('Pricing / launch: Q4?'), 'Pricing - launch- Q4--brief.md');

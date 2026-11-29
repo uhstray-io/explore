@@ -1,20 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { branchRestoration, previewBranchRestore } from '../skills/explore/scripts/branch-restore.mjs';
 import { restorableHash } from '../skills/explore/scripts/versions.mjs';
-import { branchRestoreHtml } from '../skills/explore/assets/branch-restore.js';
+import { branchRestoreHtml, branchRestorePanel } from '../skills/explore/assets/branch-restore.js';
+import { fakeDom, control } from './helpers/fake-dom.mjs';
 import { testRoot } from './helpers/temp.mjs';
+import { newStore } from './helpers/maps.mjs';
 
 // Restore one branch from a saved version (E2, #21). Illustrative maps under .test-output, never ideas/.
-async function workspace() {
-  const root = testRoot; await mkdir(root, { recursive: true });
-  const dir = await mkdtemp(path.join(root, 'branch-restore-'));
-  return { dir, store: new Store(path.join(dir, 'ideas')) };
-}
 // The Store's read-only rules (isComplete, hasConclusions, affectedBy); nothing is written.
 const rules = new Store(path.resolve(testRoot, 'branch-restore-rules'));
 const n = (id, parentId, extra = {}) => ({ id, parentId, title: `Idea ${id}`, kind: parentId ? 'research' : 'idea', prompt: `Premise ${id}.`, body: `Premise ${id}.`, summary: `Premise ${id}.`,
@@ -108,7 +105,7 @@ test('jobs for the branch are replaced by the version’s; other jobs stay', () 
 
 // A map whose branch "Sync" has findings, an answer and two sub-ideas, saved as a version; then later work.
 async function scenario() {
-  const { dir, store } = await workspace();
+  const { dir, store } = await newStore('branch-restore-');
   const act = async (map, input) => store.action(map.id, { expectedRevision: (await store.get(map.id)).revision, ...input });
   let map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
   let job = await store.claim('test', map.id); await store.complete(map.id, job.jobId, job.claimKey, { summary: 'Offline first.', body: 'Findings about offline use.' });
@@ -232,4 +229,80 @@ test('the preview says how many more it leaves out of each list', () => {
   const html = branchRestoreHtml(preview, { esc: String });
   assert.match(html, /and 10 more\./); assert.match(html, /and 20 more\. 3 findings will be flagged for review, and 4 questions set aside \(their answers are kept\)/);
   assert.doesNotMatch(html, /role="alert"/); assert.match(html, /<section class="branch-restore" tabindex="-1" role="group"/);
+});
+
+// The panel in the page. Nothing is restored until the explicit Restore click, and a refused restore returns the user
+// to the version they were previewing.
+const panelPreview = (overrides = {}) => ({ node: { id: 'n1', title: 'Sync' }, version: { id: 'v-1' }, hash: 'h1', revision: 7, conflicts: [], nextOffset: null, reopened: [], flaggedInside: [], affected: [],
+  counts: { changed: 2, readded: 0, removed: 0, linksAdded: 0, linksRemoved: 0 }, nodes: [{ title: 'Sync', change: 'changed' }, { title: 'Conflicts', change: 'changed' }], ...overrides });
+function panelSetup({ pages = [], act = async () => true } = {}) {
+  const dom = fakeDom(), routes = [], calls = [], toasts = [], events = [], state = { version: { id: 'v-1' }, mapId: 'map-1' };
+  const queue = [...pages];
+  const panel = branchRestorePanel({ api: async route => { routes.push(route); if (!queue.length) throw new Error('The version is gone.'); return queue.shift(); }, act: async (...args) => { calls.push(args); return act(...args); }, esc: String,
+    mapId: () => state.mapId, version: () => state.version, returnLive: () => events.push('live'), reopen: id => events.push(`reopen ${id}`), toast: message => toasts.push(message), rerender: () => events.push('rerender') });
+  const click = dataset => dom.element('detail').fire('click', { target: control(dataset) });
+  return { dom, panel, routes, calls, toasts, events, state, click };
+}
+
+test('the panel offers a preview first, lists every branch the restore reopens, and writes nothing until Restore is clicked', async () => {
+  const io = panelSetup({ pages: [panelPreview()] });
+  try {
+    assert.match(io.panel.html('n1'), /data-branch-preview="n1"/); assert.doesNotMatch(io.panel.html('n1'), /data-branch-confirm/);
+    await io.click({ branchPreview: 'n1' });
+    assert.deepEqual(io.routes, ['/maps/map-1/versions/v-1/branch?node=n1&offset=0']); assert.deepEqual(io.events, ['rerender']);
+    const html = io.panel.html('n1');
+    assert.match(html, /<strong>Sync<\/strong> <small>changed back<\/small>/); assert.match(html, /<strong>Conflicts<\/strong>/); assert.match(html, /data-branch-confirm>/, 'Restore is on when nothing blocks it');
+    assert.match(io.panel.html('other'), /data-branch-preview="other"/, 'another idea has its own preview');
+    assert.deepEqual(io.calls, [], 'a preview writes nothing');
+    io.state.version = { id: 'v-2' };
+    assert.match(io.panel.html('n1'), /data-branch-preview="n1"/, 'a preview of one version is not shown for another');
+  } finally { io.dom.remove(); }
+});
+
+test('a conflict disables Restore, and Cancel goes back without writing', async () => {
+  const io = panelSetup({ pages: [panelPreview({ conflicts: [{ code: 'active-work', message: 'Wait for the work.', nodes: [] }] })] });
+  try {
+    await io.click({ branchPreview: 'n1' });
+    assert.match(io.panel.html('n1'), /data-branch-confirm disabled>/);
+    io.events.length = 0;
+    await io.click({ branchCancel: '' });
+    assert.deepEqual(io.events, ['rerender']); assert.deepEqual(io.calls, []); assert.match(io.panel.html('n1'), /data-branch-preview="n1"/);
+    await io.click({ branchConfirm: '' }); assert.deepEqual(io.calls, [], 'with no preview shown there is nothing to confirm');
+  } finally { io.dom.remove(); }
+});
+
+test('Show more adds the next page when the plan is the same, and starts again from the top when it changed', async () => {
+  const first = panelPreview({ nextOffset: 1, nodes: [{ title: 'One', change: 'changed' }] });
+  const same = panelSetup({ pages: [first, panelPreview({ nodes: [{ title: 'Two', change: 'removed' }] })] });
+  try {
+    await same.click({ branchPreview: 'n1' }); await same.click({ branchMore: '1' });
+    assert.match(same.routes[1], /offset=1/); assert.match(same.panel.html('n1'), /One[\s\S]*Two/); assert.deepEqual(same.toasts, []);
+  } finally { same.dom.remove(); }
+  const changed = panelSetup({ pages: [first, panelPreview({ hash: 'h2', nodes: [{ title: 'Two', change: 'removed' }] }), panelPreview({ hash: 'h2', nodes: [{ title: 'Fresh', change: 'changed' }] })] });
+  try {
+    await changed.click({ branchPreview: 'n1' }); await changed.click({ branchMore: '1' });
+    assert.match(changed.routes[2], /offset=0/); assert.match(changed.panel.html('n1'), /Fresh/); assert.doesNotMatch(changed.panel.html('n1'), /One/); assert.equal(changed.toasts.length, 1);
+  } finally { changed.dom.remove(); }
+});
+
+test('Restore returns to the live map and sends the preview it showed; a refused restore reopens that version, and a failed preview says why', async () => {
+  const io = panelSetup({ pages: [panelPreview()], act: async () => false });
+  try {
+    await io.click({ branchPreview: 'n1' }); io.events.length = 0;
+    await io.click({ branchConfirm: '' });
+    assert.deepEqual(io.calls, [[null, 'restore-branch', { nodeId: 'n1', version: 'v-1', previewHash: 'h1', expectedRevision: 7 }]]);
+    assert.deepEqual(io.events, ['live', 'reopen v-1'], 'the user is back at the version they were previewing'); assert.deepEqual(io.toasts, []);
+    assert.match(io.panel.html('n1'), /data-branch-preview="n1"/, 'the shown preview is spent');
+  } finally { io.dom.remove(); }
+  const done = panelSetup({ pages: [panelPreview()] });
+  try {
+    await done.click({ branchPreview: 'n1' }); done.events.length = 0;
+    await done.click({ branchConfirm: '' });
+    assert.deepEqual(done.events, ['live']); assert.equal(done.toasts.length, 1);
+  } finally { done.dom.remove(); }
+  const failed = panelSetup();
+  try {
+    await failed.click({ branchPreview: 'n1' });
+    assert.deepEqual(failed.toasts, ['The version is gone.']); assert.deepEqual(failed.events, [], 'nothing is redrawn'); assert.match(failed.panel.html('n1'), /data-branch-preview="n1"/);
+  } finally { failed.dom.remove(); }
 });
