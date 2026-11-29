@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { constellationLayout, connectionPath, presentation, overviewView, focusedView, detailLevel, fitView, toScreen, toWorld, viewRect, centredView } from '../skills/explore/assets/graph.js';
+import { nodeKinds as validationKinds } from '../skills/explore/scripts/map-validation.mjs';
+import { constellationLayout, connectionPath, presentation, kindOf, workStateOf, nodeKinds, workLabels, overviewView, focusedView, detailLevel, fitView, toScreen, toWorld, viewRect, centredView } from '../skills/explore/assets/graph.js';
 
 test('saved maps lay out deterministically without moving saved nodes or modifying research', () => {
   const map = { rootId: 'root', nodes: [{ id: 'root', status: 'explored' }, { id: 'a', parentId: 'root', status: 'suggested' }, { id: 'b', parentId: 'root', status: 'queued' }], view: { positions: { a: { x: -123.5, y: 410 } } }, jobs: [{ nodeId: 'b', status: 'queued' }] };
@@ -33,6 +34,19 @@ test('research completion, acceptance, stale conclusions and active work remain 
   assert.deepEqual(presentation({ status: 'explored', reviewState: 'accepted', stale: true }), { label: 'Explored · needs review', lit: false });
   for (const status of ['suggested', 'queued', 'running', 'awaiting-answer', 'interrupted']) assert.equal(presentation({ status }).lit, false);
   assert.equal(presentation({ status: 'queued', reviewState: 'accepted' }).label, 'Queued · accepted');
+});
+
+test('a kind or status outside the known ones is unknown, never the raw value (SEC-3)', () => {
+  const hostile = '"><b class="sec-inj">INJ</b>';
+  assert.deepEqual([...nodeKinds].sort(), [...validationKinds].sort(), 'the page and the validator know the same kinds');
+  for (const kind of nodeKinds) assert.equal(kindOf({ kind }), kind);
+  for (const status of Object.keys(workLabels)) assert.equal(workStateOf({ status }), status);
+  for (const value of [hostile, 'constructor', '__proto__', 'toString', 7, null, undefined, ['idea']]) {
+    assert.equal(kindOf({ kind: value }), 'unknown');
+    assert.equal(workStateOf({ status: value }), 'unknown');
+    assert.equal(presentation({ status: value }).label, 'unknown');
+  }
+  assert.equal(presentation({ status: hostile, reviewState: 'accepted' }).label, 'unknown · accepted');
 });
 
 test('overview contains every node even below five percent zoom, including saved outliers', () => {

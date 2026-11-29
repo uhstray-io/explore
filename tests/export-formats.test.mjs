@@ -164,11 +164,11 @@ test('findings from an earlier round stay unreviewed while the idea is queued, r
   assert.doesNotMatch(exportAs(restarted, 'mermaid', { nodeId: 'photos' }).text.split('\n')[1], /unreviewed/);
 });
 
-test('an unknown work state from a pulled map is escaped in a JSON Canvas card (SEC-8)', () => {
+test('an unknown work state from a pulled map shows as unknown in a JSON Canvas card (SEC-8, SEC-3)', () => {
   const map = fixture(); map.nodes[4].status = '<img src=x>\n\n## Hi';
   const text = JSON.parse(exportAs(map, 'canvas').text).nodes.find(card => card.id === 'later').text;
   assert.doesNotMatch(text, /(?<!\\)<img|^## Hi/m);
-  assert.match(text, /^_\\<img src=x\\> \\#\\# Hi_$/m);
+  assert.match(text, /^_unknown_$/m); // presentation() names any state it does not know `unknown`.
 });
 
 test('a percent sign cannot hide text in Obsidian, and wrapping never splits a character', () => {
