@@ -22,6 +22,8 @@ Removed or simplified
 - **Tidy my wording**, **Explain this question** and **Changes since a commit** are removed (#434).
 - A node's premise is no longer printed three times in its Markdown (#395).
 - **Try a different answer** is the one way to explore another answer beside the original, replacing "What if I'd answered differently?" and "Explore beside the original"; a hypothesis's outcome is now the answer to "What did the test show?" and **Record outcome** is removed (#436).
+- **Start a discussion** and **Revise this premise** (**Explore a changed premise** once finished) move into the idea's ⋯ menu; the Discussion section shows only when an idea has a thread (#444).
+- Asking someone to look at a branch is now a discussion **for** them: their reply takes it up, **Resolve** means done, and **Pass on** names someone else. The Assigned filter is gone; **Open discussions** marks threads for you. Requests in older maps show read-only in the Discussion section (#444).
 
 Fixes
 - A result that differs from the one already saved for a completed job is refused instead of reporting `saved: true` (#412); unknown top-level fields in a result are rejected (#401); the question limit per result is one number (#396).
@@ -30,6 +32,9 @@ Fixes
 - Queued work is claimed oldest first (#394); a stale server lock is detected even when its process ID was reused (#413); temp files from an interrupted save are cleaned up and ignored (#410); one map's failing views no longer stop the server (#405).
 - Map search matches every word, not the whole phrase (#397); the installed skill loads in CommonJS repositories (#415).
 - Committed maps no longer hold plaintext claim keys, and the demo maps are gone from `ideas/` (#411, #404).
+
+Added
+- `install.mjs --host claude --stop-hook` adds an opt-in Claude Code Stop hook that keeps a session working while Explore has queued jobs; it never blocks when the server is down (#444).
 
 Project
 - The repository is licensed under MIT, with a copy of the license in the skill package (#440).
