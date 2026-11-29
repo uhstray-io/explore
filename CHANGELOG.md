@@ -78,6 +78,7 @@ Small fixes around the map
 - The home screen shows **Continue exploring** with up to six of your maps (pinned first, then the most recently changed), each with its ideas, answers waiting and last change; the "Give an idea room to grow" hero is for an empty workspace. While maps load, the page says "Opening your workspace…" instead of showing the hero (#455).
 
 Canvas and appearance
+- The page switches between its phone, tablet and desktop layouts at 700 px and 1100 px only; between 900 px and 1150 px wide the rail, inspector, legend and welcome page now take their tablet sizes, and nothing changes at other widths (#220).
 - **Aa** in the zoom bar switches the canvas between labelling every idea and only the selected one; it is a shared setting in `ideas/settings.json`, so everyone who opens the repo sees the same. **Symbols** beside the legend says what each kind's symbol and each corner mark mean, the selected idea's caption always shows above its neighbours, and the starting idea's caption has a backdrop like the others (#466).
 - The canvas is taller: the top bar is slimmer, a two-line map title sits beside Jot a direction, and the legend, the keys and the zoom with Focus selected (◎) share one bar under the canvas. Disabled buttons show a not-allowed cursor instead of a busy one, and Project brief items no longer restyle the Map brief (#466).
 - Workspace tool buttons keep their label on one line at tablet widths (#466).

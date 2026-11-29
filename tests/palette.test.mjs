@@ -7,7 +7,7 @@ import { palette } from '../skills/explore/assets/export-formats.js';
 const read = name => readFile(new URL(`../skills/explore/assets/${name}`, import.meta.url), 'utf8');
 const tokens = body => Object.fromEntries([...body.matchAll(/--([\w-]+):\s*([^;}\s]+)/g)].map(([, name, value]) => [name, value.toLowerCase()]));
 // The declarations of every rule whose selector is exactly `selector`, wherever it sits.
-const rule = (css, selector) => Object.assign({}, ...[...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, head]) => head.trim() === selector).map(([, , body]) => tokens(body)));
+const rule = (css, selector) => Object.assign({}, ...[...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, head]) => head.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*@charset[^;]*;/, '').trim() === selector).map(([, , body]) => tokens(body)));
 
 test('the app, the exported viewer and the exports share every colour they both name, in light and dark', async () => {
   const app = await read('app.css'), viewer = await read('viewer.css');
