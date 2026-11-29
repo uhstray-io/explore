@@ -339,3 +339,41 @@ test('a contributor who saved once long ago does not stop history being trimmed'
   assert.ok(versions.some(v => v.author === 'A') && versions.some(v => v.author === 'B'), 'both contributors are recorded, and the Undo of A still has its version');
   assert.ok(versions.length <= 14, `${versions.length} versions kept`);
 });
+
+test('the header cache keeps headers only, lets go of files no longer on disk, and stays within its cap', async () => {
+  const { store, map } = await fixture();
+  await suggest(store, map, 'Second'); await suggest(store, map, 'Third');
+  const { versions } = store, folder = path.join(store.directory, map.id, 'versions');
+  const cachedFiles = () => [...versions.headers.keys()].filter(file => path.dirname(file) === folder).sort();
+  const listed = (await versions.list(map.id)).versions;
+  assert.equal(listed.length, 3);
+  assert.equal(cachedFiles().length, 3);
+  for (const entry of versions.headers.values()) {
+    assert.deepEqual(Object.keys(entry).filter(key => !['mtimeMs', 'size', 'header', 'problem'].includes(key)), [], 'no parsed record is cached');
+    assert.equal(entry.header?.map, undefined, 'no map snapshot is cached');
+  }
+  // A file removed outside Explore (a checkout, a clean, by hand) is forgotten on the next scan.
+  await rm(path.join(folder, `${listed.at(-1).id}.json`));
+  assert.equal((await versions.list(map.id)).versions.length, 2);
+  assert.deepEqual(cachedFiles(), listed.slice(0, 2).map(version => path.join(folder, `${version.id}.json`)).sort());
+  // So is every file of a history folder that is gone.
+  await rm(folder, { recursive: true });
+  assert.deepEqual((await versions.list(map.id)).versions, []);
+  assert.deepEqual(cachedFiles(), []);
+  // Above the cap the least recently used headers go, and listing still reads every file.
+  await suggest(store, map, 'Fourth'); await suggest(store, map, 'Fifth'); await suggest(store, map, 'Sixth');
+  versions.headerCap = 2;
+  assert.equal((await versions.list(map.id)).versions.length, 3);
+  assert.equal(versions.headers.size, 2);
+  assert.equal((await versions.list(map.id)).versions.length, 3);
+});
+
+test('a version file no version can be read from is cached with its problem and no header', async () => {
+  const { store, map } = await fixture();
+  const file = path.join(store.directory, map.id, 'versions', '20200101T000000000Z-dead00.json');
+  await writeFile(file, '{ not json');
+  assert.equal((await store.versions.list(map.id)).unusable.length, 1);
+  const entry = store.versions.headers.get(file);
+  assert.equal(entry.header, null); assert.ok(entry.problem);
+  assert.deepEqual(Object.keys(entry).sort(), ['header', 'mtimeMs', 'problem', 'size']);
+});

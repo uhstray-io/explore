@@ -72,7 +72,9 @@ export function removable(versions, { keepNewest }) {
 }
 
 export class Versions {
-  constructor(directory, limits = {}) { this.directory = directory; this.limits = { ...versionLimits, ...limits }; this.headers = new Map(); }
+  // `headers` caches each version file's header (never its map) by path, least recently used first, at most
+  // `headerCap` of them, so a long-running server's memory does not grow with every version it has ever listed.
+  constructor(directory, limits = {}) { this.directory = directory; this.limits = { ...versionLimits, ...limits }; this.headers = new Map(); this.headerCap = 2000; }
   folder(mapId) { return path.join(this.directory, mapId, 'versions'); }
   file(mapId, id) { need(typeof id === 'string' && idPattern.test(id), 'Version not found.', 404); return path.join(this.folder(mapId), `${id}.json`); }
   // Newest first. Files are immutable except for their name, so headers are cached by size and time.
@@ -82,23 +84,28 @@ export class Versions {
   // why. A history folder that is a link is never read, so nothing behind it is listed or removed.
   async scanAll(mapId) {
     let names = [];
-    const folder = await lstat(this.folder(mapId)).catch(() => null);
-    if (folder && !folder.isDirectory()) return { versions: [], rejected: [] };
-    try { names = (await readdir(this.folder(mapId))).filter(name => name.endsWith('.json') && idPattern.test(name.slice(0, -5))); }
+    const directory = this.folder(mapId), seen = new Set();
+    const folder = await lstat(directory).catch(() => null);
+    if (folder && !folder.isDirectory()) { this.forget(directory, seen); return { versions: [], rejected: [] }; }
+    try { names = (await readdir(directory)).filter(name => name.endsWith('.json') && idPattern.test(name.slice(0, -5))); }
     catch (error) { if (error.code !== 'ENOENT') throw error; }
     const versions = [], rejected = [];
     for (const name of names) {
-      const file = path.join(this.folder(mapId), name), id = name.slice(0, -5);
+      const file = path.join(directory, name), id = name.slice(0, -5);
       let info;
       try { info = await lstat(file); } catch { continue; }
       if (!info.isFile()) continue; // A link or folder is never a version.
+      seen.add(file);
       let cached = this.headers.get(file);
       if (!cached || cached.mtimeMs !== info.mtimeMs || cached.size !== info.size) {
-        cached = { mtimeMs: info.mtimeMs, size: info.size, ...readHeader(id, mapId, await readFile(file).catch(() => null), info.size) };
-        this.headers.set(file, cached);
+        // Only the header is kept: the parsed map it came from can be many megabytes and is read again when needed.
+        const { header, problem } = readHeader(id, mapId, await readFile(file).catch(() => null), info.size);
+        cached = { mtimeMs: info.mtimeMs, size: info.size, header, ...(problem ? { problem } : {}) };
       }
+      this.remember(file, cached);
       if (cached.header) versions.push(cached.header); else rejected.push({ id, problem: cached.problem });
     }
+    this.forget(directory, seen);
     return { versions: versions.sort((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id)), rejected: rejected.sort((a, b) => b.id.localeCompare(a.id)) };
   }
   async list(mapId) {
@@ -142,6 +149,14 @@ export class Versions {
       if ((kept > this.limits.count || bytes > this.limits.bytes) && allowed.has(version.id)) await this.unlinkVersion(mapId, version.id).catch(() => {});
     }
   }
+  // Marks a header as the most recently used, letting go of the least recently used beyond the cap.
+  remember(file, cached) {
+    this.headers.delete(file); this.headers.set(file, cached);
+    for (const oldest of this.headers.keys()) { if (this.headers.size <= this.headerCap) break; this.headers.delete(oldest); }
+  }
+  // Lets go of cached headers for files in `directory` that a scan no longer found there (deleted, renamed or
+  // pulled away outside Explore).
+  forget(directory, seen) { for (const file of this.headers.keys()) if (path.dirname(file) === directory && !seen.has(file)) this.headers.delete(file); }
   async unlinkVersion(mapId, id) { const file = this.file(mapId, id); await unlink(file); this.headers.delete(file); }
   // Removes one version the shared rule allows: the storage cleanup's only way to delete history (J5).
   async remove(mapId, id, { keepNewest }) {
