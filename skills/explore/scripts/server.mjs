@@ -238,13 +238,36 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const args = process.argv.slice(2);
   const option = (name, fallback) => { const i = args.indexOf(name); return i < 0 ? fallback : args[i + 1]; };
   if (args.includes('--help')) {
-    console.log('node server.mjs [--workspace PATH] [--port 4317]\nStarts a local workspace. Keep this process running.');
+    console.log('node server.mjs [--workspace PATH] [--port 4317] [--detach]\nStarts a local workspace. Keep this process running, or add --detach to start it in the background:\nit prints {"started": true, "address", "pid"} once the server is ready and returns.');
+  } else if (args.includes('--detach')) {
+    process.exitCode = await detach(args.filter(arg => arg !== '--detach'));
   } else {
+    // A detached start (--detach) is told over IPC whether this server started; nothing else uses the channel.
+    const report = message => { if (process.connected) process.send(message, () => process.disconnect()); };
     try {
       const app = await startServer({ workspace: option('--workspace', process.cwd()), port: Number(option('--port', 4317)),
         onStopped: error => { if (error) console.error(error.message); process.exit(error ? 1 : 0); } });
       console.log(`Explore is ready at ${app.address}\nOpen ${app.link}\nThe link works once, within ${launchCodeMinutes} minutes; cli.mjs status gives a new one.\nSaved maps: ${app.store.directory}\nAgent bridge: waiting for the invoking agent. No model runs automatically.`);
       for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => app.close().then(() => process.exit(0)).catch(error => { console.error(error.message); process.exit(1); }));
-    } catch (error) { console.error(error.message); process.exitCode = 1; }
+      report({ started: true, address: app.address, pid: process.pid });
+    } catch (error) { console.error(error.message); report({ error: error.message }); process.exitCode = 1; }
   }
+}
+
+// AGENT-18: one portable start. Runs this script again as a detached process with no window and no inherited output,
+// waits until it reports that it is ready (at most 10 seconds), prints one JSON line and returns the exit code.
+async function detach(serverArgs) {
+  const { spawn } = await import('node:child_process');
+  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), ...serverArgs], { detached: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'], windowsHide: true });
+  const outcome = await new Promise(resolve => {
+    const timer = setTimeout(() => resolve({ error: 'The server did not report that it was ready within 10 seconds. Run doctor to see whether it started.' }), 10000);
+    child.once('message', message => { clearTimeout(timer); resolve(message); });
+    child.once('exit', code => { clearTimeout(timer); resolve({ error: `The server stopped before it was ready (exit code ${code}). Run server.mjs without --detach to see why.` }); });
+    child.once('error', error => { clearTimeout(timer); resolve({ error: error.message }); });
+  });
+  if (child.connected) child.disconnect();
+  child.unref();
+  if (!outcome?.started) { console.error(outcome?.error ?? 'The server did not start.'); return 1; }
+  console.log(JSON.stringify({ started: true, address: outcome.address, pid: outcome.pid }));
+  return 0;
 }

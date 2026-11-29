@@ -43,6 +43,16 @@ async function missingPackageFiles() {
   return missing;
 }
 
+// How to start the server (AGENT-18): --detach returns once it is ready and leaves it running, so every host starts it
+// the same way. `args` are for process tools that take an argument array; `command` is the same line quoted for a
+// POSIX shell (Git Bash included) and for PowerShell.
+const quotePosix = value => `'${value.replaceAll("'", `'\\''`)}'`;
+const quotePowerShell = value => `'${value.replaceAll("'", "''")}'`;
+export function startCommand(workspace) {
+  const executable = process.execPath, args = [path.join(skillDirectory, 'scripts/server.mjs'), '--workspace', workspace, '--port', '0', '--detach'];
+  return { executable, args, command: { posix: [executable, ...args].map(quotePosix).join(' '), powershell: `& ${[executable, ...args].map(quotePowerShell).join(' ')}` } };
+}
+
 async function inspect({ workspace = process.cwd(), timeout = 2500 } = {}) {
   workspace = path.resolve(workspace);
   const checks = [];
@@ -63,14 +73,14 @@ async function inspect({ workspace = process.cwd(), timeout = 2500 } = {}) {
   const lock = await inspectLock(workspace);
   const version = await packageVersion();
   const result = { ready: false, state: 'not-started', version: version ?? 'unversioned', workspace, skillDirectory, savedMaps, ...(damagedMaps ? { damagedMaps } : {}), lock, checks,
-    start: { executable: process.execPath, args: [path.join(skillDirectory, 'scripts/server.mjs'), '--workspace', workspace, '--port', '0'] },
+    start: startCommand(workspace),
     note: 'Read-only diagnostics. No server was started, files changed, or model/provider connection tested.' };
   let connection;
   try { connection = await readConnection(workspace); }
   catch (error) {
     result.state = error.code === 'missing' ? 'not-started' : error.code;
     add('connection', error.code === 'missing' ? 'info' : 'error', error.message);
-    result.nextStep = error.code === 'missing' ? 'Start the server with the start arguments in a persistent process, then rerun doctor.' : 'Use the current workspace path. If its runtime files were copied or became invalid, stop the owning workspace server and resolve those local runtime files before restarting; saved ideas do not need replacement.';
+    result.nextStep = error.code === 'missing' ? 'Run the start command; it returns once the server is ready and leaves it running.' : 'Use the current workspace path. If its runtime files were copied or became invalid, stop the owning workspace server and resolve those local runtime files before restarting; saved ideas do not need replacement.';
   }
   if (connection) {
     result.address = connection.address; result.serverVersion = connection.version ?? 'unversioned';

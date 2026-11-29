@@ -27,9 +27,28 @@ test('doctor and usage work in a fresh path with spaces without creating runtime
   assert.equal(result.state, 'not-started'); assert.equal(result.ready, false);
   assert.equal(result.workspace, workspace); assert.equal(result.savedMaps, 0);
   assert.ok(result.checks.every(check => check.status !== 'error'));
-  assert.deepEqual(result.start.args.slice(-4), ['--workspace', workspace, '--port', '0']);
+  assert.deepEqual(result.start.args.slice(-5), ['--workspace', workspace, '--port', '0', '--detach']);
+  assert.ok(result.start.command.posix.includes(`'${workspace}'`)); assert.ok(result.start.command.powershell.startsWith('& '));
   assert.equal(JSON.parse((await run(workspace, ['usage'])).stdout).commands, 0);
   assert.deepEqual(await readdir(workspace), []);
+});
+
+test('doctor\'s start command starts the server detached, returns once it is ready, and a second start is refused (AGENT-18)', async () => {
+  const workspace = await temporary("detach it's-");
+  const { start } = JSON.parse((await run(workspace)).stdout);
+  let started;
+  try {
+    // POSIX runs the quoted command line through a shell; Windows runs the argument array.
+    const out = process.platform === 'win32' ? await exec(start.executable, start.args, { timeout: 20000 }) : await exec('sh', ['-c', start.command.posix], { timeout: 20000 });
+    started = JSON.parse(out.stdout);
+    assert.equal(started.started, true); assert.match(started.address, /^http:\/\/127\.0\.0\.1:\d+$/); assert.equal(typeof started.pid, 'number');
+    const diagnosis = JSON.parse((await run(workspace)).stdout);
+    assert.equal(diagnosis.state, 'ready'); assert.equal(diagnosis.address, started.address);
+    const again = await exec(start.executable, start.args, { timeout: 20000 }).then(() => null, error => error);
+    assert.equal(again?.code, 1); assert.match(again.stderr, /already owns this workspace/);
+    assert.equal(JSON.parse((await run(workspace)).stdout).address, started.address, 'the first server still serves');
+  } finally { if (started) await run(workspace, ['stop']); }
+  assert.equal(JSON.parse((await run(workspace)).stdout).state, 'not-started');
 });
 
 test('doctor reconnects to a live bridge and diagnoses a stopped bridge without exposing secrets', async () => {

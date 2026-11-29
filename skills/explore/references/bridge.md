@@ -3,7 +3,7 @@
 All commands accept `--workspace <absolute working directory>`. A Git repository is optional. Resolve scripts from the skill directory, including when installed in another project. Requires Node 20+. The server binds only `127.0.0.1`; credentials for model providers are neither requested nor stored.
 
 ```text
-node scripts/server.mjs --workspace <repo> [--port 4317]
+node scripts/server.mjs --workspace <repo> [--port 4317] [--detach]
 node scripts/cli.mjs doctor --workspace <repo>
 node scripts/cli.mjs status --workspace <repo>
 node scripts/cli.mjs stop --workspace <repo>
@@ -38,7 +38,7 @@ When `result`, `result --check` or `fail` cannot use a claim, the code says why:
 
 ## First use and reconnection
 
-`doctor` is read-only and needs no active server. It reports the Node runtime, actual skill path, required package files, workspace path, saved-map count, connection state, and local process-lock state. Its `start` object supplies an executable and argument array, including absolute paths and `--port 0`; pass these as separate arguments through the host's process tools. Quote paths according to the actual shell when using a command line. Do not paste an array as a shell command or assume the current directory is the skill installation.
+`doctor` is read-only and needs no active server. It reports the Node runtime, actual skill path, required package files, workspace path, saved-map count, connection state, and local process-lock state. Its `start` object starts the server with `--detach`: it runs in the background with no window, and the command returns one JSON line, `{ "started": true, "address", "pid" }`, once the server is ready (or prints the server's error and exits 1, for example when a server already owns the workspace). Use `start.command.posix` in a POSIX shell such as Git Bash, `start.command.powershell` in PowerShell, or pass `start.executable` and `start.args` as separate arguments through a process tool that takes an array. The paths are absolute, so the current directory does not matter.
 
 If the user wants to report a problem, `doctor --support [--out FILE]` produces a redacted report built from an allowlist: setup state, checks, counts and versions, never map content, paths, names, tokens or process IDs. Do not paste the plain `doctor` output into a public issue.
 
@@ -46,7 +46,7 @@ On macOS and Linux the server keeps `.explore/` private to you: the folder is se
 
 The browser connects only through a launch link, `http://127.0.0.1:PORT/#k=<code>`. The server prints one at start, and `status` returns it as `link` while no browser tab is connected: the same link while it is unused and unexpired, otherwise a new one. Once a tab is connected (it made a request in the last 90 seconds), `status` returns `browser: "connected"` with a `note` and no link, and the user keeps using that tab. A link works once, within 10 minutes. Open the link for the user, or give it to them, but never put it in a prompt, a file or a search. A tab that loses its server shows how to restart it; started again on the same port, the server accepts that tab again.
 
-On a fresh workspace, `not-started` is normal. Start the server persistently, then rerun doctor. For an existing server, `ready` means the authenticated local API answered; it does not mean an agent is listening or that a model provider was tested. `bridge.listening` reports recent CLI polling, and `bridge.scopes` identifies the maps those listeners serve. A scope with `mapId: null` serves every map; a named map scope does not serve another map's queue. Presence expires after 40 seconds without polling. `doctor` returns structured diagnostics even when `ready` is false; inspect the fields rather than treating exit status alone as success.
+On a fresh workspace, `not-started` is normal. Run the start command, then rerun doctor. For an existing server, `ready` means the authenticated local API answered; it does not mean an agent is listening or that a model provider was tested. `bridge.listening` reports recent CLI polling, and `bridge.scopes` identifies the maps those listeners serve. A scope with `mapId: null` serves every map; a named map scope does not serve another map's queue. Presence expires after 40 seconds without polling. `doctor` returns structured diagnostics even when `ready` is false; inspect the fields rather than treating exit status alone as success.
 
 A workspace used before the rename to Explore may contain a `.grill-my-mind` folder; it is no longer read. A copied or moved workspace may contain obsolete `.explore` connection/lock files. Doctor validates the recorded workspace and loopback address before sending credentials, reports the problem, and does not alter those files or stop processes. A recorded PID can have been reused: starting the server replaces a lock whose process is gone, or, once the lock is a minute old, whose process is alive but no Explore server for this workspace answers at the recorded address (doctor reports `stale-reused-pid`). Inspect the owning server before resolving any other lock by hand. Start the server for the workspace's current location, then use `maps`/`brief` to resume saved ideas. Missing skill assets require restoring the complete package. Connection failure does not justify replacing saved maps or installing provider credentials.
 
