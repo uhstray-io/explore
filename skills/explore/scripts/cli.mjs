@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { readFile, writeFile, mkdir, appendFile, access, rm } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, appendFile, access, rm, stat, rename, readdir } from 'node:fs/promises';
 import { atomicJson } from './store.mjs';
 import { runDoctor, readConnection } from './doctor.mjs';
 import { runtimePath, privateFolderMode, privateFileMode, inspectLock, lockIsFree } from './server-lock.mjs';
@@ -25,6 +25,7 @@ const usageError = message => Object.assign(new Error(message), { code: 'usage',
 // `next --until-work` exits with the idle reply after at most this long, under Claude Code's 30-minute default for a
 // background command (#449).
 const untilWorkLimitMs = 25 * 60 * 1000;
+const usageLogCap = 5 * 1024 * 1024;
 const failure = (message, code, extra = {}) => Object.assign(new Error(message), { code, ...extra });
 const option = (name, fallback) => {
   const i = args.findIndex((arg, at) => arg === `--${name}` && !literal.has(at));
@@ -145,7 +146,14 @@ function checkArguments() {
 try {
   const workspace = path.resolve(option('workspace', process.cwd()));
   const runtime = runtimePath(workspace);
-  const help = command === 'help' || flag('help');
+  // The usage log is capped (#168): at 5 MiB it becomes the previous file, replacing an older one, so it never grows
+  // without end and `usage` still reads the last 5 to 10 MiB of it.
+  const usageFile = path.join(runtime, 'context-usage.jsonl'), previousUsageFile = path.join(runtime, 'context-usage.previous.jsonl');
+  const logUsage = async entry => {
+    if (await stat(usageFile).then(info => info.size >= usageLogCap, () => false)) await rename(usageFile, previousUsageFile).catch(() => {});
+    await appendFile(usageFile, JSON.stringify(entry) + '\n');
+  };
+  const help =command === 'help' || flag('help');
   if (!help) checkArguments();
   if (!help && option('map') !== undefined) checkMapId(option('map'), '--map');
   if (help) {
@@ -216,8 +224,8 @@ try {
     // A server reply without a code is logged by its HTTP status, so those failures are not all `cli-error`.
     if (connection) logFailure = error => {
       const code = error.code ?? (error.status ? `http-${error.status}` : null);
-      return appendFile(path.join(runtime, 'context-usage.jsonl'), JSON.stringify({ at: new Date().toISOString(), command, mapId: option('map') || null,
-        failed: true, code: /^[A-Za-z0-9_-]{1,40}$/.test(code ?? '') ? code : 'cli-error' }) + '\n');
+      return logUsage({ at: new Date().toISOString(), command, mapId: option('map') || null,
+        failed: true, code: /^[A-Za-z0-9_-]{1,40}$/.test(code ?? '') ? code : 'cli-error' });
     };
     async function api(route, data, { timeoutSeconds = 35 } = {}) {
       let response, value;
@@ -346,8 +354,9 @@ try {
           output = featureUse(await new Store(path.join(workspace, 'ideas'), { workspace }).eachMap({ adopt: false }), { archived: option('archived', 'exclude') === 'include' ? 'include' : 'exclude' });
           break;
         }
+        // The capped log's previous file first, then the current one (#168).
         let log = '';
-        try { log = await readFile(path.join(runtime, 'context-usage.jsonl'), 'utf8'); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+        for (const file of [previousUsageFile, usageFile]) try { log += `${await readFile(file, 'utf8')}\n`; } catch (error) { if (error.code !== 'ENOENT') throw error; }
         // One damaged line, such as one cut short by a crash, is skipped and counted, never fatal (#168).
         let skippedLines = 0;
         const entries = log.split('\n').filter(line => line.trim()).flatMap(line => { try { const entry = JSON.parse(line); if (entry && typeof entry === 'object') return [entry]; } catch {} skippedLines++; return []; });
@@ -401,8 +410,8 @@ try {
     rendered ??= JSON.stringify(output, null, 2);
     // A result --check that found problems is logged as a failed command, by code, not as output (#168).
     if (command === 'result' && output?.ok === false) await logFailure?.({ code: 'result-checks' });
-    else if (command !== 'usage') await appendFile(path.join(runtime, 'context-usage.jsonl'), JSON.stringify({ at: new Date().toISOString(), command, mapId: output.mapId || option('map') || null,
-      characters: rendered.length + 1, utf8Bytes: Buffer.byteLength(rendered + '\n') }) + '\n');
+    else if (command !== 'usage') await logUsage({ at: new Date().toISOString(), command, mapId: output.mapId || option('map') || null,
+      characters: rendered.length + 1, utf8Bytes: Buffer.byteLength(rendered + '\n') });
     console.log(rendered);
   }
 } catch (error) {

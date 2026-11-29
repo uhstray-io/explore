@@ -5,6 +5,7 @@
 import { maxWaitSeconds } from '../assets/listening.js';
 import { investigationResultFormat } from './result-format.mjs';
 import { agentActions, builtInActions, defaultRegistry } from './job-types.mjs';
+import { sectionNames } from './context.mjs';
 
 const ws = '--workspace PATH (every command; default: the current directory)';
 const errors = codes => `Errors (stderr JSON { error, code, status, errors?, next }; exit 2 for usage, else 1): ${codes}.`;
@@ -33,11 +34,11 @@ const commands = {
     'Prints { saved, mapId, revision, job, stale, warnings, repeat?, created } (--check: { ok, errors, warnings }).', server,
     errors('invalid-result, result-checks, already-completed, changed-outside, claim-missing, claim-mismatch, job-cancelled, job-interrupted, job-failed, job-unknown')],
   fail: () => ['fail --job ID --reason "What prevented completion"', 'Marks a claimed job failed when the work itself failed; the user can Retry it.', 'Prints { saved, mapId, revision, job }.', server, errors('claim-missing, claim-mismatch, job-cancelled, job-interrupted, job-failed, job-unknown')],
-  read: () => ['read --map ID [--query TEXT] [paging]\nread --map ID --node ID [--section NAME] [--query TEXT | --question ID] [--offset N --revision N] [--limit 4000]', `A map's idea summaries (${paging}), or one idea: a bounded summary, or --section summary|premise|findings|questions|sources|options|limitations|claims|assumptions|notes|discussion|relationships. Node reads: --limit 1-6,000 characters, default 4,000.`,
+  read: () => ['read --map ID [--query TEXT] [paging]\nread --map ID --node ID [--section NAME] [--query TEXT | --question ID] [--offset N --revision N] [--limit 4000]', `A map's idea summaries (${paging}), or one idea: a bounded summary, or --section ${sectionNames.join('|')}. Node reads: --limit 1-6,000 characters, default 4,000.`,
     'Prints { mapId, title, goal, revision, total, matching, offset, nextOffset, nodes } or a section { excerpt, totalCharacters, offset, nextOffset, revision, ... }.', server, errors('list-changed, not-found, usage')],
   brief: () => ['brief --map ID [--node ID] [--format json|markdown] [--all-sections]', 'A bounded extraction of saved findings, answers, open questions and directions; never runs research. JSON names empty sections in emptySections unless --all-sections.',
     'Prints the brief as JSON (default) or Markdown.', server, errors('not-found, usage')],
-  usage: () => ['usage [--map ID] | usage --features [--archived include]', 'Recorded CLI output sizes by command, and failed calls by code; not model tokens. --features: which features the saved maps have used. Needs no server.', 'Prints { scope, commands, characters, utf8Bytes, failures, byCommand, skippedLines? } (skippedLines: unreadable log lines, only when there are some).'],
+  usage: () => ['usage [--map ID] | usage --features [--archived include]', 'Recorded CLI output sizes by command, and failed calls by code; not model tokens. The log is capped at 5 MiB; usage also reads its previous file. --features: which features the saved maps have used. Needs no server.', 'Prints { scope, commands, characters, utf8Bytes, failures, byCommand, skippedLines? } (skippedLines: unreadable log lines, only when there are some).'],
   act: () => {
     const all = [...new Set([...builtInActions, ...Object.keys(defaultRegistry.actions)])].sort();
     return ['act --map ID --file action.json', 'The action file: { type, expectedRevision, nodeId? (not for map-level actions), ...fields }. User-only actions record the user\'s choices: act refuses them (user-only-action) and the user takes them in the browser.',
