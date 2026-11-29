@@ -1,10 +1,10 @@
-import { mkdir, readFile, readdir, rm, access, stat } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile, rm, access, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { defaultRegistry, INVESTIGATE, isInvestigation, jobTypeOf } from './job-types.mjs';
 import { applyDoneWhen } from './done-when.mjs';
 import { normalizeDoneWhen, doneWhenMax } from '../assets/done-when.js';
-import { atomicWrite, atomicJson, replaceFile, folderRefusal } from './files.mjs';
+import { atomicWrite, atomicJson, replaceFile, folderRefusal, removeInterruptedWrites } from './files.mjs';
 import { renderViews } from './views.mjs';
 import { canonical } from './merge.mjs';
 import { projectForPacket, projectForClaim, projectInstruction, promptedBy } from './project-brief.mjs';
@@ -104,6 +104,8 @@ function viewFile(folder, nodeId) {
   const file = path.join(folder, `${nodeId}.md`);
   return isExploreId(nodeId) && path.dirname(file) === folder ? file : null;
 }
+// The name of a generated idea view in nodes/: what a restart or restore removes, and what startup sweeps temporary files for.
+const viewName = /^node-[a-z0-9-]+\.md$/;
 // Why a map's views could not be written, safe to show anyone: the view that failed, named by its idea, and the
 // error's code. Never the error's message, which for a file can hold its absolute path (SEC-12).
 function viewFailure(error) {
@@ -301,7 +303,7 @@ export class Store {
     }
     // Views of ideas that no longer exist, after a restart or restore, are removed; map.json is the source.
     const current = new Set(map.nodes.map(n => `${n.id}.md`));
-    for (const name of await readdir(nodes)) if (/^node-[a-z0-9-]+\.md$/.test(name) && !current.has(name)) await rm(path.join(nodes, name), { force: true });
+    for (const name of await readdir(nodes)) if (viewName.test(name) && !current.has(name)) await rm(path.join(nodes, name), { force: true });
     await replaceFile(path.join(dir, 'README.md'), views.readme).catch(naming('the map’s README'));
   }
   // Stops open work without running anything. An investigation leaves its idea interrupted; other kinds
@@ -861,8 +863,26 @@ export class Store {
       return this.save(map);
     });
   }
+  // A save stopped between writing its temporary file and renaming it into place (a killed process, a power
+  // loss) leaves `<file>.<uuid>.tmp` beside the file. Called only at startup, under the server lock, so no
+  // save can be in flight. Views are written the same way (replaceFile), so README.md and each node view in a
+  // nodes/ that is a real folder are swept too; a nodes/ that is a link is never read (SEC-2).
+  async removeInterruptedSaves() {
+    await removeInterruptedWrites(this.directory, name => name === 'settings.json');
+    for (const entry of await readdir(this.directory, { withFileTypes: true }).catch(() => [])) if (entry.isDirectory() && mapFolderPattern.test(entry.name)) {
+      const folder = path.join(this.directory, entry.name), nodes = path.join(folder, 'nodes');
+      await removeInterruptedWrites(folder, name => name === 'map.json' || name === 'README.md');
+      if (await folderRefusal(nodes).catch(() => 'unreadable') === null) await removeInterruptedWrites(nodes, name => viewName.test(name));
+      await this.versions.removeInterruptedSaves(entry.name);
+    }
+  }
   recover() {
     return this.serial(async () => {
+      // `ideas/.gitignore` keeps any later temporary files out of commits. It is created once and never changed,
+      // and a failure to write it never stops startup.
+      await mkdir(this.directory, { recursive: true });
+      await writeFile(path.join(this.directory, '.gitignore'), '*.tmp\n', { flag: 'wx' }).catch(() => {});
+      await this.removeInterruptedSaves();
       // An unreadable map is listed as such and left untouched. A map whose views cannot be written, or that
       // cannot be checked at all, is listed with viewsFailed. Neither stops the others or startup.
       for (const item of (await this.list()).filter(item => !item.unreadable)) {
