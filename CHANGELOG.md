@@ -70,6 +70,9 @@ Canvas and appearance
 - Dragging an idea on a large map stays smooth: only its own connections are redrawn as it moves (#459).
 
 Fixes
+- Restoring or undoing to a version with a different map title or original idea now says so in its preview ("renames the map", "changes the original idea"); before, it could say it changed nothing (#458).
+- An internal error in the server answers with "Something went wrong in Explore. See the server log." and code `internal` instead of a JavaScript message, and refusals of an answer carry a code such as `completed` or `answered` (#458).
+- A review or handoff accepted when you ask for it can no longer fail when the agent takes it because the map's title or the work's reason left too little room in the packet (#458).
 - A result that differs from the one already saved for a completed job is refused instead of reporting `saved: true` (#412); unknown top-level fields in a result are rejected (#401); the question limit per result is one number (#396).
 - The server no longer keeps every full map snapshot in memory for as long as it runs (#414).
 - Node views are no longer re-stamped with the map revision on every save, so a save changes only the views that changed (#423).

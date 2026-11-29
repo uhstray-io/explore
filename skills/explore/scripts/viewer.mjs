@@ -4,12 +4,12 @@ import { workLabels, reviewWord, constellationLayout, treeOrder } from '../asset
 import { hasCurrentAnswer, isWaiting, certaintyText } from '../assets/questions.js';
 import { downloadName } from '../assets/workspace-view.js';
 import { maxIdeas, maxBytes, xml, summaryOf, findingsOf, hasWrittenFindings } from '../assets/export-formats.js';
-import { Problem, hasFindings } from './store.mjs';
+import { hasFindings } from './store.mjs';
+import { need } from './problem.mjs';
 
 // A read-only viewer file (I4): one HTML page holding only the ideas the user chose, which anyone can open offline.
 // Map text is data in a JSON block and reaches the page only as text; a policy allows just the page's own script and
 // style, by hash, so the file fetches nothing. Jobs, history, workers, claim keys, paths and tokens never go in.
-const need = (condition, message, status = 400) => { if (!condition) throw new Problem(message, status); };
 
 // What an idea's findings are worth, in the words the page shows: work state, then review. Findings research wrote
 // and nobody accepted say "not accepted", whatever the work state, as the other exports say "unreviewed".

@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { packetBudget } from './guidance.mjs';
-import { textField, sourceList } from './fields.mjs';
+import { typedReason } from './packet-trust.mjs';
+import { textField, sourceList, clip } from './fields.mjs';
+import { need } from './problem.mjs';
 import { isOpen, effectiveAnswerState, certaintyText } from '../assets/questions.js';
 
 // Map jobs (F1) read across many saved answers instead of one branch. The first is "Check answers":
@@ -12,10 +14,7 @@ export const categories = ['possible-tension', 'unresolved-choice', 'untested-as
 // Records a claimed job read, kept on the job (never sent to the agent) so results can be checked against them.
 export const includedKey = Symbol('included');
 
-class MapJobProblem extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
-const need = (condition, message, status) => { if (!condition) throw new MapJobProblem(message, status); };
 const fail = message => need(false, message);
-const clip = (value, limit) => { const text = String(value ?? ''); return text.length > limit ? `${text.slice(0, limit - 1)}…` : text; };
 
 // Ideas in tree order from the root, then any outside the tree, in saved order.
 function rootFirst(map) {
@@ -100,17 +99,17 @@ export function answerReviewJob({ label, reason, categories: kinds, instruction,
       ...(sources ? { sources: [{ title: 'optional', url: 'https://…', note: 'the claim it supports' }] } : {}) }],
     limits: `at most 12 findings, each citing 1–8 records you were given${sources ? ` and at most ${sources} sources you actually read` : ''}; an empty list is fine. Any other field rejects the result.`,
   };
-  function packet({ map, job, budget = 15500 }) {
+  function packet({ map, job, budget }) {
     const selection = job.input?.selection?.length ? chosenAnswers(map, job.input.selection, choose) : [];
     const { records, omitted } = answerRecords(map, selection, { openQuestions });
     const build = () => ({ records, omittedRecords: omitted, resultFormat, instruction,
       retrieval: 'Use CLI read --map MAP --node NODE --section questions --question ID for an answer shortened here.' });
-    // Leave room for the shared identifying fields the Store adds. Reading every answer drops the last ones that do
-    // not fit; a choice the user made is never cut. The packet's length is kept up to date as records move, rather
+    // `budget` already leaves room for the identifying fields the Store adds. Reading every answer drops the last ones
+    // that do not fit; a choice the user made is never cut. The packet's length is kept up to date as records move, rather
     // than measured again after each one (#154): a record leaves the list with its comma (one always stays), and its
     // omission joins the other list with a comma unless it is the first there.
     let length = JSON.stringify(build()).length;
-    while (length > budget - 800 && records.length > 1) {
+    while (length > budget && records.length > 1) {
       need(!selection.length, 'Choose fewer answers: these do not fit in one review.');
       const dropped = records.pop(), omission = { nodeId: dropped.nodeId, questionId: dropped.questionId, reason: 'over the packet budget' };
       length += JSON.stringify(omission).length + (omitted.length ? 1 : 0) - JSON.stringify(dropped).length - 1;
@@ -145,7 +144,7 @@ export function answerReviewJob({ label, reason, categories: kinds, instruction,
     label, target: 'map', reason,
     prepare: ({ map, input }) => {
       const selection = chosenAnswers(map, input.selection, choose);
-      packet({ map, job: { input: { selection } }, budget: packetBudget(map) }); // Refuses a choice that cannot fit, before anything is queued.
+      packet({ map, job: { input: { selection } }, budget: packetBudget(map, { reason: typedReason({ label, reason }) }) }); // Refuses a choice that cannot fit, before anything is queued.
       return { selection };
     },
     packet, validate,

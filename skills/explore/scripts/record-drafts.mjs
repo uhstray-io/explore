@@ -1,14 +1,12 @@
 // Drafts written from records the user chose (F4 implementation handoff, in any of its formats): 1–40 saved answers and
 // explored ideas' findings, sent with their review state and staleness and shortened together to share the room. The
 // result cites the records it used, and becomes one proposal with one editable item the user accepts or dismisses, once.
-import { textField } from './fields.mjs';
+import { textField, clip } from './fields.mjs';
 import { includedKey, includedRecords } from './map-jobs.mjs';
 import { certaintyText } from '../assets/questions.js';
 import { answerChoices } from '../assets/workspace-view.js';
+import { need } from './problem.mjs';
 
-class DraftProblem extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
-const need = (condition, message, status) => { if (!condition) throw new DraftProblem(message, status); };
-export const clip = (value, limit) => { const text = String(value ?? ''); return text.length > limit ? `${text.slice(0, limit - 1)}…` : text; };
 // A field that must be one line, such as a title.
 export const oneLine = (value, field, max, fail, options) => { const text = textField(value, field, max, fail, options); if (text !== undefined && /[\r\n]/.test(text)) fail(`${field} must be one line.`); return text; };
 
@@ -42,9 +40,9 @@ export function recordsPacket({ map, selection, budget, fields, tooBig }) {
   for (const caps of steps) {
     const records = build(caps);
     packet = { records, ...(records.some(record => record.shortened) ? { retrieval } : {}), ...fields };
-    if (JSON.stringify(packet).length <= budget - 800) break; // Room for the shared identifying fields the Store adds.
+    if (JSON.stringify(packet).length <= budget) break; // `budget` already keeps room for the identifying fields.
   }
-  need(JSON.stringify(packet).length <= budget - 800, tooBig);
+  need(JSON.stringify(packet).length <= budget, tooBig);
   packet[includedKey] = includedRecords(map, packet.records);
   return packet;
 }

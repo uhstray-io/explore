@@ -14,6 +14,18 @@ test('the served assets are the page, what it links and every module it imports 
   for (const file of ['viewer-page.js', 'viewer.css', 'runtime-folders.js', 'prototype.js']) assert.ok(!served.includes(file), file);
 });
 
+test('every import specifier in a served module is one the graph follows (#224)', async () => {
+  const served = new Set(servedAssets());
+  for (const file of served.size ? [...served].filter(name => name.endsWith('.js')) : []) {
+    const text = await readFile(path.resolve('skills/explore/assets', file), 'utf8');
+    for (const [, specifier] of text.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"][^'"]+['"])/g)) {
+      const match = /^(['"])\.\/([\w-]+\.js)\1$/.exec(specifier);
+      assert.ok(match, `${file}: ${specifier} is not a ./name.js specifier`);
+      assert.ok(served.has(match[2]), `${file}: ${specifier} is not served`);
+    }
+  }
+});
+
 test('servedAssets follows static and on-first-use imports, and lists a missing file without its imports', async () => {
   await mkdir(testRoot, { recursive: true });
   const folder = await mkdtemp(path.join(testRoot, 'asset-graph-'));

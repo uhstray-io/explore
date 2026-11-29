@@ -15,6 +15,6 @@ export function servedAssets(directory = assetsDirectory) {
   const found = new Set(['index.html']), queue = [];
   const add = name => { if (!found.has(name)) { found.add(name); if (name.endsWith('.js')) queue.push(name); } };
   for (const [, name] of read('index.html').matchAll(/\b(?:src|href)="\/([\w-]+\.(?:js|css|svg))"/g)) add(name);
-  while (queue.length) for (const [, name] of read(queue.shift()).matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)'\.\/([\w-]+\.js)'/g)) add(name);
+  while (queue.length) for (const [, , name] of read(queue.shift()).matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"])\.\/([\w-]+\.js)\1/g)) add(name);
   return [...found].sort();
 }

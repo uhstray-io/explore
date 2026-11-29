@@ -19,7 +19,7 @@ import { searchMaps } from './search.mjs';
 import { listedMaps } from '../assets/rail.js';
 import { packageVersion } from './package-version.mjs';
 import { ensureRuntime, acquireLock, releaseLock, privateFileMode } from './server-lock.mjs';
-import { briefWithStatus, BriefProblem } from './project-brief.mjs';
+import { briefWithStatus } from './project-brief.mjs';
 import { createBrowserAccess, sameSecret, launchCodeMinutes, connectedSeconds } from './browser-access.mjs';
 import { previewMerge, applyMerge } from './merge-flow.mjs';
 import { servedAssets } from './asset-graph.mjs';
@@ -28,6 +28,7 @@ import { isAgentAction, userOnlyMessage } from './job-types.mjs';
 const assets = fileURLToPath(new URL('../assets/', import.meta.url));
 // Only the files the app loads are served, found once at start from the page and its imports (#224).
 const served = new Set(servedAssets(assets));
+export const internalMessage = 'Something went wrong in Explore. See the server log.';
 // The writes the agent bridge makes with its token (#145): create and import a map, a launch link, stop, deliver or fail
 // claimed work, and an action, which must then be one of the agent's own (isAgentAction).
 const agentWrites = /^\/api\/(?:maps|import|launch|shutdown|maps\/[a-z0-9-]+\/(?:action|result|fail))$/;
@@ -49,6 +50,13 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
   // Every answer names the Explore version, so a tab left open across an update knows to reload (UX-6).
   const send = (res, status, data) => {
     if (!res.writableEnded) { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Explore-Version': version }); res.end(JSON.stringify(data)); }
+  };
+  // A refusal (any error with a numeric status, normally a Problem) is sent as it is, with its code and errors. Anything
+  // else is a fault in Explore: its stack goes to the server log and the client gets a fixed message, never JS text (CORE-8).
+  const sendError = (res, error) => {
+    if (Number.isInteger(error?.status)) return send(res, error.status, { error: error.message, ...(error.code ? { code: error.code } : {}), ...(error.errors ? { errors: error.errors } : {}) });
+    console.error(error?.stack ?? error);
+    send(res, 500, { error: internalMessage, code: 'internal' });
   };
   const readJson = async (req, limit) => {
     if (!req.headers['content-type']?.startsWith('application/json')) throw new Problem('Use application/json.', 415);
@@ -205,7 +213,7 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
       const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml' };
       res.writeHead(200, { 'Content-Type': `${types[file.split('.').pop()]}; charset=utf-8`, 'Cache-Control': 'no-cache' });
       res.end(await readFile(path.join(assets, file)));
-    } catch (error) { send(res, error.status || 500, { error: error.message, ...(error instanceof Problem ? { code: error.code, errors: error.errors } : error instanceof BriefProblem ? { errors: error.errors } : {}) }); }
+    } catch (error) { sendError(res, error); }
   });
   try {
     await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve); });

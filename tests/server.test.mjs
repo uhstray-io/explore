@@ -175,6 +175,24 @@ test('shared settings are authenticated, validated, revision-checked and saved b
   } finally { await app.close(); }
 });
 
+test('an internal fault is answered 500 with code internal and no JS message; its stack goes to the server log (CORE-8)', async () => {
+  const root = testRoot; await mkdir(root, { recursive: true });
+  const workspace = await mkdtemp(path.join(root, 'internal-http-'));
+  const registry = createRegistry({ settings: { broken: { default: 1, validate: value => value.missing.field } } });
+  const app = await startServer({ workspace, port: 0, registry });
+  const logged = [], original = console.error;
+  console.error = message => logged.push(String(message));
+  try {
+    const token = await browserToken(app);
+    const response = await fetch(app.address + '/api/settings', { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ expectedRevision: 0, broken: 2 }) });
+    assert.equal(response.status, 500);
+    const body = await response.json();
+    assert.equal(body.code, 'internal');
+    assert.doesNotMatch(body.error, /missing|undefined|TypeError/);
+    assert.ok(logged.some(line => line.includes('TypeError')));
+  } finally { console.error = original; await app.close(); }
+});
+
 test('the agent\'s token takes only the agent\'s actions and writes; everything else is refused with 403 user-only-action and changes nothing (#145)', async () => {
   const root = testRoot; await mkdir(root, { recursive: true });
   const app = await startServer({ workspace: await mkdtemp(path.join(root, 'agent-scope-')), port: 0 });

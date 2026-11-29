@@ -6,10 +6,8 @@ import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { git } from './git.mjs';
 import { readMapFile, isObjectId as objectId } from './map-validation.mjs';
-import { Problem } from './store.mjs';
+import { need } from './problem.mjs';
 
-// The merge's one refusal: a Problem, so its status and code reach the app.
-export const need = (condition, message, status = 409, code) => { if (!condition) throw new Problem(message, status, code); };
 const gitNeeded = outcome => need(outcome.outcome !== 'missing', 'Merging needs Git, and Git is not installed here.', 409, 'no-git');
 
 // One version of map.json from Git, by object ID; parsed and checked like any map file.

@@ -1,5 +1,5 @@
-// The constellation canvas's markup and the updates made to it in place. No DOM lookups of its own: callers pass
-// the elements, so tests can use plain objects.
+// Drag helpers for the constellation canvas's connections: which connections an idea has and moving their ends in
+// place. No DOM lookups of its own: callers pass the elements, so tests can use plain objects.
 import { connectionPath } from './graph.js';
 
 // The connections drawn to or from an idea, among the canvas's paths (#231). Read once when a drag starts.
