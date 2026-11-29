@@ -45,6 +45,7 @@ Small fixes around the map
 - After the last answer, a dismissal or Save for later, Explore says the branch will continue only when an agent is listening; otherwise it says the branch is queued until you connect one (#PR).
 - Explore follows your system's light or dark setting until you press **Dark mode**, and only that press is remembered; the button and the command palette now both call it Dark mode, with its state (#PR).
 - Decision ideas are drawn with ◆ instead of ✓, so ✓ only ever means an accepted finding (#PR).
+- An idea's Impact band says the count behind it and where the next band starts, for example "Low impact (4 ideas affected, not counting suggestions; medium starts at 5, or at 1 through dependencies)" (#PR).
 
 Fixes
 - A result that differs from the one already saved for a completed job is refused instead of reporting `saved: true` (#412); unknown top-level fields in a result are rejected (#401); the question limit per result is one number (#396).
