@@ -115,7 +115,7 @@ test('over budget the lowest-ranked whole entries are left out and listed, a sma
   const packet = store.packet(map, job, { budget: JSON.stringify(full).length - sizeOf(lower.id) + 150 });
   assert.deepEqual(packet.context.map(entry => entry.id), [...ancestors, higher.id, small.id], 'the second big entry is skipped and the smaller one after it still fits');
   assert.deepEqual(packet.omitted, [{ id: lower.id, title: lower.title, reason: 'budget' }]);
-  const squeezed = store.packet(map, job, { budget: 6000 });
+  const squeezed = store.packet(map, job, { budget: Math.floor(JSON.stringify(full).length / 2) });
   assert.deepEqual(squeezed.context.slice(0, 2).map(entry => entry.id), ancestors, 'even a budget too small for much keeps the path, shortened');
   assert.ok(squeezed.omittedTotal >= 1); assert.ok(squeezed.omitted.every(entry => entry.reason === 'budget'));
   assert.ok(store.packet(map, job).contextCharacters < 16000);
@@ -273,7 +273,7 @@ test('a path too long even as bare ideas loses its ideas farthest from here, lis
     answered(make('Lunch menu', 'Soup.'), 'Soup?', 'Tomato.');
     return { chain };
   });
-  const packet = store.packet(map, job, { budget: 8000 }); // Leaves room to list what it left out (7,250 to 8,750 here).
+  const packet = store.packet(map, job, { budget: 7500 }); // Leaves room to list what it left out (about 6,750 to 8,250 here).
   assert.equal(packet.context[0].id, map.rootId); assert.equal(packet.context.at(-1).id, chain.at(-1), 'the parent stays');
   const kept = packet.context.slice(1).map(entry => chain.indexOf(entry.id));
   assert.deepEqual(kept, kept.toSorted((a, b) => a - b)); assert.ok(!packet.context.some(entry => entry.id === chain[0]), 'the farthest go first');

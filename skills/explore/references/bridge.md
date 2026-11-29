@@ -66,7 +66,7 @@ A source's optional `stance` is `supports`, `challenges` or `context`: whether i
 
 Optional `topicProfile` names the research guidance you followed: `general`, `software-versions`, `products-services` or `concepts-tradeoffs` (see "Choose a topic profile" in `exploration.md`). Any other value is rejected. It is kept with the result and shown under the findings.
 
-This format is for `jobType: "investigate"`, the branch investigation. Other job types are described below.
+This format is for `jobType: "investigate"`, the branch investigation. Other job types are described below. An investigation's `instruction` carries a short core and then only the clauses for what its packet holds (answers, deferred or rated questions, options and other records to resend, `selected.doneWhen`, glossary terms, goal and so on), so every clause in it applies.
 
 When the branch is really a choice, a result can also compare options and recommend one. All of these are optional and need each other:
 

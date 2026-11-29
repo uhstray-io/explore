@@ -105,7 +105,7 @@ test('the next investigation hears the user’s feedback and never re-asks a dis
   const feedback = packet.questionFeedback;
   assert.ok(feedback.some(f => f.text === 'Bad one?' && f.rating === 'bad' && f.reason === 'Leading.'));
   assert.ok(feedback.some(f => f.text === 'Good one?' && f.rating === 'good'));
-  assert.match(packet.instruction, /rated bad or dismissed/);
+  assert.match(packet.instruction, /rated good; those rated bad and selected\.dismissedQuestions show what not to ask/);
   assert.ok(JSON.stringify(packet).length <= 15500);
   const read = contextExcerpt(await store.get(map.id), map.rootId, { section: 'questions' });
   assert.match(read.excerpt, /Rated: bad — Leading\./); assert.match(read.excerpt, /Dismissed/);

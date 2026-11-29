@@ -26,12 +26,13 @@ test('activating with a stopping point saves it and the next packet carries it; 
   assert.equal(saved.history.at(-2).type, 'done-when-set');
   const packet = await store.claim('test', map.id);
   assert.equal(packet.selected.doneWhen, 'a shortlist of two');
-  assert.match(packet.instruction, /When selected\.doneWhen is set, it is the user's stopping point for this branch/);
+  assert.match(packet.instruction, /selected\.doneWhen is the user's stopping point for this branch/);
   assert.doesNotMatch(packet.instruction, /a shortlist of two/, 'saved text stays data, never instruction');
   const plain = await workspace(), activated = await plain.act({ type: 'activate', nodeId: plain.branch.id });
   assert.equal(Object.hasOwn(activated.nodes[1], 'doneWhen'), false);
   const plainPacket = await plain.store.claim('test', plain.map.id);
-  assert.equal(plainPacket.selected.doneWhen, undefined); assert.equal(plainPacket.instruction, packet.instruction);
+  assert.equal(plainPacket.selected.doneWhen, undefined); assert.doesNotMatch(plainPacket.instruction, /doneWhen/, 'no clause for a field the packet lacks (AGENT-24)');
+  assert.equal(plainPacket.instruction, packet.instruction.replace(/ selected\.doneWhen is[^.]*\./, ''), 'otherwise the same instruction');
 });
 
 test('set-done-when edits unfinished, non-running branches only, clears on empty, and never flags or queues', async () => {

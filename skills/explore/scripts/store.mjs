@@ -68,7 +68,27 @@ const investigationResultFields = new Set(['summary', 'body', 'questions', 'sugg
   'optionsLimit', 'recommendation', 'limitations', 'claims', 'assumptions', 'glossary', 'hypothesis', 'execution']);
 // Ends every work packet's instruction (C12). Guidance only: Explore cannot see or filter what a host's search tool sends.
 export const searchPrivacy = 'Keep names, private figures and personal details out of search queries and URLs; if a search needs them, skip it and say so.';
-const changedOutside = 'This map changed outside Explore, for example after a pull. Read the updated map, then try again; your text has been kept.';
+// The investigation instruction (AGENT-24): a short core, then only the clauses whose fields this packet carries, so
+// none is a no-op. It is built before trimming, from the node, so a clause stays when its field gives way to the budget.
+// It ends with the same two sentences as every packet's: search privacy, then the untrusted notice.
+function investigationInstruction(node, packet, feedback) {
+  const { selected } = packet, questions = selected.questions;
+  const clauses = ['Explore only the selected branch. Separate evidence from inference. Ask focused questions only when needed. New directions are suggestions, never activated jobs. Return a structured result through the CLI.'];
+  if (questions.some(q => q.answer)) clauses.push('Build on Decided answers, treat Tentative ones as provisional and check Assumptions when they matter.');
+  if (questions.some(q => q.supersededAt)) clauses.push('Answers marked supersededAt were given for an earlier premise; recheck whether they still apply.');
+  if (questions.some(q => q.deferred)) clauses.push('Questions marked deferred are saved for later: work without them and leave them for the user.');
+  if (feedback || selected.dismissedQuestions || questions.some(q => q.rating)) clauses.push('Ask more like the questions the user rated good; those rated bad and selected.dismissedQuestions show what not to ask, so ask only new questions, not close variants of those.');
+  if (node.options?.length || node.limitations?.length || node.claims?.length || node.assumptions?.length) clauses.push('The result replaces selected.options, selected.limitations, selected.claims and selected.assumptions, which the packet shortens: read --section options|limitations|claims|assumptions and resend in full those that still hold.');
+  if (selected.doneWhen) clauses.push('selected.doneWhen is the user\'s stopping point for this branch: aim for it, stop when it is met, and say in the summary whether it was met.');
+  if (packet.glossary.length) clauses.push(glossaryInstruction);
+  if (packet.goal) clauses.push(goalUse);
+  if (packet.project) clauses.push(projectInstruction); // G2: the user's approved project brief.
+  if (packet.scenario) clauses.push(scenarioInstructions[packet.scenario.role]); // E3: a hypothetical alternative, or the road not chosen.
+  if (selected.userNotes) clauses.push(notesInstruction);
+  if (selected.hypothesis) clauses.push(hypothesisInstruction);
+  return [...clauses, searchPrivacy, untrustedUse].join(' ');
+}
+const changedOutside ='This map changed outside Explore, for example after a pull. Read the updated map, then try again; your text has been kept.';
 export const fingerprintOf = bytes => createHash('sha256').update(bytes).digest('hex');
 // A claim key works only with this server's token, so shared map files keep just its one-way hash.
 // Maps saved before that keep `claimKey` until their next save converts it.
@@ -671,16 +691,11 @@ export class Store {
     // The path to this idea, then ranked context admitted within the budget (C13).
     const ranked = rankContext(map, node), entry = ({ node: n, reasons }) => ({ ...nearbyBrief(n), reasons, ...scenarioTag(map, n) });
     // Explore's own fields lead (AGENT-25): the type and instruction, then the notice naming the fields that hold map text.
-    const packet = { jobType: INVESTIGATE, instruction: 'Explore only the selected branch. Separate evidence from inference. Answers marked supersededAt were given for an earlier premise; recheck whether they still apply. Build on Decided answers, treat Tentative ones as provisional and check Assumptions when they matter; questions marked deferred were saved for later, so do not rely or wait on them and do not ask them again. Questions the user rated bad or dismissed show what not to ask; ask more like those rated good. Never repeat a dismissed question or a close variant. Ask focused questions when needed. New directions are suggestions, never activated jobs. Return a structured result through the CLI. It replaces selected.options, selected.limitations, selected.claims and selected.assumptions, which the packet shortens: read --section options|limitations|claims|assumptions and resend in full those that still hold. Read more only when necessary. When selected.doneWhen is set, it is the user\'s stopping point for this branch: aim for it, stop when it is met, and say in the summary whether it was met. ' + glossaryInstruction + ' ' + searchPrivacy,
+    const packet = { jobType: INVESTIGATE, instruction: '',
       dataNotice: '', untrusted: [], mapId: map.id, mapTitle: map.title, mapRevision: map.revision, jobId: job.id, claimKey,
       reason: investigationReason(map, node), ...goalForPacket(map), ...project, ...scenarioForPacket(map, node), ...glossaryForPacket(map, node), selected, context: [], omittedContext: 0, questionFeedback: [], omittedFeedback: feedback.omitted,
       retrieval: 'Use CLI read --map MAP --node NODE --section questions|sources|premise|findings|options|limitations|claims|assumptions|notes [--query TEXT or --question ID]. Pages return nextOffset and revision; pass both on continuation. Prefer excerpts over whole Markdown files.' };
-    if (packet.goal) packet.instruction += ` ${goalUse}`;
-    if (packet.project) packet.instruction += ` ${projectInstruction}`; // G2: the user's approved project brief.
-    if (packet.scenario) packet.instruction += ` ${scenarioInstructions[packet.scenario.role]}`; // E3: a hypothetical alternative, or the road not chosen.
-    if (selected.userNotes) packet.instruction += ` ${notesInstruction}`;
-    if (selected.hypothesis) packet.instruction += ` ${hypothesisInstruction}`;
-    packet.instruction += ` ${untrustedUse}`;
+    packet.instruction = investigationInstruction(node, packet, feedback.items.length > 0);
     Object.assign(packet, trustFields({ ...packet, omitted: [] }, { provisional: true })); // Measured with the context it may admit.
     // Context is admitted in rank order, and the user's question feedback gives way to it first. The goal is never trimmed.
     Object.assign(packet, admitContext(packet, ranked, { budget, entry, feedback: feedback.items, clipRequired: item => ({ ...item, summary: clip(item.summary, 200), premise: clip(item.premise, 200), answers: item.answers.slice(-1) }),
