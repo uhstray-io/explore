@@ -14,4 +14,4 @@ How do JSON with Markdown, JSON Canvas, JSON-LD/RDF, SQLite, and event logs comp
 
 No inspected standard supplies the complete exploration semantics. Prototype a versioned JSON-and-Markdown bundle with explicit authority; retain SQLite plus readable projections as an alternative depending on editing expectations. Canvas is useful for visual interchange, linked-data standards for optional semantic interchange, and a log for history only with documented guarantees. Final storage is not selected.
 
-Evidence: [map format research](../../../docs/research/map-formats.md).
+Evidence: [map format research](../../research/map-formats.md).

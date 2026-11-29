@@ -8,12 +8,12 @@ Target environments: Codex, Claude Code, and GitHub Copilot, and other hosts tha
 
 ## Host support
 
-This is the one place that records what has been tested. A package copy test shows the files install where the host looks; it does not show that the host runs the skill. Evidence for a live run is a dated record in [the verification log](docs/verification.md).
+This is the one place that records what has been tested. A package copy test shows the files install where the host looks; it does not show that the host runs the skill. Evidence for a live run is a dated record in [the verification log](docs/history/verification.md).
 
 | Host | Installs to | Package copy tested | Live run tested | Known limits |
 | --- | --- | --- | --- | --- |
-| Codex | `.agents/skills/explore` | Yes: `tests/cli.test.mjs` installs to all three discovery folders | Yes, 2026-09: the invoking Codex agent claimed jobs through the CLI and delivered results ("Browser and actual-agent trial" and "Live Constellation integration — 2026-09-23" in [the log](docs/verification.md)) | One agent and a few maps; no long session measured |
-| Claude Code | `.claude/skills/explore` | Yes: same test | Partly, 2026-11-27: a Claude Code subagent followed `SKILL.md` through `doctor`, `next`, `result --check` and `result` on a real server ("Private details kept out of web searches — issue 15" in [the log](docs/verification.md)). No interactive user session has been tried. 2026-11-29: a background `next --until-work` woke the agent when work was queued ("A background `next --until-work` wakes Claude Code — issue 278") | One trial, one map; it checked what the agent sent to web searches, not skill discovery in a live session |
+| Codex | `.agents/skills/explore` | Yes: `tests/cli.test.mjs` installs to all three discovery folders | Yes, 2026-09: the invoking Codex agent claimed jobs through the CLI and delivered results ("Browser and actual-agent trial" and "Live Constellation integration — 2026-09-23" in [the log](docs/history/verification.md)) | One agent and a few maps; no long session measured |
+| Claude Code | `.claude/skills/explore` | Yes: same test | Partly, 2026-11-27: a Claude Code subagent followed `SKILL.md` through `doctor`, `next`, `result --check` and `result` on a real server ("Private details kept out of web searches — issue 15" in [the log](docs/history/verification.md)). No interactive user session has been tried. 2026-11-29: a background `next --until-work` woke the agent when work was queued ("A background `next --until-work` wakes Claude Code — issue 278") | One trial, one map; it checked what the agent sent to web searches, not skill discovery in a live session |
 | GitHub Copilot | `.github/skills/explore` | Yes: same test | No | Not tried. Installing both this skill and the owner's Copilot Explore plugin clashes on the name `explore` |
 | Other skill-capable hosts | The host's skill folder, copied by hand from `skills/explore/` | No | No | Needs local shell commands and a persistent server process; a cloud agent's localhost is not your workstation |
 
@@ -25,7 +25,7 @@ Planned features are [GitHub issues](https://github.com/uhstray-io/explore/issue
 
 ## Exploration workspace
 
-Focused progress navigation, map and branch briefs, a read-only growth timeline, and startup/resumption guidance are on `main`. [The review guide](docs/review-guide.md) explains the decisions and limits and has a walkthrough. Run `node scripts/review-demo.mjs --serve` to try an isolated illustrative map without modifying your saved ideas.
+Focused progress navigation, map and branch briefs, a read-only growth timeline, and startup/resumption guidance are on `main`. Run `node scripts/review-demo.mjs --serve` to try an isolated illustrative map without modifying your saved ideas.
 
 ## Try the MVP
 
@@ -63,7 +63,7 @@ For first use or connection problems, run `node skills/explore/scripts/cli.mjs d
 
 **Constellation/version 1 is now the live UI.** It renders real saved sessions and uses the existing agent bridge; there are no simulated research timers in the working app. Suggested nodes remain gray until activated. Queued, researching, unanswered, explored, accepted, and stale states remain distinct. Findings and available sources appear in the inspector.
 
-[Two standalone HTML snapshots](prototypes/README.md) preserve the earlier Constellation study and original card map for comparison. Those files simulate research and reset on reload; `node scripts/verify-prototypes.mjs` checks that they are unchanged. Version 2 is no longer an active choice. Old `?variant=` links open the live workspace. [Issue 08](.scratch/explore/issues/08-live-constellation.md) records integration and verification.
+[Two standalone HTML snapshots](prototypes/README.md) preserve the earlier Constellation study and original card map for comparison. Those files simulate research and reset on reload; `node scripts/verify-prototypes.mjs` checks that they are unchanged. Version 2 is no longer an active choice. Old `?variant=` links open the live workspace. [Issue 08](docs/history/planning/issues/08-live-constellation.md) records integration and verification.
 
 ## Install in another project
 
@@ -119,15 +119,12 @@ The same three commands, plus `node skills/explore/scripts/validate.mjs --worksp
 
 Tests cover queue authorization, concurrent results, stale premises, cancellation, resumption, bounded context, HTTP/CLI operation, constellation layout and status presentation, saved coordinates, and packaging for all three discovery paths. Packaging tests do not establish live runtime compatibility with those hosts.
 
-An optional real-browser workflow check is available in `scripts/browser-smoke.mjs`. It uses an existing Playwright installation and your explicitly chosen browser executable, creates only disposable maps, and saves screenshots and a report. See the [polish review](docs/iterations/2026-10-29-polish.md) for the command and what was exercised. It is not a runtime dependency of the skill. Last run on 2026-11-28, headless Chrome 158.0.8127.88 with Playwright 1.57.0: the first 9 of its 13 workflows pass, and the 10th fails because the top bar overflows a 320 px wide screen ([#403](https://github.com/uhstray-io/explore/issues/403)). With only the overflow assertions switched off, all 13 pass with no console or page errors.
+An optional real-browser workflow check is available in `scripts/browser-smoke.mjs`. It uses an existing Playwright installation and your explicitly chosen browser executable, creates only disposable maps, and saves screenshots and a report. Run `node scripts/browser-smoke.mjs --playwright <absolute path to Playwright's index.mjs> --browser-executable <absolute path to a Chromium-based browser>`; it prints the workflows it passed. It is not a runtime dependency of the skill. Last run on 2026-11-28, headless Chrome 158.0.8127.88 with Playwright 1.57.0: the first 9 of its 13 workflows pass, and the 10th fails because the top bar overflows a 320 px wide screen ([#403](https://github.com/uhstray-io/explore/issues/403)). With only the overflow assertions switched off, all 13 pass with no console or page errors.
 
 To compare a change to the skill's guidance before and after, use the [exploration benchmark](docs/exploration-benchmark.md): fixed synthetic cases, a scoring rubric, and `node scripts/benchmark.mjs prepare|collect|compare`. It never calls a model; you run each case by hand in your own agent session. It is not part of the installed skill.
 
 ## Design and research
 
-- [Product brief](docs/product-brief.md): confirmed requirements and open questions.
-- [Research recommendation](docs/research/recommendation.md): proposed persistence, resumption, and integration design, with linked primary-source reports.
 - [Domain vocabulary](CONTEXT.md): shared terms.
-- [Wayfinder map](.scratch/explore/map.md): research conclusions and open decision tickets.
-- [MVP agreement](docs/mvp.md): accepted choices, implementation scope, and trial checks.
-- [Verification](docs/verification.md): what was exercised and what remains to test.
+- [Performance on large maps](docs/performance.md): measured timings and the limits they set.
+- [Project history](docs/history/README.md): dated research, planning and verification records. They describe the project as it was on their date, not as it is.

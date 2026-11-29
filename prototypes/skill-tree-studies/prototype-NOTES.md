@@ -35,7 +35,7 @@ Both variants use the same illustrative Grill My Mind fixture (79 nodes), with o
 - Does the question interruption feel natural? Is the glow meaningful?
 - Try 200+ real nodes, touch navigation, and dense cross-links later.
 
-Decision recorded 2026-09-23: the user selected Constellation/version 1 for the next working prototype and rejected Research paths/version 2. Enhancements or a future change of direction remain possible. The original card map is retained for comparison. Standalone snapshots and static verification are recorded in [prototypes/README.md](../README.md). Prototype selection is resolved; live integration is tracked separately in [issue 08](../../.scratch/explore/issues/08-live-constellation.md). Remove the rejected variant from the active UI during that integration, preserving the standalone snapshots. These current studies still simulate research.
+Decision recorded 2026-09-23: the user selected Constellation/version 1 for the next working prototype and rejected Research paths/version 2. Enhancements or a future change of direction remain possible. The original card map is retained for comparison. Standalone snapshots and static verification are recorded in [prototypes/README.md](../README.md). Prototype selection is resolved; live integration is tracked separately in [issue 08](../../docs/history/planning/issues/08-live-constellation.md). Remove the rejected variant from the active UI during that integration, preserving the standalone snapshots. These current studies still simulate research.
 
 ## Light mode and movable nodes
 

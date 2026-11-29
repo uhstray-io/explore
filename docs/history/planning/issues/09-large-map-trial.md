@@ -29,7 +29,7 @@ Keep the two saved HTML prototypes unchanged. Use isolated QA data for synthetic
 ## Progress
 
 - Selected and assigned to the repository owner on 2026-09-23.
-- Completed the 25/100/250/500-node baseline and 20 simulated continuation rounds. The reproducible harness is `scripts/measure-exploration.mjs`; see [measurements and limitations](../../../docs/large-map-baseline.md).
+- Completed the 25/100/250/500-node baseline and 20 simulated continuation rounds. The reproducible harness is `scripts/measure-exploration.mjs`; see [measurements and limitations](../../large-map-baseline.md).
 - Confirmed the clipping problem in the browser, fixed full-map fitting, and added title search and readable node focus. Tested 500-node overview, connected dragging, persisted coordinates, keyboard search, and mobile/light/dark presentation.
 - Saved an actual implementation investigation through the public CLI. An independently authorized fresh agent reconstructed its findings without the conversation, and recovered an omitted old fixture answer through linked Markdown. The full linked document added 43,563 characters, identifying targeted retrieval as a follow-up concern.
 - All 21 automated tests passed after the compact-layout refinement. Both preserved HTML snapshots passed static checks with unchanged hashes.

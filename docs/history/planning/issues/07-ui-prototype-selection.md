@@ -15,9 +15,9 @@ The user selected Constellation/version 1 as the direction for the next working 
 
 - Built and compared the constellation and research-path interactions.
 - Added light/dark modes and individual node dragging while keeping connections attached.
-- Preserved [Constellation](../../../prototypes/01-constellation.html) and the [original card map](../../../prototypes/02-original-map.html) as standalone HTML files with simulated interactions.
+- Preserved [Constellation](../../../../prototypes/01-constellation.html) and the [original card map](../../../../prototypes/02-original-map.html) as standalone HTML files with simulated interactions.
 - Ran JavaScript syntax and static dependency checks against both saved files. Both passed.
-- Recorded the design decision, repeatable verification command, exact file hashes, and verification limits in the [snapshot record](../../../prototypes/README.md).
+- Recorded the design decision, repeatable verification command, exact file hashes, and verification limits in the [snapshot record](../../../../prototypes/README.md).
 
 ## Closure boundary
 
