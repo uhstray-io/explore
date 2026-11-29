@@ -41,7 +41,6 @@ test('a version that differs only in the title or the original idea is previewed
   assert.deepEqual(Object.entries(counts).filter(([, value]) => value).map(([key]) => key), ['titleChanged', 'originalIdeaChanged']);
   assert.equal(counts.titleChanged, true);
   assert.equal(counts.originalIdeaChanged, true);
-  assert.equal(counts.titleChanged, true);
   const words = restoreSummary({ counts, reopened: [] });
   assert.match(words, /renames the map/);
   assert.match(words, /changes the original idea/);

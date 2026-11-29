@@ -23,8 +23,6 @@ import { clip } from './fields.mjs';
 // The answer reviews whose points wait for the user here (Check answers, Challenge decisions), in the words the app uses.
 const reviewKinds = { ...reviewWords, ...challengeWords };
 
-
-
 // The JSON brief as the CLI prints it for an agent (AGENT-28): sections with nothing in them, the glossary included,
 // are named once in `emptySections` instead of repeated with their labels and notes; a section's `omitted` and an
 // item's `stale` are given only when set, as the Markdown brief does. The browser's dialog keeps every section.

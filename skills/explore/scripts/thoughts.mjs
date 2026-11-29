@@ -6,7 +6,6 @@ import { markdownText } from '../assets/workspace-view.js';
 import { notesOf, openThoughts, thoughtTitle } from '../assets/jot.js';
 import { need } from './problem.mjs';
 
-
 export const thoughtActions = {
   // An old open thought becomes an inactive direction under the idea given, as Add a direction makes one: its first
   // line is the title and the whole thought the body; a title the idea already has a direction for is refused. The

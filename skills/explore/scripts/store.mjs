@@ -25,7 +25,7 @@ import { isCompleted, hasFindings, isCompletedIn, hasFindingsIn, currentRun, job
 import { hypothesisTest, normalizeHypothesisResult, applyHypothesisResult, hypothesisPacket, hypothesisInstruction } from './hypotheses.mjs';
 import { newHypothesis, hypothesisOf } from '../assets/hypothesis.js';
 import { normalizeAssumptions, assumptionsForPacket } from './assumptions.mjs';
-import { normalizeGoal, goalForPacket, goalUse, packetBudget, packetBudgetCharacters } from './guidance.mjs';
+import { normalizeGoal, goalForPacket, goalUse, identityReserve, packetBudget, packetBudgetCharacters } from './guidance.mjs';
 import { goalOf } from '../assets/guidance.js';
 import { normalizeGlossaryProposals, addProposals, glossaryForPacket, glossaryInstruction, glossaryUse, glossaryRoom } from './glossary.mjs';
 import { includedKey } from './map-jobs.mjs';
@@ -772,8 +772,10 @@ export class Store {
     // content comes first: the glossary gets only the room left, so it can never cut that content or fail the job.
     // The reason is the type's own sentence (SEC-7); the room counts the notice and list as if the glossary were sent.
     const identity = { mapId: map.id, mapTitle: map.title, mapRevision: map.revision, jobId: job.id, jobType: job.type, claimKey, reason: typedReason(definition) };
-    const identityRoom = JSON.stringify({ ...identity, mapRevision: 1e9, claimKey: 'k'.repeat(36), ...trustFields({ ...content, ...identity, glossary: [] }, { provisional: true }) }).length + untrustedUse.length + 1;
-    const shared = definition.glossary === false ? null : glossaryForPacket(map, node, budget - JSON.stringify(content).length - identityRoom - searchPrivacy.length - glossaryRoom);
+    // identityReserve measures the identity at its widest and the search-privacy sentence; this adds the trust notice.
+    const trustRoomNow = JSON.stringify(trustFields({ ...content, ...identity, glossary: [] }, { provisional: true })).length + untrustedUse.length;
+    const identityRoom = identityReserve(map, { reason: identity.reason, type: job.type }) + trustRoomNow;
+    const shared = definition.glossary === false ? null : glossaryForPacket(map, node, budget - JSON.stringify(content).length - identityRoom - glossaryRoom);
     if (shared?.glossary.length) Object.assign(content, shared); // With no room or no terms, nothing is added.
     content.instruction = `${content.instruction}${shared?.glossary.length ? ` ${glossaryUse}` : ''} ${searchPrivacy}`;
     const packet = { ...trustOrdered({ ...content, ...identity }), [contentKey]: content }; // Explore's own fields first (AGENT-25).
