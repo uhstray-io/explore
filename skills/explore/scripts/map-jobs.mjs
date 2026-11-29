@@ -163,7 +163,10 @@ export const mapJobTypes = {
   [CHECK_ANSWERS]: answerReviewJob({
     label: 'Check answers', categories, summary: true,
     reason: 'The user asked to check the saved answers for tensions, unresolved choices and untested assumptions.',
-    instruction: 'Read these saved answers as a whole. Point out possible tensions between saved statements, choices that are still unresolved, and assumptions that are untested. Report what you notice; never call an answer wrong, never answer for the user and change nothing. Cite the records each finding rests on by nodeId and questionId. Return the result through the CLI.',
+    instruction: 'Read these saved answers as a whole. Point out possible tensions between saved statements, ' +
+      'choices that are still unresolved, and assumptions that are untested. ' +
+      'Report what you notice; never call an answer wrong, never answer for the user and change nothing. ' +
+      'Cite the records each finding rests on by nodeId and questionId. Return the result through the CLI.',
     // A "tension" that rests on an answer the user has not Decided is really a choice still open.
     refine: (finding, map) => {
       const settled = finding.refs.every(ref => effectiveAnswerState(map.nodes.find(n => n.id === ref.nodeId)?.questions.find(q => q.id === ref.questionId) || {})?.state === 'decided');
