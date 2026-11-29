@@ -192,7 +192,7 @@ test('the agent\'s token takes only the agent\'s actions and writes; everything 
     const { defaultRegistry } = await import('../skills/explore/scripts/job-types.mjs');
     const userActions = ['activate', 'answer', 'accept', 'revise', 'restore-version', 'name-version', 'unname-version', 'change-answer', 'reaffirm', 'clear-finding',
       'set-answer-state', 'answer-later', 'run-here', 'no-such-action', ...Object.keys(defaultRegistry.actions)];
-    for (const type of ['link', 'unlink', 'restart-branch', 'assign', 'comment', 'request-map-job', 'approve-project-brief']) assert.ok(userActions.includes(type), type);
+    for (const type of ['link', 'unlink', 'restart-branch', 'pass-discussion', 'comment', 'request-map-job', 'approve-project-brief']) assert.ok(userActions.includes(type), type);
     for (const type of userActions) await refused(`/maps/${map.id}/action`, { type, nodeId: map.rootId, expectedRevision: before.revision });
     for (const extra of [{ start: true }, { resolveReview: true }, { start: true, resolveReview: true }])
       await refused(`/maps/${map.id}/action`, { type: 'fork-revision', nodeId: map.rootId, body: 'Changed.', expectedRevision: before.revision, ...extra });

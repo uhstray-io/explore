@@ -299,22 +299,24 @@ test('work elsewhere that links to a deleted idea still delivers; unknown ideas 
   assert.ok(!map.edges.some(e => e.to === green.id));
 });
 
-test('restarting drops the requests to look at the ideas it deletes, says so first, and keeps the others (H7)', async () => {
+test('restarting drops the requests saved before #365 on the ideas it deletes, counts them as discussions first, and keeps the others', async () => {
   const f = await fixture(), venue = f.find('Venue'), actor = { actor: { name: 'Ben' } };
-  const ask = async (title, to) => { const map = await f.refresh(); return f.store.action(map.id, { expectedRevision: map.revision, nodeId: f.find(title).id, type: 'assign', to }, actor); };
-  await ask('Green', 'Ana'); await ask('Budget', 'Cy');
-  let map = await ask('Permit', 'Dee');
-  const permit = map.assignments.items.find(item => item.requestedFor === 'Dee');
-  map = await f.store.action(map.id, { expectedRevision: map.revision, nodeId: permit.nodeId, type: 'complete-assignment', assignmentId: permit.id }, actor);
+  // An old map: requests to look at a branch (H7) are in map.json, as a pull would bring them.
+  const file = path.join(f.store.directory, f.map.id, 'map.json'), json = JSON.parse(await readFile(file, 'utf8'));
+  const request = (title, to, status) => ({ id: `assignment-${to.toLowerCase()}`, nodeId: f.find(title).id, requestedFor: to, status, events: [{ at: '2026-11-04T10:00:00.000Z', type: 'requested', to }] });
+  json.assignments = { version: 1, items: [request('Green', 'Ana', 'requested'), request('Budget', 'Cy', 'requested'), request('Permit', 'Dee', 'done')] };
+  await writeFile(file, JSON.stringify(json, null, 2) + '\n');
+  let map = await f.refresh();
   const earlier = await previewRestart(f.store, map.id, { nodeId: venue.id, questionId: f.firstId });
-  assert.deepEqual(earlier.peopleRemoved, { requests: 2, openRequests: 1, discussions: 0, openDiscussions: 0 }, 'every request that goes, the done one too');
-  assert.match(restartPreviewHtml(earlier, { esc: String }), /Restarting deletes 3 ideas below this branch, with 4 links and 2 requests to look at them \(1 still open\)\./);
-  await ask('Hall', 'Eve');
+  assert.deepEqual(earlier.peopleRemoved, { discussions: 2, openDiscussions: 0 }, 'every request that goes, each one closed history');
+  assert.match(restartPreviewHtml(earlier, { esc: String }), /Restarting deletes 3 ideas below this branch, with 4 links and 2 discussions\./);
+  map = await f.store.action(map.id, { expectedRevision: map.revision, nodeId: f.find('Hall').id, type: 'comment', text: 'Can you look?', for: 'Eve' }, actor);
   await assert.rejects(f.act({ type: 'restart-branch', nodeId: venue.id, questionId: f.firstId, answer: 'Indoors.', previewHash: earlier.hash }), /Preview the restart again/, 'a request asked for since the preview changes what it deletes');
   const preview = await previewRestart(f.store, map.id, { nodeId: venue.id, questionId: f.firstId });
-  assert.deepEqual([preview.peopleRemoved.requests, preview.peopleRemoved.openRequests], [3, 2]);
+  assert.deepEqual(preview.peopleRemoved, { discussions: 3, openDiscussions: 1 }, 'only the new thread is open');
   map = await f.act({ type: 'restart-branch', nodeId: venue.id, questionId: f.firstId, answer: 'Indoors.', previewHash: preview.hash });
   assert.deepEqual(map.assignments.items.map(item => item.requestedFor), ['Cy'], 'only the request on an idea that is still there');
+  assert.deepEqual(map.discussions.threads, [], 'and the new thread went with its idea');
 });
 
 test('restarting drops the discussions on the ideas it deletes, counts the open ones first, and keeps the others (H6)', async () => {
