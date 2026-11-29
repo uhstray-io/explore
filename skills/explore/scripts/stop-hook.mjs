@@ -3,20 +3,20 @@
 //
 // It reads the hook input on stdin and asks this workspace's server what is queued, as `cli.mjs status` does. It prints
 // {"decision":"block","reason":…} only when the server is reachable and a readable map has queued work the agent can
-// claim; otherwise it prints nothing and exits 0. It never blocks on its own failure, and it never prints the token.
-// Once the hook has already continued the turn (`stop_hook_active`), it blocks again only while there is new work: a
-// map with queued work that changed within the user's listening window (K1). Claude Code also caps consecutive
-// continuations.
+// claim that is new: the map changed within the user's listening window (K1), as an agent listening with `next` would
+// still be waiting for it. Work left queued longer than that no longer holds sessions open, so a hook that already
+// continued the turn (`stop_hook_active`) cannot keep blocking on work nobody picks up; Claude Code also caps
+// consecutive continuations. Otherwise it prints nothing and exits 0. It never blocks on its own failure, and it never
+// prints the token.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readConnection } from './doctor.mjs';
 import { defaultListenMinutes } from '../assets/listening.js';
 
 // The decision for `maps` (from GET /api/maps): null to let the agent stop.
-export function stopDecision({ maps, stopHookActive = false, windowMinutes = defaultListenMinutes, now = Date.now() }) {
+export function stopDecision({ maps, windowMinutes = defaultListenMinutes, now = Date.now() }) {
   const recent = map => now - Date.parse(map.changedAt ?? map.updatedAt) < windowMinutes * 60000;
-  const queued = (Array.isArray(maps) ? maps : []).filter(map => map && !map.unreadable && Number.isSafeInteger(map.pending) && map.pending > 0 && typeof map.id === 'string' && /^[a-z0-9-]+$/.test(map.id));
-  const waiting = stopHookActive ? queued.filter(recent) : queued;
+  const waiting = (Array.isArray(maps) ? maps : []).filter(map => map && !map.unreadable && Number.isSafeInteger(map.pending) && map.pending > 0 && typeof map.id === 'string' && /^[a-z0-9-]+$/.test(map.id) && recent(map));
   if (!waiting.length) return null;
   const [first] = waiting, jobs = waiting.reduce((sum, map) => sum + map.pending, 0);
   const where = waiting.length === 1 ? `on map ${first.id}` : `on ${waiting.length} maps, starting with ${first.id}`;
@@ -41,7 +41,7 @@ export async function runStopHook({ args = [], stdin = '', env = process.env, no
     };
     const { maps } = await get('/api/maps?archived=include');
     const windowMinutes = await get('/api/settings').then(settings => settings.listenMinutes, () => defaultListenMinutes);
-    const decision = stopDecision({ maps, stopHookActive: input.stop_hook_active === true, windowMinutes: Number.isFinite(windowMinutes) ? windowMinutes : defaultListenMinutes, now });
+    const decision = stopDecision({ maps, windowMinutes: Number.isFinite(windowMinutes) ? windowMinutes : defaultListenMinutes, now });
     return decision ? JSON.stringify(decision) : '';
   } catch { return ''; }
 }

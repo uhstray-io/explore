@@ -781,7 +781,7 @@ test('an old map\'s request shows in the real inspector\'s Discussion section, r
   const h = harness({ formAs: { id: 'discussion-form', dataset: { nodeId: 'node-a' }, querySelectorAll: () => fields } });
   h.state.visibleMap.assignments = { version: 1, items: [{ id: 'assignment-1', nodeId: 'node-a', requestedFor: 'Ana', status: 'requested', events: [{ at: '2026-11-04T10:00:00.000Z', type: 'requested', to: 'Ana' }] }] };
   h.document.activeElement = null; h.render(true);
-  assert.match(h.markup(), />Discussion<\/h3><article class="discussion-thread former-request" data-request="assignment-1"[^>]*><p class="discussion-for">Request for Ana<\/p>/);
+  assert.match(h.markup(), />Discussion<\/h3><details class="discussion-resolved"[^>]*><summary>Resolved and earlier requests \(1\)<\/summary><article class="discussion-thread former-request resolved" data-request="assignment-1"[^>]*><p class="discussion-for">Request for Ana<\/p>/);
   assert.doesNotMatch(h.markup(), /data-open-editor="assign"|assignment-card|data-assignment-/, 'no Ask someone of its own, and no request card');
   h.state.editors['node-a:discussion'] = true; h.render(true);
   assert.match(h.markup(), /<input id="discussion-for" name="for"/, 'Start a discussion asks who it is for');

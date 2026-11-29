@@ -307,12 +307,12 @@ test('restarting drops the requests saved before #365 on the ideas it deletes, c
   await writeFile(file, JSON.stringify(json, null, 2) + '\n');
   let map = await f.refresh();
   const earlier = await previewRestart(f.store, map.id, { nodeId: venue.id, questionId: f.firstId });
-  assert.deepEqual(earlier.peopleRemoved, { discussions: 2, openDiscussions: 1 }, 'every request that goes, the done one too');
-  assert.match(restartPreviewHtml(earlier, { esc: String }), /Restarting deletes 3 ideas below this branch, with 4 links and 2 discussions \(1 still open\)\./);
+  assert.deepEqual(earlier.peopleRemoved, { discussions: 2, openDiscussions: 0 }, 'every request that goes, each one closed history');
+  assert.match(restartPreviewHtml(earlier, { esc: String }), /Restarting deletes 3 ideas below this branch, with 4 links and 2 discussions\./);
   map = await f.store.action(map.id, { expectedRevision: map.revision, nodeId: f.find('Hall').id, type: 'comment', text: 'Can you look?', for: 'Eve' }, actor);
   await assert.rejects(f.act({ type: 'restart-branch', nodeId: venue.id, questionId: f.firstId, answer: 'Indoors.', previewHash: earlier.hash }), /Preview the restart again/, 'a request asked for since the preview changes what it deletes');
   const preview = await previewRestart(f.store, map.id, { nodeId: venue.id, questionId: f.firstId });
-  assert.deepEqual(preview.peopleRemoved, { discussions: 3, openDiscussions: 2 });
+  assert.deepEqual(preview.peopleRemoved, { discussions: 3, openDiscussions: 1 }, 'only the new thread is open');
   map = await f.act({ type: 'restart-branch', nodeId: venue.id, questionId: f.firstId, answer: 'Indoors.', previewHash: preview.hash });
   assert.deepEqual(map.assignments.items.map(item => item.requestedFor), ['Cy'], 'only the request on an idea that is still there');
   assert.deepEqual(map.discussions.threads, [], 'and the new thread went with its idea');

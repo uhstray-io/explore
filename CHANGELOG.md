@@ -34,7 +34,7 @@ Fixes
 - Committed maps no longer hold plaintext claim keys, and the demo maps are gone from `ideas/` (#411, #404).
 
 Added
-- `install.mjs --host claude --stop-hook` adds an opt-in Claude Code Stop hook that keeps a session working while Explore has queued jobs; it never blocks when the server is down (#444).
+- `install.mjs --host claude --stop-hook` adds an opt-in Claude Code Stop hook that keeps a session working while Explore has newly queued jobs (within your listening window); it never blocks when the server is down (#444).
 
 Project
 - The repository is licensed under MIT, with a copy of the license in the skill package (#440).

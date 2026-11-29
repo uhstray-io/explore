@@ -91,8 +91,9 @@ test('an old map with requests opens, and shows each one read-only in its idea\'
   const saved = await store.get(map.id);
   assert.equal(readProblem(saved), null); assert.deepEqual(validateMap(saved).errors, [], 'validation still accepts `assignments`');
   const html = discussionHtml(saved, branch, { esc, live: true });
-  assert.match(html, /<h3 class="section-label"[^>]*>Discussion<\/h3><article class="discussion-thread former-request" data-request="assignment-open" aria-label="Earlier request for Ana"><p class="discussion-for">Request for Ana, taken by Ana<\/p><p class="discussion-text">Check &lt;older&gt; phones\.<\/p>/, 'the open request, before anything else');
-  assert.match(html, /<details class="discussion-resolved" data-editor="discussion-resolved"><summary>Resolved \(1\)<\/summary><article class="discussion-thread former-request resolved" data-request="assignment-done"[^>]*><p class="discussion-for">Request for Cy, done<\/p>/, 'a done one with the resolved threads');
+  assert.match(html, /<h3 class="section-label"[^>]*>Discussion<\/h3><details class="discussion-resolved" data-editor="discussion-resolved"><summary>Resolved and earlier requests \(2\)<\/summary><article class="discussion-thread former-request resolved" data-request="assignment-open" aria-label="Earlier request for Ana"><p class="discussion-for">Request for Ana, taken by Ana<\/p><p class="discussion-text">Check &lt;older&gt; phones\.<\/p>/, 'an open request is closed history, collapsed with the resolved threads');
+  assert.match(html, /<article class="discussion-thread former-request resolved" data-request="assignment-done"[^>]*><p class="discussion-for">Request for Cy, done<\/p>/, 'and so is a done one');
+  assert.deepEqual(mapOverview(saved, { filters: [openDiscussionsFilter(saved)] }).groups.find(group => group.id === 'discussions').nodes, [], 'never in Open discussions');
   assert.doesNotMatch(html.slice(html.indexOf('former-request'), html.indexOf('</section>')), /<form|data-discussion-action|data-assignment/, 'nothing to do on an earlier request');
   assert.match(discussionHtml(saved, branch, { esc, live: false }), /Request for Ana, taken by Ana/, 'and in history');
   const lines = discussionLines(saved, branch).join('\n');

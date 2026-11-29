@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, readFile, writeFile, cp } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile, cp } from 'node:fs/promises';
 import { testDirectory } from './helpers/temp.mjs';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -57,11 +57,12 @@ test('with a queued job the hook blocks and names the map and the command; with 
   assert.deepEqual([(await runHook(await scratch('stop-hook-none'))).stdout], [''], 'no connection at all: nothing');
 });
 
-test('once the hook has continued the turn, it blocks again only for work changed within the listening window', () => {
+test('the hook blocks only for queued work on a map changed within the listening window, on every stop', () => {
   const at = Date.parse('2026-11-29T12:00:00.000Z'), map = (id, pending, minutesAgo) => ({ id, pending, changedAt: new Date(at - minutesAgo * 60000).toISOString() });
-  assert.equal(stopDecision({ maps: [map('map-a', 1, 30)], now: at, windowMinutes: 2 })?.decision, 'block', 'a fresh stop: queued work keeps it going');
-  assert.equal(stopDecision({ maps: [map('map-a', 1, 30)], stopHookActive: true, now: at, windowMinutes: 2 }), null, 'nothing new within the window: stop');
-  assert.match(stopDecision({ maps: [map('map-a', 1, 30), map('map-b', 2, 1)], stopHookActive: true, now: at, windowMinutes: 2 }).reason, /^Explore has 2 queued jobs on map map-b\./);
+  assert.equal(stopDecision({ maps: [map('map-a', 1, 1)], now: at, windowMinutes: 2 })?.decision, 'block', 'new queued work keeps the session going');
+  assert.equal(stopDecision({ maps: [map('map-a', 1, 30)], now: at, windowMinutes: 2 }), null, 'work queued longer than the window ago: stop');
+  assert.equal(stopDecision({ maps: [map('map-a', 1, 30)], now: at, windowMinutes: 60 })?.decision, 'block', 'the user\'s own window decides');
+  assert.match(stopDecision({ maps: [map('map-a', 1, 30), map('map-b', 2, 1)], now: at, windowMinutes: 2 }).reason, /^Explore has 2 queued jobs on map map-b\./);
   assert.match(stopDecision({ maps: [map('map-a', 1, 0), map('map-b', 2, 0)], now: at }).reason, /^Explore has 3 queued jobs on 2 maps, starting with map-a\. Run cli\.mjs next --wait 25 --map map-a /);
   assert.equal(stopDecision({ maps: [{ id: 'Bad"id', pending: 1, changedAt: new Date(at).toISOString() }], now: at }), null, 'an ID that is not an Explore ID is never echoed');
   assert.equal(stopDecision({ maps: null, now: at }), null);
@@ -90,6 +91,16 @@ test('--stop-hook adds the hook beside the project\'s other hooks, --update keep
   assert.match((await run('--host', 'claude', '--update', '--stop-hook')).stdout, /already set|Already up to date/);
   assert.equal(JSON.parse(await readFile(path.join(project, '.claude/settings.json'), 'utf8')).hooks.Stop.length, 2, 'never added twice');
   await assert.rejects(run('--host', 'codex', '--stop-hook'), error => /Claude Code only/.test(error.stderr));
+  // Settings it cannot read stop a fresh install before anything is copied, so the same command works once they are fixed.
+  const broken = path.join(dir, 'broken'); await mkdir(path.join(broken, '.claude'), { recursive: true });
+  await writeFile(path.join(broken, '.claude/settings.json'), '{ "hooks": ');
+  await assert.rejects(exec(process.execPath, [path.join(source, 'scripts/install.mjs'), '--project', broken, '--host', 'claude', '--stop-hook']), error => /could not be read as JSON[\s\S]*Nothing was installed/.test(error.stderr));
+  await assert.rejects(readFile(path.join(broken, '.claude/skills/explore/SKILL.md')), { code: 'ENOENT' }, 'the skill was not copied');
+  assert.equal(await readFile(path.join(broken, '.claude/settings.json'), 'utf8'), '{ "hooks": ', 'and the settings were left as they were');
+  await writeFile(path.join(broken, '.claude/settings.json'), '{}');
+  await exec(process.execPath, [path.join(source, 'scripts/install.mjs'), '--project', broken, '--host', 'claude', '--stop-hook']);
+  assert.equal(JSON.parse(await readFile(path.join(broken, '.claude/settings.json'), 'utf8')).hooks.Stop.length, 1);
+  assert.deepEqual((await readdir(path.join(broken, '.claude'))).filter(name => name.endsWith('.tmp')), [], 'no temporary file left behind');
   // Without the flag a plain install leaves settings alone.
   const plain = path.join(dir, 'plain'); await mkdir(plain);
   await exec(process.execPath, [path.join(source, 'scripts/install.mjs'), '--project', plain, '--host', 'claude']);

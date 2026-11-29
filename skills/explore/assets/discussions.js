@@ -6,7 +6,7 @@
 // up, Resolve means done, and Pass on changes who it is for. Requests saved before that show as read-only entries.
 import { cssQuote } from './dialog-focus.js';
 import { cancelEditorHtml } from './idea-editors.js';
-import { nodeRequests, isOpenRequest, formerRequestHtml } from './former-requests.js';
+import { nodeRequests, formerRequestHtml } from './former-requests.js';
 
 // `passNote` leaves room in the message for "Passed on to <name>: ".
 export const discussionLimits = { text: 4000, messages: 50, threads: 200, name: 80, passNote: 3900 };
@@ -29,13 +29,13 @@ const replyKey = threadId => `discussion-reply:${threadId}`, newKey = nodeId => 
 export const headingId = nodeId => `discussion-heading-${nodeId}`;
 
 // The idea's Discussion section, below its questions: open threads, each with its messages as literal text and a reply
-// box (and Pass on, when it is for someone), then resolved ones, collapsed; requests from before #365, read-only; and
+// box (and Pass on, when it is for someone), then resolved ones and requests from before #365 (read-only), collapsed; and
 // "Start a discussion" while `starting` (opened from the idea's ⋯ menu, #352). `me` is the user's Git name, so a
 // thread for them says so. Typed text is kept as drafts through a redraw. Read-only when not `live`; nothing at all
 // when the idea has nothing to show and no discussion is being started.
 export function discussionHtml(map, node, { esc, live, drafts = {}, starting = false, me = null }) {
   const threads = nodeThreads(map, node.id), open = threads.filter(isOpenThread), resolved = threads.filter(thread => !isOpenThread(thread));
-  const requests = nodeRequests(map, node.id), openRequests = requests.filter(isOpenRequest), doneRequests = requests.filter(item => !isOpenRequest(item));
+  const requests = nodeRequests(map, node.id); // Closed history, whatever their status: nothing can act on them now.
   if (!threads.length && !requests.length && !(live && starting)) return '';
   const nodeId = esc(node.id);
   const forLine = thread => (forName(thread) ? `<p class="discussion-for">For ${esc(forName(thread))}${me && forName(thread) === me ? ' (you)' : ''}${takenUp(thread) ? ' · taken up' : ''}</p>` : '');
@@ -53,11 +53,10 @@ export function discussionHtml(map, node, { esc, live, drafts = {}, starting = f
     + `<label for="discussion-text">Comment</label><textarea id="discussion-text" name="text" rows="3" maxlength="${discussionLimits.text}" required data-draft="${esc(newKey(node.id))}">${esc(drafts[newKey(node.id)] ?? '')}</textarea>`
     + `<label for="discussion-for">For (optional)</label><input id="discussion-for" name="for" maxlength="${discussionLimits.name}" data-draft="${esc(newKey(node.id))}-for" value="${esc(drafts[`${newKey(node.id)}-for`] ?? '')}"><p class="form-note">Name someone to ask them to look at this branch. Their reply takes it up; Resolve means done.</p>`
     + `<div class="detail-actions"><button type="submit" class="secondary">Comment</button>${cancelEditorHtml('discussion')}</div></form></details>` : '';
-  const closed = resolved.length + doneRequests.length;
+  const closed = resolved.length + requests.length;
   return `<section class="discussion" aria-labelledby="${esc(headingId(node.id))}"><h3 class="section-label" id="${esc(headingId(node.id))}" tabindex="-1">Discussion</h3>`
     + open.map(thread => `<article class="discussion-thread" data-thread="${esc(thread.id)}" aria-label="Discussion ${label(thread)}">${messages(thread)}${reply(thread)}</article>`).join('')
-    + openRequests.map(item => formerRequestHtml(item, { esc })).join('')
-    + (closed ? `<details class="discussion-resolved" data-editor="discussion-resolved"><summary>Resolved (${closed})</summary>${resolved.map(thread => `<article class="discussion-thread resolved" data-thread="${esc(thread.id)}" aria-label="Resolved discussion ${label(thread)}">${messages(thread)}${thread.resolvedBy?.name ? `<p class="form-note">Resolved by ${esc(thread.resolvedBy.name)}.</p>` : ''}${live ? action(thread, 'reopen', 'Reopen') : ''}</article>`).join('')}${doneRequests.map(item => formerRequestHtml(item, { esc })).join('')}</details>` : '')
+    + (closed ? `<details class="discussion-resolved" data-editor="discussion-resolved"><summary>${requests.length ? 'Resolved and earlier requests' : 'Resolved'} (${closed})</summary>${resolved.map(thread => `<article class="discussion-thread resolved" data-thread="${esc(thread.id)}" aria-label="Resolved discussion ${label(thread)}">${messages(thread)}${thread.resolvedBy?.name ? `<p class="form-note">Resolved by ${esc(thread.resolvedBy.name)}.</p>` : ''}${live ? action(thread, 'reopen', 'Reopen') : ''}</article>`).join('')}${requests.map(item => formerRequestHtml(item, { esc })).join('')}</details>` : '')
     + start + '</section>';
 }
 // The action a submitted discussion form asks for, or null for any other form.

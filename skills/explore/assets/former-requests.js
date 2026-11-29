@@ -1,6 +1,7 @@
 // Requests to look at a branch (H7) from before #365 folded them into discussions: a map saved then may still carry
-// `assignments`. They are read and never changed. Each shows as a read-only entry in its idea's Discussion section, and
-// counts as a discussion where a restart or a branch restore names what it removes. A request for someone is now a
+// `assignments`. They are read and never changed, so each is closed history whatever its status: a read-only entry
+// with the resolved threads of its idea's Discussion section, never in Open discussions, and counted as a discussion
+// (never an open one) where a restart or a branch restore names what it removes. A request for someone is now a
 // discussion thread `for` them. Shared by the Store and the app.
 const isRecord = value => !!value && typeof value === 'object' && !Array.isArray(value);
 // The map's former requests. Validation refuses a map whose requests the views cannot read; anything else is skipped.
@@ -23,7 +24,7 @@ export function eventLine(event, { iso = false, name = String } = {}) {
 
 // The read-only entry in the Discussion section: who it was for and who took it, its note and its events.
 export function formerRequestHtml(item, { esc }) {
-  return `<article class="discussion-thread former-request${isOpenRequest(item) ? '' : ' resolved'}" data-request="${esc(item.id)}" aria-label="Earlier request for ${esc(item.requestedFor)}">`
+  return `<article class="discussion-thread former-request resolved" data-request="${esc(item.id)}" aria-label="Earlier request for ${esc(item.requestedFor)}">`
     + `<p class="discussion-for">${esc(requestSummary(item))}</p>${item.note ? `<p class="discussion-text">${esc(item.note)}</p>` : ''}`
     + `<ol class="discussion-messages">${item.events.map(event => `<li><p class="discussion-meta">${esc(eventLine(event))}</p>${event.note ? `<p class="discussion-text">${esc(event.note)}</p>` : ''}</li>`).join('')}</ol>`
     + '<p class="form-note">An earlier request to look at this branch, kept as it was. Start a discussion for someone to ask again.</p></article>';

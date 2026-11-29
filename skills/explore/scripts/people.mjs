@@ -4,15 +4,15 @@
 // as its jobs do, while the version saved before keeps them.
 import { dropThreadsOn } from './discussions.mjs';
 import { tidyFolds } from './folds.mjs';
-import { requestsOn, isOpenRequest } from '../assets/former-requests.js';
+import { requestsOn } from '../assets/former-requests.js';
 import { threadsOn, isOpenThread } from '../assets/discussions.js';
 export { discussionLines } from './discussions.mjs';
 
 // What removing `ids` takes with it, all of it and what is still open, for a preview to name (`peopleRemovedWords`).
-// A former request counts as a discussion, open until it was marked done.
+// A former request counts as a discussion, a closed one: nothing can act on it now.
 export function peopleRemoved(map, ids) {
   const requests = requestsOn(map, ids), threads = threadsOn(map, ids);
-  return { discussions: threads.length + requests.length, openDiscussions: threads.filter(isOpenThread).length + requests.filter(isOpenRequest).length };
+  return { discussions: threads.length + requests.length, openDiscussions: threads.filter(isOpenThread).length };
 }
 // What a preview's hash covers: every such record whole, so anything asked or said on those ideas after it makes the
 // preview out of date.

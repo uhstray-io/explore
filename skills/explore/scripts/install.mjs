@@ -19,8 +19,11 @@ export const stopHookCommand = `node "\${CLAUDE_PROJECT_DIR}/${stopHookScript}"`
 const isStopHook = handler => typeof handler?.command === 'string' && handler.command.includes('skills/explore/scripts/stop-hook.mjs');
 
 // Adds the Stop hook to the project's .claude/settings.json, keeping everything else there, or points an existing one
-// at the installed copy. `add` false only updates one already there. Returns 'added', 'updated', 'unchanged' or 'none'.
-export async function installStopHook(project, { add = true } = {}) {
+// at the installed copy; `add` false only updates one already there. `result` is 'added', 'updated', 'unchanged' or
+// 'none'. It reads and checks the settings first, so an install can refuse before it copies anything. Returns { result, write },
+// where `write` (absent when nothing changes) saves the new settings through a temporary file moved into place, so an
+// interrupted write never leaves the user's settings half written.
+export async function planStopHook(project, { add = true, rename = renameWithRetry } = {}) {
   const file = path.resolve(project, '.claude', 'settings.json');
   let settings = {};
   try { settings = JSON.parse(await readFile(file, 'utf8')); }
@@ -31,18 +34,21 @@ export async function installStopHook(project, { add = true } = {}) {
   const groups = hooks.Stop ?? [], ours = groups.flatMap(group => (Array.isArray(group?.hooks) ? group.hooks.filter(isStopHook) : []));
   let result;
   if (ours.length) {
-    if (ours.every(handler => handler.command === stopHookCommand && handler.type === 'command')) return 'unchanged';
+    if (ours.every(handler => handler.command === stopHookCommand && handler.type === 'command')) return { result: 'unchanged' };
     for (const handler of ours) Object.assign(handler, { type: 'command', command: stopHookCommand });
     result = 'updated';
   } else {
-    if (!add) return 'none';
+    if (!add) return { result: 'none' };
     groups.push({ hooks: [{ type: 'command', command: stopHookCommand }] });
     result = 'added';
   }
   settings.hooks = { ...hooks, Stop: groups };
-  await mkdir(path.dirname(file), { recursive: true });
-  await writeFile(file, JSON.stringify(settings, null, 2) + '\n');
-  return result;
+  return { result, write: async () => {
+    await mkdir(path.dirname(file), { recursive: true });
+    const temporary = `${file}.${randomBytes(4).toString('hex')}.tmp`;
+    try { await writeFile(temporary, JSON.stringify(settings, null, 2) + '\n', { flag: 'wx' }); await rename(temporary, file); }
+    catch (error) { await rm(temporary, { force: true }).catch(() => {}); throw error; }
+  } };
 }
 const shown = version => version ?? 'unversioned';
 const exists = async target => { try { await access(target); return true; } catch { return false; } };
@@ -67,10 +73,17 @@ const sameFiles = (a, b) => a.size === b.size && [...a].every(([file, bytes]) =>
 // happened to the Stop hook. `stopHook` adds it; without it, an update only keeps one already there current.
 export async function install({ stopHook = false, ...options }) {
   if (stopHook && options.host !== 'claude') fail('--stop-hook is for Claude Code only (--host claude).');
+  // The settings are checked before anything is copied: asked for, a problem there stops the install; not asked for,
+  // an unreadable settings file is left alone.
+  let plan = null;
+  if (options.host === 'claude' && options.project && (stopHook || options.update)) {
+    try { plan = await planStopHook(options.project, { add: stopHook }); }
+    catch (error) { if (stopHook) fail(`${error.message} Nothing was installed.`, error); }
+  }
   const result = await installCopy(options);
-  if (options.host === 'claude' && (stopHook || options.update)) {
-    try { result.stopHook = await installStopHook(options.project, { add: stopHook }); }
-    catch (error) { if (stopHook) throw error; } // Not asked for: an unreadable settings file is left alone.
+  if (plan) {
+    try { await plan.write?.(); result.stopHook = plan.result; }
+    catch (error) { if (stopHook) fail(`The skill was ${result.action === 'up-to-date' ? 'already up to date' : result.action}, but the Stop hook could not be saved: ${error.message} Run again with --update --stop-hook to add it.`, error); }
   }
   return result;
 }
