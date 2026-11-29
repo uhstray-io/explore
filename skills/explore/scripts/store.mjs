@@ -34,6 +34,7 @@ import { questionFeedback } from './question-actions.mjs';
 import { checkAgainstMap, existingChild } from './result-checks.mjs';
 import { sourceList, rejectUnknownFields } from './fields.mjs';
 import { reuseKey, contentKey } from './reuse.mjs';
+import { retireRemovedWork } from './retired-work.mjs';
 import { untrustedUse, trustFields, trustOrdered, investigationReason, typedReason } from './packet-trust.mjs';
 import { signature, signatureMatches, nearbyBrief, certaintyFields, ownFindings } from './neighbourhood.mjs';
 import { rankContext, admitContext, selectionKey } from './relevance.mjs';
@@ -136,6 +137,8 @@ export class Store {
     this.adopted = new Map(); this.outside = new Map(); this.locks = new Map(); this.basis = new WeakMap();
     // How many events each loaded map had, so a save knows what changed and labels its version.
     this.eventsAtLoad = new WeakMap();
+    // Loaded maps whose retired work the read cancelled or emptied (retired-work.mjs).
+    this.retired = new WeakSet();
     // Maps whose views the last attempt could not write, with why (viewFailure): listed, so the app and doctor
     // can name them, until a later write succeeds.
     this.viewProblems = new Map();
@@ -172,6 +175,7 @@ export class Store {
     try { bytes = await readFile(this.file(mapId)); }
     catch (error) { if (error.code === 'ENOENT') throw new Problem('Map not found.', 404, 'not-found'); throw error; }
     const map = parseMap(mapId, bytes), fingerprint = fingerprintOf(bytes);
+    if (retireRemovedWork(map)) this.retired.add(map); // Saved with the map's next change; start-up saves it at once.
     this.basis.set(map, fingerprint); this.eventsAtLoad.set(map, map.history.length);
     return { map, bytes, fingerprint };
   }
@@ -255,6 +259,7 @@ export class Store {
   isNew(map) { this.basis.set(map, null); return map; }
   // `labels` names the change for version history when it is not an event, such as an import.
   async save(map, { actor = null, labels: named } = {}) {
+    retireRemovedWork(map); // Work restored or imported from an older Explore, too.
     for (const definition of Object.values(this.registry.jobTypes)) definition.beforeSave?.(map); // Each type's own invariants.
     // Converted on every write, not on read: a restore copies jobs from version files that never pass
     // parseMap, so only this keeps a raw key out of map.json.
@@ -410,8 +415,7 @@ export class Store {
   isComplete(map, node) { return isCompleted(map, node); }
   // Queues work of a registered type other than investigate. It never changes the idea's status.
   // At most one open job per type, idea (or the whole map) and optional subject such as a question.
-  // `transient` keeps the job's input and result out of versions and exports.
-  enqueueJob(map, { type, nodeId = null, subjectId = null, reason, input, transient = false }) {
+  enqueueJob(map, { type, nodeId = null, subjectId = null, reason, input }) {
     const definition = this.jobType(type);
     need(definition && type !== INVESTIGATE, 'Unknown kind of work.');
     need((definition.target === 'map') === (nodeId === null), definition.target === 'map' ? 'This work covers the whole map.' : 'Choose an idea for this work.');
@@ -419,7 +423,7 @@ export class Store {
     if (subjectId !== null) validId(subjectId);
     const existing = this.unlessElsewhere(map, map.jobs.find(j => isOpenJob(j) && openJobKey(j) === openJobKey({ type, nodeId, subjectId })));
     if (existing) return existing;
-    const job = { id: id('job'), type, nodeId, ...(subjectId !== null ? { subjectId } : {}), status: 'queued', reason: text(reason || definition.reason || definition.label, 'Reason', 2000), ...(input !== undefined ? { input } : {}), ...(transient ? { transient: true } : {}), createdAt: now() };
+    const job = { id: id('job'), type, nodeId, ...(subjectId !== null ? { subjectId } : {}), status: 'queued', reason: text(reason || definition.reason || definition.label, 'Reason', 2000), ...(input !== undefined ? { input } : {}), createdAt: now() };
     map.jobs.push(job); this.queued.add(map.id, job);
     this.event(map, 'job-queued', nodeId, `${definition.label}. ${job.reason}`);
     return job;
@@ -948,7 +952,8 @@ export class Store {
   }
   async recoverMap(mapId) {
     await this.importPreserved(mapId);
-    const map = await this.get(mapId); let changed = false;
+    // Retired work the read just cancelled or emptied is saved now, so no private draft lingers in map.json.
+    const map = await this.get(mapId); let changed = this.retired.has(map);
     for (const n of map.nodes) if (isCompleted(map, n) && n.status !== 'explored') {
       this.stopCompletedRepeat(map, n); changed = true;
     }

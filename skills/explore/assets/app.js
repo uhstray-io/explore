@@ -3,7 +3,7 @@ import { cssQuote } from './dialog-focus.js';
 import { growthTimeline, mapAtGrowthStep, readOnlyNote } from './history.js';
 import { railPanel } from './rail.js';
 import { agentDialog } from './agent-dialog.js';
-import { changesDialog } from './changes-dialog.js';
+import { createConnectionView, connectWhenReachable, launchFragment } from './connection-view.js';
 import { glossaryDialog } from './glossary-dialog.js';
 import { sourcesDialog } from './sources-dialog.js';
 import { assumptionsDialog } from './assumptions-dialog.js';
@@ -27,7 +27,7 @@ import { discussionHtml, discussionRequest, discussionClick, discussionFocus, op
 import { branchRestorePanel } from './branch-restore.js';
 import { exportPanel } from './export-dialog.js';
 import { createAlerts, pollDelay } from './alerts.js';
-import { createApi } from './api.js';
+import { createApi, launchCode } from './api.js';
 import { readPreference, writePreference, removePreference } from './preferences.js';
 import { usageDialog } from './usage-dialog.js';
 import { recoverDialog } from './recover-dialog.js';
@@ -37,7 +37,7 @@ import { limitationsHtml, optionLimitationNotes, limitationClick } from './limit
 import { claimsHtml, basisHtml } from './claims.js';
 import { sinceVisitPanel } from './since-visit.js';
 import { moreFiltersPanel } from './more-filters.js';
-import { commandPalette, draftNeeded } from './command-palette.js';
+import { commandPalette } from './command-palette.js';
 import { hypothesisHtml, directionKindHtml, outcomeMarkHtml, outcomeLabel, suggestPayload, outcomePayload } from './hypothesis.js';
 import { impactHtml, impactFilter } from './impact.js';
 import { goalInput, goalFieldsHtml, goalSectionHtml, goalEditorHtml, goalEdits, modeLabel } from './guidance.js';
@@ -46,10 +46,10 @@ import { outlinePanel } from './outline.js';
 import { foldsPanel, foldMenuItems, hiddenLabel } from './folds.js';
 import { nextQuestionPanel } from './next-question.js';
 import { answerStates, answerStateLabels, isOpen, isBlocking, isSavedForLater, effectiveAnswerState, certaintyText, answeredSince, importanceLabel } from './questions.js';
-import { mapOverview, ideaMatches, visibleSelection, historyStepLabel, starterIdeas, openMapChange, unreadableLabel, outsideChangeNote, versionLabel, undoTarget, restoreSummary, optionsHtml, questionMenuHtml, menuFocusIndex, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml, nodeMenuHtml, nodeReference, parseNodeReference, nodeAddress, parseAddress, missingMapMessage, missingIdeaMessage, questionHelpHtml, gitStatusLabel, bridgeLabel, gitStatusDetail, gitCheckDelay, questionResearchHtml, questionTidyHtml, tidyArrived, connectionsHtml, linkEditorHtml, runNoteHtml, isInvestigationJob } from './workspace-view.js';
+import { mapOverview, ideaMatches, visibleSelection, historyStepLabel, starterIdeas, openMapChange, unreadableLabel, outsideChangeNote, versionLabel, undoTarget, restoreSummary, optionsHtml, questionMenuHtml, menuFocusIndex, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml, nodeMenuHtml, nodeReference, parseNodeReference, nodeAddress, parseAddress, missingMapMessage, missingIdeaMessage, earlierExplanationHtml, gitStatusLabel, gitStatusDetail, gitCheckDelay, questionResearchHtml, connectionsHtml, linkEditorHtml, runNoteHtml, isInvestigationJob } from './workspace-view.js';
 const $ = selector => document.querySelector(selector);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const state = { map: null, visibleMap: null, maps: [], selected: null, bridge: {}, scale: 1, x: 0, y: 0, positions: {}, drafts: {}, prefilled: {}, editors: {}, refreshing: null, heldToasts: null, filter: null, historyStep: null, historySource: null, doneWhenEditing: null, assignmentPassing: null, whatIf: null, mutations: 0, outsideSeen: {}, tidyRestore: {}, helpSeen: readSeenHelp() };
+const state = { map: null, visibleMap: null, maps: [], selected: null, bridge: {}, scale: 1, x: 0, y: 0, positions: {}, drafts: {}, prefilled: {}, editors: {}, refreshing: null, heldToasts: null, filter: null, historyStep: null, historySource: null, doneWhenEditing: null, assignmentPassing: null, whatIf: null, mutations: 0, outsideSeen: {}, helpSeen: readSeenHelp() };
 // Help from the agent opens the first time it appears; once seen, it opens collapsed. Remembered in this
 // browser only, as a convenience.
 function readSeenHelp() { try { return new Set(JSON.parse(readPreference('explore-help-seen', '[]'))); } catch { return new Set(); } }
@@ -70,17 +70,16 @@ let dark = (themeQuery || readPreference('explore-theme', 'light')) === 'dark';
 function theme() { document.documentElement.dataset.theme = dark ? 'dark' : 'light'; $('#theme-toggle').setAttribute('aria-pressed', String(dark)); $('#theme-toggle').dataset.commandLabel = dark ? 'Light mode' : 'Dark mode'; writePreference('explore-theme', dark ? 'dark' : 'light'); }
 $('#theme-toggle').onclick = () => { dark = !dark; theme(); }; theme();
 // Legacy prototype links now open the real workspace; theme is a preference, not a route.
-const currentUrl = new URL(location.href); currentUrl.searchParams.delete('variant'); currentUrl.searchParams.delete('theme'); history.replaceState(null, '', currentUrl);
+// The launch link's one-time code (SEC-9) leaves the address bar here, before anything reads the fragment.
+const launch = launchFragment(location.hash, launchCode);
+const currentUrl = new URL(location.href); currentUrl.searchParams.delete('variant'); currentUrl.searchParams.delete('theme'); if (launch.strip) currentUrl.hash = ''; history.replaceState(null, '', currentUrl);
 function toast(message) {
   // While the tab is hidden, a message waits to be shown when the user comes back.
   if (document.hidden) { state.heldToasts = [...(state.heldToasts || []), message]; return; }
   $('#toast').textContent = message; $('#toast').classList.add('visible'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('#toast').classList.remove('visible'), 6500); }
-// A server restarted under this tab is reconnected to without a reload (UX-6); see api.js.
-const client = createApi({
-  onReconnecting() { connectionView(); },
-  onReconnected() { refresh(); },
-  onStale(message) { toast(message); connectionView(true); },
-});
+// The token this tab was given, and how a restart or a stopped server is handled; see api.js.
+let tabStorage = null; try { tabStorage = sessionStorage; } catch {}
+const client = createApi({ storage: tabStorage, onStale() { connectionView(); } });
 const api = client.request;
 function prose(value) {
   return String(value || '').split(/\n\s*\n/).map(block => {
@@ -92,15 +91,9 @@ function prose(value) {
 function agentListening(mapId = state.map?.id) {
   return Boolean(state.bridge.listening && (!mapId || !Array.isArray(state.bridge.scopes) || state.bridge.scopes.some(scope => scope.listening && (scope.mapId === null || scope.mapId === mapId))));
 }
-function connectionView(offline = false) {
-  const connected = agentListening() && !offline && !client.reconnecting && !client.stale;
-  $('#bridge-status').classList.toggle('connected', connected);
-  $('#bridge-status span').textContent = bridgeLabel({ stale: client.stale, reconnecting: client.reconnecting, offline, connected, listening: state.bridge.listening });
-  $('#bridge-status').title = client.stale;
-  const hint = $('#empty-hint');
-  hint.classList.toggle('hidden', !state.map || state.historyStep !== null || connected || !state.map.jobs.some(j => j.status === 'queued' && !j.unsupported && !isQueuedElsewhere(j)));
-  hint.textContent = 'Queued safely. Use the agent button above to continue.';
-}
+// The top-bar label, the queued hint and the offline banner (UX-7); see connection-view.js.
+function connectionView(offline = false) { showConnection(offline); }
+const showConnection = createConnectionView({ $, client, state, listening: () => agentListening(), onCut: () => { if (state.map) showGitStatus(); } });
 function renderRail() { rail.render(); }
 // One refresh at a time: a caller waits for the one already running instead of skipping it, so a tab shown again
 // sees what that refresh brings.
@@ -131,7 +124,6 @@ async function refreshOnce() {
       // A pull can bring an older revision, so only a save made meanwhile in this tab outranks the fetched map.
       const mapId = state.map.id, mutations = state.mutations, map = await api(`/maps/${mapId}`);
       if (version === openVersion && state.map?.id === mapId && !state.mutating && !gesture && mutations === state.mutations) {
-        if (tidyArrived(state.map.jobs, map.jobs, state.selected)) toast('Your tidied wording is ready under your answer.');
         alerts.notice(state.map, map);
         state.map = map; renderMap();
         const note = outsideChangeNote(map.outsideChange, state.outsideSeen[mapId]);
@@ -140,7 +132,7 @@ async function refreshOnce() {
       }
     }
     if ((state.detailDeferred || previouslyListening !== agentListening()) && version === openVersion && state.map) renderDetail();
-  } catch { connectionView(true); }
+  } catch (error) { connectionView(Boolean(error.offline)); } // Any other failure is not a stopped server.
 }
 function layout() {
   const source = state.historySource || state.map;
@@ -165,7 +157,7 @@ function renderEdges() {
 }
 function renderMap(fit = false, preserveView = false) {
   if (!state.map || gesture) return;
-  changes.mapChanged(state.map.id, state.map.revision); exporter.mapChanged(); glossary.mapChanged();
+  exporter.mapChanged(); glossary.mapChanged();
   const historic = state.historyStep !== null;
   sinceVisit.render(state.map, { historic });
   state.timeline = growthTimeline(state.historySource || state.map);
@@ -225,7 +217,7 @@ function selectNode(nodeId) {
 function showGitStatus() {
   const historic = state.historyStep !== null, label = $('#saved-state');
   const status = state.gitStatus?.mapId === state.map?.id ? state.gitStatus.value : null;
-  label.textContent = historic ? (state.versionPreview ? 'Saved version, read-only' : 'Read-only history') : gitStatusLabel(status);
+  label.textContent = historic ? (state.versionPreview ? 'Saved version, read-only' : 'Read-only history') : state.cut ? 'Not connected' : gitStatusLabel(status);
   label.disabled = historic; $('#saved-state-detail').textContent = historic ? '' : gitStatusDetail(status);
   label.classList.toggle('git-conflict', !historic && status?.state === 'conflict');
 }
@@ -517,8 +509,6 @@ function advanceReview(nodeId, position, message) {
 // A ⋯ menu opens on its button, moves with the arrow keys, and closes with Escape back to its button.
 function openMenu(toggle) {
   const menu = document.getElementById(toggle.getAttribute('aria-controls')); if (!menu) return;
-  // Items that need a draft (Tidy my wording) show only while the answer box has text.
-  for (const item of menu.querySelectorAll('[data-needs-draft]')) item.hidden = draftNeeded(item);
   menu.hidden = false; toggle.setAttribute('aria-expanded', 'true');
   menu.querySelector('[role="menuitem"]:not([hidden])')?.focus();
 }
@@ -613,7 +603,7 @@ function renderDetail(force = false) {
   const agentWork = q => ({ question: q, jobs: state.visibleMap?.jobs || [], listening: agentListening(), seen: state.helpSeen, esc });
   // Options with a suggested answer can start the user's draft; nothing is saved until they press Save.
   const suggestions = q => { const drafts = (n.options || []).filter(option => option.suggestedAnswer); return drafts.length ? `<div class="suggested-answers"><span>Start from a suggested answer:</span>${drafts.map(option => `<button type="button" class="text-button" data-suggest-answer="${esc(option.id)}" data-question-id="${esc(q.id)}">${esc(option.title)}</button>`).join('')}</div>` : ''; };
-  const questionForm = (q, waiting) => `<form class="question-box" data-question="${esc(q.id)}" data-node-id="${esc(n.id)}"><div class="question-label">${waiting ? 'Saved for later' : 'A question for you'}</div><p id="question-label-${esc(q.id)}">${esc(q.text)}</p>${importanceHtml(q, { esc })}${promptedByHtml(q, { esc, status: projectBrief.status() })}${questionMenuHtml(q, { nodeId: n.id, kind: waiting ? 'waiting' : 'open', lastBlocking: !waiting && blockingCount === 1, esc })}${questionHelpHtml(agentWork(q))}${questionResearchHtml(agentWork(q))}<textarea name="answer" aria-labelledby="question-label-${esc(q.id)}" placeholder="What do you think?" maxlength="12000" data-command="answer" data-command-label="Answer" data-node-id="${esc(n.id)}" data-question-id="${esc(q.id)}" data-draft="${esc(q.id)}" required>${esc(state.drafts[q.id] ?? '')}</textarea>${questionTidyHtml({ ...agentWork(q), draft: state.drafts[q.id], restorable: state.tidyRestore?.[q.id] !== undefined })}${suggestions(q)}<div class="question-actions"><button type="submit" class="primary">Save</button></div></form>`;
+  const questionForm = (q, waiting) => `<form class="question-box" data-question="${esc(q.id)}" data-node-id="${esc(n.id)}"><div class="question-label">${waiting ? 'Saved for later' : 'A question for you'}</div><p id="question-label-${esc(q.id)}">${esc(q.text)}</p>${importanceHtml(q, { esc })}${promptedByHtml(q, { esc, status: projectBrief.status() })}${questionMenuHtml(q, { nodeId: n.id, kind: waiting ? 'waiting' : 'open', lastBlocking: !waiting && blockingCount === 1, esc })}${earlierExplanationHtml(agentWork(q))}${questionResearchHtml(agentWork(q))}<textarea name="answer" aria-labelledby="question-label-${esc(q.id)}" placeholder="What do you think?" maxlength="12000" data-command="answer" data-command-label="Answer" data-node-id="${esc(n.id)}" data-question-id="${esc(q.id)}" data-draft="${esc(q.id)}" required>${esc(state.drafts[q.id] ?? '')}</textarea>${suggestions(q)}<div class="question-actions"><button type="submit" class="primary">Save</button></div></form>`;
   // An answer being saved already counts as answered here, so the next question shows at once.
   const questions = state.pendingAnswers ? n.questions.map(q => !q.answer && state.pendingAnswers[q.id] !== undefined ? { ...q, answer: state.pendingAnswers[q.id], answerState: 'tentative' } : q) : n.questions;
   const live = !completed && !historic, blockingCount = questions.filter(isBlocking).length, pins = pinsOf(state.map);
@@ -712,7 +702,7 @@ function act(nodeId, type, extra = {}, { onError = toast, route = 'action' } = {
         // The refusal already explained any pull, so it is not announced again later.
         if (onError === toast) state.outsideSeen[mapId] = current.outsideChange?.at;
         if (state.map?.id === mapId) { state.map = current; renderMap(); }
-      } catch { connectionView(true); }
+      } catch (failure) { connectionView(Boolean(failure.offline)); }
       return false;
     } finally { state.mutating = false; }
   };
@@ -736,8 +726,6 @@ for (const button of document.querySelectorAll('.close-dialog')) button.addEvent
 function showCompare(a, b) { $('#compare-body').innerHTML = compareHtml(compareAlternatives(state.visibleMap, a, b), { esc }); $('#compare-dialog').showModal(); $('#compare-title').focus(); } // E3: saved data only.
 // Alerts when a result arrives (K12): a count in the tab title while hidden, and opt-in notifications.
 const alerts = createAlerts({ open: ({ mapId, nodeId }) => openReference({ mapId, nodeId }) });
-// Changes since a commit (E4): opened from Map tools; it is told when the map moves on.
-const changes = changesDialog({ api, map: () => state.map, download });
 commandPalette({ $, $$: selector => [...document.querySelectorAll(selector)], esc, state, focusNode, openEditor, toast });
 // The minimap (Z10): it moves the view as a pan does, so the map stays where the user left it.
 const minimap = minimapPanel({ $, esc, state, positions: visiblePositions, viewport, moveView: view => setView(view) });
@@ -770,7 +758,6 @@ const branchRestore = branchRestorePanel({ api, act, esc, mapId: () => state.map
   afterRestore: () => { state.versions = null; loadVersions(); } });
 // Exports use the live map; the page's layout is reused unless it shows a version or growth history.
 const exporter = exportPanel({ api, map: () => state.map, selected: () => state.selected, positions: () => (state.historySource ? null : state.positions), download });
-$('#changes-open').addEventListener('click', () => { $('#tools-dialog').close(); changes.show(); });
 // The rail (I1): Pin and Archive act on any map through the action queue; the open map uses its own revision.
 const rail = railPanel({ esc, maps: () => state.maps, currentId: () => state.map?.id, unreadableLabel, api, openReference, recover: recoverDialog({ api, esc, openMap: id => openMap(id), refresh: () => refresh(), resolveConflict: target => merge.open({ mapId: target.id, title: target.title }) }),
   // The open map goes through the action queue, except while growth history shows (act() refuses then);
@@ -783,7 +770,7 @@ const rail = railPanel({ esc, maps: () => state.maps, currentId: () => state.map
     }
     await refresh(); return true;
   } });
-const showHelp = agentDialog({ api, toast, alerts, session: () => client.session || {}, map: () => state.map });
+const showHelp = agentDialog({ api, toast, alerts, session: () => client.session || {}, map: () => state.map, offline: () => Boolean(state.offline) });
 $('#bridge-status').addEventListener('click', showHelp);
 $('#usage-open').addEventListener('click', usageDialog({ api, esc, openMap: id => openMap(id) }));
 $('#create-form').addEventListener('submit', async event => {
@@ -907,7 +894,6 @@ $('#detail').addEventListener('submit', async event => {
       if (!state.showAllQuestions) { renderDetail(true); document.querySelector?.('#detail form.question-box textarea')?.focus(); }
       try { success = await act(node, 'answer', { questionId, answer: data.answer }); }
       finally { delete state.pendingAnswers[questionId]; }
-      if (success) delete state.tidyRestore?.[questionId]; // Saved: nothing left to restore.
       if (!success) renderDetail(true);
     }
     if (form.id === 'suggest-form') success = await act(node, 'suggest', suggestPayload(data));
@@ -988,8 +974,7 @@ $('#nodes').addEventListener('keydown', async event => {
 window.addEventListener('resize', () => { if (state.map && state.historyStep === null) { if (state.overview) fitMap(); else centerSelected(); } });
 // Editing the address, Back and Forward all fire hashchange: every Explore entry has its own fragment.
 window.addEventListener('hashchange', async () => { if (!(await followAddress()) && !location.hash.slice(1)) showWelcome(); });
-try {
-  const session = await client.connect();
+connectWhenReachable({ connect: () => client.connect(launch.code), show: connectionView, toast, client, delay: () => pollDelay(document.hidden), async ready(session) {
   $('#workspace-name').textContent = session.version ? `${session.workspace} · Explore ${session.version}` : session.workspace;
   // Contributions are attributed by Git name; say plainly when there is none.
   api('/contributor').then(person => { state.contributor = person.name; $('#contributor').textContent = person.name ? `You: ${person.name} (from Git)` : 'Answers aren’t attributed: Git has no user name.'; }).catch(() => {});
@@ -997,4 +982,4 @@ try {
   const saved = readPreference('explore-map');
   if (!(await followAddress()) && saved && state.maps.some(m => m.id === saved)) await openMap(saved, { push: false });
   schedulePoll();
-} catch (error) { toast(`Cannot connect to the workspace: ${error.message}`); connectionView(true); }
+} });

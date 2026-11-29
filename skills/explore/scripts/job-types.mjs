@@ -51,6 +51,13 @@ import { adrJobTypes, adrActions } from './adr.mjs';
 import { hypothesisActions } from './hypotheses.mjs';
 import { assumptionActions } from './assumptions.mjs';
 import { listenSetting } from '../assets/listening.js';
+import { retiredJobTypes as retiredByReading } from './retired-work.mjs';
+
+// Kinds of work Explore no longer offers: no registry may reuse their names, and an old map's queued or running one
+// is cancelled when the server starts, so nothing waits on it. Its finished jobs stay in the history. The kinds
+// retired-work.mjs handles when a map is read are included; reconsider: Compare with my criteria (#370);
+// sort-thoughts: the inbox's agent sort (#371).
+export const retiredJobTypes = new Set([...retiredByReading, 'reconsider', 'sort-thoughts']);
 
 export const INVESTIGATE = 'investigate';
 
@@ -67,6 +74,7 @@ const targets = new Set(['node', 'map']);
 export function createRegistry({ jobTypes = {}, actions = {}, settings = {} } = {}) {
   for (const [type, definition] of Object.entries(jobTypes)) {
     if (type === INVESTIGATE) throw new Error('The investigate job type is built in.');
+    if (retiredJobTypes.has(type)) throw new Error(`The ${type} job type was removed; older maps still hold its jobs, so its name may not be reused.`);
     if (!targets.has(definition.target) || typeof definition.packet !== 'function' || typeof definition.validate !== 'function' || !definition.label)
       throw new Error(`Job type ${type} needs a label, a target of node or map, and packet and validate functions.`);
   }
@@ -84,11 +92,6 @@ export function createRegistry({ jobTypes = {}, actions = {}, settings = {} } = 
 
 // Map-wide reviews such as Check answers are part of every default registry.
 export const defaultRegistry = createRegistry({ jobTypes: { ...mapJobTypes, ...questionJobTypes, ...adrJobTypes, ...challengeJobTypes, ...handoffJobTypes, ...projectBriefJobTypes }, actions: { ...mapJobActions, ...questionActions, ...restartActions, ...doneWhenActions, ...pinnedAnswerActions, ...glossaryActions, ...foldActions, ...goalActions, ...branchRestoreActions, ...linkActions, ...libraryActions, ...assumptionActions, ...hypothesisActions, ...thoughtActions, ...adrActions, ...assignmentActions, ...discussionActions, ...projectBriefActions, ...alternativeActions } });
-
-// Kinds of work Explore no longer offers: an old map's queued or running one is cancelled when the server starts, so
-// nothing waits on it. Its finished jobs stay in the history. reconsider: Compare with my criteria (#370);
-// sort-thoughts: the inbox's agent sort (#371).
-export const retiredJobTypes = new Set(['reconsider', 'sort-thoughts']);
 
 export function jobTypeOf(job) { return job.type || INVESTIGATE; }
 export function isInvestigation(job) { return jobTypeOf(job) === INVESTIGATE; }

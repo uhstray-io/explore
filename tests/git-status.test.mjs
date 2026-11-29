@@ -185,7 +185,7 @@ test('the label and its details say where the map stands, in plain words', () =>
   assert.match(gitStatusDetail({ state: 'conflict', branch: 'main' }), /stage it \(git add\) and finish the merge/);
   assert.equal(gitStatusLabel({ state: 'no-repository' }), 'Saved locally · no Git repository');
   assert.equal(gitStatusLabel({ state: 'ignored' }), 'Saved locally · ignored by Git');
-  assert.equal(gitStatusLabel({ state: 'unknown' }), 'Saved in this repo');
+  assert.equal(gitStatusLabel({ state: 'unknown' }), 'Save state not checked');
   assert.equal(gitStatusLabel(null), 'Saved in this repo');
   const detail = gitStatusDetail({ state: 'committed', branch: 'main', upstream: { ahead: 2, behind: 0 }, checkedAt: '2026-11-27T10:00:00.000Z' });
   assert.match(detail, /Branch main · 2 ahead, 0 behind its upstream/); assert.match(detail, /Checked /); assert.match(detail, /the remote may be newer/);
@@ -209,7 +209,7 @@ test('the server reports a map\'s status without paths or raw Git output, even f
   const { dir } = await repo();
   const app = await startServer({ workspace: dir, port: 0 });
   try {
-    const { token } = await (await fetch(app.address + '/api/session')).json();
+    const { token } = app;
     const get = route => fetch(app.address + '/api' + route, { headers: { Authorization: `Bearer ${token}` } });
     const map = await app.store.create({ title: 'Field notebook', idea: 'Offline notes.' });
     const status = await (await get(`/maps/${map.id}/git-status`)).json();
