@@ -9,7 +9,10 @@ import { execFile } from 'node:child_process';
 const maxOutput = 64 * 1024;
 const repositoryVariables = new Set(['GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_CONFIG', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_COUNT', 'GIT_OBJECT_DIRECTORY', 'GIT_DIR', 'GIT_WORK_TREE',
   'GIT_IMPLICIT_WORK_TREE', 'GIT_GRAFT_FILE', 'GIT_INDEX_FILE', 'GIT_NO_REPLACE_OBJECTS', 'GIT_REPLACE_REF_BASE', 'GIT_PREFIX', 'GIT_SHALLOW_FILE', 'GIT_COMMON_DIR']);
-const environment = () => ({ ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !repositoryVariables.has(name.toUpperCase()) && !/^GIT_CONFIG_(KEY|VALUE)_d+$/i.test(name))), LC_ALL: 'C', LANGUAGE: 'C', GIT_NO_LAZY_FETCH: '1' });
+// Whether an inherited variable may pass to Git: not one of those, and not an inline-config pair (GIT_CONFIG_KEY_n, GIT_CONFIG_VALUE_n).
+const inheritable = name => !repositoryVariables.has(name.toUpperCase()) && !/^GIT_CONFIG_(KEY|VALUE)_\d+$/i.test(name);
+// The environment every Git command runs with: the inheritable part of `inherited`, plus the fixed settings.
+export const gitEnvironment = (inherited = process.env) => ({ ...Object.fromEntries(Object.entries(inherited).filter(([name]) => inheritable(name))), LC_ALL: 'C', LANGUAGE: 'C', GIT_NO_LAZY_FETCH: '1' });
 
 // Resolves, and never rejects, with one of:
 //   { outcome: 'ok', stdout }            Git succeeded. stdout is text, or a Buffer with encoding: 'buffer'.
@@ -19,7 +22,7 @@ const environment = () => ({ ...Object.fromEntries(Object.entries(process.env).f
 //   { outcome: 'failed' }                A timeout, the output cap, or any other failure to run.
 export function git(args, { cwd, input, binary = 'git', timeout = 5000, maxBuffer = maxOutput, encoding = 'utf8' } = {}) {
   return new Promise(resolve => {
-    const child = execFile(binary, ['--no-optional-locks', '-c', 'core.fsmonitor=false', ...args], { cwd, env: environment(), timeout, maxBuffer, encoding, windowsHide: true },
+    const child = execFile(binary, ['--no-optional-locks', '-c', 'core.fsmonitor=false', ...args], { cwd, env: gitEnvironment(), timeout, maxBuffer, encoding, windowsHide: true },
       (error, stdout, stderr) => resolve(!error ? { outcome: 'ok', stdout }
         : error.code === 'ENOENT' ? { outcome: 'missing' }
         : typeof error.code === 'number' && !error.killed ? { outcome: 'exit', code: error.code, stderr: String(stderr) }
