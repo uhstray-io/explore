@@ -34,7 +34,7 @@ Planned features are GitHub issues on `uhstray-io/explore`, tracked in #70. Read
 Commit owner map edits under `ideas/` separately from implementation work.
 
 Finish each issue all the way into `main`; you don't need to ask first:
-1. Work on a feature branch from the latest `main`.
+1. Work on a feature branch from the latest `main`. If the issue depends on one still in review, branch from that branch instead, write `Stacked on #N` in the PR body, review only your own diff (`git diff <base-branch>...HEAD`), and merge `main` into your branch after #N lands, before merging yours.
 2. When the issue's checks pass, commit, push the branch and open a pull request against `main` with `Closes #N`.
 3. Have a separate agent review the pull request with the [thermo-nuclear code quality review](https://github.com/cursor/plugins/blob/6e3d2ea56d7d446b955eaae6ac4c8eef8bf504cf/cursor-team-kit/skills/thermo-nuclear-code-quality-review/SKILL.md) skill.
 4. Fix what it finds, re-run the checks and push.
