@@ -1,4 +1,5 @@
 import { presentation, fitView, toScreen, toWorld, viewRect, centredView } from './graph.js';
+import { readPreference, writePreference } from './preferences.js';
 
 // The minimap (Z10): the whole map in the canvas's corner, one dot per shown idea, a ring on the selected one, and the
 // current view outlined. A click or drag centres the view there, at the same zoom. It only moves the view: it never
@@ -15,7 +16,7 @@ const pans = { ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, step],
 export function minimapPanel({ $, esc, state, positions, viewport, moveView }) {
   const toggle = $('#minimap-toggle'), panel = $('#minimap'), dots = $('#minimap-dots'), frame = $('#minimap-view'), ring = $('#minimap-selected');
   let on = false, written = null, shown = {}, picture = null, dragging = null;
-  try { on = localStorage.getItem('explore-minimap') === 'on'; } catch {}
+  on = readPreference('explore-minimap') === 'on';
   function render() {
     if (!on || !state.visibleMap) return;
     shown = positions();
@@ -42,7 +43,7 @@ export function minimapPanel({ $, esc, state, positions, viewport, moveView }) {
   }
   function show(next) {
     on = next;
-    try { localStorage.setItem('explore-minimap', on ? 'on' : 'off'); } catch {}
+    writePreference('explore-minimap', on ? 'on' : 'off');
     apply();
     if (on) { written = null; render(); }
   }

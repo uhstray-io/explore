@@ -94,6 +94,8 @@ node scripts/test.mjs
 node scripts/verify-prototypes.mjs
 ```
 
+The same three commands, plus `node skills/explore/scripts/validate.mjs --workspace . --strict` on the committed maps, run in the `Checks` workflow (`.github/workflows/checks.yml`) on every pull request and every push to `main`, on Linux and Windows with Node 20, 22, 24 and 26. `npm run verify` is a shorthand for the prototype check.
+
 Tests cover queue authorization, concurrent results, stale premises, cancellation, resumption, bounded context, HTTP/CLI operation, constellation layout and status presentation, saved coordinates, and packaging for all three discovery paths. Packaging tests do not establish live runtime compatibility with those hosts.
 
 An optional real-browser workflow check is available in `scripts/browser-smoke.mjs`. It uses an existing Playwright installation and your explicitly chosen browser executable, creates only disposable maps, and saves screenshots and a report. See the [polish review](docs/iterations/2026-10-29-polish.md) for the command and what was exercised. It is not a runtime dependency of the skill. Last run on 2026-11-28, headless Chrome 158.0.8127.88 with Playwright 1.57.0: the first 9 of its 13 workflows pass, and the 10th fails because the top bar overflows a 320 px wide screen ([#403](https://github.com/uhstray-io/explore/issues/403)). With only the overflow assertions switched off, all 13 pass with no console or page errors.
