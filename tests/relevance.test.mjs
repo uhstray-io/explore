@@ -61,9 +61,22 @@ test('matching words are NFKC, lower case, letters and digits of three or more, 
 });
 
 // A saved map with the selected idea's investigation queued, through the Store.
+// Packets carry each idea's absolute file path, so what fits a budget would depend on where the repository is checked
+// out and on the platform's separator. The store sits under a padded folder that gives every such path the same JSON
+// length everywhere. The budgets below are sized for this length: the 'path too long' test leaves room to list what it
+// left out only for some lengths (199 to 219 here), and 209 is the middle of that range.
+const fileJsonLength = 209;
+async function fixedLengthParent() {
+  const root = path.resolve('.test-output');
+  const length = parent => JSON.stringify(path.join(parent, 'relevance-XXXXXX', 'ideas', 'map-00000000', 'nodes', 'node-00000000.md')).length;
+  const separator = JSON.stringify(path.sep).length - 2, pad = fileJsonLength - length(root) - separator;
+  assert.ok(pad >= 1, `the checkout path is too long for ${fileJsonLength}-character file paths in packets`);
+  const parent = path.join(root, 'p'.repeat(pad));
+  assert.equal(length(parent), fileJsonLength);
+  await mkdir(parent, { recursive: true }); return parent;
+}
 async function storeWith(change) {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
-  const store = new Store(path.join(await mkdtemp(path.join(root, 'relevance-')), 'ideas'));
+  const store = new Store(path.join(await mkdtemp(path.join(await fixedLengthParent(), 'relevance-')), 'ideas'));
   let map = await store.create({ title: 'Field notebook', idea: 'An offline field notebook for survey crews.' });
   const first = await store.claim('agent', map.id);
   await store.complete(map.id, first.jobId, first.claimKey, { summary: 'Started.', body: 'Findings.' });
