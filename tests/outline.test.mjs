@@ -183,7 +183,7 @@ function appFunctions({ outlineMode }) {
   const calls = [], state = { visibleMap: { nodes: [{ id: 'node-1' }, { id: 'node-2' }] }, positions: { 'node-1': {}, 'node-2': {} }, selected: 'node-1', view: { shown: new Set(['node-1', 'node-2']) } };
   const element = { hidden: false, disabled: false, focus: () => calls.push('canvas focus') };
   const context = vm.createContext({ state, document: { querySelectorAll: () => [] }, $: () => element, nodeCard: () => element, visibleSelection: (map, id) => id, showAddress() {}, renderDetail() {},
-    centerSelected: () => calls.push('centre'), closeOverview() {}, jot: { render() {} }, placeCaptions() {},
+    centerSelected: () => calls.push('centre'), closeOverview() {}, jot: { render() {} }, placeCaptions() {}, canvasTabStop: () => null,
     outline: { active: () => outlineMode, focusRow: id => calls.push(['row', id]), showSelection: () => calls.push('outline selection') } });
   vm.runInContext(between('function selectNode(', '\n// Git status of the open map') + between('function focusNode(', '\nfunction centerSelected('), context);
   return { context, calls, state };
@@ -203,7 +203,9 @@ test('the page has the outline tree and the switch, and outline mode hides the c
   const css = await readFile(new URL('../skills/explore/assets/app.css', import.meta.url), 'utf8');
   assert.match(html, /<div id="outline" class="outline" role="tree" aria-label="Outline of ideas" hidden><\/div>/);
   assert.match(html, /<div class="view-switch" role="group" aria-label="View"><button type="button" data-view="map"[^>]*>Map<\/button><button type="button" data-view="outline"[^>]*>Outline<\/button><\/div>/);
-  assert.match(css, /\.outline-mode #canvas,\.outline-mode \.canvas-toolbar,\.outline-mode #canvas-instruction,\.outline-mode #focus-selected\{display:none\}/);
+  // The toolbar's tools hide; queued work's status line stays, alone in the toolbar (#234).
+  assert.match(css, /\.outline-mode #canvas,\.outline-mode \.canvas-toolbar>:not\(\.queued-bar\),\.outline-mode #canvas-instruction\{display:none\}/);
+  assert.match(css, /\.outline-mode \.canvas-toolbar:not\(:has\(>\.queued-bar:not\(\[hidden\]\)\)\)\{display:none\}/);
 });
 
 // Collapse and focus branches (Z6, #64): the outline shows what the canvas shows.

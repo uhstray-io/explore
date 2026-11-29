@@ -9,12 +9,15 @@ export function typeScaleProblems(css) {
     for (const [declaration, property, value] of line.matchAll(/(?<![\w-])(font-size|font):([^;}]+)/g)) {
       if (value.trim() === 'inherit') continue;
       // The font shorthand's size is the token before an optional /line-height and the family.
-      const size = property === 'font-size' ? value.trim() : value.match(/(?:^|\s)((?:calc|clamp|var)\([^)]*\)+|[\d.]+[a-z%]+)(?=\/|\s)/)?.[1];
+      const size = property === 'font-size' ? value.replace(/!important/, '').trim() : value.match(/(?:^|\s)((?:calc|clamp|var)\([^)]*\)+|[\d.]+[a-z%]+)(?=\/|\s)/)?.[1];
       if (!size) { problems.push(`line ${index + 1}: cannot read the size in ${declaration}`); continue; }
-      if (/\d(px|pt)\b/.test(size)) problems.push(`line ${index + 1}: ${declaration} is not in rem`);
+      if (/\d(px|pt)\b/.test(size)) { problems.push(`line ${index + 1}: ${declaration} is not in rem`); continue; }
+      // A text token, a rem length, or the first rem of calc() or clamp() (clamp's lower bound). Anything else (em, %,
+      // a keyword such as smaller, another variable) cannot be checked, so it is reported rather than passed.
       const token = size.match(/^var\(--(text-[\w-]+)\)$/)?.[1];
-      const rem = token ? parseFloat(tokens[token]) : parseFloat(size.match(/^calc\(([\d.]+)rem/)?.[1] ?? size.match(/^([\d.]+)rem$/)?.[1] ?? NaN);
-      if (rem < minimumRem) problems.push(`line ${index + 1}: ${declaration} is below 0.75rem (12 px)`);
+      const rem = parseFloat(token ? tokens[token] : size.match(/^(?:calc|clamp)\(\s*([\d.]+)rem\b/)?.[1] ?? size.match(/^([\d.]+)rem$/)?.[1]);
+      if (Number.isNaN(rem)) problems.push(`line ${index + 1}: cannot read the size in ${declaration}`);
+      else if (rem < minimumRem) problems.push(`line ${index + 1}: ${declaration} is below 0.75rem (12 px)`);
     }
   }
   return problems;

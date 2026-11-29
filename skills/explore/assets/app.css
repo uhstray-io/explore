@@ -901,7 +901,8 @@ dialog::backdrop{background:#09121c66}
 .view-switch button+button{border-left:1px solid var(--border)}
 .view-switch button[aria-pressed=true]{background:var(--soft);color:var(--teal)}
 .view-switch button:focus-visible{outline:2px solid var(--teal);outline-offset:-2px}
-.outline-mode #canvas,.outline-mode .canvas-toolbar,.outline-mode #canvas-instruction,.outline-mode #focus-selected{display:none}
+.outline-mode #canvas,.outline-mode .canvas-toolbar>:not(.queued-bar),.outline-mode #canvas-instruction{display:none}
+.outline-mode .canvas-toolbar:not(:has(>.queued-bar:not([hidden]))){display:none}
 .outline[hidden]{display:none}
 .outline{flex:1;min-height:220px;overflow:auto;margin:0 22px 12px;padding:6px;border:1px solid var(--line);border-radius:8px;background:color-mix(in srgb,var(--paper) 80%,transparent)}
 .outline-row{display:flex;align-items:baseline;gap:8px;padding:6px 10px 6px calc(10px + var(--indent) * 18px);border-radius:6px;color:var(--ink);font-size:var(--text-md);line-height:1.4;cursor:pointer}
@@ -1094,12 +1095,10 @@ dialog::backdrop{background:#09121c66}
 .answer[data-answer-for]:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .agent-settings{margin-top:6px;border-top:1px solid var(--line);padding-top:12px}
 .agent-settings summary{cursor:pointer;font-size:var(--text-sm);color:var(--muted)}
-.queued-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 22px 10px;padding:6px 8px 6px 12px;border:1px solid var(--line);border-left:3px solid var(--orange);border-radius:7px;background:var(--paper);font-size:var(--text-sm);color:var(--muted)}
+/* Queued work's status line sits in the canvas toolbar beside the legend, so it takes no height from the canvas (#234). */
+.queued-bar{display:flex;align-items:center;gap:8px;padding:2px 3px 2px 9px;border:1px solid var(--line);border-left:3px solid var(--orange);border-radius:7px;background:var(--paper);font-size:var(--text-xs);color:var(--muted)}
 .queued-bar p{margin:0;min-width:0}
-.queued-bar button{flex:none;font-size:var(--text-xs);padding:6px 10px}
-@media(max-width:700px){
-  .queued-bar{margin:0 16px 10px}
-}
+.queued-bar button{flex:none;font-size:var(--text-xs);padding:4px 9px;min-height:0}
 .page{min-width:0;flex:1;display:flex;flex-direction:column}
 .page>main{min-height:0}
 main:focus{outline:none}

@@ -1,6 +1,6 @@
 import { canvasLayout, connectionPath, presentation, kindOf, workStateOf, overviewView, focusedView, openingView, detailLevel, branchComplete, captionText } from './graph.js';
 import { cssQuote } from './dialog-focus.js';
-import { connectionsOf, redrawConnections, hideClashingCaptions, canvasKeyTarget } from './canvas.js';
+import { connectionsOf, redrawConnections, hideClashingCaptions, captionPasses, canvasKeyTarget, canvasTabStop } from './canvas.js';
 import { mapAtGrowthStep, readOnlyNote } from './history.js';
 import { historyPanel } from './history-panel.js';
 import { railPanel, railDrawer } from './rail.js';
@@ -179,11 +179,11 @@ function renderMap(fit = false, preserveView = false) {
   layout();
   state.view = folds.render(); // Which ideas are shown (Z6); a selection a fold hid moves to the folded idea.
   renderElsewhereBar($('#elsewhere-bar'), state.map, { esc, live: !historic }); // SEC-5: work queued in another copy, with Run here.
-  const focusedNode = document.activeElement?.dataset.node;
-  $('#nodes').innerHTML = state.visibleMap.nodes.filter(n => state.view.shown.has(n.id)).map(n => {
+  const focusedNode = document.activeElement?.dataset.node, tabStop = canvasTabStop(state.visibleMap, state.view.shown, state.selected);
+  $('#nodes').innerHTML =state.visibleMap.nodes.filter(n => state.view.shown.has(n.id)).map(n => {
     const pos = state.positions[n.id], hidden = state.view.hiddenBelow.get(n.id);
     const root = n.id === state.map.rootId, status = presentation(n), major = root || n.parentId === state.map.rootId, caption = captionText(n.title);
-    return `<button class="node ${kindOf(n)} ${workStateOf(n)} ${root ? 'root' : ''} ${major ? 'major' : ''} ${status.lit ? 'lit' : ''} ${n.stale ? 'stale' : ''} ${n.reviewState === 'accepted' ? 'accepted' : ''} ${n.id === state.selected ? 'selected' : ''} ${caption === n.title ? '' : 'caption-cut'}" data-node="${esc(n.id)}" tabindex="${n.id === state.selected ? 0 : -1}" style="left:${pos.x}px;top:${pos.y}px;--accent:${accents[state.domains[n.id] % accents.length]}" aria-label="${esc(n.title)}, ${esc(status.label)}${outcomeLabel(n)}${hidden ? `, ${hiddenLabel(hidden)}` : ''}"${n.id === state.selected ? ' aria-current="true"' : ''}><span class="node-symbol" aria-hidden="true">${glyphs[kindOf(n)]}</span>${outcomeMarkHtml(n)}<span class="node-badge" aria-hidden="true">${n.stale ? '!' : n.status === 'awaiting-answer' ? '?' : n.reviewState === 'accepted' ? '✓' : ''}</span>${hidden ? `<span class="node-hidden" aria-hidden="true">+${hidden.total}</span>` : ''}<span class="node-tooltip">${esc(n.title)} · ${esc(status.label)}</span><span class="node-caption"><span class="caption-title">${esc(caption)}</span><span class="caption-state">${esc(status.label)}</span></span></button>`;
+    return `<button class="node ${kindOf(n)} ${workStateOf(n)} ${root ? 'root' : ''} ${major ? 'major' : ''} ${status.lit ? 'lit' : ''} ${n.stale ? 'stale' : ''} ${n.reviewState === 'accepted' ? 'accepted' : ''} ${n.id === state.selected ? 'selected' : ''} ${caption === n.title ? '' : 'caption-cut'}" data-node="${esc(n.id)}" tabindex="${n.id === tabStop ? 0 : -1}" style="left:${pos.x}px;top:${pos.y}px;--accent:${accents[state.domains[n.id] % accents.length]}" aria-label="${esc(n.title)}, ${esc(status.label)}${outcomeLabel(n)}${hidden ? `, ${hiddenLabel(hidden)}` : ''}"${n.id === state.selected ? ' aria-current="true"' : ''}><span class="node-symbol" aria-hidden="true">${glyphs[kindOf(n)]}</span>${outcomeMarkHtml(n)}<span class="node-badge" aria-hidden="true">${n.stale ? '!' : n.status === 'awaiting-answer' ? '?' : n.reviewState === 'accepted' ? '✓' : ''}</span>${hidden ? `<span class="node-hidden" aria-hidden="true">+${hidden.total}</span>` : ''}<span class="node-tooltip">${esc(n.title)} · ${esc(status.label)}</span><span class="node-caption"><span class="caption-title">${esc(caption)}</span><span class="caption-state">${esc(status.label)}</span></span></button>`;
   }).join('');
   renderEdges(); minimap.render();
   renderDetail(); renderOverview(); outline.render();
@@ -197,14 +197,15 @@ function renderMap(fit = false, preserveView = false) {
 function transform() { $('#world').style.transform = `translate(${state.x}px, ${state.y}px) scale(${state.scale})`; $('#world').style.setProperty('--graph-scale', state.scale); const detail = detailLevel(state.scale, state.detail); if (detail !== state.detail) $('#world').dataset.detail = state.detail = detail; minimap.view(); $('#zoom-value').textContent = `${state.scale < .1 ? (state.scale * 100).toFixed(1) : Math.round(state.scale * 100)}%`; scheduleCaptions(); }
 // Captions that would overlap another caption or idea are hidden (#233): at once after a render or a new selection,
 // and at most once a frame while zooming. Panning moves captions and ideas together, so it changes nothing.
-let captionFrame = 0, captionKey = null;
+let captionFrame = 0;
+const captions = captionPasses(() => hideClashingCaptions($('#nodes').children, { selected: state.selected, positions: state.positions, far: state.detail === 'far' }));
+const captionKey = () => `${state.scale}|${state.selected}|${state.detail}`;
 function placeCaptions() {
   if (gesture || !state.map) return;
-  captionKey = `${state.scale}|${state.selected}|${state.detail}`;
-  hideClashingCaptions($('#nodes').children, { selected: state.selected, positions: state.positions, far: state.detail === 'far' });
+  captions.run(captionKey(), $('#canvas').clientWidth > 0);
 }
 function scheduleCaptions() {
-  if (!captionFrame) captionFrame = requestAnimationFrame(() => { captionFrame = 0; if (captionKey !== `${state.scale}|${state.selected}|${state.detail}`) placeCaptions(); });
+  if (!captionFrame) captionFrame = requestAnimationFrame(() => { captionFrame = 0; if (captions.due(captionKey())) placeCaptions(); });
 }
 function viewport() { return { width: $('#canvas').clientWidth, height: $('#canvas').clientHeight }; }
 // Sets the canvas view. `overview` says it shows the whole map, so a resize fits it again rather than centring.
@@ -231,7 +232,8 @@ function zoom(factor, cx = $('#canvas').clientWidth / 2, cy = $('#canvas').clien
 function selectNode(nodeId) {
   state.selected = visibleSelection(state.visibleMap, nodeId);
   showAddress();
-  for (const card of document.querySelectorAll('.node')) { const chosen = card.dataset.node === state.selected; card.classList.toggle('selected', chosen); if (chosen) card.setAttribute('aria-current', 'true'); else card.removeAttribute('aria-current'); card.tabIndex = chosen ? 0 : -1; }
+  const tabStop = state.view && canvasTabStop(state.visibleMap, state.view.shown, state.selected);
+  for (const card of document.querySelectorAll('.node')) { const chosen = card.dataset.node === state.selected; card.classList.toggle('selected', chosen); if (chosen) card.setAttribute('aria-current', 'true'); else card.removeAttribute('aria-current'); card.tabIndex = card.dataset.node === tabStop ? 0 : -1; }
   $('#focus-selected').disabled = !state.selected; renderDetail(); outline.showSelection(); jot.render(); placeCaptions();
 }
 // Git status of the open map (H9). Checked when a map opens, when the user asks, and at most every 10 seconds
@@ -648,6 +650,7 @@ const outline = outlinePanel({ $, $$: selector => [...document.querySelectorAll(
   fold: (id, collapsed) => folds.foldRow(id, collapsed), showMap: ({ refocus }) => {
   if (!state.map) return;
   (state.selected ? centerSelected : fitMap)();
+  placeCaptions(); // The canvas was hidden, so captions placed meanwhile measured nothing (#233).
   if (refocus) nodeCard(state.selected)?.focus({ preventScroll: true });
 } });
 skipLinks({ $, focusSelected: () => { if (!state.map || !state.selected) return false; focusNode(state.selected); return true; } }); // UX-19

@@ -17,7 +17,16 @@
     if (!firstError && text) firstError = String(text).slice(0, 200);
     check();
   }
-  window.addEventListener('error', function (event) { note(event.message || (event.error && event.error.message) || 'a file did not load'); }, true);
-  window.addEventListener('unhandledrejection', function (event) { var reason = event.reason; note(reason && reason.message ? reason.message : reason); });
+  // A script error, or a script file that did not load. Other files that fail (an image in findings) are not the browser.
+  window.addEventListener('error', function (event) {
+    var target = event.target;
+    if (target && target !== window && target.tagName !== 'SCRIPT') return;
+    note(event.message || (event.error && event.error.message) || 'a script did not load');
+  }, true);
+  // A rejection once the module runs is the app's own (a fetch while connecting), which it explains itself.
+  window.addEventListener('unhandledrejection', function (event) {
+    if (document.documentElement.getAttribute('data-started')) return;
+    var reason = event.reason; note(reason && reason.message ? reason.message : reason);
+  });
   window.setTimeout(function () { waited = true; check(); }, 5000);
 }());

@@ -28,8 +28,17 @@ test('a module that never ran shows the message; an error arriving after the wai
   const never = run(); never.elapse(); assert.match(never.label.textContent, message);
   const late = run({ started: true }); late.elapse();
   assert.equal(late.label.textContent, 'Checking connection', 'started without errors: the app explains its own connection');
-  late.listeners.unhandledrejection({ reason: new Error('Unexpected token') });
+  late.listeners.error({ message: 'Unexpected token', target: { tagName: 'SCRIPT' } });
   assert.match(late.label.textContent, /\(Unexpected token\)$/);
+});
+
+test('a rejection before the module runs counts; a broken image or a rejection once it runs does not', () => {
+  const early = run(); early.listeners.unhandledrejection({ reason: new Error('import failed') }); early.elapse();
+  assert.match(early.label.textContent, /\(import failed\)$/);
+  const started = run({ started: true }); started.elapse();
+  started.listeners.error({ target: { tagName: 'IMG' } });
+  started.listeners.unhandledrejection({ reason: new Error('Failed to fetch') });
+  assert.equal(started.label.textContent, 'Checking connection', 'the app explains its own connection');
 });
 
 test('a page that became ready is left alone', () => {

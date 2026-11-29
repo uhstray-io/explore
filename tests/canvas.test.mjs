@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { connectionsOf, redrawConnections, hideClashingCaptions, canvasKeyTarget } from '../skills/explore/assets/canvas.js';
+import { connectionsOf, redrawConnections, hideClashingCaptions, captionPasses, canvasKeyTarget, canvasTabStop } from '../skills/explore/assets/canvas.js';
 
 const fakePath = (from, to) => ({ dataset: { from, to }, d: 'unchanged', setAttribute(name, value) { assert.equal(name, 'd'); this.d = value; } });
 
@@ -34,6 +34,23 @@ test('clashing captions are hidden from the idea farther from the selection, and
   assert.ok(cards.every(item => !item.classes.has('caption-clash')), 'far out, only the root is captioned, and it always is');
 });
 
+// #233: a pass while the outline hides the canvas measures nothing, so returning to the map at the same scale,
+// selection and detail level still measures.
+test('a caption pass on a hidden canvas places nothing, and the next pass at the same key measures', async () => {
+  let placed = 0;
+  const passes = captionPasses(() => { placed += 1; });
+  assert.equal(passes.due('1|a|standard'), true);
+  passes.run('1|a|standard', false);
+  assert.equal(placed, 0, 'zero geometry: nothing measured');
+  assert.equal(passes.due('1|a|standard'), true, 'the same key is still due');
+  passes.run('1|a|standard', true);
+  assert.equal(placed, 1); assert.equal(passes.due('1|a|standard'), false, 'measured once for this key');
+  assert.equal(passes.due('2|a|standard'), true);
+  const app = await readFile(new URL('../skills/explore/assets/app.js', import.meta.url), 'utf8');
+  assert.match(app, /captions\.run\(captionKey\(\), \$\('#canvas'\)\.clientWidth > 0\)/, 'a hidden canvas is not laid out');
+  assert.match(app, /\(state\.selected \? centerSelected : fitMap\)\(\);\n {2}placeCaptions\(\);/, 'back on the map, captions are measured again');
+});
+
 // #263: the tooltip repeats the title, so it shows only when the caption is cut, hidden by a clash or zoomed away.
 test('a node whose whole caption shows has no tooltip', async () => {
   const css = await readFile(new URL('../skills/explore/assets/app.css', import.meta.url), 'utf8');
@@ -55,10 +72,17 @@ test('canvas keys: arrows and Home choose another idea, Enter and Space the focu
   assert.equal(canvasKeyTarget({ key: 'ArrowRight', target: { closest: () => null } }, map, shown), undefined);
 });
 
-test('only the selected idea is a Tab stop, in the template and after a new selection', async () => {
+test('one idea is the Tab stop: the shown selection, else the root, else the first shown idea', async () => {
+  const map = { rootId: 'r', nodes: [{ id: 'r' }, { id: 'a', parentId: 'r' }, { id: 'b', parentId: 'r' }] };
+  assert.equal(canvasTabStop(map, new Set(['r', 'a', 'b']), 'a'), 'a');
+  assert.equal(canvasTabStop(map, new Set(['r', 'a', 'b']), null), 'r', 'nothing chosen');
+  assert.equal(canvasTabStop(map, new Set(['r', 'a']), 'b'), 'r', 'history shows a step without the selection');
+  assert.equal(canvasTabStop(map, new Set(['a', 'b']), 'x'), 'a', 'a focused branch without the root');
+  assert.equal(canvasTabStop(map, new Set(), null), null);
   const app = await readFile(new URL('../skills/explore/assets/app.js', import.meta.url), 'utf8');
-  assert.match(app, /data-node="\$\{esc\(n\.id\)\}" tabindex="\$\{n\.id === state\.selected \? 0 : -1\}"/);
-  assert.match(app, /card\.tabIndex = chosen \? 0 : -1;/);
+  assert.match(app, /data-node="\$\{esc\(n\.id\)\}" tabindex="\$\{n\.id === tabStop \? 0 : -1\}"/);
+  assert.match(app, /card\.tabIndex = card\.dataset\.node === tabStop \? 0 : -1;/);
+  assert.equal(app.match(/tabStop = (?:state\.view && )?canvasTabStop\(state\.visibleMap, state\.view\.shown, state\.selected\)/g)?.length, 2, 'the template and a new selection agree');
 });
 
 // #262: an idea is a button marked current when chosen, not a toggle; the canvas is a named group with a description.

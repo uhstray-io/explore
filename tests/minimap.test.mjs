@@ -128,7 +128,7 @@ test('every pan or zoom sets the detail level from the app state and moves the m
   assert.ok(from >= 0 && to > from, 'transform is still in app.js');
   const writes = [], world = { style: { setProperty() {} }, dataset: new Proxy({}, { set(target, key, value) { writes.push(value); target[key] = value; return true; } }) };
   const state = { x: 0, y: 0, scale: 1 }, calls = [];
-  const context = vm.createContext({ state, detailLevel, requestAnimationFrame: () => 1, $:selector => (selector === '#world' ? world : { textContent: '' }), minimap: { view: () => calls.push('view') } });
+  const context = vm.createContext({ state, detailLevel, requestAnimationFrame: () => 1, captionPasses: () => ({ run() {}, due: () => false }), $:selector => (selector === '#world' ? world : { textContent: '' }), minimap: { view: () => calls.push('view') } });
   vm.runInContext(app.slice(from, to), context);
   context.transform(); assert.equal(state.detail, 'standard'); assert.deepEqual(writes, ['standard']); assert.equal(calls.length, 1);
   state.scale = 1.25; context.transform(); assert.equal(state.detail, 'standard', 'below the way up');
