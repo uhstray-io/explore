@@ -331,6 +331,28 @@ test('a versions folder that is a link gets no version written through it', asyn
   assert.equal(JSON.parse(await readFile(store.file(map.id), 'utf8')).nodes.at(-1).title, 'Still saved');
   await assert.rejects(store.versions.record(await store.get(map.id), { labels: ['before-restart'], name: 'Checkpoint', checkpoint: true }), /versions folder is a link/);
   assert.deepEqual((await readdir(outside)).sort(), before, 'nothing was written behind the link');
+  // Nor is a version read or named through it (#147).
+  const [id] = before.map(name => name.slice(0, -5));
+  await assert.rejects(store.versions.get(map.id, id), error => error.status === 404);
+  await assert.rejects(store.versions.name(map.id, id, 'Mine'), error => error.status === 404);
+  assert.equal(JSON.parse(await readFile(path.join(outside, `${id}.json`), 'utf8')).name, undefined, 'the file behind the link is untouched');
+});
+
+// #147: a version file that is a link (to a version kept elsewhere) is never read, listed or named.
+test('a version file that is a link is neither read nor named', async t => {
+  const { dir, store, map } = await fixture();
+  const folder = path.join(store.directory, map.id, 'versions'), [name] = await files(store, map.id), id = name.slice(0, -5);
+  const elsewhere = path.join(dir, 'elsewhere.json');
+  await rename(path.join(folder, name), elsewhere);
+  try { await symlink(elsewhere, path.join(folder, name), 'file'); } catch (error) { t.skip(`file links cannot be made here (${error.code})`); return; }
+  assert.deepEqual((await store.versions.list(map.id)).versions, []);
+  await assert.rejects(store.versions.get(map.id, id), error => error.status === 404);
+  // The scan that name() checks against is bypassed, as a swap between it and the read would be.
+  const scan = store.versions.scan;
+  store.versions.scan = async () => [{ id }];
+  await assert.rejects(store.versions.name(map.id, id, 'Mine'), error => error.status === 404);
+  store.versions.scan = scan;
+  assert.equal(JSON.parse(await readFile(elsewhere, 'utf8')).name, undefined);
 });
 
 test('a damaged or newer version file is refused instead of restored', async () => {
