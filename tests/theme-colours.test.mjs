@@ -83,7 +83,7 @@ test('every token the dark theme needs is defined for both themes', async () => 
 test('error text, hover and focus colours come from tokens and stay legible in both themes', async () => {
   const sheets = await stylesheets();
   const all = sheets.flatMap(sheet => sheet.rules.filter(rule => !rule.at));
-  const value = (selector, property) => all.filter(rule => rule.selector.split(',').includes(selector)).flatMap(rule => rule.declarations).filter(([p]) => p === property).map(([, v]) => v).at(-1);
+  const value = (selector, property) => all.filter(rule => rule.selector.split(',').map(part => part.trim()).includes(selector)).flatMap(rule => rule.declarations).filter(([p]) => p === property).map(([, v]) => v).at(-1);
   assert.equal(value('.form-error', 'color'), 'var(--danger)');
   assert.equal(value('.icon-button:hover', 'background'), 'var(--hover)');
   assert.match(value('button:focus-visible', 'outline'), /var\(--focus\)/);
