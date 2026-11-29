@@ -72,7 +72,7 @@ const nextSteps = {
   'claim-unreadable': 'Run next for new work; the user can Retry this job in the browser.',
   'claim-mismatch': discard, 'job-cancelled': discard, 'job-failed': discard, 'job-not-running': discard,
   'job-unknown': 'Check --job against the packet next returned, or run next for new work.',
-  'job-interrupted': 'Tell the user the work needs Retry in the browser, then run next.',
+  'job-interrupted': 'Unless the message says it can still deliver, tell the user the work needs Retry in the browser, then run next.',
   'too-many-rejections': 'Run fail --job ID --reason with what prevents a valid result, then run next for new work.',
   'user-only-action': 'Nothing was sent. Tell the user what to do in Explore in the browser, if they asked for it.',
   'workspace-busy': 'Run the same command again in a moment; if it keeps failing, run doctor.',

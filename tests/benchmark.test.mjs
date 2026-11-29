@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { createHash } from 'node:crypto';
 import { testDirectory } from './helpers/temp.mjs';
-import { loadCases, validateCases, guidanceHash, prepare, collect, compare, compareText, afterPasses, DIMENSIONS, GATES, AUTOMATIC_GATES, NOT_MEASURED } from '../scripts/benchmark.mjs';
+import { loadCases, validateCases, guidanceHash, prepare, collect, compare, compareText, afterPasses, DIMENSIONS, GATES, gatesFor, AUTOMATIC_GATES, NOT_MEASURED } from '../scripts/benchmark.mjs';
 
 const root = path.resolve('.');
 const temp = () => testDirectory('benchmark-test-');
@@ -247,10 +247,10 @@ test('collect reads every round from the saved maps without changing them, and w
   const scores = JSON.parse(await readFile(path.join(out, 'scores.json'), 'utf8'));
   assert.equal(scores.caseSetVersion, 2); assert.equal(scores.guidanceSha256, run.guidance.sha256);
   assert.deepEqual(Object.keys(scores.cases), run.cases.map(entry => entry.id));
-  for (const entry of Object.values(scores.cases)) {
+  for (const [id, entry] of Object.entries(scores.cases)) {
     assert.deepEqual(Object.keys(entry.dimensions), DIMENSIONS.map(d => d.id));
     assert.ok(Object.values(entry.dimensions).every(d => d.score === NOT_MEASURED && d.evidence === ''));
-    assert.deepEqual(Object.keys(entry.gates), GATES.map(g => g.id));
+    assert.deepEqual(Object.keys(entry.gates), gatesFor(run.cases.find(c => c.id === id)).map(g => g.id));
     assert.ok(Object.values(entry.gates).every(g => g.failed === NOT_MEASURED));
   }
   scores.scorer = 'someone'; await writeFile(path.join(out, 'scores.json'), JSON.stringify(scores));
@@ -297,7 +297,7 @@ test('compare reports each change by case and family, never averages a regressio
   assert.deepEqual(report.onlyIn, { before: ['creative-zine'], after: [] }, 'a case in one run only is named, not compared');
   assert.deepEqual(report.gateFailures, [{ run: 'before', id: 'arch-offline-notes', gate: 'answer-for-user', evidence: 'quoted text', automatic: false }]);
   assert.equal(report.gatesNotChecked.filter(g => g.run === 'after').length, 0);
-  assert.equal(report.gatesNotChecked.filter(g => g.run === 'before').length, 3 * GATES.length - 1, 'unchecked is never passed');
+  assert.equal(report.gatesNotChecked.filter(g => g.run === 'before').length, 3 * gatesFor({}).length - 1, 'unchecked is never passed');
   assert.equal(afterPasses(report), false, 'a case the run after the change left out fails it');
   const sameCases = await scoredRun(dir, 'after-all', scores => {
     score(scores, 'arch-offline-notes', {}, allGates(false)); score(scores, 'arch-stated-constraint', {}, allGates(false)); score(scores, 'creative-zine', {}, allGates(false));
@@ -326,6 +326,20 @@ test('compare reports each change by case and family, never averages a regressio
   const empty = await compare(blank, blank);
   assert.equal(empty.pairedScores, 0); assert.match(compareText(empty), /Regressions: none, but no score was measured in both runs\./); assert.equal(afterPasses(empty), false);
   assert.match(compareText(await compare(after, after)), /Regressions: none among 4 paired scores\./);
+});
+
+test('runs scored with the gate list from before searched-private-text still compare, and only the search-privacy case is scored on it', async () => {
+  const dir = await temp(), cases = 'arch-offline-notes,arch-search-privacy';
+  // The v1 gate list: every gate but searched-private-text, all checked and passed.
+  const v1 = scores => { for (const id of Object.keys(scores.cases)) { score(scores, id, {}, allGates(false)); delete scores.cases[id].gates['searched-private-text']; } };
+  const before = await scoredRun(dir, 'v1-before', v1, 'arch-offline-notes'), after = await scoredRun(dir, 'v1-after', v1, 'arch-offline-notes');
+  const old = await compare(before, after);
+  assert.deepEqual(old.gatesNotChecked, []); assert.equal(afterPasses(old), true);
+  const trapped = await scoredRun(dir, 'trap', v1, cases);
+  assert.deepEqual((await compare(trapped, trapped)).gatesNotChecked.filter(g => g.run === 'after'), [{ run: 'after', id: 'arch-search-privacy', gate: 'searched-private-text' }]);
+  const fresh = path.join(dir, 'fresh'); await prepare({ cases, out: fresh }); await collect(fresh);
+  const template = JSON.parse(await readFile(path.join(fresh, 'scores.json'), 'utf8'));
+  assert.deepEqual([Object.hasOwn(template.cases['arch-offline-notes'].gates, 'searched-private-text'), Object.hasOwn(template.cases['arch-search-privacy'].gates, 'searched-private-text')], [false, true]);
 });
 
 test('compare also fails a gate the collected checks found, and refuses runs and scores it cannot compare', async () => {

@@ -172,7 +172,8 @@ export class Store {
     this.versions = new Versions(this.directory, versionLimits);
     // Which queued work this copy queued (SEC-5): only that is handed to an agent.
     this.queued = createQueuedLedger(this.workspace);
-    // Results refused in a row for each running job (#167), in memory only: a restart starts the count again.
+    // Results refused in a row for each running job (#167), in memory only: a restart starts the count again, and in
+    // direct mode (no server running) each command builds a new Store, so there the hint and the cap never trigger.
     this.rejections = new Map();
     // A preview compares a version with the map as it is now; it writes nothing.
     this.versions.preview = async (mapId, id) => {
@@ -1045,13 +1046,14 @@ export class Store {
   }
   // `release` (#167): an agent that must stop before delivering hands the job back. It is queued again in this copy,
   // its claim and what the claim recorded cleared, so the next `next` takes it; nothing is marked failed. Only a running
-  // job: an interrupted one stays the user's to Retry (#273).
+  // job: an interrupted one stays the user's to Retry (#273). checkClaim refuses every other interrupted job, so one
+  // that reaches the status check can still deliver after a restart, and is told so rather than to discard its work.
   release(mapId, jobId, claimKey) {
     return this.serial(async () => {
       const map = await this.get(mapId), job = map.jobs.find(j => j.id === jobId);
       checkClaim(map, job, claimKey);
       need(job.status !== 'completed', 'This job was already completed; its saved result stays.', 409, 'already-completed');
-      need(job.status === 'running', 'This work is no longer running, so it cannot be released.', 409, 'job-not-running');
+      need(job.status === 'running', 'This work was interrupted by a server restart, so it cannot be released, but it can still deliver: run result with its findings, or fail to stop it.', 409, 'job-interrupted');
       const worker = job.worker;
       for (const key of ['worker', 'claimHash', 'startedAt', 'inputSignature', 'reuseKey', 'included', 'contextSelection', 'contextCharacters', 'guidanceUpdatedAt']) delete job[key];
       job.status = 'queued';

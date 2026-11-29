@@ -46,6 +46,12 @@ test('release refuses a job that is not running; fail and a completed job stay a
   const second = await store.claim('agent', other.id);
   await store.fail(other.id, second.jobId, second.claimKey, 'Search was unavailable.');
   await assert.rejects(store.release(other.id, second.jobId, second.claimKey), error => error.code === 'job-failed');
+  // A job a restart interrupted that can still deliver is told so, not to discard its work (#273).
+  const third = await store.create({ title: 'Third', idea: 'A third idea.' });
+  const interrupted = await store.claim('agent', third.id);
+  const restarted = new Store(store.directory); await restarted.recover();
+  await assert.rejects(restarted.release(third.id, interrupted.jobId, interrupted.claimKey), error => error.code === 'job-interrupted' && /can still deliver/.test(error.message));
+  assert.equal((await restarted.deliver(third.id, interrupted.jobId, interrupted.claimKey, valid)).map.jobs[0].status, 'completed');
 });
 
 test('a hint from the third refused result in a row, and none taken after the tenth; fail still works (#167)', async () => {
