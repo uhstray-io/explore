@@ -10,6 +10,7 @@ import { answerReviewHtml, answerReviewsOf } from '../skills/explore/assets/answ
 import { reviewDialog } from '../skills/explore/assets/review-dialog.js';
 import { proposalOutdated, CHECK_ANSWERS } from '../skills/explore/scripts/map-jobs.mjs';
 import { testRoot } from './helpers/temp.mjs';
+import { fakeDom, clickOn } from './helpers/fake-dom.mjs';
 
 // Review my answers (#354): Check answers (F1) and Challenge decisions (F2, #25) as two lenses of one dialog.
 // Illustrative fixtures only, never ideas/.
@@ -216,28 +217,10 @@ test('old check-answers and challenge proposals render in the one dialog, newest
 });
 
 function fakeDialog({ map, act, api, explored = [], selected = [] }) {
-  const elements = new Map(), focused = [], toasts = [];
-  const element = id => {
-    if (!elements.has(id)) {
-      const handlers = {}, found = new Map();
-      elements.set(id, { id, innerHTML: '', open: false, addEventListener(type, fn) { (handlers[type] ??= []).push(fn); }, fire(type, event = {}) { return Promise.all((handlers[type] || []).map(fn => fn(event))); },
-        showModal() { this.open = true; }, close() { this.open = false; }, focus() { focused.push(`#${id}`); }, contains: () => false,
-        querySelector(selector) {
-          // An element's tag must carry every attribute the selector names, as `[a="x"][b="y"]` does.
-          const has = (tag, part) => (part.includes('=') ? tag.includes(part) : new RegExp(`\\s${part}[\\s=>]`).test(tag));
-          const present = selector.startsWith('#') ? this.innerHTML.includes(`id="${selector.slice(1)}"`)
-            : (this.innerHTML.match(/<[^>]+>/g) ?? []).some(tag => selector.match(/\[[^\]]+\]/g).every(part => has(tag, part.slice(1, -1))));
-          if (!present) return null;
-          if (!found.has(selector)) found.set(selector, { disabled: false, focus() { focused.push(selector); } });
-          return found.get(selector);
-        } });
-    }
-    return elements.get(id);
-  };
-  globalThis.document = { querySelector: selector => element(selector.replace(/^#/, '')), activeElement: null };
+  const { element, focused } = fakeDom(), toasts = [];
   const dialog = reviewDialog({ map, act, api, esc, toast: message => toasts.push(message), live: () => true, listening: () => false, select: id => selected.push(id), exploreAsDirection: direction => explored.push(direction) });
   const body = element('review-body');
-  const click = dataset => body.fire('click', { target: { closest: () => ({ dataset, disabled: false }) } });
+  const click = dataset => clickOn(body, dataset);
   const tick = (nodeId, questionId, checked = true) => body.fire('change', { target: { closest: () => ({ dataset: { reviewNode: nodeId, reviewQuestion: questionId }, checked }) } });
   const choose = type => body.fire('change', { target: { closest: () => ({ dataset: { reviewLens: type } }) } });
   return { element, body, dialog, click, tick, choose, focused, toasts };

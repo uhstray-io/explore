@@ -1,22 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, readdir, writeFile, stat, rm } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile, stat, rm } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { validateMap, checkMapFile } from '../skills/explore/scripts/map-validation.mjs';
-import { testRoot } from './helpers/temp.mjs';
+import { newStore } from './helpers/maps.mjs';
 
 // Map validation (H1, #30). Fixtures live under .test-output, never ideas/.
 const exec = promisify(execFile);
 const validator = path.resolve('skills/explore/scripts/validate.mjs');
-async function workspace() {
-  const root = testRoot; await mkdir(root, { recursive: true });
-  const dir = await mkdtemp(path.join(root, 'validate-'));
-  return { dir, store: new Store(path.join(dir, 'ideas')) };
-}
 // A map after a full claim, question, answer, result and accept loop.
 async function fullMap(store) {
   let map = await store.create({ title: 'Field notebook', idea: 'Shared notes must work offline.' });
@@ -35,7 +30,7 @@ const run = async (args, cwd) => {
 const codes = result => result.errors.map(e => `${e.code} ${e.at}`);
 
 test('a new map, a fully worked map and a legacy-shaped map are valid', async () => {
-  const { store } = await workspace();
+  const { store } = await newStore('validate-');
   const created = await store.create({ title: 'New', idea: 'Just started.' });
   const worked = await fullMap(store);
   const legacy = structuredClone(worked); delete legacy.growth;
@@ -45,7 +40,7 @@ test('a new map, a fully worked map and a legacy-shaped map are valid', async ()
 });
 
 test('each structural problem is reported with a code and where it is', async () => {
-  const { store } = await workspace();
+  const { store } = await newStore('validate-');
   const good = await fullMap(store);
   const [root, child] = good.nodes;
   const broken = (change) => { const map = structuredClone(good); change(map); return codes(validateMap(map, { folderId: good.id })); };
@@ -76,8 +71,33 @@ test('each structural problem is reported with a code and where it is', async ()
   for (const [change, expected] of cases) assert.ok(broken(change).includes(expected), `${expected}: got ${broken(change).join('; ')}`);
 });
 
+// A map whose ideas below the root have the given parents (index into the list, or 'root'); ideas carry no questions.
+function withParents(good, parents) {
+  const map = structuredClone(good), template = { ...map.nodes[1], questions: [] };
+  const idOf = i => `node-c${String(i).padStart(7, '0')}`;
+  map.nodes = [map.nodes[0], ...parents.map((parent, i) => ({ ...template, id: idOf(i), parentId: parent === 'root' ? map.rootId : idOf(parent) }))];
+  map.edges = []; map.jobs = []; map.view = {}; delete map.growth;
+  return map;
+}
+
+test('every idea on a parent loop, or led into one, is reported once, and the walk stays linear (#206)', async () => {
+  const { store } = await newStore('validate-');
+  const good = await fullMap(store);
+  // 0 → 1 → 2 → 0 is a loop; 3 leads into it; 4 hangs off the root; 5 is a loop with itself.
+  const looped = withParents(good, [2, 0, 1, 1, 'root', 5]);
+  assert.deepEqual(codes(validateMap(looped, { folderId: good.id })).filter(code => code.startsWith('parent-cycle')),
+    [1, 2, 3, 4, 6].map(i => `parent-cycle nodes[${i}].parentId`));
+  // A 5,000-idea chain (the import limit) used to take about 335 ms and now about 16; the generous bound keeps CI steady.
+  const chain = withParents(good, Array.from({ length: 5000 }, (_, i) => i ? i - 1 : 'root'));
+  const started = performance.now();
+  const result = validateMap(chain, { folderId: good.id });
+  const took = performance.now() - started;
+  assert.deepEqual(result.errors, []);
+  assert.ok(took < 200,`validateMap took ${took.toFixed(1)} ms`);
+});
+
 test('unknown additive fields and unknown job types are accepted', async () => {
-  const { store } = await workspace();
+  const { store } = await newStore('validate-');
   const map = await fullMap(store);
   map.somethingNew = { from: 'a newer Explore' }; map.nodes[0].extra = true;
   map.jobs.push({ id: 'job-0000a0b1', type: 'future-kind', nodeId: null, status: 'completed' });
@@ -85,7 +105,7 @@ test('unknown additive fields and unknown job types are accepted', async () => {
 });
 
 test('a containment link that disagrees with the parent is a warning', async () => {
-  const { store } = await workspace();
+  const { store } = await newStore('validate-');
   const map = await fullMap(store);
   map.nodes[1].parentId = null;
   const result = validateMap(map, { folderId: map.id });
@@ -110,7 +130,7 @@ async function snapshot(dir) {
 }
 
 test('the command checks every map, reports problems without content, and changes nothing', async () => {
-  const { dir, store } = await workspace();
+  const { dir, store } = await newStore('validate-');
   const good = await fullMap(store);
   const bad = await store.create({ title: 'Secret strategy', idea: 'Private details here.' });
   const file = store.file(bad.id), raw = await readFile(file, 'utf8');
@@ -130,7 +150,7 @@ test('the command checks every map, reports problems without content, and change
 });
 
 test('stale or missing generated views are warnings, and --strict makes them fail', async () => {
-  const { dir, store } = await workspace();
+  const { dir, store } = await newStore('validate-');
   const map = await fullMap(store);
   const readme = path.join(store.directory, map.id, 'README.md');
   await writeFile(readme, (await readFile(readme, 'utf8')).replace(`map revision ${map.revision}.`, `map revision ${map.revision - 1}.`));
@@ -141,7 +161,7 @@ test('stale or missing generated views are warnings, and --strict makes them fai
 });
 
 test('no maps is fine, and unknown options are usage errors', async () => {
-  const { dir } = await workspace();
+  const { dir } = await newStore('validate-');
   const empty = await run(['--workspace', dir], dir);
   assert.equal(empty.code, 0); assert.match(empty.stdout, /0 maps checked/);
   const usage = await run(['--workspace', dir, '--fix'], dir);
@@ -149,7 +169,7 @@ test('no maps is fine, and unknown options are usage errors', async () => {
 });
 
 test('the server opens exactly what the validator marks readable, including a byte-order mark', async () => {
-  const { store } = await workspace();
+  const { store } = await newStore('validate-');
   const good = await fullMap(store), file = store.file(good.id), raw = await readFile(file, 'utf8');
   const { readProblem } = await import('../skills/explore/scripts/map-validation.mjs');
   // A UTF-8 byte-order mark, as Windows PowerShell writes, is ignored by both.
@@ -184,7 +204,7 @@ const foreignIds = [
   ['a saved position key', map => { map.view.positions['../x'] = { x: 1, y: 2 }; }],
 ];
 test('a map whose record IDs are not Explore IDs is unreadable, but an unknown kind still opens', async () => {
-  const { store } = await workspace();
+  const { store } = await newStore('validate-');
   const good = await fullMap(store);
   const { readProblem } = await import('../skills/explore/scripts/map-validation.mjs');
   for (const [name, change] of foreignIds) {
@@ -205,7 +225,7 @@ test('a map whose record IDs are not Explore IDs is unreadable, but an unknown k
 });
 
 test('recovery leaves a map with a foreign ID untouched, and its queued work is never claimed', async () => {
-  const { store } = await workspace();
+  const { store } = await newStore('validate-');
   const good = await fullMap(store), folder = path.join(store.directory, good.id);
   const snapshot = async () => {
     const files = {};
@@ -233,7 +253,7 @@ test('recovery leaves a map with a foreign ID untouched, and its queued work is 
 });
 
 test('a crafted ID never reaches the output', async () => {
-  const { dir, store } = await workspace();
+  const { dir, store } = await newStore('validate-');
   const map = await fullMap(store), file = store.file(map.id), saved = JSON.parse(await readFile(file, 'utf8'));
   saved.rootId = 'x\n::error title=Spoofed::My private plan';
   saved.view.positions['bad\n::stop-commands::x'] = { x: 1, y: 2 };
@@ -246,7 +266,7 @@ test('a crafted ID never reaches the output', async () => {
 
 // Node views carry no revision (CORE-2): the README's revision stands for the set, and a node view only has to exist.
 test('a missing node view is a warning; a node view from an older Explore with another revision is not', async () => {
-  const { dir, store } = await workspace();
+  const { dir, store } = await newStore('validate-');
   const map = await fullMap(store), view = path.join(store.directory, map.id, 'nodes', `${map.rootId}.md`);
   const text = await readFile(view, 'utf8');
   assert.doesNotMatch(text, /map revision/); assert.match(text, /Generated from map\.json\. Edit through Explore\./);
@@ -259,7 +279,7 @@ test('a missing node view is a warning; a node view from an older Explore with a
 });
 
 test('a missing workspace or option value is a usage error; -h shows help; ideas/ means every map', async () => {
-  const { dir, store } = await workspace();
+  const { dir, store } = await newStore('validate-');
   await fullMap(store);
   assert.equal((await run(['--workspace', path.join(dir, 'typo')], dir)).code, 2);
   assert.equal((await run(['--workspace'], dir)).code, 2);
@@ -268,7 +288,7 @@ test('a missing workspace or option value is a usage error; -h shows help; ideas
 });
 
 test('a map whose views could not be generated is unreadable, so it never stops the server from starting', async () => {
-  const { store } = await workspace();
+  const { store } = await newStore('validate-');
   const good = await fullMap(store);
   const { readProblem } = await import('../skills/explore/scripts/map-validation.mjs');
   for (const change of [map => { map.nodes[0].title = 3; }, map => { delete map.nodes[0].summary; }, map => { map.nodes[0].sources[0].title = null; }]) {
@@ -280,7 +300,7 @@ test('a map whose views could not be generated is unreadable, so it never stops 
 });
 
 test('a named path with no maps in it is a usage error', async () => {
-  const { dir } = await workspace();
+  const { dir } = await newStore('validate-');
   await mkdir(path.join(dir, 'docs'), { recursive: true });
   assert.equal((await run(['--workspace', dir, 'docs'], dir)).code, 2);
 });
@@ -312,7 +332,7 @@ function research(map, change) {
   map.jobs.push({ id: 'job-0000abcd', type: 'question-research', nodeId: map.rootId, subjectId: map.nodes[0].questions[0].id, status: 'completed', reason: 'Help me answer.', createdAt: map.updatedAt, result });
 }
 test('a map with a list its views or app view cannot go through is unreadable, and start-up and validate say so', async () => {
-  const { dir, store } = await workspace();
+  const { dir, store } = await newStore('validate-');
   const good = await fullMap(store);
   const { readProblem } = await import('../skills/explore/scripts/map-validation.mjs');
   for (const [name, change] of unshowable) {
@@ -327,7 +347,7 @@ test('a map with a list its views or app view cannot go through is unreadable, a
 });
 
 test('lists the views read as none may be absent or null, and other reviews need not cite answers', async () => {
-  const { store } = await workspace();
+  const { store } = await newStore('validate-');
   const good = await fullMap(store);
   const map = structuredClone(good);
   Object.assign(map.nodes[0], { options: null, limitations: null, claims: null, reviewCauses: null });

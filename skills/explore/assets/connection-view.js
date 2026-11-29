@@ -22,9 +22,8 @@ export function createConnectionView({ $, client, state, listening, onCut = () =
     $('#bridge-status').classList.toggle('connected', connected);
     $('#bridge-status span').textContent = bridgeLabel({ stale: client.stale, offline, connected, listening: state.bridge.listening });
     $('#bridge-status').title = client.stale;
-    const hint = $('#empty-hint');
-    hint.classList.toggle('hidden', cut || !state.map || state.historyStep !== null || connected || !state.map.jobs.some(j => j.status === 'queued' && !j.unsupported && !isQueuedElsewhere(j)));
-    hint.textContent = 'Queued safely. Use the agent button above to continue.';
+    // Work queued here with no agent to take it: a status line above the canvas, never over it (UX-24).
+    $('#queued-bar').hidden = cut || !state.map || state.historyStep !== null || connected || !state.map.jobs.some(j => j.status === 'queued' && !j.unsupported && !isQueuedElsewhere(j));
     const banner = $('#connection-banner'), notice = client.stale || (offline ? offlineNotice(client.session, port()) : '');
     // An alert the first time, so a screen reader announces it once; after that a polite status.
     if (notice && banner.hidden) { banner.setAttribute('role', state.bannerShown ? 'status' : 'alert'); state.bannerShown = true; }

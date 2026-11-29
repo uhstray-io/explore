@@ -106,9 +106,9 @@ const researchInstruction = 'Research this question so the user can answer it. R
 const researchFields = new Set(['options', 'optionsLimit', 'recommendation', 'summary', 'sources']);
 // Research belongs to the question and its context as the agent read them: a changed premise or answer
 // nearby, or a question set aside, makes it earlier research, whether that happened before or after it arrived.
-export function researchIsStale(map, job) {
+export function researchIsStale(map, job, signatures) {
   const node = map.nodes.find(n => n.id === job.nodeId), question = subjectOf(job, node);
-  return !question || !canResearch(question) || !signatureMatches(map, node, job.inputSignature);
+  return !question || !canResearch(question) || !signatureMatches(map, node, job.inputSignature, signatures);
 }
 
 export const questionJobTypes = {
@@ -145,7 +145,7 @@ export const questionJobTypes = {
       const summary = textField(result.summary, 'Summary', 800, fail, { optional: true });
       return { ...normalizeComparison(result, fail), ...(summary ? { summary } : {}), sources: sourceList(result.sources, fail, { stance: false }) };
     },
-    isStale: ({ map, job }) => researchIsStale(map, job),
+    isStale: ({ map, job, signatures }) => researchIsStale(map, job, signatures),
     recheck: true, // Checked again whenever the map is shown, so research reads as earlier as soon as its context changes.
   },
   [REGENERATE]: {

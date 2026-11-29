@@ -1,22 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
-import path from 'node:path';
-import { Store } from '../skills/explore/scripts/store.mjs';
+import { readFile, writeFile } from 'node:fs/promises';
 import { mapBrief } from '../skills/explore/scripts/brief.mjs';
 import { isPinned, canAddPin, resolvePins, pinnedAnswersHtml, pinMenuItem, pinnedLabel, maxPins } from '../skills/explore/assets/pinned-answers.js';
-import { testRoot } from './helpers/temp.mjs';
+import { newMap, explore } from './helpers/maps.mjs';
 
 // Pin reference answers (Z11, #69). Illustrative maps under .test-output, never ideas/.
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 async function workspace() {
-  const root = testRoot; await mkdir(root, { recursive: true });
-  const store = new Store(path.join(await mkdtemp(path.join(root, 'pins-')), 'ideas'));
-  let map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
-  const job = await store.claim('test', map.id);
-  await store.complete(map.id, job.jobId, job.claimKey, { summary: 'Offline first.', body: 'Findings.', questions: ['What is the budget?', 'Who is the audience?', 'Which phones?', 'How long?', 'Where?'] });
-  map = await store.get(map.id);
-  const act = async input => store.action(map.id, { expectedRevision: (await store.get(map.id)).revision, ...input });
+  const { store, map: created, act } = await newMap('pins-');
+  let map = await explore(store, created.id, { summary: 'Offline first.', body: 'Findings.', questions: ['What is the budget?', 'Who is the audience?', 'Which phones?', 'How long?', 'Where?'] });
   const [q1, q2, q3, q4, q5] = map.nodes[0].questions;
   for (const [q, answer] of [[q1, 'Under 500.'], [q2, 'Field rangers.'], [q3, 'Android only.'], [q4, 'A season.']]) map = await act({ type: 'answer', nodeId: map.rootId, questionId: q.id, answer });
   return { store, map, act, root: map.rootId, questions: [q1, q2, q3, q4, q5] };

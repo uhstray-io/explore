@@ -66,7 +66,6 @@ export const discussionActions = {
 };
 
 // Discussions on ideas a restart or a branch restore removes go with them; the version kept before still has them.
-export const openThreadsOn = (map, ids) => threadsOn(map, ids).filter(isOpenThread).length;
 export function dropThreadsOn(map, ids) {
   if (threadsOn(map, ids).length) map.discussions.threads = map.discussions.threads.filter(thread => !ids.has(thread.nodeId));
 }

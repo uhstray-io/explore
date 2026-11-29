@@ -11,7 +11,7 @@ export function changeEditorHtml(node, question, { esc, completed, draft, restar
   const restarting = completed && restartPreview?.nodeId === node.id && restartPreview.questionId === question.id;
   const field = `<label class="visually-hidden" for="change-${id}">Your changed answer</label><textarea id="change-${id}" rows="3" maxlength="12000" data-draft="change-${id}">${esc(draft ?? question.answer)}</textarea>`;
   return `<div class="change-answer" data-change-for="${id}"${restarting ? '' : ' hidden'}>${field}${completed ? finishedHtml(node, question, { esc, ids }) + (restarting ? restartPreviewHtml(restartPreview.preview, { esc, expanded: restartPreview.expanded }) : '')
-    : `<p class="form-note">Findings that relied on this answer will be flagged for review, and your agent will continue from the new answer.</p><div class="question-actions"><button type="button" class="primary" data-save-change="change" ${ids}>Save</button><button type="button" class="text-button" data-save-wording ${ids}>Save without re-running</button></div>`}</div>`;
+    : `<p class="form-note">Findings that relied on this answer will be flagged for review, and the branch is queued again from the new answer for your agent.</p><div class="question-actions"><button type="button" class="primary" data-save-change="change" ${ids}>Save</button><button type="button" class="text-button" data-save-wording ${ids}>Save without re-running</button></div>`}</div>`;
 }
 
 // A finished branch: Try it beside the original, when the idea can have alternatives, then Restart. An alternative's

@@ -1,21 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import path from 'node:path';
-import { Store } from '../skills/explore/scripts/store.mjs';
 import { exportMap } from '../skills/explore/scripts/transfer.mjs';
 import { startServer } from '../skills/explore/scripts/server.mjs';
-import { testRoot } from './helpers/temp.mjs';
+import { newStore } from './helpers/maps.mjs';
 
 // Export and import a complete map (I2, #40). Fixtures under .test-output, never ideas/.
 const exec = promisify(execFile);
-async function workspace(prefix = 'transfer-') {
-  const root = testRoot; await mkdir(root, { recursive: true });
-  const dir = await mkdtemp(path.join(root, prefix));
-  return { dir, store: new Store(path.join(dir, 'ideas')) };
-}
 // A worked map with an answer, a source, a suggestion, a position and a job still running.
 async function workedMap(store) {
   let map = await store.create({ title: 'Field notebook', idea: 'Shared notes must work offline.' });
@@ -30,7 +24,7 @@ async function workedMap(store) {
 const sorted = list => [...list].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
 
 test('an export holds the whole map and nothing machine-local', async () => {
-  const { store } = await workspace();
+  const { store } = await newStore('transfer-');
   const { map, job } = await workedMap(store);
   const exported = await exportMap(store, map.id);
   assert.equal(exported.format, 'explore-map'); assert.equal(exported.version, 1); assert.match(exported.exportedAt, /^\d{4}-/);
@@ -39,7 +33,7 @@ test('an export holds the whole map and nothing machine-local', async () => {
 });
 
 test('importing into an empty workspace gives the same map, with running work interrupted and views generated', async () => {
-  const from = await workspace(), to = await workspace();
+  const from = await newStore('transfer-'), to = await newStore('transfer-');
   const { map } = await workedMap(from.store);
   const result = await to.store.importMap(await exportMap(from.store, map.id));
   assert.equal(result.imported, map.id);
@@ -55,7 +49,7 @@ test('importing into an empty workspace gives the same map, with running work in
 });
 
 test('an identical map opens the existing one and a changed one is never overwritten', async () => {
-  const { store } = await workspace();
+  const { store } = await newStore('transfer-');
   const { map } = await workedMap(store);
   const exported = await exportMap(store, map.id);
   const before = await readFile(store.file(map.id), 'utf8');
@@ -75,7 +69,7 @@ test('an identical map opens the existing one and a changed one is never overwri
 });
 
 test('a bare map.json imports too; an ID outside the format always becomes a copy', async () => {
-  const from = await workspace(), to = await workspace();
+  const from = await newStore('transfer-'), to = await newStore('transfer-');
   const { map } = await workedMap(from.store);
   const bare = JSON.parse(await readFile(from.store.file(map.id), 'utf8'));
   assert.equal((await to.store.importMap(bare)).imported, map.id);
@@ -85,7 +79,7 @@ test('a bare map.json imports too; an ID outside the format always becomes a cop
 });
 
 test('invalid files are refused with nothing written', async () => {
-  const from = await workspace(), to = await workspace();
+  const from = await newStore('transfer-'), to = await newStore('transfer-');
   const { map } = await workedMap(from.store);
   const good = await exportMap(from.store, map.id);
   for (const [change, message] of [
@@ -102,7 +96,7 @@ test('invalid files are refused with nothing written', async () => {
 });
 
 test('the browser and CLI export and import through the server, with a larger limit only for imports', async () => {
-  const { dir } = await workspace('transfer-http-');
+  const { dir } = await newStore('transfer-http-');
   const app = await startServer({ workspace: dir, port: 0 });
   try {
     const { map } = await workedMap(app.store);
@@ -141,7 +135,7 @@ test('the conflict view and file names say what they mean', async () => {
 });
 
 test('importing the same file twice opens the map the first import made', async () => {
-  const from = await workspace(), to = await workspace();
+  const from = await newStore('transfer-'), to = await newStore('transfer-');
   const { map } = await workedMap(from.store);
   const exported = await exportMap(from.store, map.id);
   assert.equal((await to.store.importMap(exported)).imported, map.id);
@@ -151,7 +145,7 @@ test('importing the same file twice opens the map the first import made', async 
 });
 
 test('a map folder without a readable map.json is never written into', async () => {
-  const from = await workspace(), to = await workspace();
+  const from = await newStore('transfer-'), to = await newStore('transfer-');
   const { map } = await workedMap(from.store);
   const folder = path.join(to.store.directory, map.id);
   await mkdir(path.join(folder, 'versions'), { recursive: true });
@@ -165,7 +159,7 @@ test('a map folder without a readable map.json is never written into', async () 
 });
 
 test('a new map never replaces a file that appeared meanwhile', async () => {
-  const { store } = await workspace();
+  const { store } = await newStore('transfer-');
   const map = await store.create({ title: 'First', idea: 'Here first.' });
   const twin = store.isNew({ ...structuredClone(map), title: 'Second' });
   await assert.rejects(store.save(twin), error => error.code === 'map-exists');
@@ -173,7 +167,7 @@ test('a new map never replaces a file that appeared meanwhile', async () => {
 });
 
 test('imported work releases what it held, and views that cannot be made stop the import', async () => {
-  const from = await workspace(), to = await workspace();
+  const from = await newStore('transfer-'), to = await newStore('transfer-');
   const { map, job } = await workedMap(from.store);
   await from.store.fail(map.id, job.jobId, job.claimKey, 'Stopped for the test.');
   // A regeneration still queued in the export: its question must come back, not wait forever.
@@ -186,14 +180,14 @@ test('imported work releases what it held, and views that cannot be made stop th
   assert.equal(imported.nodes[0].questions[0].replacedBy, undefined, 'the original question is given back');
   const broken = await exportMap(from.store, map.id);
   Object.assign(broken.map.nodes[0], { stale: true, reviewCauses: [null] }); broken.map.id = 'map-0000beef';
-  const target = await workspace();
+  const target = await newStore('transfer-');
   // The validator now refuses a shape the views cannot go through (#194); rendering first stays the backstop for any other.
   await assert.rejects(target.store.importMap(broken), error => error.status === 400 && /cannot be imported.*reviewCauses/.test(error.message));
   await assert.rejects(readdir(target.store.directory), 'nothing written');
 });
 
 test('a map with more ideas than Explore imports is refused', async () => {
-  const from = await workspace(), to = await workspace();
+  const from = await newStore('transfer-'), to = await newStore('transfer-');
   const { map } = await workedMap(from.store);
   const exported = await exportMap(from.store, map.id);
   const { maxImportIdeas } = await import('../skills/explore/scripts/transfer.mjs');
@@ -203,7 +197,7 @@ test('a map with more ideas than Explore imports is refused', async () => {
 });
 
 test('asking for a copy makes one even when the ID is free', async () => {
-  const from = await workspace(), to = await workspace();
+  const from = await newStore('transfer-'), to = await newStore('transfer-');
   const { map } = await workedMap(from.store);
   const result = await to.store.importMap(await exportMap(from.store, map.id), { asCopy: true });
   assert.notEqual(result.imported, map.id);
