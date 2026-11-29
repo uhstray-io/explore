@@ -652,11 +652,11 @@ export class Store {
   }
   packet(map, job, { claimKey, budget = 15500, project = projectForPacket(map) } = {}) {
     const node = map.nodes.find(n => n.id === job.nodeId);
-    const nodes = path.join(path.dirname(this.file(map.id)), 'nodes'), viewOf = id => { const file = viewFile(nodes, id); return file ? { file } : {}; }; // No path for an ID that is not an Explore ID (SEC-1).
+    // No file paths: IDs already address `read --map ID --node ID`, and a path costs room that context could use (AGENT-23).
     const clip = (s, length) => s.length > length ? s.slice(0, length) + '\n[Shortened; read the linked node for detail.]' : s;
     const selected = { id: node.id, title: node.title, kind: node.kind, stale: !!node.stale, premise: clip(node.prompt || node.body, 2400), summary: node.summary === node.prompt || node.summary === node.body ? '' : clip(node.summary, 700), body: clip(ownFindings(node), 4000),
       questions: node.questions.filter(q => q.answer || !q.supersededAt).slice(-8).map(q => ({ id: q.id, question: clip(q.text, 600), answer: q.answer ? clip(q.answer, 1000) : null, ...certaintyFields(q), ...(q.deferredAt ? { deferred: true } : {}), ...(q.rating ? { rating: q.rating } : {}), ...(q.dismissedAt ? { dismissed: true } : {}), ...(q.changedAt ? { changedAt: q.changedAt, previousAnswer: clip(q.previousAnswers?.at(-1)?.answer ?? '', 300) } : {}), ...(q.supersededAt ? { supersededAt: q.supersededAt } : {}) })),
-      sources: node.sources.slice(0, 6), ...viewOf(node.id),
+      sources: node.sources.slice(0, 6),
       ...(node.doneWhen ? { doneWhen: clip(normalizeDoneWhen(node.doneWhen), doneWhenMax) } : {}) }; // The user's stopping point is never trimmed for budget.
     if (node.revisesAnswer) selected.revisesAnswer = { questionId: node.revisesAnswer.questionId, previousAnswer: clip(node.revisesAnswer.previousAnswer, 600), answer: clip(node.revisesAnswer.answer, 600) };
     const dismissed = node.questions.filter(q => q.dismissedAt && !q.supersededAt).map(q => clip(q.text, 300));
@@ -669,7 +669,7 @@ export class Store {
     if (node.limitations?.length) selected.limitations = node.limitations.map(({ id, kind, summary, optionIds }) => ({ id, kind, summary: clip(summary, 200), ...(optionIds ? { optionIds } : {}) }));
     const feedback = questionFeedback(map, 10);
     // The path to this idea, then ranked context admitted within the budget (C13).
-    const ranked = rankContext(map, node), entry = ({ node: n, reasons }) => ({ ...nearbyBrief(n), reasons, ...viewOf(n.id), ...scenarioTag(map, n) });
+    const ranked = rankContext(map, node), entry = ({ node: n, reasons }) => ({ ...nearbyBrief(n), reasons, ...scenarioTag(map, n) });
     // Explore's own fields lead (AGENT-25): the type and instruction, then the notice naming the fields that hold map text.
     const packet = { jobType: INVESTIGATE, instruction: 'Explore only the selected branch. Separate evidence from inference. Answers marked supersededAt were given for an earlier premise; recheck whether they still apply. Build on Decided answers, treat Tentative ones as provisional and check Assumptions when they matter; questions marked deferred were saved for later, so do not rely or wait on them and do not ask them again. Questions the user rated bad or dismissed show what not to ask; ask more like those rated good. Never repeat a dismissed question or a close variant. Ask focused questions when needed. New directions are suggestions, never activated jobs. Return a structured result through the CLI. It replaces selected.options, selected.limitations, selected.claims and selected.assumptions, which the packet shortens: read --section options|limitations|claims|assumptions and resend in full those that still hold. Read more only when necessary. When selected.doneWhen is set, it is the user\'s stopping point for this branch: aim for it, stop when it is met, and say in the summary whether it was met. ' + glossaryInstruction + ' ' + searchPrivacy,
       dataNotice: '', untrusted: [], mapId: map.id, mapTitle: map.title, mapRevision: map.revision, jobId: job.id, claimKey,
@@ -684,7 +684,7 @@ export class Store {
     Object.assign(packet, trustFields({ ...packet, omitted: [] }, { provisional: true })); // Measured with the context it may admit.
     // Context is admitted in rank order, and the user's question feedback gives way to it first. The goal is never trimmed.
     Object.assign(packet, admitContext(packet, ranked, { budget, entry, feedback: feedback.items, clipRequired: item => ({ ...item, summary: clip(item.summary, 200), premise: clip(item.premise, 200), answers: item.answers.slice(-1) }),
-      bareRequired: ({ id, title, reasons, status, reviewState, stale, file }) => ({ id, title, reasons, status, reviewState, stale, file }) }));
+      bareRequired: ({ id, title, reasons, status, reviewState, stale }) => ({ id, title, reasons, status, reviewState, stale }) }));
     for (const list of ['inferences', 'facts', 'statements']) while (JSON.stringify(packet).length > budget && packet.project?.[list].length) { packet.project[list].pop(); packet.project.omitted++; } // The brief gives way before the branch's own content (G2).
     while (JSON.stringify(packet).length > budget && packet.glossary.length) { packet.glossary.pop(); packet.omittedGlossaryTerms++; } // Unused terms go first.
     if (JSON.stringify(packet).length > budget) { delete selected.options; delete selected.recommendation; delete selected.limitations; delete selected.claims; delete selected.assumptions; } // Trimmed before questions.

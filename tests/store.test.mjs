@@ -543,20 +543,18 @@ test('the server starts on a map with an escaping node ID and writes nothing at 
   } finally { await app.close(); }
 });
 
-test('an investigation packet never points at a file outside nodes/', async () => {
-  const { store, map, raw, nodes } = await escapingMap();
+test('an investigation packet points at no file at all, so none can lead outside nodes/ (AGENT-23)', async () => {
+  const { store, map, raw } = await escapingMap();
   const files = [], collect = value => {
     if (Array.isArray(value)) value.forEach(collect);
     else if (value && typeof value === 'object') for (const [key, item] of Object.entries(value)) key === 'file' ? files.push(item) : collect(item);
   };
   assert.equal(await store.claim('test', map.id), null);
   const [first, second] = raw.jobs.map(job => store.packet(raw, job, { claimKey: 'probe' }));
-  assert.equal(second.selected.id, escapes[1]); assert.equal('file' in second.selected, false);
-  const parent = second.context.find(item => item.id === escapes[0]);
-  assert.ok(parent, 'the escaping parent is in context'); assert.equal('file' in parent, false);
+  assert.equal(second.selected.id, escapes[1]);
+  assert.ok(second.context.find(item => item.id === escapes[0]), 'the escaping parent is in context');
   collect([first, second]);
-  assert.ok(files.length > 0);
-  for (const file of files) assert.equal(path.dirname(path.resolve(file)), nodes);
+  assert.deepEqual(files, [], 'IDs address read --map ID --node ID; no packet field is named file');
 });
 
 // SEC-2: Git checks a committed symbolic link out as a real link, so a collaborator can make a map's nodes/ or
