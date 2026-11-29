@@ -20,7 +20,7 @@ function restartPlan(store, map, node, questionId) {
   // Everything below the idea, by containment only: dependency links never widen the deletion.
   // `parentId` is the containment; a `contains` link that disagrees with it never widens it either.
   const below = branchIds(map, node.id);
-  below.delete(node.id); below.delete(map.rootId);
+  below.delete(node.id);
   need(!map.jobs.some(job => isOpenJob(job) && (job.nodeId === node.id || below.has(job.nodeId))), 'Wait until queued or running work in this branch finishes, or stop it, before restarting.', 409);
   const superseded = laterQuestions(map, node, question);
   const reached = store.affectedBy(map, [node.id, ...below]);

@@ -122,11 +122,7 @@ export function mergeMaps(base, local, incoming, { choices = {} } = {}) {
   map.view = { ...(incoming.view ?? {}), ...(local.view ?? {}), positions: { ...(incoming.view?.positions ?? {}), ...(local.view?.positions ?? {}) } };
   // Which ideas survive, once every choice is made: those that reach the first idea through surviving parents. The
   // rest go, with everything that only makes sense with them: links, work, requests, discussions, positions and folds.
-  // One walk down a children index from the first idea and any idea with no parent, whatever order ideas are listed in.
-  const children = new Map();
-  for (const node of map.nodes) if (node.parentId) { if (!children.has(node.parentId)) children.set(node.parentId, []); children.get(node.parentId).push(node.id); }
-  const surviving = new Set(map.nodes.filter(node => node.id === map.rootId || !node.parentId).map(byId));
-  for (const id of surviving) for (const child of children.get(id) ?? []) surviving.add(child); // A Set visits what is added while iterating.
+  const surviving = branchIds(map, map.nodes.filter(node => node.id === map.rootId || !node.parentId).map(byId));
   const everyId = new Set([base, local, incoming, map].flatMap(version => listOf(version.nodes).map(byId)));
   const dropped = removeIdeas(map, new Set([...everyId].filter(id => !surviving.has(id))));
 

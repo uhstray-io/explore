@@ -255,6 +255,9 @@ test('which ideas survive does not depend on the order they are listed in', () =
   const parentFirst = survivors(nodes => nodes), childrenFirst = survivors(nodes => nodes.reverse());
   assert.deepEqual(childrenFirst, parentFirst);
   assert.deepEqual(parentFirst, ['root', ...Array.from({ length: 499 }, (_, i) => `c${i + 1}`)].sort());
+  // An idea with no parent survives while another idea whose parent was deleted goes.
+  const loose = idea('loose', { parentId: null }), base = version([idea('root'), idea('a'), idea('a1', { parentId: 'a' }), loose]);
+  assert.deepEqual(ids(mergeMaps(base, structuredClone(base), version([idea('root'), idea('a1', { parentId: 'a' }), structuredClone(loose)])).map), ['loose', 'root']);
 });
 
 test('a request or discussion on an idea the other side deleted asks; links and folds follow their ideas; a note is kept; history is one timeline', () => {
