@@ -294,8 +294,9 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
     })();
   }
   // `link` is the first launch link, printed at start; `launch()` makes a new one. `token` is the agent
-  // bridge's, the one in connection.json.
-  return { address, token, link: launchLink(), launch: launchLink, store, close };
+  // bridge's, the one in connection.json. `waiting()` counts polls asleep in `changeAfter`, each holding one timer and
+  // one close handler, so tests can check that none is left behind.
+  return { address, token, link: launchLink(), launch: launchLink, store, close, waiting: () => wakers.size };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -1,4 +1,4 @@
-import { cp, access, mkdir, readdir, readFile, realpath, rm, rmdir, writeFile } from 'node:fs/promises';
+import { cp, access, lstat, mkdir, readdir, readFile, realpath, rm, rmdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
@@ -26,6 +26,9 @@ const usage = 'node install.mjs --host codex|claude|copilot --project PATH [--up
 const stopHookScript = '.claude/skills/explore/scripts/stop-hook.mjs';
 export const stopHookCommand = `node "\${CLAUDE_PROJECT_DIR}/${stopHookScript}"`;
 const isStopHook = handler => typeof handler?.command === 'string' && handler.command.includes('skills/explore/scripts/stop-hook.mjs');
+// An uninstall removes only a hook that runs this project's copy (as `stopHookCommand` does, or by a path relative to the
+// project), never one that runs another copy, such as a user-level ~/.claude/skills/explore that stays installed.
+const isProjectStopHook = handler => isStopHook(handler) && /(^|[\s"'])(\$\{?CLAUDE_PROJECT_DIR\}?\/)?\.claude\/skills\/explore\/scripts\/stop-hook\.mjs/.test(handler.command);
 
 // Adds the Stop hook to the project's .claude/settings.json, keeping everything else there, or points an existing one
 // at the installed copy; `add` false only updates one already there. `result` is 'added', 'updated', 'unchanged' or
@@ -35,17 +38,18 @@ const isStopHook = handler => typeof handler?.command === 'string' && handler.co
 // `remove` takes Explore's handlers out instead (an uninstall), dropping a group left empty; 'removed' or 'none'.
 export async function planStopHook(project, { add = true, remove = false, rename = renameWithRetry } = {}) {
   const file = path.resolve(project, '.claude', 'settings.json');
+  const outcome = remove ? 'was not changed' : 'was not added', matches = remove ? isProjectStopHook : isStopHook;
   let settings = {};
   try { settings = JSON.parse(await readFile(file, 'utf8')); }
-  catch (error) { if (error.code !== 'ENOENT') fail(`${file} could not be read as JSON, so the Stop hook was not added: ${error.message}`, error); }
-  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) fail(`${file} is not a settings object, so the Stop hook was not added.`);
+  catch (error) { if (error.code !== 'ENOENT') fail(`${file} could not be read as JSON, so the Stop hook ${outcome}: ${error.message}`, error); }
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) fail(`${file} is not a settings object, so the Stop hook ${outcome}.`);
   const hooks = settings.hooks ?? {};
-  if (typeof hooks !== 'object' || Array.isArray(hooks) || (hooks.Stop !== undefined && !Array.isArray(hooks.Stop))) fail(`The hooks in ${file} are not in the expected shape, so the Stop hook was not added.`);
-  const groups = hooks.Stop ?? [], ours = groups.flatMap(group => (Array.isArray(group?.hooks) ? group.hooks.filter(isStopHook) : []));
+  if (typeof hooks !== 'object' || Array.isArray(hooks) || (hooks.Stop !== undefined && !Array.isArray(hooks.Stop))) fail(`The hooks in ${file} are not in the expected shape, so the Stop hook ${outcome}.`);
+  const groups = hooks.Stop ?? [], ours = groups.flatMap(group => (Array.isArray(group?.hooks) ? group.hooks.filter(matches) : []));
   let result, kept = groups;
   if (remove) {
     if (!ours.length) return { result: 'none' };
-    kept = groups.map(group => (Array.isArray(group?.hooks) ? { ...group, hooks: group.hooks.filter(handler => !isStopHook(handler)) } : group)).filter(group => !Array.isArray(group?.hooks) || group.hooks.length);
+    kept = groups.map(group => (Array.isArray(group?.hooks) ? { ...group, hooks: group.hooks.filter(handler => !matches(handler)) } : group)).filter(group => !Array.isArray(group?.hooks) || group.hooks.length);
     result = 'removed';
   } else if (ours.length) {
     if (ours.every(handler => handler.command === stopHookCommand && handler.type === 'command')) return { result: 'unchanged' };
@@ -82,12 +86,22 @@ async function files(dir, prefix = '') {
 }
 const sameFiles = (a, b) => a.size === b.size && [...a].every(([file, bytes]) => bytes && b.get(file)?.equals(bytes));
 // The package's own files (#174), keyed as files() keys them: a stray file in the source folder is never copied. A
-// package from before version.json existed is still whole without it (it is "unversioned").
+// package from before version.json existed is still whole without it (it is "unversioned"). A listed file that is a
+// link, or sits in a linked folder, is refused rather than read through, so a copy never carries a file from elsewhere.
 async function packageContents(source) {
-  const found = new Map();
+  const found = new Map(), root = await realpath(source);
   for (const file of packageFiles(source)) {
-    try { found.set(path.join(...file.split('/')), await readFile(path.join(source, file))); }
-    catch (error) { if (file === 'version.json' && error.code === 'ENOENT') continue; fail(`This package is missing ${file}, so nothing was changed. Get a complete copy of the skill and run again.`, error); }
+    const at = path.join(source, file);
+    let bytes;
+    try {
+      if (!(await lstat(at)).isFile() || !isInside(path.join(root, file), await realpath(at))) fail(`This package's ${file} is a link or not a plain file, so nothing was changed. Get a complete copy of the skill and run again.`);
+      bytes = await readFile(at);
+    } catch (error) {
+      if (error.code === undefined) throw error;
+      if (file === 'version.json' && error.code === 'ENOENT') continue;
+      fail(`This package is missing ${file}, so nothing was changed. Get a complete copy of the skill and run again.`, error);
+    }
+    found.set(path.join(...file.split('/')), bytes);
   }
   return found;
 }
@@ -225,6 +239,9 @@ export async function installStatus({ source = thisPackage, project, host, targe
 export async function uninstall({ project, host, target: folder, rename = renameWithRetry }) {
   const target = destination({ project, host, target: folder });
   if (!await exists(target)) fail(`Explore is not installed at ${target}, so nothing was changed.`);
+  // Another skill that happens to be called explore/ is left where it is.
+  const skillFile = await readFile(path.join(target, 'SKILL.md'), 'utf8').catch(() => '');
+  if (!/^name:\s*["']?explore["']?\s*$/m.test(skillFile.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] ?? '')) fail(`${target} is not an Explore skill (its SKILL.md is missing or names another skill), so nothing was changed.`);
   await refuseWhileServing(project);
   let plan = null, hookProblem;
   if (host === 'claude' && project) { try { plan = await planStopHook(project, { remove: true }); } catch (error) { hookProblem = error.message; } }
