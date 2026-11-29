@@ -28,4 +28,4 @@ export async function atomicWrite(file, contents, beforeRename, { mode } = {}) {
   try { if (beforeRename) await beforeRename(); await renameWithRetry(temp, file); }
   catch (error) { await unlink(temp).catch(() => {}); throw error; }
 }
-export async function atomicJson(file, value) { await atomicWrite(file, JSON.stringify(value, null, 2) + '\n'); }
+export async function atomicJson(file, value, options) { await atomicWrite(file, JSON.stringify(value, null, 2) + '\n', undefined, options); }

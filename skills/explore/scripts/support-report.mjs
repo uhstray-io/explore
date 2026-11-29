@@ -11,7 +11,7 @@ export const leftOut = 'Left out: ideas and answers, map titles and IDs, paths, 
 export const maxReportBytes = 4096;
 const states = new Set(['not-started', 'ready', 'invalid', 'workspace-mismatch', 'unauthorized', 'server-error', 'unreachable']);
 // Every name doctor can give a check; a name missing here is reported as 'unknown'. A test keeps it in step.
-export const checkNames = new Set(['node', 'workspace', 'package', 'maps', 'damaged-maps', 'connection', 'lock', 'version', 'runtime-access']);
+export const checkNames = new Set(['node', 'workspace', 'package', 'maps', 'damaged-maps', 'connection', 'lock', 'version', 'git-ignore', 'runtime-access']);
 const statuses = new Set(['ok', 'info', 'warning', 'error']);
 const lockStates = new Set(['absent', 'invalid', 'process-present', 'process-absent', 'unknown']);
 const pick = (value, allowed) => allowed.has(value) ? value : 'unknown';

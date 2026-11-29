@@ -92,7 +92,7 @@ test('the restarted idea keeps its premise and earlier answers, takes the new an
   assert.ok(map.jobs.filter(j => j.nodeId === node.id && j.status === 'completed').every(j => j.restartedAt));
   const markdown = await readFile(path.join(f.store.directory, map.id, 'nodes', `${node.id}.md`), 'utf8');
   assert.match(markdown, /## Earlier result before this branch was restarted/);
-  assert.match(markdown, /## Current premise \(not researched findings\)/);
+  assert.match(markdown, /## Premise\n\nWhere should it happen\?\n/); assert.doesNotMatch(markdown, /## Findings/);
   // The agent picks it up as an ordinary investigation with the new answer.
   const packet = await f.store.claim('agent', map.id);
   assert.equal(packet.selected.id, node.id);
