@@ -22,6 +22,7 @@ import { reconsideredHtml } from '../skills/explore/assets/criteria.js';
 import { hypothesisHtml, directionKindHtml, suggestPayload } from '../skills/explore/assets/hypothesis.js';
 import { readOnlyNote } from '../skills/explore/assets/history.js';
 import { isInvestigationJob } from '../skills/explore/assets/workspace-view.js';
+import { answerSavedText, continueText } from '../skills/explore/assets/listening.js';
 import { openMapChange, unreadableLabel, outsideChangeNote, versionLabel, undoTarget, restoreSummary, optionsHtml, appendSuggestion, questionMenuHtml, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml, nodeMenuHtml, nodeReference, connectionsHtml, linkEditorHtml, earlierExplanationHtml, questionResearchHtml, researchSuggestion, runNoteHtml } from '../skills/explore/assets/workspace-view.js';
 
 const app = await readFile(new URL('../skills/explore/assets/app.js', import.meta.url), 'utf8');
@@ -78,7 +79,7 @@ function harness({ question = false, hypothesis = false, formAs = null } = {}) {
   const pending = new Promise(resolve => { complete = resolve; });
   const selectors = [];
   const context = vm.createContext({ state, document, $: selector => { selectors.push(selector); return detail; },
-    glyphs: { research: 'x' }, kindOf, esc: String, prose: String, notesHtml, promptedByHtml, whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml, changeEditorHtml, projectBrief: { status: () => null }, ideaEditorItems, editorShown, reviseEditorHtml, closeSavedEditor, discussionHtml, discussionRequest, discussionFocus, reconsideredHtml, hypothesisHtml, directionKindHtml, suggestPayload, readOnlyNote, isInvestigationJob, presentation: () => ({ label: 'Unexplored' }), ...questionHelpers, branchComplete, limitationsHtml, optionLimitationNotes, claimsHtml, basisHtml, impactHtml, foldMenuItems, goalSectionHtml, goalEditorHtml, goalEdits, connectionsHtml, linkEditorHtml, earlierExplanationHtml, questionResearchHtml, researchSuggestion, nodeMenuHtml, runNoteHtml, doneWhenSection, doneWhenMenuItem, canExplore, inspectorElsewhere, pinsOf, pinnedAnswersHtml, pinMenuItem, pinnedLabel, nodeReference, optionsHtml, appendSuggestion, questionMenuHtml, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml,
+    glyphs: { research: 'x' }, kindOf, esc: String, prose: String, notesHtml, promptedByHtml, whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml, changeEditorHtml, projectBrief: { status: () => null }, ideaEditorItems, editorShown, reviseEditorHtml, closeSavedEditor, discussionHtml, discussionRequest, discussionFocus, reconsideredHtml, hypothesisHtml, directionKindHtml, suggestPayload, readOnlyNote, isInvestigationJob, presentation: () => ({ label: 'Unexplored' }), ...questionHelpers, branchComplete, limitationsHtml, optionLimitationNotes, claimsHtml, basisHtml, impactHtml, foldMenuItems, goalSectionHtml, goalEditorHtml, goalEdits, connectionsHtml, linkEditorHtml, earlierExplanationHtml, questionResearchHtml, researchSuggestion, nodeMenuHtml, runNoteHtml, doneWhenSection, doneWhenMenuItem, canExplore, inspectorElsewhere, pinsOf, pinnedAnswersHtml, pinMenuItem, pinnedLabel, nodeReference, optionsHtml, appendSuggestion, questionMenuHtml, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml, answerSavedText, continueText,
     act: (...args) => { actCalls.push(args); return pending; }, toast: () => {}, FormData: class {
       constructor(form) { this.entries = form.querySelectorAll().map(field => [field.name, field.value]); }
       [Symbol.iterator]() { return this.entries[Symbol.iterator](); }
@@ -192,6 +193,20 @@ test('an answer cannot be edited while saving and becomes editable again on fail
   h.complete(false); await saving;
   assert.equal(current.readOnly, false);
   assert.equal(h.state.drafts['question-a'], 'Submitted answer');
+});
+
+test('saving the last open answer moves focus to that saved answer, not the whole inspector (UX-30)', async () => {
+  const h = harness({ question: true });
+  h.state.visibleMap.nodes[0].questions = [{ id: 'question-a', text: 'Which phones?' }];
+  h.state.map.nodes = h.state.visibleMap.nodes;
+  const records = () => [...h.markup().matchAll(/data-answer-for="([^"]+)" tabindex="-1"/g)].map(([, id]) => ({ owner: h.detail, tagName: 'DIV', dataset: { answerFor: id }, closest: () => null, getAttribute: () => null, focus() { h.document.activeElement = this; } }));
+  const all = h.detail.querySelectorAll;
+  h.detail.querySelectorAll = selector => (selector === '[data-answer-for]' ? records() : all(selector));
+  const saving = h.submit();
+  assert.equal(h.document.activeElement?.dataset?.answerFor, 'question-a', 'the pending answer shows as saved and takes focus at once');
+  h.state.visibleMap.nodes[0].questions[0].answer = 'Submitted answer'; // What the saved map brings back.
+  h.complete(true); await saving;
+  assert.equal(h.document.activeElement?.dataset?.answerFor, 'question-a', 'after the save, focus is still on the saved answer');
 });
 
 test('refresh restores keyboard focus to the same detail action, submit button, summary, or source', () => {
@@ -308,6 +323,20 @@ test('queued branches promise pickup only when a listener covers their map', () 
     h.document.activeElement = null; h.render();
     assert.equal(h.markup().includes('Your agent will pick up this branch next.'), connected);
     assert.equal(h.markup().includes('Saved in the queue. Connect your agent to start this investigation.'), !connected);
+  }
+});
+
+test('after the last answer nothing says the branch will continue unless an agent listens (UX-23)', () => {
+  assert.equal(answerSavedText({ continues: true, listening: true }), 'Answer saved. Your agent will continue this branch.');
+  assert.equal(answerSavedText({ continues: true, listening: false }), 'Answer saved. The branch is queued; connect your agent to continue it.');
+  assert.equal(answerSavedText({ continues: false, listening: true }), 'Answer saved.');
+  for (const [bridge, listening] of [[{ listening: true }, true], [{ listening: false }, false]]) {
+    const h = harness(); h.state.bridge = bridge;
+    Object.assign(h.state.visibleMap.nodes[0], { status: 'queued', questions: ['q-1', 'q-2'].map(id => ({ id, text: id, answer: 'Yes', jobId: 'job-1' })) });
+    h.document.activeElement = null; h.render();
+    assert.match(h.markup(), /That’s all for now\./);
+    assert.equal(h.markup().includes('Your agent will continue this branch.'), listening);
+    assert.equal(h.markup().includes('connect your agent to continue it'), !listening);
   }
 });
 
@@ -869,4 +898,9 @@ test('an answered question still says which fact of the project brief prompted i
   node.questions = [{ id: 'q-a', text: 'Which phones?', answer: 'Android.', answerState: 'decided', promptedBy: [{ id: 'f2', text: 'Built with Node 20.', file: 'README.md', sha256: 'a' }] }];
   h.document.activeElement = null; h.render();
   assert.match(h.markup(), /Which phones\?<\/strong>[\s\S]*?Prompted by: Built with Node 20\./);
+});
+
+test('opening a map re-renders the rail and checks Git status, not only in a comment (#455)', () => {
+  const code = between('async function openMap(', '\nfunction showAddress(').replace(/\/\/[^\n]*/g, '');
+  assert.match(code, /renderMap\([^\n]*\);\s*renderRail\(\);\s*checkGitStatus\(\{ force: true \}\);/);
 });

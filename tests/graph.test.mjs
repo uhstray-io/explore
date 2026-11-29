@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { constellationLayout, connectionPath, presentation, kindOf, workStateOf, nodeKinds, workLabels, overviewView, focusedView, detailLevel, fitView, toScreen, toWorld, viewRect, centredView } from '../skills/explore/assets/graph.js';
+import { constellationLayout, connectionPath, presentation, kindOf, workStateOf, nodeKinds, workLabels, overviewView, focusedView, detailLevel, fitView, toScreen, toWorld, viewRect, centredView, openingView, legibleOverviewScale } from '../skills/explore/assets/graph.js';
 
 test('saved maps lay out deterministically without moving saved nodes or modifying research', () => {
   const map = { rootId: 'root', nodes: [{ id: 'root', status: 'explored' }, { id: 'a', parentId: 'root', status: 'suggested' }, { id: 'b', parentId: 'root', status: 'queued' }], view: { positions: { a: { x: -123.5, y: 410 } } }, jobs: [{ nodeId: 'b', status: 'queued' }] };
@@ -125,4 +125,16 @@ test('a view centred on a point keeps its scale, and its visible rectangle is ce
   }
   assert.deepEqual(viewRect({ x: 100, y: 50, scale: 2 }, viewport), { x: -50, y: -25, width: 450, height: 250 });
   assert.deepEqual(focusedView({ x: 10, y: 10 }, viewport, 0.5), centredView({ x: 10, y: 10 }, viewport, 1), 'focusing still zooms in to at least 100%');
+});
+
+test('a map opens fitted when the whole of it stays legible, otherwise centred on the chosen idea (UX-34)', () => {
+  const laptop = { width: 900, height: 620 };
+  const small = Object.fromEntries(Array.from({ length: 7 }, (_, i) => [`n${i}`, { x: (i % 3) * 340, y: Math.floor(i / 3) * 220 }]));
+  const fitted = overviewView(small, laptop), centred = () => focusedView(small.n0, laptop, 1);
+  assert.ok(fitted.scale >= legibleOverviewScale);
+  assert.deepEqual(openingView(fitted, centred), { view: fitted, overview: true }, 'a 7-idea map shows every idea');
+  const large = Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`n${i}`, { x: (i % 20) * 340, y: Math.floor(i / 20) * 220 }]));
+  const tiny = overviewView(large, laptop);
+  assert.ok(tiny.scale < legibleOverviewScale);
+  assert.deepEqual(openingView(tiny, () => focusedView(large.n42, laptop, 1)), { view: focusedView(large.n42, laptop, 1), overview: false }, 'a large map centres on the idea at 100%');
 });

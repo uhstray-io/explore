@@ -196,7 +196,7 @@ try {
     await page.locator('#connection-banner').filter({ hasText: 'Explore’s local server stopped' }).waitFor({ timeout: 2500 + 1000 });
     assert.match(await page.locator('#connection-banner').textContent(), new RegExp(`--port ${port}`));
     assert.equal(await page.locator('#saved-state').textContent(), 'Not connected');
-    assert.equal(await page.locator('#empty-hint').isVisible(), false);
+    assert.equal(await page.locator('#queued-bar').isVisible(), false);
     app = await startServer({ workspace, port });
     await page.waitForFunction(() => ['Connect your agent', 'Agent is listening'].includes(document.querySelector('#bridge-status span').textContent), null, { timeout: 2500 + 1000 });
     assert.equal(await page.locator('#connection-banner').isVisible(), false);
@@ -315,7 +315,7 @@ try {
     assert.equal((await response.json()).idle, true);
     await page.locator('#bridge-status').filter({ hasText: 'Agent on another map' }).waitFor();
     assert.equal(await page.locator('#bridge-status').evaluate(element => element.classList.contains('connected')), false);
-    assert.equal(await page.locator('#empty-hint').isVisible(), true);
+    assert.equal(await page.locator('#queued-bar').isVisible(), true);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({ path: path.join(workspace, 'phone-map-scope.png'), fullPage: true });
   });

@@ -285,7 +285,8 @@ export class Store {
       this.summaries.delete(id);
       try {
         const m = await this.get(id);
-        const summary = { title: m.title, revision: m.revision, updatedAt: m.updatedAt, fingerprint: this.basis.get(m), count: m.nodes.length, demo: !!m.demo,
+        const summary = { title: m.title, revision: m.revision, updatedAt: m.updatedAt, fingerprint: this.basis.get(m), count: m.nodes.length,
+          needsAnswer: m.nodes.filter(node => node.status === 'awaiting-answer').length, demo: !!m.demo,
           pinned: !!m.library?.pinned, archived: !!m.library?.archived, busy: m.jobs.some(j => j.status === 'queued' || j.status === 'running'),
           changedAt: m.history.at(-1)?.at ?? m.updatedAt, queued: m.jobs.filter(j => j.status === 'queued') };
         if (key && (this.saves.get(id) ?? 0) === saves) this.summaries.set(id, { key, summary });
