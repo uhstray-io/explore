@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, access } from 'node:fs/promises';
 import path from 'node:path';
-import { defaultRegistry, INVESTIGATE } from '../skills/explore/scripts/job-types.mjs';
+import { defaultRegistry } from '../skills/explore/scripts/job-types.mjs';
+import { INVESTIGATE } from '../skills/explore/scripts/map-rules.mjs';
 import { repoRoot, skillDirectory } from './helpers/paths.mjs';
 
 // docs/features.md is a cache of where each feature lives. It stays true only if something fails when it drifts.

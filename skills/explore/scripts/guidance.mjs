@@ -2,12 +2,12 @@
 // Markdown lines. Changing it steers new work only: no idea, flag, review or queued job changes.
 import { modes, goalFields, goalMax, goalOf, modeLine } from '../assets/guidance.js';
 import { markdownText } from '../assets/workspace-view.js';
-import { textField } from './fields.mjs';
+import { textField, now } from './fields.mjs';
 import { trustRoom, searchPrivacy } from './packet-trust.mjs';
 import { need } from './problem.mjs';
+import { event } from './map-rules.mjs';
 
 const fail = message => need(false, message);
-const now = () => new Date().toISOString();
 const labels = { objective: 'The objective', successCriteria: 'What done looks like' };
 
 // The fields `input` gives, checked: a value to set, or null to clear (null, '' or only spaces). Fields it leaves out
@@ -32,14 +32,14 @@ export const normalizeGoal = input => Object.fromEntries(Object.entries(goalChan
 export const goalActions = {
   // `mode`, `objective`, `successCriteria`: each one given is set, or cleared when null or empty; one left out is
   // kept. A save that changes nothing is refused. The old values go to the history.
-  'set-guidance': { target: 'map', apply: ({ map, input, store }) => {
+  'set-guidance': { target: 'map', apply: ({ map, input }) => {
     const changes = goalChanges(input);
     need(Object.keys(changes).length, 'Give a mode, an objective or what done looks like.');
     need(Object.entries(changes).some(([field, value]) => (value ?? undefined) !== map[field]), 'Nothing changed.', 409);
     const previous = Object.fromEntries(goalFields.filter(field => map[field] !== undefined).map(field => [field, map[field]]));
     for (const [field, value] of Object.entries(changes)) { if (value === null) delete map[field]; else map[field] = value; }
     map.guidanceUpdatedAt = now();
-    store.event(map, 'guidance-changed', null, '', { previous });
+    event(map, 'guidance-changed', null, '', { previous });
   } },
 };
 

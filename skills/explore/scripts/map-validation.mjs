@@ -5,6 +5,7 @@ import { CHALLENGE } from '../assets/challenge.js';
 import { RESEARCH } from '../assets/questions.js';
 import { nodeKinds as kindList } from '../assets/graph.js';
 import { isRecord } from './fields.mjs';
+import { Problem } from './problem.mjs';
 // Map validation (H1): the one place that decides what a map.json may contain. The Store reads every map
 // through decodeMap and readProblem, so it refuses exactly the problems marked `unreadable`; the validate
 // command reports all of them. Pure and dependency-free. Each problem has a code, a location such as
@@ -36,6 +37,16 @@ export const unreadableMessages = {
   'invalid-map': 'This map file is missing required parts or belongs to another folder. Restore it from Git or a preserved copy.',
   'too-large': 'This map file is larger than 64 MiB. Restore it from Git or a preserved copy.',
 };
+// A map read from its bytes, refused with a Problem when it cannot be opened. Reading follows the validator's rules
+// (H1): only the problems it marks unreadable stop a map from opening, so listing, recovery and the views can rely on
+// what they get. Explanations never quote the file.
+export function parseMap(mapId, bytes) {
+  const { map, problem } = readMapFile(bytes, mapId);
+  if (problem) throw new Problem(unreadableMessages[problem], 409, problem);
+  return map;
+}
+// A map file the server cannot open, as opposed to one that is missing or a request that is wrong.
+export const isUnreadable = error => error instanceof Problem && Object.hasOwn(unreadableMessages, error.code);
 // The same problems as a clause, for a map file that is not the one open, such as a saved version.
 export const unreadableReasons = {
   'invalid-utf8': 'is not valid UTF-8 text',
