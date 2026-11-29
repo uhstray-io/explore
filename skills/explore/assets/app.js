@@ -7,8 +7,7 @@ import { glossaryDialog } from './glossary-dialog.js';
 import { sourcesDialog } from './sources-dialog.js';
 import { assumptionsDialog } from './assumptions-dialog.js';
 import { answersDialog } from './answers-dialog.js';
-import { inboxDialog } from './inbox-dialog.js';
-import { notesHtml } from './inbox.js';
+import { jotField, notesHtml } from './jot.js';
 import { challengeDialog } from './challenge-dialog.js';
 import { toolsDialog } from './tools-dialog.js';
 import { adrDialog } from './adr-dialog.js';
@@ -168,7 +167,7 @@ function renderMap(fit = false, preserveView = false) {
   sinceVisit.render(state.map, { historic });
   state.timeline = growthTimeline(state.historySource || state.map);
   state.visibleMap = historic ? mapAtGrowthStep(state.historySource, state.historyStep) : state.map;
-  state.selected = visibleSelection(state.visibleMap, state.selected); sources.mapChanged(); assumptions.mapChanged();inbox.mapChanged(); adr.mapChanged(); challenge.mapChanged(); handoff.mapChanged(); projectBrief.mapChanged();
+  state.selected = visibleSelection(state.visibleMap, state.selected); sources.mapChanged(); assumptions.mapChanged(); jot.render(); adr.mapChanged(); challenge.mapChanged(); handoff.mapChanged(); projectBrief.mapChanged();
   const topologyChanged = state.layoutMap !== state.map.id || state.layoutCount !== state.map.nodes.length;
   state.layoutMap = state.map.id; state.layoutCount = state.map.nodes.length;
   $('#welcome').classList.add('hidden'); $('#workspace').classList.remove('hidden');
@@ -215,7 +214,7 @@ function selectNode(nodeId) {
   state.selected = visibleSelection(state.visibleMap, nodeId);
   showAddress();
   for (const card of document.querySelectorAll('.node')) { card.classList.toggle('selected', card.dataset.node === nodeId); card.setAttribute('aria-pressed', String(card.dataset.node === nodeId)); }
-  $('#focus-selected').disabled = !state.selected; renderDetail(); outline.showSelection();
+  $('#focus-selected').disabled = !state.selected; renderDetail(); outline.showSelection(); jot.render();
 }
 // Git status of the open map (H9). Checked when a map opens, when the user asks, and at most every 10 seconds
 // after this browser saves or a fetch brings a changed map (a pull or an agent's result); never on every poll.
@@ -748,7 +747,8 @@ const outline = outlinePanel({ $, $$: selector => [...document.querySelectorAll(
   if (refocus) $(`[data-node="${state.selected}"]`)?.focus({ preventScroll: true });
 } });
 const glossary = glossaryDialog({ act, map: () => state.map, esc, toast });
-const inbox = inboxDialog({ map: () => state.visibleMap, act, api, esc, toast, live: () => state.historyStep === null, readOnly: () => readOnlyNote(state), listening: agentListening, focusNode }); // The inbox (K8).answersDialog({ map: () => state.map, live: () => state.historyStep === null, act, esc, download }); // Answer in a file (K11).
+const jot = jotField({ $, act, esc, toast, map: () => state.visibleMap, selected: () => state.selected, live: () => state.historyStep === null }); // Jot a direction (#371).
+answersDialog({ map: () => state.map, live: () => state.historyStep === null, act, esc, download }); // Answer in a file (K11).
 const challenge = challengeDialog({ map: () => state.visibleMap, act, api, esc, toast, live: () => state.historyStep === null, listening: agentListening, select: focusNode, // Challenge decisions (F2).
   exploreAsDirection });
 const tools = toolsDialog({ map: () => state.map, act, api, esc, toast, listening: agentListening, onOpen: () => exporter.render() }); // Map tools: Check answers (F1).

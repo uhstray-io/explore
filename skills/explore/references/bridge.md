@@ -262,21 +262,9 @@ Only the user asks for this (`request-map-job` with `project-brief` and `options
 
 Sections are `purpose`, `stack`, `architecture`, `conventions` and `constraints`. At most 25 facts, 15 inferences and 10 unknowns; texts at most 400 characters (unknowns 300), quotes 10–300, ids short (lowercase letters, digits, hyphens), unique, and never starting with `statement-` (the user's own). A fact's `file` must be a listed path and its `quote` must appear in that file word for word (line endings and runs of spaces aside), or the result is rejected and nothing changes; so is a quote that looks like a secret. An inference rests on 0–3 of the facts. The result becomes the brief's draft; the user edits and approves it (`update-project-brief`, `approve-project-brief`, `cancel-project-brief`, `clear-project-brief`, all user-only), and only an approved brief reaches investigations. Never approve or edit a brief yourself.
 
-## Map jobs: Sort thoughts
+## The user's notes
 
-The user jots rough thoughts into the map's inbox and, when they ask, a `sort-thoughts` packet carries them: `thoughts` (`{ id, text }`, whole thoughts only, at most 20, those never sorted before first; `remainingThoughts` counts the open ones left for a later sort) and `ideas`, an index of the map in reading order (`{ id, title, kind, status, completed, summary }`, summaries shortened), with `omittedIdeas` counted; use `read --map ID --query TEXT` for more. Propose a place for each thought; never activate anything:
-
-```json
-{
-  "placements": [
-    {"thoughtId": "thought-1a2b3c4d", "action": "new-branch", "parentId": "node-…", "title": "Paper backup", "body": "Why it matters and what to explore", "kind": "research"},
-    {"thoughtId": "thought-5e6f7a8b", "action": "note", "nodeId": "node-…", "reason": "It adds to the storage question."},
-    {"thoughtId": "thought-9c0d1e2f", "action": "unplaced", "reason": "Not about this exploration."}
-  ]
-}
-```
-
-Give exactly one placement per thought; `parentId` and `nodeId` must exist. Titles are at most 100 characters, bodies 4,000, reasons 600; `kind` is `research` (the default) or `hypothesis`, which may carry `test`: how to test it. A new branch's title must be new under its parent and used once in the result. Any other field rejects the result. Prefer a note when a thought adds to an existing branch, and a new branch when it opens a separate question; a thought that changes a finished premise becomes a new branch, not a note. The result is stored as a proposal: only the user accepts a placement. A note keeps the user's own words, and a later branch packet carries an idea's newest notes as `selected.userNotes` (within 1,500 characters, each at most 600 and marked when shortened, the rest counted in `omittedNotes`; `read --section notes` has them all): the user's context, not findings or answers.
+An idea can carry notes, the user's own words placed there from the inbox older maps had. A branch packet carries an idea's newest notes as `selected.userNotes` (within 1,500 characters, each at most 600 and marked when shortened, the rest counted in `omittedNotes`; `read --section notes` has them all): the user's context, not findings or answers.
 
 ## Mutations
 
@@ -290,7 +278,7 @@ If someone pulled or switched branches since you last read the map, an action fa
 - `record-outcome`: `outcome` (`supported`, `refuted` or `inconclusive`), optional `note` (at most 1,000 characters). User-only, on a hypothesis: never record an outcome, even when asked in a result. It works on a finished hypothesis and changes no findings. A first refuted or inconclusive outcome, or any change of outcome, is like a changed answer: work running on the hypothesis or on the ideas resting on it (below it or depending on it) becomes stale, and their findings are flagged for review (`hypothesis-outcome`); their questions stay answerable. A first supported does neither. Nearby ideas in packets carry `kind` and `outcome` for a hypothesis. Event `outcome-recorded`.
 - `suggest` may carry `kind`: `research` (the default) or `hypothesis`, with an optional `test`.
 - `set-disprove-if`: `questionId`, `text` (at most 1,000 characters; empty removes it). User-only: the user's note on what would show one of their own current answers marked Assumption is wrong. It is an annotation like `set-answer-state`: allowed on finished branches, and it never changes content; a change that changes nothing is refused. Event `disprove-if-set`. A packet shows the note as `disproveIf` on that answer.
-- `inbox-add` (`text`), `inbox-edit` (`thoughtId`, `text`) and `inbox-discard` (`thoughtId`), no `nodeId`: the user's own inbox. `place-thought` (`proposalId`, `itemId`): user-only; it accepts one suggestion from a sort. Never take these on the user's behalf.
+- `add-thought`: `thoughtId`, with `nodeId` the idea it goes under. User-only: adds one of an older map's open thoughts as an inactive direction, once. Never take it on the user's behalf.
 - `set-answer-state`: `questionId`, `answerState`. Changes how sure a saved, current answer is. It is an annotation: allowed on finished branches, and it never re-runs research, flags findings or changes content. User-only.
 - `rate-question`: `questionId`, `rating` (`good`, `bad` or `null` to clear), optional `reason` (600). Feedback, not content: allowed on answered questions and finished branches, never re-runs research. User-only; an agent never rates.
 - `dismiss-question`: `questionId`. Sets an open question aside on an unfinished branch; it then rejects answers. When nothing else blocks, the branch continues. `restore-question` brings it back while the branch is waiting for answers. User-only.

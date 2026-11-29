@@ -11,7 +11,7 @@ import { impactHtml } from '../skills/explore/assets/impact.js';
 import { foldMenuItems } from '../skills/explore/assets/folds.js';
 import { goalSectionHtml, goalEditorHtml, goalInput, goalEdits } from '../skills/explore/assets/guidance.js';
 import { branchComplete } from '../skills/explore/assets/graph.js';
-import { notesHtml } from '../skills/explore/assets/inbox.js';
+import { notesHtml } from '../skills/explore/assets/jot.js';
 import { assignmentCardHtml, assignFormHtml, assignmentRequest, assignmentClick } from '../skills/explore/assets/assignments.js';
 import { discussionHtml, discussionRequest, discussionClick, discussionFocus } from '../skills/explore/assets/discussions.js';
 import { promptedByHtml } from '../skills/explore/assets/project-brief.js';

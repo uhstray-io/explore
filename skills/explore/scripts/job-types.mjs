@@ -37,7 +37,7 @@ import { doneWhenActions } from './done-when.mjs';
 import { branchRestoreActions } from './branch-restore.mjs';
 import { libraryActions } from './library.mjs';
 import { linkActions } from './links.mjs';
-import { inboxJobTypes, inboxActions } from './inbox.mjs';
+import { thoughtActions } from './thoughts.mjs';
 import { challengeJobTypes } from './challenge.mjs';
 import { handoffJobTypes } from './handoff.mjs';
 import { assignmentActions } from './assignments.mjs';
@@ -79,11 +79,12 @@ export function createRegistry({ jobTypes = {}, actions = {}, settings = {} } = 
 }
 
 // Map-wide reviews such as Check answers are part of every default registry.
-export const defaultRegistry = createRegistry({ jobTypes: { ...mapJobTypes, ...questionJobTypes, ...inboxJobTypes,...adrJobTypes, ...challengeJobTypes, ...handoffJobTypes, ...projectBriefJobTypes }, actions: { ...mapJobActions, ...questionActions, ...restartActions, ...doneWhenActions, ...pinnedAnswerActions, ...glossaryActions, ...foldActions, ...goalActions, ...branchRestoreActions, ...linkActions, ...libraryActions, ...assumptionActions, ...hypothesisActions, ...inboxActions,...adrActions, ...assignmentActions, ...discussionActions, ...projectBriefActions, ...alternativeActions } });
+export const defaultRegistry = createRegistry({ jobTypes: { ...mapJobTypes, ...questionJobTypes, ...adrJobTypes, ...challengeJobTypes, ...handoffJobTypes, ...projectBriefJobTypes }, actions: { ...mapJobActions, ...questionActions, ...restartActions, ...doneWhenActions, ...pinnedAnswerActions, ...glossaryActions, ...foldActions, ...goalActions, ...branchRestoreActions, ...linkActions, ...libraryActions, ...assumptionActions, ...hypothesisActions, ...thoughtActions, ...adrActions, ...assignmentActions, ...discussionActions, ...projectBriefActions, ...alternativeActions } });
 
 // Kinds of work Explore no longer offers: an old map's queued or running one is cancelled when the server starts, so
-// nothing waits on it. Its finished jobs stay in the history. reconsider: Compare with my criteria (#370).
-export const retiredJobTypes = new Set(['reconsider']);
+// nothing waits on it. Its finished jobs stay in the history. reconsider: Compare with my criteria (#370);
+// sort-thoughts: the inbox's agent sort (#371).
+export const retiredJobTypes = new Set(['reconsider', 'sort-thoughts']);
 
 export function jobTypeOf(job) { return job.type || INVESTIGATE; }
 export function isInvestigation(job) { return jobTypeOf(job) === INVESTIGATE; }

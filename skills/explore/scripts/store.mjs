@@ -13,7 +13,7 @@ import { topicProfiles, topicProfileLabel } from '../assets/workspace-view.js';
 import { Versions, presentationOnly, compareVersion, restorableHash, restorableContent, shouldRecord, snapshotOf, contentHash } from './versions.mjs';
 import { answerStates, isOpen, isBlocking, hasCurrentAnswer, answeredSince, laterQuestions, replaceAnswer, normalizeQuestion, answerRefusal, answerMax } from '../assets/questions.js';
 import { normalizeComparison } from './options.mjs';
-import { notesForPacket, notesInstruction } from './inbox.mjs';
+import { notesForPacket, notesInstruction } from './thoughts.mjs';
 import { downstreamOf } from '../assets/graph.js';
 import { modelHintFor, normalizeExecution } from './research-model.mjs';
 import { normalizeLimitations } from './limitations.mjs';
