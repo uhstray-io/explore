@@ -45,6 +45,7 @@ import { minimapPanel } from './minimap.js';
 import { outlinePanel } from './outline.js';
 import { foldsPanel, foldMenuItems, hiddenLabel } from './folds.js';
 import { nextQuestionPanel } from './next-question.js';
+import { phoneInspector } from './phone-inspector.js';
 import { answerStates, answerStateLabels, isBlocking, canContinue, isSavedForLater, effectiveAnswerState, certaintyText, answeredSince, importanceLabel } from './questions.js';
 import { mapOverview, progressChips, ideaSearch, visibleSelection, starterIdeas, openMapChange, unreadableLabel, outsideChangeNote, optionsHtml, questionMenuHtml, menuFocusIndex, questionSequence, reviewQueue, reviewStepHtml, importanceHtml, nodeMenuHtml, nodeReference, parseNodeReference, nodeAddress, parseAddress, missingMapMessage, missingIdeaMessage, earlierExplanationHtml, gitStatusLabel, gitStatusDetail, gitCheckDelay, questionResearchHtml, connectionsHtml, linkEditorHtml, runNoteHtml, isInvestigationJob } from './workspace-view.js';
 const $ = selector => document.querySelector(selector);
@@ -637,6 +638,7 @@ function showCompare(a, b) { $('#compare-body').innerHTML = compareHtml(compareA
 const alerts = createAlerts({ open: ({ mapId, nodeId }) => openReference({ mapId, nodeId }), announce: liveRegion($('#announcer')) }); // Shown tab: announced (UX-8).
 commandPalette({ $, $$: selector => [...document.querySelectorAll(selector)], esc, state, focusNode, openEditor, toast, beforeOpen: () => tools.render() }); // Map tools' rows follow its rules (#241).
 // The minimap (Z10): it moves the view as a pan does, so the map stays where the user left it.
+const phone = phoneInspector({ $, narrow: () => matchMedia('(max-width: 700px)').matches, focusIdea: () => focusNode(state.selected) }); // UX-20 (#247)
 const minimap = minimapPanel({ $, esc, state, positions: visiblePositions, viewport, moveView: view => setView(view) });
 // Back on the map the canvas is shown again, so it measures now. Focus that was in the outline goes to the selected idea.
 // Collapse and focus branches (Z6). The document's click handler routes the ⋯ menu items and the branch bar here.
@@ -717,7 +719,7 @@ document.addEventListener('click', async event => {
   const map = event.target.closest('[data-map]'); if (map) return openMap(map.dataset.map);
   if (!event.target.closest('#node-finder')) $('#node-results').hidden = true;
   if (nextQuestion.click(event)) return;
-  const focus = event.target.closest('[data-focus-node]'); if (focus) return focusNode(focus.dataset.focusNode);
+  const focus = event.target.closest('[data-focus-node]'); if (focus) { await focusNode(focus.dataset.focusNode); return phone.reveal(); }
   const reference = event.target.closest('[data-open-reference]');
   if (reference) { const [mapId, nodeId] = reference.dataset.openReference.split('/'); $('#find-node').value = ''; $('#node-results').hidden = true; return openReference({ mapId, nodeId }); }
   const select = event.target.closest('[data-select]'); if (select) return focusNode(select.dataset.select);
@@ -878,7 +880,7 @@ async function finishGesture(event) {
       await act(finished.nodeId, 'position', { ...state.positions[finished.nodeId] });
     } else {
       suppressClick = true; setTimeout(() => { suppressClick = false; }, 100);
-      focusNode(finished.nodeId);
+      focusNode(finished.nodeId); phone.reveal();
     }
   }
 }
