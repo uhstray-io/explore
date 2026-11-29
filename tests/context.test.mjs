@@ -86,4 +86,11 @@ test('one table names the read sections: each is read, the CLI usage and the err
   const packet = await store.claim('agent', created.id);
   const hinted = packet.retrieval.match(/--section (\S+)/)[1].split('|');
   assert.deepEqual(hinted, sectionNames.filter(name => name !== 'discussion'));
+  // The summary's own list, the brief's hand-off line and `read --help` come from the same table (#168).
+  const summary = contextExcerpt(map, 'node-test', { section: 'summary' }).excerpt;
+  assert.deepEqual(/Sections: ([^.]+)\./.exec(summary)[1].split(', '), sectionNames.filter(name => name !== 'summary'));
+  const { mapBrief } = await import('../skills/explore/scripts/brief.mjs');
+  assert.ok(mapBrief(created).markdown.includes(`--section ${sectionNames.filter(name => name !== 'discussion').join('|')}\``), 'the brief hand-off offers the packet sections');
+  const readHelp = (await exec(process.execPath, [path.resolve('skills/explore/scripts/cli.mjs'), 'help', 'read'])).stdout;
+  assert.ok(readHelp.includes(`--section ${sectionNames.join('|')}.`));
 });

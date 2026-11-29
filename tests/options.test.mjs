@@ -57,7 +57,10 @@ test('malformed comparisons are rejected without changing the map', async () => 
     [{ ...choice, options: [option('1a', 'A'), option('b', 'B')] }, /identifier/],
     [{ ...choice, options: Array.from({ length: 5 }, (_, i) => option(`o${i}`, `O${i}`)) }, /1–4 options/],
   ];
-  for (const [result, message] of bad) await assert.rejects(store.complete(map.id, job.jobId, job.claimKey, result), error => error.status === 400 && message.test(error.message), String(message));
+  for (const [result, message] of bad) {
+    await assert.rejects(store.complete(map.id, job.jobId, job.claimKey, result), error => error.status === 400 && message.test(error.message), String(message));
+    store.rejections.clear(); // Each probe on its own: more than ten refused in a row would stop being taken (#167).
+  }
   assert.equal(await readFile(store.file(map.id), 'utf8'), before);
 });
 

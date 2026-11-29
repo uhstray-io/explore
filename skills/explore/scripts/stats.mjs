@@ -16,7 +16,7 @@ export const eventFeatures = {
   'accepted': 'Review findings', 'reaffirmed': 'Review findings', 'cleared': 'Review findings',
   'revised': 'Revise a premise', 'previous-premise': 'Revise a premise', 'revision-suggested': 'Revise a premise',
   'cancelled': 'Stop work', 'job-cancelled': 'Stop work', 'repeat-stopped': 'Stop work',
-  'job-queued': 'Agent work', 'started': 'Agent work', 'result': 'Agent work', 'job-result': 'Agent work', 'stale-result': 'Agent work', 'failed': 'Agent work', 'interrupted': 'Agent work',
+  'job-queued': 'Agent work', 'started': 'Agent work', 'result': 'Agent work', 'job-result': 'Agent work', 'stale-result': 'Agent work', 'failed': 'Agent work', 'interrupted': 'Agent work', 'released': 'Agent work',
   'question-rated': 'Rate a question', 'question-dismissed': 'Dismiss a question', 'question-restored': 'Dismiss a question',
   'linked': 'Links between ideas', 'unlinked': 'Links between ideas',
   'branch-restored': 'Restore a branch', 'branch-restarted': 'Restart a branch', 'version-restored': 'Restore a version', 'change-undone': 'Undo',

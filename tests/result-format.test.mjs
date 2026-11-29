@@ -29,7 +29,8 @@ test('the investigation resultFormat states the limits the validator enforces', 
   const store = new Store(path.join(await mkdtemp(path.join(testRoot, 'result-format-')), 'ideas'));
   const map = await store.create({ title: 'Limits', idea: 'A notebook.' });
   const packet = await store.claim('agent', map.id);
-  const check = result => store.deliver(map.id, packet.jobId, packet.claimKey, result).then(() => null, error => error.errors?.map(e => e.field) ?? [error.message]);
+  // Each probe on its own: more than ten refused in a row would stop being taken (#167).
+  const check = result => store.deliver(map.id, packet.jobId, packet.claimKey, result).then(() => null, error => error.errors?.map(e => e.field) ?? [error.message]).finally(() => store.rejections.clear());
   assert.deepEqual(await check({ summary: 's'.repeat(resultLimits.summary + 1), body: 'B.' }), ['summary']);
   assert.deepEqual(await check({ summary: 'S.', body: 'b'.repeat(resultLimits.body + 1) }), ['body']);
   assert.deepEqual(await check({ summary: 'S.', body: 'B.', questions: Array.from({ length: resultLimits.questions + 1 }, (_, i) => `Question ${i}?`) }), ['questions']);

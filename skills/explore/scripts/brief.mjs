@@ -18,6 +18,7 @@ import { hypothesisBriefText } from './hypotheses.mjs';
 import { hypothesisOf, outcomeOf, outcomeNow } from '../assets/hypothesis.js';
 import { assumptionRegister } from '../assets/assumptions.js';
 import { alternativeSections } from './alternatives.mjs';
+import { packetSections } from './context.mjs';
 import { clip } from './fields.mjs';
 
 // The answer reviews whose points wait for the user here (Check answers, Challenge decisions), in the words the app uses.
@@ -115,7 +116,7 @@ export function mapBrief(map, nodeId = null) {
       if (omitted) lines.push(`_${omitted} more terms omitted. ${part === 'agreed' ? "README.md's Glossary section lists every agreed term" : 'map.json holds every proposal'}._`);
     }
     lines.push('', '## Continue from here', '',
-      `Use the Explore skill with this workspace. Run \`brief --map ${map.id}\` to refresh this index; use \`read --map ${map.id} --node NODE --section questions|sources|findings\` for detail. These are CLI arguments; resolve the installed scripts/cli.mjs first.`,
+      `Use the Explore skill with this workspace. Run \`brief --map ${map.id}\` to refresh this index; use \`read --map ${map.id} --node NODE --section ${packetSections}\` for detail. These are CLI arguments; resolve the installed scripts/cli.mjs first.`,
       'Next: ask the user the pending questions and record only their own words, review stale findings with them, or let them choose an unexplored branch. Suggestions are not permission to investigate; acceptance is the user’s.',
       'Node links are relative to this map’s folder. If this brief is copied elsewhere, use its stable map/node IDs to retrieve details.');
     brief.markdown = lines.join('\n') + '\n';
