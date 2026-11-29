@@ -46,5 +46,6 @@ test('the app reveals the inspector only after a tap or a list choice, and the B
   const html = await readFile(new URL('../skills/explore/assets/index.html', import.meta.url), 'utf8');
   assert.match(html, /<button type="button" id="back-to-map" class="secondary back-to-map">↑ Back to map<\/button><aside id="detail"/);
   const css = await readFile(new URL('../skills/explore/assets/app.css', import.meta.url), 'utf8');
-  assert.match(css, /\n\.back-to-map\{display:none\}\n@media\(max-width:700px\)\{\n {2}\.back-to-map\{display:block;/);
+  assert.match(css, /\n\.back-to-map\{display:none\}\n/);
+  assert.match(css, /\n@media\(max-width:700px\)\{\n(?: {2}[^\n]*\n)*? {2}\.back-to-map\{display:block;/);
 });

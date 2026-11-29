@@ -29,20 +29,28 @@ test('the page loads one stylesheet, app.css, and no line in it is longer than 3
   for (const [index, line] of (await stylesheet()).split('\n').entries()) assert.ok(line.length <= 300, `app.css line ${index + 1} is ${line.length} characters`);
 });
 
-// A selector may still appear twice under one media query when a rule between the two relies on their order (77
-// such pairs came from folding style.css into constellation.css); a rule repeated word for word never may.
-test('every class and id the stylesheet names is used by a served file, and no rule is repeated word for word', async () => {
+// Each selector has one rule per media query, except these, where a rule of another selector between the two
+// competes for the same property at the same specificity, so folding them would change which one wins.
+const orderedRepeats = ['.canvas-heading', '.node.selected', '.canvas-toolbar', '.detail', '.edge.semantic',
+  '@media(max-width:700px) .canvas-toolbar', '@media(max-width:700px) .canvas-heading'];
+test('every class and id the stylesheet names is used by a served file, and a selector has one rule per media query', async () => {
   let used = '';
   for (const file of servedAssets()) if (/\.(js|html)$/.test(file)) used += await readFile(path.join(assetsDirectory, file), 'utf8');
   const words = new Set(used.match(/[A-Za-z_][\w-]*/g));
-  const rules = cssRules(await stylesheet()), unused = new Set(), seen = new Set(), repeated = [];
+  const rules = cssRules(await stylesheet()), unused = new Set(), seen = new Set(), repeated = new Set();
   for (const rule of rules) {
     for (const [, name] of rule.selector.replace(/\[[^\]]*\]/g, '').matchAll(/[.#]([A-Za-z_][\w-]*)/g)) if (!words.has(name)) unused.add(name);
-    const key = `${rule.media} ${rule.selector}{${rule.body}}`;
-    if (seen.has(key)) repeated.push(key); seen.add(key);
+    const key = `${rule.media} ${rule.selector}`.trim();
+    if (seen.has(key)) repeated.add(key); seen.add(key);
   }
   assert.deepEqual([...unused], [], 'classes or ids no served file names');
-  assert.deepEqual(repeated, [], 'rules repeated word for word');
+  assert.deepEqual([...repeated].sort(), [...orderedRepeats].sort(), 'selectors with more than one rule under one media query');
+});
+
+// Phones up to 700 px, tablets up to 1100 px (#220), and a wider inspector from 1600 px.
+test('the stylesheet uses only the 700 px, 1100 px and 1600 px width breakpoints', async () => {
+  const widths = new Set([...(await stylesheet()).matchAll(/\((?:min|max)-width:(\d+)px\)/g)].map(match => Number(match[1])));
+  assert.deepEqual([...widths].sort((a, b) => a - b), [700, 701, 1100, 1101, 1600]);
 });
 
 test('text is sized in rem and is never smaller than 12 px (#244)', async () => {

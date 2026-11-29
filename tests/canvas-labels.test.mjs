@@ -53,5 +53,5 @@ test('the page has the Labels button and the Symbols legend, and only the select
   assert.match(html, /<details class="symbols"><summary>Symbols<\/summary><div id="symbols-list" class="symbols-popover"><\/div><\/details>/);
   assert.match(html, /<button id="labels-toggle" aria-label="Label only the selected idea" aria-pressed="false" data-command="labels"/);
   assert.match(css, /#world\[data-labels=selected\] \.node:not\(\.selected\):not\(\.root\) \.node-caption\{display:none\}/);
-  assert.match(css, /\n\.caption-title\{background:/, 'every caption, the root’s too, has a backdrop');
+  assert.match(css, /\n\.caption-title\{[^}]*background:/, 'every caption, the root’s too, has a backdrop');
 });
