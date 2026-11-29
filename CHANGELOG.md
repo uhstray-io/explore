@@ -40,6 +40,9 @@ Map tools and history
 - The command palette (Ctrl+K) offers every Map tools tool that applies to the open map, plus **Usage** and **Import a map** (#446).
 - Map tools' dialogs load the first time you open them, so one that fails to load says so and the rest of the app keeps working (#446).
 
+Small fixes around the map
+- The Maps rail no longer says "Saved in this repo" for every map; the map heading's Git label is the one place that says where a map is saved (#PR).
+
 Fixes
 - A result that differs from the one already saved for a completed job is refused instead of reporting `saved: true` (#412); unknown top-level fields in a result are rejected (#401); the question limit per result is one number (#396).
 - The server no longer keeps every full map snapshot in memory for as long as it runs (#414).
