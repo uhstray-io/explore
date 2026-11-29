@@ -18,7 +18,8 @@ const day = at => { const date = new Date(at); return Number.isNaN(date.getTime(
 export function homeHtml(cards) {
   return cards.map(card => {
     const details = [card.demo ? 'Example map' : plural(card.ideas, 'idea', 'ideas'), card.needAnswer ? `${card.needAnswer} ${card.needAnswer === 1 ? 'needs' : 'need'} your answer` : '', card.changedAt && day(card.changedAt) ? `Updated ${day(card.changedAt)}` : ''].filter(Boolean);
-    return `<li><button type="button" class="home-card" data-map="${esc(card.id)}"><strong>${card.pinned ? '<span aria-hidden="true">★ </span>' : ''}${esc(card.title)}</strong><small>${details.map(esc).join(' · ')}</small>${card.pinned ? '<span class="visually-hidden">, pinned</span>' : ''}</button></li>`;
+    return `<li><button type="button" class="home-card" data-map="${esc(card.id)}"><strong>${card.pinned ? '<span aria-hidden="true">★ </span>' : ''}${esc(card.title)}</strong>`
+      + `<small>${details.map(esc).join(' · ')}</small>${card.pinned ? '<span class="visually-hidden">, pinned</span>' : ''}</button></li>`;
   }).join('');
 }
 
