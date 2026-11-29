@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { retiredWordProblems, vocabularyProblems } from '../scripts/vocabulary.mjs';
 import { modes } from '../skills/explore/assets/guidance.js';
 import { workLabels } from '../skills/explore/assets/graph.js';
+import { detailHtml } from '../skills/explore/assets/detail-view.js';
 
 // UX-25 (#249): one user-facing vocabulary, published in CONTEXT.md.
 const context = await readFile(new URL('../CONTEXT.md', import.meta.url), 'utf8');
@@ -33,8 +34,10 @@ test('the renamed labels show in the app while stored values and element ids sta
   assert.equal(modes.challenge.label, 'Stress-test', 'the mode keeps its stored id');
   const page = await readFile(new URL('../skills/explore/assets/index.html', import.meta.url), 'utf8');
   assert.match(page, /id="project-brief-open"[^>]*><strong>Project context<\/strong>/);
-  const app = await readFile(new URL('../skills/explore/assets/app.js', import.meta.url), 'utf8');
-  assert.match(app, /data-q-restore[^>]*>Bring back<\/button>/);
+  const node = { id: 'node-a', title: 'An idea', summary: '', status: 'awaiting-answer', questions: [{ id: 'q-1', text: 'Leading?', dismissedAt: 't' }, { id: 'q-2', text: 'Open?' }], sources: [] };
+  const shown = { nodes: [node], edges: [], jobs: [] };
+  assert.match(detailHtml(node, { map: shown, visibleMap: shown, historyStep: null, shown: { shown: new Set(['node-a']) }, drafts: {}, editors: {}, helpSeen: new Set(), listening: false, branchRestoreHtml: () => '' }),
+    /data-q-restore[^>]*>Bring back<\/button>/);
 });
 
 test('the check finds retired words in strings and HTML, never in comments or identifiers', () => {

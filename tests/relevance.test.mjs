@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { rankContext, admitContext, terms, selectionKey, contextLimit } from '../skills/explore/scripts/relevance.mjs';
 import { runNoteHtml } from '../skills/explore/assets/workspace-view.js';
+import { detailHtml } from '../skills/explore/assets/detail-view.js';
 import { testDirectory } from './helpers/temp.mjs';
 import { investigationResultFormat } from '../skills/explore/scripts/result-format.mjs';
 // The room the investigation's resultFormat takes (AGENT-10), so budgets tuned to a band keep their place in it.
@@ -302,7 +302,11 @@ test('an ordinary packet carries no empty selection fields, and the inspector su
   assert.match(runNoteHtml({ contextSelection: { included: [], omitted: [{ id: 'node-a', reason: 'constructor' }], omittedTotal: 1 } }, page), /<span class="form-note">left out<\/span>/);
   assert.match(runNoteHtml({ contextSelection: { included: [{ id: 'node-a', reasons: ['<b>'] }], omitted: [], omittedTotal: 0 } }, page), /&lt;b&gt;/);
   assert.match(runNoteHtml({ contextSelection: { included: [], omitted: [{ id: 'node-a', reason: 'path' }], omittedTotal: 1 } }, page), /on the path here, but too far up to fit/);
-  assert.match(await readFile('skills/explore/assets/app.js', 'utf8'), /runNoteHtml\(job, state\.visibleMap\)/, 'the app passes the map, so ideas show by name');
+  // The inspector passes the map, so ideas show by name.
+  const node = id => ({ id, title: id === 'node-a' ? 'Paper backup' : 'Budget', summary: '', status: 'explored', questions: [], sources: [] });
+  const shown = { nodes: [node('node-a'), node('node-b')], edges: [], jobs: [{ id: 'job-1', nodeId: 'node-b', contextCharacters: 900, contextSelection: { included: [{ id: 'node-a', reasons: ['Explicit prerequisite'] }], omitted: [], omittedTotal: 0 } }] };
+  const inspector = detailHtml(shown.nodes[1], { map: shown, visibleMap: shown, historyStep: null, shown: { shown: new Set(['node-a', 'node-b']) }, drafts: {}, editors: {}, helpSeen: new Set(), listening: false, briefStatus: null, branchRestoreHtml: () => '' });
+  assert.match(inspector, /data-select="node-a">Paper backup<\/button> <span class="form-note">Explicit prerequisite/);
 });
 
 // The packet as admission measured it: every count at its widest, and the omitted list present. Exactly the budget

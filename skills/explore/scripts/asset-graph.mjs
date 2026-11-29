@@ -15,6 +15,26 @@ export function servedAssets(directory = assetsDirectory) {
   const found = new Set(['index.html']), queue = [];
   const add = name => { if (!found.has(name)) { found.add(name); if (name.endsWith('.js')) queue.push(name); } };
   for (const [, name] of read('index.html').matchAll(/\b(?:src|href)="\/([\w-]+\.(?:js|css|svg))"/g)) add(name);
-  while (queue.length) for (const [, , name] of read(queue.shift()).matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"])\.\/([\w-]+\.js)\1/g)) add(name);
+  while (queue.length) for (const { name } of moduleImports(read(queue.shift()))) add(name);
   return [...found].sort();
+}
+
+// The modules one module's source imports: `lazy` for those it imports on first use (`import('./x.js')`).
+export function moduleImports(source) {
+  return [...source.matchAll(/(?:\bfrom\s*|\b(import)\s*\(\s*|\bimport\s+)(['"])\.\/([\w-]+\.js)\2/g)].map(([, lazy, , name]) => ({ name, lazy: Boolean(lazy) }));
+}
+
+// What loading `entry` loads at once: it and every module it imports statically, transitively; first-use imports are
+// left out, and listed separately with the module that loads each.
+export function startupModules(entry, directory = assetsDirectory) {
+  const loaded = new Set([entry]), queue = [entry], lazy = [];
+  while (queue.length) {
+    const from = queue.shift();
+    let source = ''; try { source = readFileSync(path.join(directory, from), 'utf8'); } catch {}
+    for (const { name, lazy: later } of moduleImports(source)) {
+      if (later) lazy.push({ from, name });
+      else if (!loaded.has(name)) { loaded.add(name); queue.push(name); }
+    }
+  }
+  return { loaded: [...loaded].sort(), lazy };
 }

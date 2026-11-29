@@ -353,6 +353,28 @@ try {
       await page.locator('#create-dialog .close-dialog').click();
     } finally { release(); await page.unroute('**/api/maps', handler); }
   });
+  // The page's wiring in app.js, which unit tests cannot import (UICODE-9, #214).
+  await check('the page reports its start, Connect your agent and a backdrop click work, and the example asks the server nothing', async () => {
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    assert.deepEqual(await page.evaluate(() => [document.documentElement.dataset.started, document.documentElement.dataset.ready]), ['true', 'true'], 'startup-check.js reads these');
+    await page.evaluate(() => { document.querySelector('#queued-bar').hidden = false; }); // Shown whenever work waits for an agent.
+    await page.locator('#queued-connect').click();
+    await until(() => document.querySelector('#help-dialog').open);
+    await page.mouse.click(4, 4); // The backdrop, outside the dialog.
+    await until(() => !document.querySelector('#help-dialog').open);
+    const asked = [], listener = request => { if (new URL(request.url()).pathname.startsWith('/api/maps/')) asked.push(request.url()); };
+    page.on('request', listener);
+    try {
+      // The hero's link shows only in an empty workspace; this one has maps, so it is pressed from the page.
+      await page.evaluate(() => document.querySelector('#open-example').click());
+      await page.locator('#example-bar').waitFor();
+      await page.locator('#nodes .node').first().waitFor();
+      assert.deepEqual(await page.evaluate(() => ['#show-tools', '#show-history', '#show-brief'].map(selector => document.querySelector(selector).disabled)), [true, true, true],
+        'Map tools, History and the brief read the saved map, and the example has none');
+      await page.waitForTimeout(300);
+      assert.deepEqual(asked, [], 'nothing about the example is asked of the server');
+    } finally { page.off('request', listener); }
+  });
   assert.deepEqual(errors, [], 'browser console and page errors');
   const report = { at: new Date().toISOString(), browser: await browser.version(), executable: option('--browser-executable'), passed, errors, workspace, mode: 'headless; illustrative fixtures; no model invoked' };
   await writeFile(path.join(workspace, 'report.json'), JSON.stringify(report, null, 2));

@@ -36,7 +36,7 @@ Where each feature lives. `tests/feature-index.test.mjs` checks that every path 
 | Implementation handoff (Architecture decision record as a handoff format) | F4 #26, F5 #27 | `handoff` | `scripts/handoff.mjs`, `scripts/record-drafts.mjs` | `assets/handoff.js`, `assets/handoff-dialog.js`, `assets/record-draft-dialog.js`, `assets/record-drafts.js` | `tests/handoff.test.mjs` | `references/bridge.md` |
 | Project context (was Project brief) | G2 #29 | `project-brief`, `update-project-brief`, `approve-project-brief`, `cancel-project-brief`, `clear-project-brief` | `scripts/project-brief.mjs`, `scripts/workspace-files.mjs` | `assets/project-brief.js`, `assets/project-brief-dialog.js` | `tests/project-brief.test.mjs` | `references/bridge.md` |
 | Map validator and CI example | H1 #30 | - | `scripts/validate.mjs`, `scripts/map-validation.mjs` | - | `tests/validate.test.mjs` | `references/format.md` |
-| Link to a node | H2 #31 | - | - | `assets/app.js` | `tests/node-links.test.mjs` | - |
+| Link to a node | H2 #31 | - | - | `assets/routing.js` | `tests/node-links.test.mjs` | - |
 | Detect outside changes | H3 #32 | - | `scripts/store.mjs` | - | `tests/outside-changes.test.mjs` | `references/format.md` |
 | Resolve the Git conflict | H4 #33 | - | `scripts/merge.mjs`, `scripts/merge-flow.mjs`, `scripts/merge-sources.mjs`, `scripts/map-blocks.mjs` | `assets/merge-dialog.js`, `assets/recover-dialog.js` | `tests/merge.test.mjs` | - |
 | Contributor names | H5 #34 | - | `scripts/contributor.mjs` | - | `tests/contributors.test.mjs` | - |

@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import vm from 'node:vm';
 import { minimapPanel } from '../skills/explore/assets/minimap.js';
-import { fitView, toScreen, toWorld, viewRect, centredView, detailLevel } from '../skills/explore/assets/graph.js';
+import { canvasCamera } from '../skills/explore/assets/canvas-camera.js';
+import { fitView, toScreen, toWorld, viewRect, centredView } from '../skills/explore/assets/graph.js';
+import { rulesFor, declared } from './helpers/markup.mjs';
 
 // The minimap (Z10, #68): the whole map in a corner, with the current view outlined. Illustrative fixtures only.
 const size = { width: 180, height: 120 }, viewport = { width: 900, height: 450 }, fit = { margin: { x: 16, y: 16 }, maxScale: 0.25 };
@@ -120,27 +121,23 @@ test('arrow keys pan by a step, Enter centres the selected idea, Escape hides it
   assert.equal(p.state.selected, 'a');
 });
 
-// The app's side: the real transform() from app.js keeps the detail level in its state and moves the minimap.
-test('every pan or zoom sets the detail level from the app state and moves the minimap rectangle', async () => {
-  const app = await readFile(new URL('../skills/explore/assets/app.js', import.meta.url), 'utf8');
-  const from = app.indexOf('function transform()'), to = app.indexOf('\nfunction viewport()', from);
-  assert.ok(from >= 0 && to > from, 'transform is still in app.js');
+// The app's side: canvas-camera.js's transform() keeps the detail level in its state and moves the minimap.
+test('every pan or zoom sets the detail level from the app state and moves the minimap rectangle', () => {
   const writes = [], world = { style: { setProperty() {} }, dataset: new Proxy({}, { set(target, key, value) { writes.push(value); target[key] = value; return true; } }) };
   const state = { x: 0, y: 0, scale: 1 }, calls = [];
-  const context = vm.createContext({ state, detailLevel, requestAnimationFrame: () => 1, captionPasses: () => ({ run() {}, due: () => false }), $:selector => (selector === '#world' ? world : { textContent: '' }), minimap: { view: () => calls.push('view') } });
-  vm.runInContext(app.slice(from, to), context);
-  context.transform(); assert.equal(state.detail, 'standard'); assert.deepEqual(writes, ['standard']); assert.equal(calls.length, 1);
-  state.scale = 1.25; context.transform(); assert.equal(state.detail, 'standard', 'below the way up');
-  state.scale = 1.4; context.transform(); assert.equal(state.detail, 'near');
-  state.scale = 1.2; context.transform(); assert.equal(state.detail, 'near', 'just under the way up stays, from the state rather than the page');
+  const camera = canvasCamera({ $: selector => (selector === '#world' ? world : { textContent: '', children: [] }), state, busy: () => false, minimap: () => ({ view: () => calls.push('view') }), frame: () => 1 });
+  camera.transform(); assert.equal(state.detail, 'standard'); assert.deepEqual(writes, ['standard']); assert.equal(calls.length, 1);
+  state.scale = 1.25; camera.transform(); assert.equal(state.detail, 'standard', 'below the way up');
+  state.scale = 1.4; camera.transform(); assert.equal(state.detail, 'near');
+  state.scale = 1.2; camera.transform(); assert.equal(state.detail, 'near', 'just under the way up stays, from the state rather than the page');
   assert.deepEqual(writes, ['standard', 'near'], 'the page is written only when the level changes'); assert.equal(calls.length, 4);
 });
 
 test('caption visibility does not depend on where rules sit in the stylesheet', async () => {
   const css = await readFile(new URL('../skills/explore/assets/app.css', import.meta.url), 'utf8');
-  assert.doesNotMatch(css, /\.node:not\(\.selected\) \.node-caption/, 'the old hiding rule is gone');
+  assert.deepEqual(rulesFor(css, '.node:not(.selected) .node-caption'), [], 'the old hiding rule is gone');
   // Every idea is captioned (#233): only zooming far out hides captions, the root's excepted, and a clash hides one.
-  assert.doesNotMatch(css, /(^|\n)\.node-caption\{display:none\}/);
-  assert.match(css, /\n#world\[data-detail=far\] \.node:not\(\.root\) \.node-caption\{display:none\}\n/);
-  assert.match(css, /\n\.node\.caption-clash \.node-caption\{visibility:hidden\}\n/);
+  assert.equal(declared(css, '.node-caption', 'display'), undefined, 'no rule hides every caption');
+  assert.equal(declared(css, '#world[data-detail=far] .node:not(.root) .node-caption', 'display'), 'none');
+  assert.equal(declared(css, '.node.caption-clash .node-caption', 'visibility'), 'hidden');
 });

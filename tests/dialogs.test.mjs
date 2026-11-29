@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { writeHtml, forgetHtml, mapToolDialog, dialogRegistry, onFirstUse } from '../skills/explore/assets/dialogs.js';
 import { fakeDom } from './helpers/fake-dom.mjs';
+import { startupModules } from '../skills/explore/scripts/asset-graph.mjs';
 import { glossaryDialog } from '../skills/explore/assets/glossary-dialog.js';
 
 // The scaffolding the Map tools dialogs share (#223).
@@ -36,13 +37,11 @@ test('a map tool dialog opens from its row in place of Map tools, and redraws on
   } finally { delete globalThis.document; }
 });
 
-test('the registry calls every registered part once per map change, and app.js names none of them', async () => {
+test('the registry calls every registered part once per map change, and the dialogs share its helper', async () => {
   const registry = dialogRegistry(), seen = [];
   const part = registry.register({ mapChanged: () => seen.push('a') }); registry.register({ mapChanged: () => seen.push('b') });
   assert.equal(typeof part.mapChanged, 'function', 'register returns the part');
   registry.mapChanged(); assert.deepEqual(seen, ['a', 'b']);
-  const app = await readFile(new URL('../skills/explore/assets/app.js', import.meta.url), 'utf8');
-  assert.deepEqual(app.match(/\w+\.mapChanged\(\)/g), ['dialogs.mapChanged()']);
   for (const file of ['assumptions-dialog', 'sources-dialog', 'glossary-dialog', 'review-dialog', 'record-draft-dialog', 'project-brief-dialog']) {
     const source = await readFile(new URL(`../skills/explore/assets/${file}.js`, import.meta.url), 'utf8');
     assert.doesNotMatch(source, /\$\('#tools-dialog'\)\.close\(\)|\bwritten\b = /, `${file} uses the shared helper`);
@@ -104,11 +103,12 @@ test('a dialog that loads but fails to open says so, is not loaded again, and th
 });
 
 test('the page loads Map tools dialogs on first use, not at startup', async () => {
-  const app = await readFile(new URL('../skills/explore/assets/app.js', import.meta.url), 'utf8');
-  const eager = [...app.matchAll(/from '\.\/([\w-]+-dialog)\.js'/g)].map(match => match[1]).sort();
+  const { loaded, lazy } = startupModules('app.js');
+  const eager = loaded.filter(name => name.endsWith('-dialog.js')).map(name => name.replace(/\.js$/, ''));
   assert.deepEqual(eager, ['agent-dialog', 'brief-dialog', 'import-dialog', 'project-brief-dialog', 'recover-dialog', 'usage-dialog'], 'only what first paint or the rail needs');
-  const lazy = [...app.matchAll(/import\('\.\/([\w-]+)\.js'\)/g)].map(match => match[1]).sort();
-  assert.deepEqual(lazy, ['answers-dialog', 'assumptions-dialog', 'export-dialog', 'glossary-dialog', 'handoff-dialog', 'merge-dialog', 'review-dialog', 'sources-dialog']);
+  const onFirstUse = lazy.filter(({ from }) => from === 'app.js').map(({ name }) => name.replace(/\.js$/, '')).sort();
+  assert.deepEqual(onFirstUse, ['answers-dialog', 'assumptions-dialog', 'export-dialog', 'glossary-dialog', 'handoff-dialog', 'merge-dialog', 'review-dialog', 'sources-dialog']);
+  assert.ok(onFirstUse.every(name => !loaded.includes(`${name}.js`)), 'nothing loaded on first use is also loaded at startup');
 });
 
 test('the glossary dialog is not rewritten when the map changes without changing the glossary', async () => {
