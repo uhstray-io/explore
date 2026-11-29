@@ -25,7 +25,7 @@ import { discussionHtml, discussionRequest, discussionClick, discussionFocus, op
 import { branchRestorePanel } from './branch-restore.js';
 import { exportPanel } from './export-dialog.js';
 import { mapToolsLauncher } from './map-tools.js';
-import { backToTools } from './dialogs.js';
+import { backToTools, dialogRegistry } from './dialogs.js';
 import { createAlerts, pollDelay } from './alerts.js';
 import { createApi, launchCode } from './api.js';
 import { readPreference, writePreference, removePreference } from './preferences.js';
@@ -54,6 +54,7 @@ const state = { map: null, visibleMap: null, maps: [], selected: null, bridge: {
 // browser only, as a convenience.
 function readSeenHelp() { try { return new Set(JSON.parse(readPreference('explore-help-seen', '[]'))); } catch { return new Set(); } }
 function rememberHelp(id) { if (state.helpSeen.has(id)) return; state.helpSeen.add(id); writePreference('explore-help-seen', JSON.stringify([...state.helpSeen].slice(-200))); }
+const dialogs = dialogRegistry(); // The parts that follow the open map: Map tools and its dialogs (#223).
 const glyphs = { idea: '✳', research: '◇', question: '?', decision: '✓', risk: '△', hypothesis: '◐', unknown: '✳' };
 // A canvas node by idea ID. IDs come from map.json, which anyone sharing the repo can edit, so they are quoted.
 const nodeCard = id => $(`[data-node="${cssQuote(id)}"]`);
@@ -157,12 +158,11 @@ function renderEdges() {
 }
 function renderMap(fit = false, preserveView = false) {
   if (!state.map || gesture) return;
-  exporter.mapChanged(); glossary.mapChanged(); tools.mapChanged();
   const historic = state.historyStep !== null;
   sinceVisit.render(state.map, { historic });
   state.timeline = growthTimeline(state.historySource || state.map);
   state.visibleMap = historic ? mapAtGrowthStep(state.historySource, state.historyStep) : state.map;
-  state.selected = visibleSelection(state.visibleMap, state.selected); sources.mapChanged(); assumptions.mapChanged(); jot.render(); review.mapChanged(); handoff.mapChanged(); projectBrief.mapChanged();
+  state.selected = visibleSelection(state.visibleMap, state.selected); dialogs.mapChanged(); jot.render(); // Map tools and its dialogs follow the map.
   const topologyChanged = state.layoutMap !== state.map.id || state.layoutCount !== state.map.nodes.length;
   state.layoutMap = state.map.id; state.layoutCount = state.map.nodes.length;
   $('#welcome').classList.add('hidden'); $('#workspace').classList.remove('hidden');
@@ -738,24 +738,24 @@ const outline = outlinePanel({ $, $$: selector => [...document.querySelectorAll(
   (state.selected ? centerSelected : fitMap)();
   if (refocus) nodeCard(state.selected)?.focus({ preventScroll: true });
 } });
-const glossary = glossaryDialog({ act, map: () => state.map, esc, toast });
+dialogs.register(glossaryDialog({ act, map: () => state.map, esc, toast }));
 const jot = jotField({ $, act, esc, toast, map: () => state.visibleMap, selected: () => state.selected, live: () => state.historyStep === null }); // Jot a direction (#371).
 answersDialog({ map: () => state.map, live: () => state.historyStep === null, act, esc, download }); // Answer in a file (K11).
-const review = reviewDialog({ map: () => state.visibleMap, act, api, esc, toast, live: () => state.historyStep === null, listening: agentListening, select: focusNode, exploreAsDirection }); // Review my answers (#354).
-const tools = mapToolsLauncher({ $, map: () => state.visibleMap }); // Map tools (#351): grouped rows, each opening its own dialog.
+dialogs.register(reviewDialog({ map: () => state.visibleMap, act, api, esc, toast, live: () => state.historyStep === null, listening: agentListening, select: focusNode, exploreAsDirection })); // Review my answers (#354).
+const tools = dialogs.register(mapToolsLauncher({ $, map: () => state.visibleMap })); // Map tools (#351): grouped rows, each opening its own dialog.
 $('#show-tools').addEventListener('click', () => { if (state.map) { tools.render(); $('#tools-dialog').showModal(); } });
 const merge = mergeDialog({ api, esc, toast, onMerged: map => { refresh(); openMap(map.id); } }); // Resolving a Git conflict in a map (H4).
-const projectBrief = projectBriefDialog({ map: () => state.visibleMap, act, api, esc, toast, live: () => state.historyStep === null, listening: agentListening, onStatus: () => renderDetail() }); // Project brief (G2).
-const handoff = handoffDialog({ map: () => state.visibleMap, act, api, esc, toast, live: () => state.historyStep === null, listening: agentListening, download }); // Implementation handoff (F4).
-const sources = sourcesDialog({ esc, map: () => state.visibleMap, note: () => readOnlyNote(state), focusNode }); // The source library (K10).
-const assumptions = assumptionsDialog({ act, map: () => state.visibleMap, note: () => readOnlyNote(state), esc, toast, focusNode }); // The register (K6).
+const projectBrief = dialogs.register(projectBriefDialog({ map: () => state.visibleMap, act, api, esc, toast, live: () => state.historyStep === null, listening: agentListening, onStatus: () => renderDetail() })); // Project brief (G2).
+dialogs.register(handoffDialog({ map: () => state.visibleMap, act, api, esc, toast, live: () => state.historyStep === null, listening: agentListening, download })); // Implementation handoff (F4).
+dialogs.register(sourcesDialog({ esc, map: () => state.visibleMap, note: () => readOnlyNote(state), focusNode })); // The source library (K10).
+dialogs.register(assumptionsDialog({ act, map: () => state.visibleMap, note: () => readOnlyNote(state), esc, toast, focusNode })); // The register (K6).
 const showBrief = briefDialog({ api, map: () => state.map, download }); $('#show-brief').addEventListener('click', () => showBrief());
 importDialog({ api, esc, toast, refresh, openMap });
 // Restore one branch (E2) from a previewed version's inspector.
 const branchRestore = branchRestorePanel({ api, act, esc, mapId: () => state.map?.id, version: () => state.versionPreview?.version, returnLive, reopen: id => previewVersion(id), toast, rerender: () => renderDetail(true),
   afterRestore: () => { state.versions = null; loadVersions(); } });
 // Exports use the live map; the page's layout is reused unless it shows a version or growth history.
-const exporter = exportPanel({ api, map: () => state.map, selected: () => state.selected, positions: () => (state.historySource ? null : state.positions), download });
+dialogs.register(exportPanel({ api, map: () => state.map, selected: () => state.selected, positions: () => (state.historySource ? null : state.positions), download }));
 // The rail (I1): Pin and Archive act on any map through the action queue; the open map uses its own revision.
 const rail = railPanel({ esc, maps: () => state.maps, currentId: () => state.map?.id, unreadableLabel, api, openReference, recover: recoverDialog({ api, esc, openMap: id => openMap(id), refresh: () => refresh(), resolveConflict: target => merge.open({ mapId: target.id, title: target.title }) }),
   // The open map goes through the action queue, except while growth history shows (act() refuses then);

@@ -1,7 +1,7 @@
 import { cssQuote } from './dialog-focus.js';
 
-// What the dialogs opened from Map tools share (#351). Each Map tools row opens its own dialog in place of Map tools,
-// and that dialog's "← Map tools" button goes back to the list with focus on the row that opened it.
+// What the dialogs opened from Map tools share (#351, #223). Each Map tools row opens its own dialog in place of Map
+// tools, and that dialog's "← Map tools" button goes back to the list with focus on the row that opened it.
 const tools = () => document.querySelector('#tools-dialog');
 
 // Opens `dialog` from a Map tools row, or from the command palette while Map tools is closed.
@@ -18,4 +18,33 @@ export function backToTools(event) {
   dialog?.close(); if (!list.open) list.showModal();
   list.querySelector(`[data-opens="${cssQuote(dialog?.id ?? '')}"]`)?.focus();
   return true;
+}
+
+// The HTML last written to each element. A redraw compares with this, never with innerHTML read back, which the
+// browser normalizes (a bare `hidden` reads back as `hidden=""`), so an unchanged redraw would always rewrite.
+const written = new WeakMap();
+// Writes `html` into `element` unless it is what was last written there; says whether it wrote.
+export function writeHtml(element, html) {
+  if (written.get(element) === html) return false;
+  element.innerHTML = html; written.set(element, html);
+  return true;
+}
+// The next writeHtml into `element` writes, whatever it holds: for a dialog drawn afresh each time it opens.
+export const forgetHtml = element => { written.delete(element); };
+
+// A dialog opened from Map tools. Opening it (its `opener` button's click, or `open()`) runs `onOpen()` to reset its own
+// state, draws it with `render()` (false: nothing to show, so it stays shut), opens it in place of Map tools, then runs
+// `onShown()` (focus). `mapChanged()` redraws it only while it is open and not `busy()` (an edit in progress).
+export function mapToolDialog({ id, opener = null, render, busy = () => false, onOpen = () => {}, onShown = () => {} }) {
+  const dialog = document.querySelector(`#${id}`);
+  const open = () => { onOpen(); if (render() === false) return; openFromTools(dialog); onShown(); };
+  if (opener) document.querySelector(opener).addEventListener('click', open);
+  return { dialog, open, mapChanged() { if (dialog.open && !busy()) render(); } };
+}
+
+// The parts of the page that follow the open map: `register(part)` adds one with a `mapChanged()`, and the app calls
+// `mapChanged()` once per render instead of naming each.
+export function dialogRegistry() {
+  const parts = [];
+  return { register(part) { parts.push(part); return part; }, mapChanged() { for (const part of parts) part.mapChanged(); } };
 }

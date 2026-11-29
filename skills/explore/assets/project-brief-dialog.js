@@ -3,21 +3,18 @@
 // the files' last known state for the questions a fact prompted.
 import { briefFiles, projectBriefHtml, projectBriefOf, PROJECT_BRIEF } from './project-brief.js';
 import { controlKey, cssQuote } from './dialog-focus.js';
-import { openFromTools } from './dialogs.js';
+import { mapToolDialog, writeHtml, forgetHtml } from './dialogs.js';
 
 // `onStatus()` runs when the files' state changes, so the questions they prompted can say so.
 export function projectBriefDialog({ map, act, api, esc, toast, live, listening, onStatus = () => {} }) {
-  const $ = selector => document.querySelector(selector), dialog = $('#project-brief-dialog'), body = $('#project-brief-body');
+  const $ = selector => document.querySelector(selector), body = $('#project-brief-body');
   // What is typed is kept here, so a redraw (a result arriving, Check files) never wipes it.
   const state = { editing: null, editText: null, adding: null, errors: [], paths: null, status: null, checked: null };
-  let written = null;
   const render = () => {
-    const shown = map(); if (!shown) return;
-    const page = projectBriefHtml({ map: shown, esc, listening: listening(), live: live(), status: state.status, editing: state.editing, editText: state.editText, adding: state.adding, errors: state.errors, paths: state.paths });
-    if (page === written) return;
+    const shown = map(); if (!shown) return false;
     const active = document.activeElement, kept = active && body.contains?.(active) ? controlKey(active) : null;
-    body.innerHTML = written = page;
-    if (kept) body.querySelector(kept)?.focus();
+    if (writeHtml(body, projectBriefHtml({ map: shown, esc, listening: listening(), live: live(), status: state.status, editing: state.editing, editText: state.editText, adding: state.adding, errors: state.errors, paths: state.paths })) && kept) body.querySelector(kept)?.focus();
+    return true;
   };
   const focus = (...selectors) => (selectors.map(selector => body.querySelector(selector)).find(Boolean) ?? $('#project-brief-title'))?.focus();
   // How the files stand that the brief and its questions rest on: asked when the map opens, when the dialog opens,
@@ -39,7 +36,10 @@ export function projectBriefDialog({ map, act, api, esc, toast, live, listening,
     return act(null, 'update-project-brief', { keep, statements: change.statements ?? base.statements.map(({ id, text }) => ({ id, text })) }).then(ok => { if (ok) done?.(); render(); return ok; });
   };
   const statementsOf = () => brief().draft.statements.map(({ id, text }) => ({ id, text }));
-  $('#project-brief-open').addEventListener('click', () => { Object.assign(state, { editing: null, editText: null, adding: null, errors: [], paths: null }); written = null; render(); openFromTools(dialog); focus('#project-brief-draft', '#project-brief-approved', '#project-brief-paths'); check({ force: true }); });
+  // A poll never redraws away a statement or paths being typed.
+  const tool = mapToolDialog({ id: 'project-brief-dialog', opener: '#project-brief-open', render, busy: () => body.contains?.(document.activeElement?.closest?.('textarea') ?? null),
+    onOpen: () => { Object.assign(state, { editing: null, editText: null, adding: null, errors: [], paths: null }); forgetHtml(body); },
+    onShown: () => { focus('#project-brief-draft', '#project-brief-approved', '#project-brief-paths'); check({ force: true }); } });
   body.addEventListener('input', event => {
     const { id, value } = event.target;
     if (id === 'project-brief-paths') state.paths = value; else if (id === 'brief-statement') state.adding = value; else if (String(id).startsWith('brief-edit-')) state.editText = value;
@@ -81,8 +81,8 @@ export function projectBriefDialog({ map, act, api, esc, toast, live, listening,
     if ('briefClear' in data) { if (await act(null, 'clear-project-brief', {})) toast('Brief cleared.'); render(); check({ force: true }); focus('#project-brief-paths'); }
   });
   return {
-    // A poll never redraws away a statement or paths being typed.
-    mapChanged() { check(); if (dialog.open && !body.contains?.(document.activeElement?.closest?.('textarea') ?? null)) render(); },
+    open: tool.open,
+    mapChanged() { check(); tool.mapChanged(); },
     status: () => state.status,
   };
 }
