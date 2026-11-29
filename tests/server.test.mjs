@@ -50,6 +50,29 @@ test('one server owns a workspace at a time', async () => {
   finally { await app.close(); }
 });
 
+// UX-6 (#235): the contract an open tab relies on to reconnect. A server restarted on the same port refuses
+// the old token, and its session stays readable without one, naming the same workspace and version.
+test('a server restarted on the same port refuses the old token and serves a new one from the session', async () => {
+  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const workspace = await mkdtemp(path.join(root, 'restart-session-'));
+  let app = await startServer({ workspace, port: 0 });
+  try {
+    const before = await (await fetch(app.address + '/api/session')).json();
+    const port = Number(new URL(app.address).port), maps = token => fetch(app.address + '/api/maps', { headers: { Authorization: `Bearer ${token}` } });
+    assert.equal((await maps(before.token)).status, 200);
+    await app.close(); app = await startServer({ workspace, port });
+    assert.equal(new URL(app.address).port, String(port));
+    const refused = await maps(before.token);
+    assert.equal(refused.status, 401); assert.equal((await refused.json()).error, 'Open the workspace again to reconnect.');
+    const response = await fetch(app.address + '/api/session');
+    assert.equal(response.status, 200, 'the session is readable without a token');
+    const after = await response.json();
+    assert.notEqual(after.token, before.token);
+    assert.equal(after.workspacePath, before.workspacePath); assert.equal(after.version, before.version);
+    assert.equal((await maps(after.token)).status, 200);
+  } finally { await app.close(); }
+});
+
 test('brief is authenticated, read-only, scoped, and does not expose worker claims', async () => {
   const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'brief-http-'));
@@ -88,11 +111,11 @@ test('shared settings are authenticated, validated, revision-checked and saved b
       headers: { ...(authorized ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
     assert.equal((await call(undefined, false)).status, 401);
     assert.equal((await call({ expectedRevision: 0, 'test-minutes': 10 }, false)).status, 401);
-    assert.deepEqual(await (await call()).json(), { version: 1, revision: 0, listenMinutes: 2, researchModelHint: '', 'test-minutes': 2 });
+    assert.deepEqual(await (await call()).json(), { version: 1, revision: 0, listenMinutes: 2, 'test-minutes': 2 });
     assert.equal((await call({ expectedRevision: 0, 'test-minutes': 7 })).status, 400);
     assert.equal((await call({ expectedRevision: 0, colour: 'blue' })).status, 400);
     const saved = await (await call({ expectedRevision: 0, 'test-minutes': 10 })).json();
-    assert.deepEqual(saved, { version: 1, revision: 1, listenMinutes: 2, researchModelHint: '', 'test-minutes': 10 });
+    assert.deepEqual(saved, { version: 1, revision: 1, listenMinutes: 2, 'test-minutes': 10 });
     assert.equal((await call({ expectedRevision: 0, 'test-minutes': 2 })).status, 409);
     assert.equal(JSON.parse(await readFile(path.join(workspace, 'ideas', 'settings.json'), 'utf8'))['test-minutes'], 10);
     assert.deepEqual((await readdir(path.join(workspace, '.explore'))).filter(name => /settings|preferences/.test(name)), []);

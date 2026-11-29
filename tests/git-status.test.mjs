@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
-import { mapGitStatus, parseStatus, gitEnvironment, git as runGit } from '../skills/explore/scripts/git.mjs';
+import { mapGitStatus, parseStatus, gitEnvironment, hasContent, git as runGit } from '../skills/explore/scripts/git.mjs';
 import { gitStatusLabel, gitStatusDetail, gitCheckDelay } from '../skills/explore/assets/workspace-view.js';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 
@@ -125,6 +125,44 @@ test('inherited inline config does not reach Git', async t => {
   t.after(() => { for (const [name, value] of Object.entries(saved)) if (value === undefined) delete process.env[name]; else process.env[name] = value; });
   assert.equal((await exec('git', ['config', '--get', 'explore.probe'], { cwd: folder })).stdout.trim(), 'leaked', 'Git itself reads the pair');
   assert.deepEqual(await runGit(['config', '--get', 'explore.probe'], { cwd: folder }), { outcome: 'exit', code: 1, stderr: '' });
+});
+
+// Inherited variables that name other config files or programs for Git to run never reach it, and every
+// command runs with the pager and hooks off (#148).
+test('variables naming other config files or programs for Git to run are dropped', () => {
+  const named = ['GIT_CONFIG_GLOBAL', 'GIT_CONFIG_SYSTEM', 'GIT_CONFIG_PARAMETERS', 'GIT_EXEC_PATH', 'GIT_EXTERNAL_DIFF', 'GIT_PAGER', 'GIT_ASKPASS', 'GIT_SSH', 'GIT_SSH_COMMAND', 'GIT_TEMPLATE_DIR'];
+  const env = gitEnvironment({ ...Object.fromEntries(named.map(name => [name, 'x'])), git_pager: 'y', GIT_TRACE: '1' });
+  for (const name of [...named, 'git_pager']) assert.equal(name in env, false, `${name} is dropped`);
+  assert.equal(env.GIT_TRACE, '1');
+});
+
+test('an inherited global or system config file does not reach Git, and the pager and hooks are off', async t => {
+  let folder;
+  try { ({ folder } = await repo()); } catch { t.skip('Git is not available.'); return; }
+  const config = path.join(folder, '..', 'probe.gitconfig');
+  await writeFile(config, '[explore]\n\tprobe = leaked\n');
+  const inherited = { GIT_CONFIG_GLOBAL: config, GIT_CONFIG_SYSTEM: config };
+  const saved = Object.fromEntries(Object.keys(inherited).map(name => [name, process.env[name]]));
+  Object.assign(process.env, inherited);
+  t.after(() => { for (const [name, value] of Object.entries(saved)) if (value === undefined) delete process.env[name]; else process.env[name] = value; });
+  assert.equal((await exec('git', ['config', '--get', 'explore.probe'], { cwd: folder })).stdout.trim(), 'leaked', 'Git itself reads the file');
+  assert.deepEqual(await runGit(['config', '--get', 'explore.probe'], { cwd: folder }), { outcome: 'exit', code: 1, stderr: '' });
+  assert.equal((await runGit(['config', '--get', 'core.pager'], { cwd: folder })).stdout, 'cat\n');
+  assert.equal((await runGit(['config', '--get', 'core.hooksPath'], { cwd: folder })).stdout, '/dev/null\n');
+});
+
+test('checking whether Git has a map never runs a filter driver the attributes name', async t => {
+  let dir, folder;
+  try { ({ dir, folder } = await repo()); } catch { t.skip('Git is not available.'); return; }
+  await writeFile(path.join(dir, '.gitattributes'), 'map.json filter=probe\n');
+  await commitAll(dir);
+  // A driver the user's own config defines, named by an attribute that came with a clone.
+  await git(dir, 'config', 'filter.probe.clean', 'echo ran > filter-ran; cat');
+  const committed = await readFile(path.join(folder, 'map.json'));
+  assert.equal(await hasContent(folder, committed), true);
+  assert.equal(await hasContent(folder, Buffer.from(committed.toString().replace(/\n/g, '\r\n'))), true, 'a CRLF copy of committed work is in Git');
+  assert.equal(await hasContent(folder, Buffer.from('{"v":9}\n')), false);
+  await assert.rejects(readFile(path.join(dir, 'filter-ran')), { code: 'ENOENT' });
 });
 
 test('checking changes nothing in the repository', async () => {
