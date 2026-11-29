@@ -41,7 +41,7 @@ export function detailPanel({ $, state, act, toast, listening, briefStatus, bran
     detail.dataset.nodeId = state.selected || '';
     const n = state.visibleMap.nodes.find(node => node.id === state.selected);
     if (!n) { detail.innerHTML = emptyDetailHtml(historic); return; }
-    $('#detail').innerHTML = detailHtml(n, {
+    detail.innerHTML = detailHtml(n, {
       map: state.map, visibleMap: state.visibleMap, historyStep: state.historyStep, example: state.example, versionPreview: state.versionPreview,
       shown: state.view, drafts: state.drafts, editors: state.editors, pendingAnswers: state.pendingAnswers, restartPreview: state.restartPreview,
       reviewing: state.reviewing, whatIf: state.whatIf, doneWhenEditing: state.doneWhenEditing, showAllQuestions: state.showAllQuestions,

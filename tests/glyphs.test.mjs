@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { glyphs, badges } from '../skills/explore/assets/glyphs.js';
-import { nodeHtml } from '../skills/explore/assets/canvas-view.js';
+import { nodeParts } from '../skills/explore/assets/canvas-view.js';
 
 test('no kind of idea is drawn with the accepted or flagged mark (UX-27)', () => {
   const kinds = new Set(Object.values(glyphs));
@@ -13,6 +13,6 @@ test('no kind of idea is drawn with the accepted or flagged mark (UX-27)', () =>
 
 test('the canvas badges are the ones listed beside the kind symbols', () => {
   const view = { rootId: 'r', hiddenBelow: new Map(), domains: {}, selected: null, tabStop: null };
-  const badge = node => nodeHtml({ id: 'n', parentId: 'r', title: 'An idea', status: 'explored', questions: [], ...node }, view).match(/<span class="node-badge" aria-hidden="true">([^<]*)<\/span>/)?.[1];
+  const badge = node => nodeParts({ id: 'n', parentId: 'r', title: 'An idea', status: 'explored', questions: [], ...node }, view).inner.match(/<span class="node-badge" aria-hidden="true">([^<]*)<\/span>/)?.[1];
   assert.deepEqual([badge({ stale: true }), badge({ status: 'awaiting-answer' }), badge({ reviewState: 'accepted' }), badge({})], [badges.stale, badges.answer, badges.accepted, '']);
 });

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { connectionsOf, redrawConnections, hideClashingCaptions, captionPasses, canvasKeyTarget, canvasTabStop } from '../skills/explore/assets/canvas.js';
 import { canvasCamera } from '../skills/explore/assets/canvas-camera.js';
-import { nodesHtml, edgesHtml, canvasPatch, canvasRenderer } from '../skills/explore/assets/canvas-view.js';
+import { canvasRenderer } from '../skills/explore/assets/canvas-view.js';
 import { selection } from '../skills/explore/assets/selection.js';
 import { elementById, innerHtmlById, declared } from './helpers/markup.mjs';
 
@@ -65,15 +65,15 @@ const canvasMap = { rootId: 'r', nodes: [{ id: 'r', title: 'Root', status: 'expl
 edges: [{ from: 'r', to: 'a', type: 'contains' }, { from: 'r', to: 'b', type: 'contains' }, { from: 'a', to: 'b', type: 'depends_on' }] };
 const canvasView = (extra = {}) => ({ map: canvasMap, rootId: 'r', shown: new Set(['r', 'a', 'b']), hiddenBelow: new Map(), domains: {},
   positions: { r: { x: 0, y: 0 }, a: { x: 100, y: 0 }, b: { x: 0, y: 100 } }, selected: 'a', tabStop: 'a', ...extra });
-const buttons = html => [...html.matchAll(/<button ([^>]*)>/g)].map(([, attributes]) => Object.fromEntries([...attributes.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, name, value]) => [name, value])));
+// The canvas drawn once into fake elements; its ideas' buttons and its connections' paths, in order.
+const drawn = view => { const c = fakeCanvas(); c.renderer.render(view); return c; };
 
 // #263: the tooltip repeats the title, so it shows only when the caption is cut, hidden by a clash or zoomed away.
 test('a node whose whole caption shows has no tooltip', async () => {
   const css = await readFile(new URL('../skills/explore/assets/app.css', import.meta.url), 'utf8');
   assert.equal(declared(css, '#world:not([data-detail=far]) .node:not(.caption-cut):not(.caption-clash) .node-tooltip', 'display'), 'none');
   assert.equal(declared(css, '#world[data-detail=far] .node.root:not(.caption-cut) .node-tooltip', 'display'), 'none');
-  const classes = buttons(nodesHtml(canvasView())).map(button => button.class.split(/\s+/));
-  assert.deepEqual(classes.map(list => list.includes('caption-cut')), [false, false, true], 'a cut caption marks its node');
+  assert.deepEqual(drawn(canvasView()).nodes.children.map(card => card.classes.has('caption-cut')), [false, false, true], 'a cut caption marks its node');
 });
 
 
@@ -96,22 +96,22 @@ test('one idea is the Tab stop: the shown selection, else the root, else the fir
   assert.equal(canvasTabStop(map, new Set(['r', 'a']), 'b'), 'r', 'history shows a step without the selection');
   assert.equal(canvasTabStop(map, new Set(['a', 'b']), 'x'), 'a', 'a focused branch without the root');
   assert.equal(canvasTabStop(map, new Set(), null), null);
-  assert.deepEqual(buttons(nodesHtml(canvasView({ tabStop: 'b' }))).map(button => button.tabindex), ['-1', '-1', '0'], 'the markup gives the Tab stop alone tabindex 0');
-  // A new selection moves the Tab stop in place, as the markup would draw it.
-  const cards = canvasMap.nodes.map(node => ({ dataset: { node: node.id }, tabIndex: 0, attributes: {}, classList: { toggle() {} },
-    setAttribute(name, value) { this.attributes[name] = value; }, removeAttribute(name) { delete this.attributes[name]; } }));
+  assert.deepEqual(drawn(canvasView({ tabStop: 'b' })).nodes.children.map(card => card.tabIndex), [-1, -1, 0], 'a redraw gives the Tab stop alone tabIndex 0');
+  // A new selection moves the Tab stop in place, as a redraw would.
+  const c = drawn(canvasView()), cards = c.nodes.children;
   const state = { visibleMap: canvasMap, view: { shown: new Set(['r', 'a', 'b']) }, selected: 'a' };
-  selection({ $: () => ({}), state, document: { querySelectorAll: () => cards }, showAddress() {}, afterSelect() {} }).select('b');
-  assert.deepEqual(cards.map(card => card.tabIndex), [-1, -1, 0], 'the template and a new selection agree');
-  assert.deepEqual(cards.map(card => card.attributes['aria-current'] ?? null), [null, null, 'true']);
+  selection({ $: () => ({}), state, markCanvas: c.renderer.select, showAddress() {}, afterSelect() {} }).select('b');
+  assert.deepEqual(cards.map(card => card.tabIndex), [-1, -1, 0], 'a redraw and a new selection agree');
+  assert.deepEqual(cards.map(card => card.getAttribute('aria-current')), [null, null, 'true']);
+  assert.deepEqual(cards.map(card => card.classes.has('selected')), [false, false, true]);
 });
 
 // #262: an idea is a button marked current when chosen, not a toggle; the canvas is a named group with a description.
 test('the selected idea is aria-current, never pressed, and the canvas is a described group', async () => {
   const html = await readFile(new URL('../skills/explore/assets/index.html', import.meta.url), 'utf8');
-  const drawn = buttons(nodesHtml(canvasView()));
-  assert.deepEqual(drawn.map(button => button['aria-current'] ?? null), [null, 'true', null]);
-  assert.ok(drawn.every(button => !('aria-pressed' in button)), 'no idea is a toggle');
+  const cards = drawn(canvasView()).nodes.children;
+  assert.deepEqual(cards.map(card => card.getAttribute('aria-current')), [null, 'true', null]);
+  assert.ok(cards.every(card => !card.hasAttribute('aria-pressed')), 'no idea is a toggle');
   const canvas = elementById(html, 'canvas').attributes;
   assert.equal(canvas.get('role'), 'group'); assert.equal(canvas.get('aria-roledescription'), 'map'); assert.equal(canvas.get('aria-label'), 'Map canvas');
   assert.deepEqual(canvas.get('aria-describedby').split(/\s+/).sort(), ['canvas-instruction', 'canvas-keys']);
@@ -121,12 +121,6 @@ test('the selected idea is aria-current, never pressed, and the canvas is a desc
 });
 
 // UICODE-11 (#219): the canvas keeps its buttons and paths from one redraw to the next.
-test('a redraw adds the ideas that appeared, updates the ones still shown and removes the rest', () => {
-  assert.deepEqual(canvasPatch(['r', 'a', 'gone'], canvasView()), { add: ['b'], update: ['r', 'a'], remove: ['gone'] });
-  assert.deepEqual(canvasPatch([], canvasView({ shown: new Set(['r']) })), { add: ['r'], update: [], remove: [] });
-  assert.deepEqual(canvasPatch(new Set(['r', 'a', 'b']), canvasView()), { add: [], update: ['r', 'a', 'b'], remove: [] });
-});
-
 // A container and elements with just what the renderer uses, counting what it creates, removes and rewrites.
 function fakeCanvas() {
   const counts = { created: 0, removed: 0, inner: 0, moved: 0 };
@@ -188,8 +182,22 @@ test('a changed idea is updated in place; classes others add in place stay; a hi
   assert.deepEqual(c.nodes.children.map(card => card.dataset.node), ['r', 'a', 'b'], 'a shown again idea takes its place in map order');
 });
 
+// The renderer is the one owner of the chosen idea's mark: a selection between redraws, then a redraw with another
+// selection (opening the same map again, say), leaves one idea marked.
+test('a selection between redraws and a later redraw leave only one idea selected', () => {
+  const c = drawn(canvasView({ selected: 'a', tabStop: 'a' })), [root, a, b] = c.nodes.children;
+  c.renderer.select('b', 'b');
+  assert.deepEqual([root, a, b].map(card => card.classes.has('selected')), [false, false, true]);
+  c.renderer.render(canvasView({ selected: 'r', tabStop: 'r' }));
+  assert.deepEqual([root, a, b].map(card => card.classes.has('selected')), [true, false, false], 'only the root is selected');
+  assert.deepEqual([root, a, b].map(card => card.getAttribute('aria-current')), ['true', null, null]);
+  assert.deepEqual([root, a, b].map(card => card.tabIndex), [0, -1, -1]);
+});
+
+// A drag finds an idea's connections by the ends the renderer writes on each path (connectionsOf in canvas.js).
 test('every connection on the canvas names its ends', () => {
-  const paths = [...edgesHtml(canvasView()).matchAll(/<path ([^>]*)>/g)].map(([, attributes]) => [attributes.match(/data-from="([^"]*)"/)?.[1], attributes.match(/data-to="([^"]*)"/)?.[1]]);
-  assert.deepEqual(paths, [['r', 'a'], ['r', 'b'], ['a', 'b']]);
-  assert.equal(edgesHtml(canvasView({ shown: new Set(['r', 'a']) })).match(/<path /g).length, 1, 'only connections between shown ideas');
+  const c = drawn(canvasView());
+  assert.deepEqual(c.edges.children.map(path => [path.dataset.from, path.dataset.to]), [['r', 'a'], ['r', 'b'], ['a', 'b']]);
+  assert.deepEqual(connectionsOf(c.edges.children, 'a').map(path => path.dataset.to), ['a', 'b'], 'a drag of a moves both its connections');
+  assert.equal(drawn(canvasView({ shown: new Set(['r', 'a']) })).edges.children.length, 1, 'only connections between shown ideas');
 });

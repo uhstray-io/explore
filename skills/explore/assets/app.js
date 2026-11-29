@@ -138,7 +138,7 @@ function layout() {
     if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) state.positions[node.id] = { ...saved };
   }
 }
-// What the canvas draws: canvas-view.js turns it into markup.
+// What the canvas draws: canvas-view.js's renderer draws it.
 const canvasView = () => ({ map: state.visibleMap, rootId: state.map.rootId, shown: state.view.shown, hiddenBelow: state.view.hiddenBelow, positions: state.positions, domains: state.domains,
   selected: state.selected, tabStop: canvasTabStop(state.visibleMap, state.view.shown, state.selected) });
 // The canvas keeps its ideas' buttons and connections between redraws (#219); while the outline shows, it waits.
@@ -198,7 +198,7 @@ function renderMap(fit = false, preserveView = false) {
 }
 const camera = canvasCamera({ $, state, busy: () => pointer.busy(), minimap: () => minimap });
 const choose = selection({ $, state, reveal: id => folds.reveal(id), outline: () => outline, closeOverview: () => overview.close(), hideFinder: () => finder.hide(),
-  centerSelected: camera.centerSelected, nodeCard, showAddress: () => routing.showAddress(), openEditor: name => detail.openEditor(name), toast,
+  centerSelected: camera.centerSelected, nodeCard, markCanvas: canvas.select, showAddress: () => routing.showAddress(), openEditor: name => detail.openEditor(name), toast,
   afterSelect: () => { detail.render(); outline.showSelection(); jot.render(); camera.placeCaptions(); } });
 const { focusNode, exploreAsDirection } = choose, selectNode = choose.select;
 // Pan, zoom, drag and Alt + arrows on the canvas; see canvas-pointer.js.

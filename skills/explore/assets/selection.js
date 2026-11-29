@@ -5,17 +5,13 @@ import { visibleSelection } from './workspace-view.js';
 // `focusNode(id)` also reveals it, folded or not, and brings it into view. `state` is the app's. The rest are the
 // page's: `reveal(id)` unfolds the branch that hides an idea (folds.js) and chooses it once shown; `outline()` is the
 // outline panel; `afterSelect()` redraws what follows the selection; `closeOverview()`, `hideFinder()`,
-// `centerSelected()`, `nodeCard(id)`, `showAddress()`, `openEditor(name)` and `toast`. `document` is the page's.
-export function selection({ $, state, reveal, outline, afterSelect, closeOverview, hideFinder, centerSelected, nodeCard, showAddress, openEditor, toast, document = globalThis.document }) {
+// `centerSelected()`, `nodeCard(id)`, `showAddress()`, `openEditor(name)` and `toast`. `markCanvas(selected, tabStop)`
+// is the canvas renderer's `select`, the one owner of the chosen idea's mark (canvas-view.js).
+export function selection({ $, state, reveal, outline, afterSelect, closeOverview, hideFinder, centerSelected, nodeCard, showAddress, openEditor, toast, markCanvas }) {
   function select(nodeId) {
     state.selected = visibleSelection(state.visibleMap, nodeId);
     showAddress();
-    const tabStop = state.view && canvasTabStop(state.visibleMap, state.view.shown, state.selected);
-    for (const card of document.querySelectorAll('.node')) {
-      const chosen = card.dataset.node === state.selected; card.classList.toggle('selected', chosen);
-      if (chosen) card.setAttribute('aria-current', 'true'); else card.removeAttribute('aria-current');
-      card.tabIndex = card.dataset.node === tabStop ? 0 : -1;
-    }
+    markCanvas(state.selected, state.view && canvasTabStop(state.visibleMap, state.view.shown, state.selected));
     $('#focus-selected').disabled = !state.selected; afterSelect();
   }
   function focusNode(nodeId) {

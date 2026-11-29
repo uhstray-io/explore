@@ -793,7 +793,7 @@ test('Explore this as a direction opens Add a direction on that idea once it is 
   const run = ({ shown, drafts = {} }) => {
     const calls = [], state = { positions: { a: {}, b: {} }, visibleMap: { nodes: [{ id: 'a' }, { id: 'b' }] }, view: { shown: new Set(shown) }, selected: 'a', drafts, prefilled: {} };
     const chosen = selection({ $: () => ({ focus() {} }), state, nodeCard: () => ({ focus() {} }), closeOverview() {}, hideFinder() {}, centerSelected() {}, outline: () => ({ active: () => false }),
-      toast: message => calls.push(['toast', message]), showAddress() {}, document: { querySelectorAll: () => [] },
+      toast: message => calls.push(['toast', message]), showAddress() {}, markCanvas() {},
       afterSelect: () => calls.push(['select', state.selected]),
       // A folded idea is revealed after a save's round trip, and only then chosen.
       reveal: async id => { await new Promise(resolve => setImmediate(resolve)); state.view.shown.add(id); calls.push(['reveal', id]); chosen.focusNode(id); },

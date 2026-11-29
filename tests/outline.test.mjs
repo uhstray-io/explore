@@ -183,7 +183,7 @@ function appFunctions({ outlineMode }) {
   const calls = [], state = { visibleMap: { nodes: [{ id: 'node-1' }, { id: 'node-2' }] }, positions: { 'node-1': {}, 'node-2': {} }, selected: 'node-1', view: { shown: new Set(['node-1', 'node-2']) } };
   const element = { hidden: false, disabled: false, focus: () => calls.push('canvas focus') };
   const outline = { active: () => outlineMode, focusRow: id => calls.push(['row', id]), showSelection: () => calls.push('outline selection') };
-  const chosen = selection({ $: () => element, state, document: { querySelectorAll: () => [] }, nodeCard: () => element, showAddress() {}, reveal() {}, toast() {}, openEditor() {},
+  const chosen = selection({ $: () => element, state, markCanvas() {}, nodeCard: () => element, showAddress() {}, reveal() {}, toast() {}, openEditor() {},
     centerSelected: () => calls.push('centre'), closeOverview() {}, hideFinder() {}, outline: () => outline, afterSelect: () => outline.showSelection() });
   return { chosen, calls, state };
 }
