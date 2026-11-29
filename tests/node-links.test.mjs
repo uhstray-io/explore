@@ -55,7 +55,7 @@ function browser(address = '') {
   const history = { pushState(_, __, url) { entries.splice(index + 1, Infinity, write(url)); index++; }, replaceState(_, __, url) { entries[index] = write(url); } };
   const state = { maps: Object.values(maps).map(({ id }) => ({ id })), map: null, selected: null, historyStep: null, outsideSeen: {} };
   const context = vm.createContext({ state, location, history, toast: message => toasts.push(message), nodeAddress, parseAddress, missingMapMessage, missingIdeaMessage,
-    showWelcome: () => { state.map = null; state.selected = null; }, returnLive: () => { state.historyStep = null; },
+    showWelcome: () => { state.map = null; state.selected = null; }, historyView: { close: () => { state.historyStep = null; }, reset: () => { state.historyStep = null; }, isOpen: () => false },
     // The real openMap runs; only its page and server edges are stubbed.
     api: async route => structuredClone(maps[route.split('/').pop()]), openVersion: 0, writePreference() {}, $: () => ({}), navigation() {}, renderMap() {}, renderRail() {}, checkGitStatus() {}, sinceVisit: { open() {}, render() {} },
     focusNode: id => { state.selected = id; context.showAddress(); } });
@@ -99,7 +99,7 @@ test('editing the address moves the selection; missing maps and ideas are said p
   assert.equal(b.state.map.id, 'map-aaaaaaaa', 'anything else in the address is ignored');
 });
 
-test('following the address during growth history returns to live first', async () => {
+test('following the address while History is open returns to live first', async () => {
   const b = browser('map-aaaaaaaa/node-aaaaaaa1');
   await b.context.followAddress();
   b.state.historyStep = 2;

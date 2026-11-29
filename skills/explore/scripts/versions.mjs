@@ -60,7 +60,15 @@ function readHeader(id, mapId, bytes, size) {
   return { header: problem ? { ...header, problem } : header, record };
 }
 const describe = (id, record, bytes) => ({ id, mapId: record.mapId, revision: record.revision, at: record.at, labels: record.labels,
-  ...(record.author ? { author: record.author } : {}), ...(record.name ? { name: record.name } : {}), ...(record.checkpoint ? { checkpoint: true } : {}), ...(record.kept ? { kept: true } : {}), contentHash: record.contentHash, bytes });
+  ...(record.author ? { author: record.author } : {}), ...(record.name ? { name: record.name } : {}), ...(record.checkpoint ? { checkpoint: true } : {}), ...(record.kept ? { kept: true } : {}), ...ideasOf(record), contentHash: record.contentHash, bytes });
+// The ideas a version's change was about (#256), named from the version's own snapshot: `ideaCount`, and `ideaTitle` when
+// it was one idea. A version from before nodeIds were recorded, or with a malformed list, names none.
+function ideasOf(record) {
+  const ids = Array.isArray(record.nodeIds) ? [...new Set(record.nodeIds.filter(id => typeof id === 'string'))] : [];
+  if (!ids.length) return {};
+  const title = ids.length === 1 ? (Array.isArray(record.map?.nodes) ? record.map.nodes : []).find(node => node?.id === ids[0])?.title : null;
+  return { ideaCount: ids.length, ...(typeof title === 'string' && title.trim() ? { ideaTitle: title } : {}) };
+}
 
 // The versions history may let go of, newest first: unnamed, unimported, beyond the newest `keepNewest` such
 // versions, and not one that anyone's Undo depends on (what it walks and what it restores), so letting go of
@@ -139,7 +147,7 @@ export class Versions {
   // A checkpoint (`name` with `checkpoint: true`) is a version Explore names itself before a branch restart:
   // kept like every named version, and not counted among the names people choose. When the newest
   // version already holds this content and has no name, that version is named instead of copied.
-  async record(map, { labels, author, at = new Date().toISOString(), kept = false, name, checkpoint = false } = {}) {
+  async record(map, { labels, author, at = new Date().toISOString(), kept = false, name, checkpoint = false, nodeIds = [] } = {}) {
     const content = contentHash(map), versions = await this.scan(map.id), newest = versions[0];
     if (newest?.contentHash === content && !(name && newest.name)) {
       if (name) { const file = this.file(map.id, newest.id); await this.write(map.id, newest.id, { ...JSON.parse(await readFile(file, 'utf8')), name, ...(checkpoint ? { checkpoint: true } : {}) }); }
@@ -147,7 +155,7 @@ export class Versions {
     }
     const id = `${at.replace(/[-:.]/g, '')}-${randomBytes(3).toString('hex')}`;
     await this.write(map.id, id, { format: 'explore-version', version: 1, mapId: map.id, revision: map.revision, at,
-      ...(author ? { author } : {}), ...(kept ? { kept: true } : {}), ...(name ? { name } : {}), ...(checkpoint ? { checkpoint: true } : {}), labels, contentHash: content, map: snapshotOf(map) });
+      ...(author ? { author } : {}), ...(kept ? { kept: true } : {}), ...(name ? { name } : {}), ...(checkpoint ? { checkpoint: true } : {}), labels, ...(nodeIds.length ? { nodeIds } : {}), contentHash: content, map: snapshotOf(map) });
     await this.prune(map.id);
     return id;
   }

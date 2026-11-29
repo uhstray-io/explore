@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mapOverview, visibleSelection, historyStepLabel, bridgeLabel } from '../skills/explore/assets/workspace-view.js';
+import { mapOverview, visibleSelection, bridgeLabel } from '../skills/explore/assets/workspace-view.js';
 
 test('overview distinguishes awaiting input, queue, inactive ideas and stale findings without editing the map', () => {
   const map = { nodes: [
@@ -24,14 +24,6 @@ test('scrubbing clears a selection absent from that growth step instead of displ
   assert.equal(visibleSelection(early, 'future'), null);
   assert.equal(visibleSelection(early, 'root'), 'root');
   assert.equal(visibleSelection({ nodes: [] }, 'root'), null);
-});
-
-test('timeline labels distinguish unknown dates from recorded additions without inventing time', () => {
-  const step = { index: 1, nodeCount: 4, edgeCount: 3, kind: 'unknown' };
-  assert.equal(historyStepLabel(step, 2), 'Step 2 of 2 · 4 ideas · 3 connections · Additions with unknown dates');
-  assert.match(historyStepLabel({ ...step, kind: 'dated' }, 2), /recorded node dates/);
-  assert.match(historyStepLabel({ ...step, kind: 'recorded' }, 2), /Recorded addition/);
-  assert.equal(historyStepLabel(null, 0), 'No growth has been recorded yet');
 });
 
 test('the open map is reported removed, unreadable or changed, comparing content rather than revision alone', async () => {

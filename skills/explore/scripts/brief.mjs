@@ -45,9 +45,11 @@ export function mapBrief(map, nodeId = null) {
     ['cleared', 'Cleared findings — not relied on', nodes.filter(n => n.reviewState === 'cleared').map(n => entry(n, n.summary, n.replacedBy ? { replacedBy: n.replacedBy } : {}))],
     ['premises', 'Current premises — not findings', nodes.filter(n => !hasFindings(map, n) && n.status !== 'suggested').map(n => entry(n, n.prompt || n.summary))],
     ['answers', 'Recorded user answers', nodes.flatMap(n => n.questions.filter(q => q.answer && !q.supersededAt).map(q => entry(n, q.answer, { questionId: q.id, question: clip(q.text, 240), certainty: `${certaintyText(q)}${q.changedAt ? ', changed' : ''}` })))],
-    // The assumptions register (K6), most dependents first: the user's answers marked Assumption and the agent's interpretations.
+    // The assumptions register (K6), most dependents first: the user's answers marked Assumption, the agent's
+    // interpretations, and assumptions from an answer review the user kept (#359).
     ['assumptions', 'Assumptions and interpretations — unverified', assumptionRegister(map).filter(item => ids.has(item.nodeId)).map(item => entry(byId.get(item.nodeId), item.text, {
-      heldBy: item.kind === 'answer' ? 'User assumption' : 'Agent interpretation', ...(item.kind === 'answer' ? { questionId: item.questionId, question: clip(item.question, 240) } : {}),
+      heldBy: item.kind === 'answer' ? 'User assumption' : item.kind === 'review-point' ? `From a review you kept${item.stale ? ', may no longer apply' : ''}` : 'Agent interpretation',
+      ...(item.kind === 'answer' ? { questionId: item.questionId, question: clip(item.question, 240) } : {}), ...(item.kind === 'review-point' ? { proposalId: item.proposalId, itemId: item.itemId } : {}),
       wouldChangeIf: clip(item.wouldChangeIf ?? 'not stated', 160), dependents: item.dependents })), '_None recorded. Results saved before this feature could not record the agent\'s interpretations._'],
     ['superseded', 'Earlier questions and answers — previous premises', nodes.flatMap(n => n.questions.filter(q => q.supersededAt).map(q => entry(n, q.answer || 'No answer was recorded.', { questionId: q.id, question: clip(q.text, 240), supersededAt: q.supersededAt })))],
     ['recommendations', 'Agent recommendations — not decisions', nodes.filter(n => n.options?.length).map(n => {

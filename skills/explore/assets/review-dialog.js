@@ -1,6 +1,7 @@
 import { answerReviewHtml, reviewLenses } from './answer-review.js';
 import { directionFrom, offeredAnswers } from './challenge.js';
 import { controlKey, cssQuote as quote } from './dialog-focus.js';
+import { mapToolDialog, writeHtml, forgetHtml } from './dialogs.js';
 
 // Review my answers (#354), opened from Map tools: choose a lens and, if the user wants, some answers (none reads every
 // one), preview exactly what the agent reads (F1's job preview), queue the review, and keep or dismiss each point. A kept
@@ -8,26 +9,25 @@ import { controlKey, cssQuote as quote } from './dialog-focus.js';
 // that form adds anything. `act`, `api` and `select(nodeId)` come from the app; `exploreAsDirection({ nodeId, title,
 // body })` opens the form.
 export function reviewDialog({ map, act, api, esc, toast, live, listening, select, exploreAsDirection }) {
-  const $ = selector => document.querySelector(selector), dialog = $('#review-dialog'), body = $('#review-body');
+  const $ = selector => document.querySelector(selector), body = $('#review-body');
   const lensDefault = reviewLenses[0].type;
-  let lens = lensDefault, chosen = [], preview = null, written = null;
+  let lens = lensDefault, chosen = [], preview = null;
   const same = (a, b) => a.nodeId === b.nodeId && a.questionId === b.questionId;
   const render = () => {
-    const shown = map(); if (!shown) return;
+    const shown = map(); if (!shown) return false;
     // A choice keeps only answers still offered, and a preview describes the map it was made for.
     const offered = offeredAnswers(shown), kept = chosen.filter(record => offered.some(answer => same(answer, record)));
     if (kept.length !== chosen.length) { chosen = kept; preview = null; }
     if (preview && preview.mapRevision !== shown.revision) preview = null;
-    const html = answerReviewHtml({ map: shown, esc, listening: listening(), live: live(), lens, chosen, preview });
-    if (html === written) return; // Never compare with innerHTML read back.
     const active = document.activeElement, key = active && body.contains?.(active) ? controlKey(active) : null;
-    body.innerHTML = written = html;
-    if (key) focus(key, '[data-review-stop]', '[data-review-preview]');
+    if (writeHtml(body, answerReviewHtml({ map: shown, esc, listening: listening(), live: live(), lens, chosen, preview })) && key) focus(key, '[data-review-stop]', '[data-review-preview]');
+    return true;
   };
   // Focus stays in the dialog: on the first of `selectors` found and enabled, else its heading.
   const focus = (...selectors) => { (selectors.map(selector => body.querySelector(selector)).find(target => target && !target.disabled) ?? $('#review-title'))?.focus(); };
   const run = async (type, input, done, ...focusOn) => { const ok = await act(null, type, input); if (ok && done) toast(done); render(); focus(...focusOn); return ok; };
-  $('#review-open').addEventListener('click', () => { lens = lensDefault; chosen = []; preview = null; written = null; render(); $('#tools-dialog').close(); dialog.showModal(); focus('[data-review-item]', '[data-review-lens]'); });
+  const { dialog, open, mapChanged } = mapToolDialog({ id: 'review-dialog', opener: '#review-open', render,
+    onOpen: () => { lens = lensDefault; chosen = []; preview = null; forgetHtml(body); }, onShown: () => focus('[data-review-item]', '[data-review-lens]') });
   body.addEventListener('change', event => {
     const target = event.target;
     const picked = target.closest?.('[data-review-lens]')?.dataset.reviewLens;
@@ -68,5 +68,5 @@ export function reviewDialog({ map, act, api, esc, toast, live, listening, selec
       dialog.close(); exploreAsDirection(direction);
     }
   });
-  return { mapChanged() { if (dialog.open) render(); } };
+  return { open, mapChanged };
 }
