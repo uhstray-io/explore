@@ -316,16 +316,17 @@ export function reviewStepHtml({ map, nodeId, index, total }) {
   if (!node) return '';
   const title = id => map.nodes.find(n => n.id === id)?.title ?? 'A removed idea';
   const source = id => `<button type="button" class="text-button" data-select="${esc(id)}">${esc(title(id))}</button>`;
-  const more = (before, after) => before || after ? `<details class="review-more"><summary>Show what changed</summary>${before ? `<p><strong>Before:</strong> ${esc(before)}</p>` : ''}${after ? `<p><strong>Now:</strong> ${esc(after)}</p>` : ''}</details>` : '';
-  const cause = c => {
+  // Each Show what changed keeps its open state across redraws (#153), keyed by the cause's position.
+  const more = (before, after, i) => before || after ? `<details class="review-more" data-editor="review-more-${i}"><summary>Show what changed</summary>${before ? `<p><strong>Before:</strong> ${esc(before)}</p>` : ''}${after ? `<p><strong>Now:</strong> ${esc(after)}</p>` : ''}</details>` : '';
+  const cause = (c, i) => {
     const from = map.nodes.find(n => n.id === c.sourceId);
-    if (c.kind === 'premise-revised') return `${source(c.sourceId)}: its premise was revised${c.at ? ` on ${esc(shortDate(c.at))}` : ''}.${more(map.history?.filter(e => e.type === 'previous-premise' && e.nodeId === c.sourceId).at(-1)?.detail, from?.prompt)}`;
-    if (c.kind === 'premise-forked') return `${source(c.sourceId)} was explored with a changed premise${c.at ? ` on ${esc(shortDate(c.at))}` : ''}.${more(from?.prompt, map.nodes.filter(n => n.revises === c.sourceId).at(-1)?.prompt)}`;
-    if (c.kind === 'answer-changed') { const q = from?.questions.filter(x => x.previousAnswers?.length).at(-1); return `An answer on ${source(c.sourceId)} changed${c.at ? ` on ${esc(shortDate(c.at))}` : ''}.${more(q?.previousAnswers.at(-1)?.answer, q?.answer)}`; }
+    if (c.kind === 'premise-revised') return `${source(c.sourceId)}: its premise was revised${c.at ? ` on ${esc(shortDate(c.at))}` : ''}.${more(map.history?.filter(e => e.type === 'previous-premise' && e.nodeId === c.sourceId).at(-1)?.detail, from?.prompt, i)}`;
+    if (c.kind === 'premise-forked') return `${source(c.sourceId)} was explored with a changed premise${c.at ? ` on ${esc(shortDate(c.at))}` : ''}.${more(from?.prompt, map.nodes.filter(n => n.revises === c.sourceId).at(-1)?.prompt, i)}`;
+    if (c.kind === 'answer-changed') { const q = from?.questions.filter(x => x.previousAnswers?.length).at(-1); return `An answer on ${source(c.sourceId)} changed${c.at ? ` on ${esc(shortDate(c.at))}` : ''}.${more(q?.previousAnswers.at(-1)?.answer, q?.answer, i)}`; }
     if (c.kind === 'branch-restarted') {
       const q = from?.questions.filter(x => x.previousAnswers?.some(p => p.restart)).at(-1);
       return `${source(c.sourceId)} was restarted from a changed answer${c.at ? ` on ${esc(shortDate(c.at))}` : ''}; the ideas below it were removed and are kept in a checkpoint version.${
-        more(q?.previousAnswers.filter(p => p.restart).at(-1)?.answer, q?.answer)}`;
+        more(q?.previousAnswers.filter(p => p.restart).at(-1)?.answer, q?.answer, i)}`;
     }
     if (c.kind === 'branch-restored') return `${source(c.sourceId)} was restored from an earlier version${c.at ? ` on ${esc(shortDate(c.at))}` : ''}.`;
     if (c.kind === 'restored-context-changed') return `This idea was restored from an earlier version, and ${source(c.sourceId)}, which it relied on, has changed since${c.at ? ` (${esc(shortDate(c.at))})` : ''}.`;
@@ -333,9 +334,7 @@ export function reviewStepHtml({ map, nodeId, index, total }) {
     if (c.kind === 'result-during-change') return `A result arrived while this idea's premise was changing${c.at ? ` (${esc(shortDate(c.at))})` : ''}. It is kept in history, not applied.`;
     return `${source(c.sourceId)} changed.`;
   };
-  // Each Show what changed keeps its open state across redraws (#153).
-  const causeItem = (c, i) => `<li>${cause(c).replace('<details class="review-more">', `<details class="review-more" data-editor="review-more-${i}">`)}</li>`;
-  const causes = node.reviewCauses?.length ? `<ul class="review-causes">${node.reviewCauses.map(causeItem).join('')}</ul>${node.earlierCauses ? '<p class="form-note">Earlier causes are not shown.</p>' : ''}`
+  const causes = node.reviewCauses?.length ? `<ul class="review-causes">${node.reviewCauses.map((c, i) => `<li>${cause(c, i)}</li>`).join('')}</ul>${node.earlierCauses ? '<p class="form-note">Earlier causes are not shown.</p>' : ''}`
     : '<p class="form-note">Flagged before causes were recorded.</p>';
   const id = esc(node.id);
   return `<section class="review-step" aria-label="Review flagged findings"><div class="review-step-head"><strong aria-live="polite">Item ${index + 1} of ${total}</strong><span class="review-nav">`

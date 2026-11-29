@@ -437,7 +437,11 @@ const editable = () => state.historyStep === null && !!savedMap(), when = (can, 
 const shortcuts = { 'zoom-in': when(() => true, () => zoom(1.2)), 'zoom-out': when(() => true, () => zoom(1 / 1.2)), 'fit-map': when(() => true, fitMap), 'focus-selected': when(() => !!state.selected, () => focusNode(state.selected)),
   undo: when(editable, () => historyView.undoLast()), rename: when(() => editable() && canRename(state.map.nodes.find(node => node.id === state.selected)), () => openEditor('rename')) };
 canvasCommands({ live: () => !!state.map, run: name => shortcuts[name]?.() === true, button: $('#reset-layout'),
-  reset: async () => { state.liveLayout = null; state.graphKey = null; if (await act(null, 'reset-layout')) { fitMap(); toast('Layout reset. Everyone who opens this map now gets the automatic layout.'); } } });
+  // Only a reset that was saved lays the map out afresh; a refused one keeps every idea where it was.
+  reset: async () => {
+    const mapId = state.map?.id; if (!await act(null, 'reset-layout') || state.map?.id !== mapId) return;
+    state.liveLayout = null; state.graphKey = null; renderMap(); fitMap(); toast('Layout reset. Everyone who opens this map now gets the automatic layout.');
+  } });
 $('#undo-last').addEventListener('click', () => historyView.undoLast());
 const labels = labelsControl({ button: $('#labels-toggle'), world: $('#world'), api, toast, changed: () => placeCaptions() }); $('#symbols-list').innerHTML = symbolsHtml(); // #155
 // Loads the restart preview, or its next page of ideas to delete. If the branch changed meanwhile, the

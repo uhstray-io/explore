@@ -2,6 +2,7 @@ import { presentation, reviewWord, branchIds, constellationLayout, minimumSpacin
 import { isWaiting, hasCurrentAnswer, certaintyText } from './questions.js';
 import { markdownText, downloadName } from './text.js';
 import { outgoing } from './workspace-view.js';
+import { safeHttpUrl } from './html.js';
 
 // Diagram and document exports (I3): the whole map, or one idea and everything below it, as Mermaid, JSON Canvas,
 // SVG or a printable page. Pure, so the browser and the CLI make the same file from the same map. Every format shows
@@ -124,7 +125,7 @@ function svg(map, { nodes, tree, links }, positions) {
 const answerLine = question => question.supersededAt ? `Set aside when the premise changed${question.answer ? ` (the answer then: ${xml(question.answer)})` : ''}`
   : question.dismissedAt ? 'Dismissed' : hasCurrentAnswer(question) ? `${xml(question.answer)} <span class="certainty">(${xml(certaintyText(question))})</span>`
   : isWaiting(question) ? '<span class="waiting">Waiting for an answer</span>' : 'Saved for later';
-const sourceUrl = url => /^https?:\/\//i.test(String(url ?? '')) ? `<a href="${xml(url)}">${xml(url)}</a>` : `<span class="url">${xml(url)}</span>`;
+const sourceUrl = url => safeHttpUrl(url) ?`<a href="${xml(url)}">${xml(url)}</a>` : `<span class="url">${xml(url)}</span>`;
 const printCss = `body{font:14px/1.6 'Segoe UI',Helvetica,Arial,sans-serif;color:${palette.ink};background:#fff;max-width:900px;margin:32px auto;padding:0 24px}h1,h2{font-family:Georgia,serif;font-weight:normal}h1{font-size:30px;margin:0 0 6px}h2{font-size:22px;margin:0 0 4px}h3{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:${palette.muted};margin:14px 0 4px}p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}.scope,.note{color:${palette.muted};font-size:12px}.overview{margin:20px 0;overflow:auto}.overview svg{max-width:100%;height:auto}.idea{border-top:1px solid ${palette.line};padding:16px 0}.state{color:${palette.teal};font-size:12px}.state.provisional,.waiting{color:${palette.orange}}.certainty,.url{color:${palette.muted}}ul{padding-left:20px}li{margin:6px 0;overflow-wrap:anywhere}a{color:${palette.blue}}@media print{body{margin:0;max-width:none}.overview{break-after:page}.idea{break-inside:avoid-page}a{color:inherit}}`;
 function print(map, scope, positions) {
   const section = node => {

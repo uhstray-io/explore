@@ -35,7 +35,7 @@ test('the Labels button shows the saved density, saves the other one for everyon
   assert.equal(world.dataset.labels, 'selected'); assert.equal(button.attributes['aria-pressed'], 'true'); assert.match(button.title, /for everyone/);
   await button.click();
   assert.deepEqual(calls.at(-1), { route: '/settings', labelDensity: 'all', expectedRevision: 4 });
-  assert.equal(world.dataset.labels, 'all'); assert.match(toasts.at(-1), /Every idea is labelled, for everyone/);
+  assert.equal(world.dataset.labels, 'all'); assert.match(toasts.at(-1), /Every idea is labelled, on every map in this repository, for everyone/);
   refuse = true; stored.labelDensity = 'selected'; await button.click();
   assert.match(toasts.at(-1), /Settings changed/); assert.equal(calls.at(-1), '/settings', 'it reads the setting again');
   assert.ok(changes >= 3, 'captions are placed again after each change');
