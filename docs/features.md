@@ -68,5 +68,9 @@ Where each feature lives. `tests/feature-index.test.mjs` checks that every path 
 | More map filters | Z9 #67 | - | - | `assets/more-filters.js` | `tests/more-filters.test.mjs` | - |
 | Minimap and zoom detail levels | Z10 #68 | - | - | `assets/minimap.js`, `assets/graph.js` | `tests/minimap.test.mjs` | - |
 | Pin reference answers | Z11 #69 | `pin-answer` | `scripts/pinned-answers.mjs` | `assets/pinned-answers.js` | `tests/pinned-answers.test.mjs` | - |
+| Home screen listing saved maps | review UX-13 #243, UX-14 #251 | - | - | `assets/home.js` | `tests/map-library.test.mjs` | - |
+| Skip links | review UX-19 #252 | - | - | `assets/skip-links.js` | `tests/skip-links.test.mjs` | - |
+| Light and dark theme | review UX-21 #253, UX-22 #254 | - | - | `assets/theme.js` | `tests/theme.test.mjs` | - |
+| Idea kind symbols | review UX-27 #257 | - | - | `assets/glyphs.js` | `tests/glyphs.test.mjs` | - |
 | Map tools launcher | review #351 | - | - | `assets/map-tools.js` | `tests/map-tools.test.mjs` | - |
 | Retired features still read in old maps | review #363, #365, #370 | - | `scripts/retired-work.mjs`, `scripts/reconsider.mjs` | `assets/former-requests.js`, `assets/criteria.js` | `tests/retired-work.test.mjs`, `tests/requests.test.mjs` | - |
