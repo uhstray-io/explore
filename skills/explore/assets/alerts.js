@@ -1,5 +1,6 @@
 import { appliedResults } from './since-visit.js';
 import { isWaiting } from './questions.js';
+import { preferences } from './preferences.js';
 
 // Alerts when a result arrives (K12): a count in the tab title while the tab is hidden and, if the user turned
 // them on, a browser notification. Only the open map is watched. A result is read from the map's event log, as
@@ -31,11 +32,11 @@ export const pollDelay = hidden => hidden ? 15000 : 2500;
 // The page side. `notice(before, after)` takes each new snapshot of the open map. Everything unseen since the tab
 // was hidden makes up the count and the notification, which replaces the previous one and alerts again.
 // Clicking it opens the idea. The opt-in lives here too: only setEnabled(true) ever asks the browser.
-export function createAlerts({ open, doc = document, win = window, storage = localStorage, groupMs = 3000 }) {
+export function createAlerts({ open, doc = document, win = window, storage = preferences, groupMs = 3000 }) {
   const base = doc.title, key = 'explore-notify';
   let unseen = [], timer = null;
   const permission = () => typeof win.Notification === 'function' ? win.Notification.permission : 'unavailable';
-  const wanted = () => { try { return storage.getItem(key) === 'on'; } catch { return false; } };
+  const wanted = () => storage.getItem(key) === 'on';
   doc.addEventListener('visibilitychange', () => { if (!doc.hidden) { unseen = []; doc.title = base; } });
   const enabled = () => wanted() && permission() === 'granted';
   function send(mapTitle) {
@@ -59,7 +60,7 @@ export function createAlerts({ open, doc = document, win = window, storage = loc
     async setEnabled(on) {
       if (on && permission() === 'default') await win.Notification.requestPermission();
       const result = on && permission() === 'granted';
-      try { storage.setItem(key, result ? 'on' : 'off'); } catch {}
+      storage.setItem(key, result ? 'on' : 'off');
       return result;
     },
   };
