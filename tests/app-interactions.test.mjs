@@ -432,7 +432,7 @@ function createHarness() {
       get(key) { return this.values[key]; }
     } });
   vm.runInContext('let createVersion = 0;\n' + between('function showCreate(', '\nfunction showWelcome(') + '\n' +
-    between("$('#create-form').addEventListener('submit'", "\n$('#open-example')"), context);
+    between("$('#create-form').addEventListener('submit'", '\n// The example map (PRODUCT-24)'), context);
   context.showCreate();
   return { dialog, idea, title, error, button, requests, opened, messages, open: context.showCreate,
     resets: () => resets, refreshes: () => refreshes, navigate: () => { context.openVersion++; },

@@ -196,7 +196,7 @@ test('the agent\'s token takes only the agent\'s actions and writes; everything 
     for (const type of userActions) await refused(`/maps/${map.id}/action`, { type, nodeId: map.rootId, expectedRevision: before.revision });
     for (const extra of [{ start: true }, { resolveReview: true }, { start: true, resolveReview: true }])
       await refused(`/maps/${map.id}/action`, { type: 'fork-revision', nodeId: map.rootId, body: 'Changed.', expectedRevision: before.revision, ...extra });
-    for (const route of ['/settings', '/demo', '/recover-copy', `/maps/${map.id}/merge/preview`, `/maps/${map.id}/merge/apply`, `/maps/${map.id}/viewer`, `/maps/${map.id}/adr-file`, '/storage/clean', '/session/extra'])
+    for (const route of ['/settings', '/recover-copy', `/maps/${map.id}/merge/preview`, `/maps/${map.id}/merge/apply`, `/maps/${map.id}/viewer`, `/maps/${map.id}/adr-file`, '/storage/clean', '/session/extra'])
       await refused(route, { expectedRevision: before.revision });
     await refused('/settings', undefined, '{ not json'); // Refused before the body is read.
     assert.deepEqual(await app.store.get(map.id), before, 'nothing changed');

@@ -1,6 +1,7 @@
 import { constellationLayout, connectionPath, presentation, kindOf, workStateOf, overviewView, focusedView, openingView, detailLevel, branchComplete } from './graph.js';
 import { cssQuote } from './dialog-focus.js';
-import { mapAtGrowthStep, readOnlyNote } from './history.js';
+import { mapAtGrowthStep, readOnlyNote, growthTimeline } from './history.js';
+import { exampleView, exampleBar } from './example-map.js';
 import { historyPanel } from './history-panel.js';
 import { railPanel, railDrawer } from './rail.js';
 import { agentDialog } from './agent-dialog.js';
@@ -114,7 +115,7 @@ async function refreshOnce() {
     const data = await api('/maps?archived=include'); state.maps = data.maps; state.mapsLoaded = true; state.bridge = data.bridge; renderRail(); connectionView();
     if (!state.map && home.shown()) home.show(state.maps); // Loading ends, or the cards follow the list (UX-13, UX-14).
     // A list requested before another map opened says nothing about the map open now.
-    const current = version === openVersion ? state.map : null;
+    const current = version === openVersion && !state.example ? state.map : null;
     const listed = current && data.maps.find(m => m.id === current.id), change = openMapChange(listed, current);
     if (change === 'removed' || change === 'unreadable') {
       toast(change === 'removed' ? 'This map is no longer in the workspace, for example after a branch switch.' : `${unreadableLabel(listed.problem)}. It opens again once its file is fixed, or recover an earlier version from Maps.`);
@@ -168,9 +169,9 @@ function renderMap(fit = false, preserveView = false) {
   $('#canvas-subtitle').textContent = `${state.map.library?.archived ? 'Archived · ' : ''}${modeLabel(state.visibleMap) ? `${modeLabel(state.visibleMap)} · ` : ''}${overview.total} ${overview.total === 1 ? 'idea' : 'ideas'} · ${overview.explored} explored · ${overview.accepted} accepted${overview.running ? ` · ${overview.running} researching` : ''}${state.map.demo ? ' · Example map' : ''}`;
   showGitStatus();
   $('#workspace').classList.toggle('history-mode', historic);
-  $('#canvas').setAttribute('aria-label', historic ? (state.versionPreview ? 'A saved version. Read-only. Drag the background to pan; select an idea to view its findings as they were.' : 'Map growth history. Read-only. Drag the background to pan; select an idea to view today’s findings.') : 'Map canvas. Drag an idea to move it or the background to pan. Focus an idea and use Alt plus arrow keys to move it.');
-  $('#canvas-instruction').textContent = historic ? 'Read-only history · pan or zoom to inspect · return to live to arrange ideas' : 'Drag ideas to arrange · Alt + arrow keys moves a focused idea · / finds an idea';
-  $('#focus-selected').disabled = !state.selected;
+  $('#canvas').setAttribute('aria-label', historic ? (state.example ? 'An example map. Read-only: nothing here is saved. Drag the background to pan; select an idea to read it.' : state.versionPreview ? 'A saved version. Read-only. Drag the background to pan; select an idea to view its findings as they were.' : 'Map growth history. Read-only. Drag the background to pan; select an idea to view today’s findings.') : 'Map canvas. Drag an idea to move it or the background to pan. Focus an idea and use Alt plus arrow keys to move it.');
+  $('#canvas-instruction').textContent = state.example ? 'Example · read-only · nothing here is saved' : historic ? 'Read-only history · pan or zoom to inspect · return to live to arrange ideas' : 'Drag ideas to arrange · Alt + arrow keys moves a focused idea · / finds an idea';
+  $('#focus-selected').disabled = !state.selected; $('#show-brief').disabled = $('#show-tools').disabled = !!state.example; // The example has no server copy.
   layout();
   state.view = folds.render(); // Which ideas are shown (Z6); a selection a fold hid moves to the folded idea.
   renderElsewhereBar($('#elsewhere-bar'), state.map, { live: !historic }); // SEC-5: work queued in another copy, with Run here.
@@ -222,12 +223,12 @@ function selectNode(nodeId) {
 function showGitStatus() {
   const historic = state.historyStep !== null, label = $('#saved-state');
   const status = state.gitStatus?.mapId === state.map?.id ? state.gitStatus.value : null;
-  label.textContent = historic ? (state.versionPreview ? 'Saved version, read-only' : 'Read-only history') : state.cut ? 'Not connected' : gitStatusLabel(status);
+  label.textContent = historic ? (state.example ? 'Example, not saved' : state.versionPreview ? 'Saved version, read-only' : 'Read-only history') : state.cut ? 'Not connected' : gitStatusLabel(status);
   label.disabled = historic; $('#saved-state-detail').textContent = historic ? '' : gitStatusDetail(status);
   label.classList.toggle('git-conflict', !historic && status?.state === 'conflict');
 }
 async function checkGitStatus({ force = false } = {}) {
-  const mapId = state.map?.id; if (!mapId) return;
+  const mapId = state.map?.id; if (!mapId || state.example) return;
   clearTimeout(state.gitTimer);
   const wait = gitCheckDelay({ last: state.gitStatus, mapId, now: Date.now(), force });
   if (wait) { state.gitTimer = setTimeout(() => { if (state.map?.id === mapId) checkGitStatus({ force: true }); }, wait); return; }
@@ -247,7 +248,7 @@ async function openMap(id, { nodeId = null, push = true } = {}) {
   try {
     const map = await api(`/maps/${id}`); if (version !== openVersion) return;
     state.outsideSeen[id] = map.outsideChange?.at; // Only changes that arrive while the map is open are announced.
-    state.map = map; state.selected = map.nodes.some(node => node.id === nodeId) ? nodeId : map.rootId; state.branchFocus = null; historyView.reset(); state.filter = null; state.reviewing = null; state.restartPreview = null; navigation(false);
+    leaveExample(); state.map = map; state.selected = map.nodes.some(node => node.id === nodeId) ? nodeId : map.rootId; state.branchFocus = null; historyView.reset(); state.filter = null; state.reviewing = null; state.restartPreview = null; navigation(false);
     $('#find-node').value = ''; $('#node-results').hidden = true;
     writePreference('explore-map', id); showAddress({ push });
     // A link to an idea centres on it.
@@ -257,7 +258,7 @@ async function openMap(id, { nodeId = null, push = true } = {}) {
 // Address routing (H2). The address bar always names the open map and the selected idea, so it can be copied as
 // a link. This is its only writer: a new map pushes a history entry, a new selection replaces it.
 function showAddress({ push = false } = {}) {
-  if (!state.map) return;
+  if (!state.map || state.example) return; // The example has no address: it is not saved.
   const address = `#${nodeAddress(state.map.id, state.selected)}`;
   if (location.hash !== address) history[push ? 'pushState' : 'replaceState'](null, '', address);
 }
@@ -513,7 +514,7 @@ function renderDetail(force = false) {
   const dismissed = questions.filter(q => q.dismissedAt && q.replacedBy !== 'pending');
   const canRestore = q => live && n.status === 'awaiting-answer' && !q.replacedBy;
   const importance = q => importanceLabel(q.importance) ? `<small class="certainty-label">${importanceLabel(q.importance)}</small>` : '';
-  const record = q => `<div class="answer"${q.answer ? ` data-answer-for="${esc(q.id)}" tabindex="-1"` : ''}><strong>${esc(q.text)}</strong>${importance(q)}${promptedByHtml(q, { status: projectBrief.status() })}${q.answer ? `${q.supersededAt ? '<em>Answer from an earlier premise.</em><br>' : ''}${esc(q.answer)}${certainty(q)}${answeredBy(q)}${pinnedLabel(pins, { nodeId: n.id, questionId: q.id })}${(q.previousAnswers || []).map(p => `<small class="certainty-label">Earlier answer: ${esc(p.answer)}</small>`).join('')}${historic ? '' : q.supersededAt ? questionMenuHtml(q, { nodeId: n.id, kind: 'superseded', items: pinItems(q) }) : questionMenuHtml(q, { nodeId: n.id, kind: 'answered', completed, items: [...pinItems(q), ...whatIfItem(n, q, { completed })] }) + (completed ? '' : questionResearchHtml(agentWork(q))) + changeEditor(q) + whatIfEditorHtml(n, q, { drafts: state.drafts, open: state.whatIf === q.id })}` : q.supersededAt ? 'Superseded by a changed premise; no answer is needed.' : historic ? 'Unanswered. Return to live to continue this question.' : q.deferredAt ? 'Saved for later. Add a new direction to explore it.' : 'Unanswered historical question. Add a new direction to investigate it.'}</div>`;
+  const record = q => `<div class="answer"${q.answer ? ` data-answer-for="${esc(q.id)}" tabindex="-1"` : ''}><strong>${esc(q.text)}</strong>${importance(q)}${promptedByHtml(q, { status: projectBrief.status() })}${q.answer ? `${q.supersededAt ? '<em>Answer from an earlier premise.</em><br>' : ''}${esc(q.answer)}${certainty(q)}${answeredBy(q)}${pinnedLabel(pins, { nodeId: n.id, questionId: q.id })}${(q.previousAnswers || []).map(p => `<small class="certainty-label">Earlier answer: ${esc(p.answer)}</small>`).join('')}${historic ? '' : q.supersededAt ? questionMenuHtml(q, { nodeId: n.id, kind: 'superseded', items: pinItems(q) }) : questionMenuHtml(q, { nodeId: n.id, kind: 'answered', completed, items: [...pinItems(q), ...whatIfItem(n, q, { completed })] }) + (completed ? '' : questionResearchHtml(agentWork(q))) + changeEditor(q) + whatIfEditorHtml(n, q, { drafts: state.drafts, open: state.whatIf === q.id })}` : q.supersededAt ? 'Superseded by a changed premise; no answer is needed.' : state.example ? 'Waiting for your answer. In your own map, you answer it here.' : historic ? 'Unanswered. Return to live to continue this question.' : q.deferredAt ? 'Saved for later. Add a new direction to explore it.' : 'Unanswered historical question. Add a new direction to investigate it.'}</div>`;
   const waiting = live ? questions.filter(isSavedForLater) : [];
   const listHtml = questions.filter(q => !waiting.includes(q) && !dismissed.includes(q)).map(q => live && q.replacedBy === 'pending' && !q.supersededAt ? pendingBox(q) : live && isBlocking(q) ? questionForm(q, false) : record(q)).join('');
   // One question at a time: a counter, the current question, earlier answers collapsed, and Show all.
@@ -615,7 +616,7 @@ function showCreate() {
   $('#create-dialog').showModal(); $('#idea').focus();
 }
 function showWelcome() {
-  openVersion++; state.map = null; state.visibleMap = null; state.selected = null; historyView.reset(); state.filter = null; state.reviewing = null; state.restartPreview = null; removePreference('explore-map'); navigation(false);
+  openVersion++; leaveExample(); state.map = null; state.visibleMap = null; state.selected = null; historyView.reset(); state.filter = null; state.reviewing = null; state.restartPreview = null; removePreference('explore-map'); navigation(false);
   home.show(state.mapsLoaded ? state.maps : null); $('#workspace').classList.add('hidden'); $('#map-title').textContent = 'A place to think'; renderRail(); tools.render(); historyView.render();
 }
 $('.brand').addEventListener('click', event => { event.preventDefault(); showWelcome(); location.hash = ''; });
@@ -696,11 +697,17 @@ $('#create-form').addEventListener('submit', async event => {
     if (version === createVersion) button.disabled = false;
   }
 });
-$('#open-example').addEventListener('click', async event => {
-  event.target.disabled = true;
-  try { const existing = state.maps.find(m => m.demo); const map = existing || await api('/demo', {}); await refresh(); await openMap(map.id); }
-  catch (error) { toast(error.message); } finally { event.target.disabled = false; }
-});
+// The example map (PRODUCT-24): a fixture in this tab only, read-only like a saved version, with a banner and three
+// pointers. Nothing is sent to the server or written under ideas/.
+const example = exampleBar({ bar: $('#example-bar'), select: id => focusNode(id), startOwn: () => { showWelcome(); showCreate(); } });
+function openExample() {
+  openVersion++; historyView.reset(); navigation(false);
+  const map = exampleView();
+  Object.assign(state, { map, example: true, historySource: map, historyStep: growthTimeline(map).latestStep, selected: map.rootId, branchFocus: null, filter: null, reviewing: null, restartPreview: null });
+  renderMap('open'); renderRail(); example.show();
+}
+function leaveExample() { if (!state.example) return; state.example = false; example.hide(); }
+$('#open-example').addEventListener('click', openExample);
 // The page's clicks (UICODE-22): each control's `data-` attribute is registered once, by the feature that owns it, and
 // a click goes to the nearest registered control. See clicks.js.
 const clicks = createClickRegistry();
@@ -757,6 +764,7 @@ clicks.register('app', {
   'data-node': (event, card) => focusNode(card.dataset.node), // A canvas idea.
 });
 clicks.register('next question', nextQuestion.clicks);
+clicks.register('example', example.clicks);
 clicks.register('idea editors', ideaEditorClicks({ state, openEditor, renderDetail, closeMenus })); // Start a discussion, Revise (#352).
 clicks.register('questions', questionClicks({ state, act, api, refresh, toast, renderDetail, closeMenus, agentListening, loadRestartPreview }));
 clicks.register('limitations', limitationClicks({ state, act, toast }));

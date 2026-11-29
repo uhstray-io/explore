@@ -32,7 +32,7 @@ export function historyPanel({ $, state, api, act, toast, redraw, busy, delay = 
 
   function render() {
     const open = isOpen && !!state.map;
-    panel.hidden = !open; button.setAttribute('aria-expanded', String(open)); button.disabled = !state.map;
+    panel.hidden = !open; button.setAttribute('aria-expanded', String(open)); button.disabled = !state.map || !!state.example; // The example has no versions.
     button.dataset.commandLabel = open ? 'Return to live' : 'History';
     $('#show-brief').textContent = state.historyStep !== null && !state.versionPreview ? 'Map brief for today' : 'Map brief';
     if (!open) return;

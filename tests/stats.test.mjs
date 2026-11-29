@@ -100,7 +100,7 @@ test('the server reads every map without writing, survives a broken one, and nee
   const dir = await mkdtemp(path.join(root, 'stats-'));
   const app = await startServer({ workspace: dir, port: 0 });
   try {
-    const shown = await app.store.demo();
+    const shown = await app.store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
     await mkdir(path.join(dir, 'ideas', 'map-0000000f')); await writeFile(path.join(dir, 'ideas', 'map-0000000f', 'map.json'), '{ not json');
     const tree = async () => { const out = {}; for (const entry of await readdir(path.join(dir, 'ideas'), { withFileTypes: true, recursive: true })) if (entry.isFile()) { const file = path.join(entry.parentPath ?? entry.path, entry.name); out[file] = createHash('sha256').update(await readFile(file)).digest('hex'); } return out; };
     await app.store.get(shown.id);
