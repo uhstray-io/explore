@@ -33,7 +33,7 @@ Both files passed on Node.js v24.15.0. The verifier reads the actual saved HTML 
 | 01-constellation.html | 38,452 | `0b3d051526f667a2df61dad054b1ae304932aa312ae10b050a0c75db4ecddaa4` |
 | 02-original-map.html | 46,380 | `f2c5b985769dd5480584a5cac1c942bd9842f3912c1cec6be5613f174d90a78a` |
 
-Sizes and hashes are of the committed text with LF line endings, so a checkout that converts to CRLF gives the same values. Since 2026-11-28 `node scripts/verify-prototypes.mjs` compares each file with this table and fails, naming the file, if either changes.
+Sizes and hashes are of the committed text with LF line endings, so a checkout that converts to CRLF gives the same values. Since 2026-11-28 `node scripts/verify-prototypes.mjs` compares each file with these values (held in the script; a test keeps this table in step) and fails, naming the file, if either changes.
 
 The 2026-09-23 record listed 38,454 bytes and `e959c684…` for `01-constellation.html`. That value matched no committed version: Git has one version of the file, from `bd17cbd`, and it is 38,452 bytes with the hash above. It was corrected on 2026-11-28 to the committed file, which is the intended snapshot.
 
