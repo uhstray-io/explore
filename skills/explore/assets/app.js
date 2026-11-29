@@ -28,6 +28,7 @@ import { usageDialog } from './usage-dialog.js';
 import { answerSavedText, continueText } from './listening.js';
 import { themeControl } from './theme.js';
 import { glyphs } from './glyphs.js';
+import { skipLinks } from './skip-links.js';
 import { recoverDialog } from './recover-dialog.js';
 import { questionClick } from './question-clicks.js';
 import { limitationsHtml, optionLimitationNotes, limitationClick } from './limitations.js';
@@ -617,6 +618,7 @@ const outline = outlinePanel({ $, $$: selector => [...document.querySelectorAll(
   (state.selected ? centerSelected : fitMap)();
   if (refocus) nodeCard(state.selected)?.focus({ preventScroll: true });
 } });
+skipLinks({ $, focusSelected: () => { if (!state.map || !state.selected) return false; focusNode(state.selected); return true; } }); // UX-19
 const jot = jotField({ $, act, esc, toast, map: () => state.visibleMap, selected: () => state.selected, live: () => state.historyStep === null }); // Jot a direction (#371).
 const tools = dialogs.register(mapToolsLauncher({ $, map: () => state.visibleMap })); // Map tools (#351): grouped rows, each opening its own dialog.
 $('#show-tools').addEventListener('click', () => tools.show());
