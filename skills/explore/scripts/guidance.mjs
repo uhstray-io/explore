@@ -3,6 +3,7 @@
 import { modes, goalFields, goalMax, goalOf, modeLine } from '../assets/guidance.js';
 import { markdownText } from '../assets/workspace-view.js';
 import { textField } from './fields.mjs';
+import { trustRoom } from './packet-trust.mjs';
 
 class GuidanceProblem extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
 const fail = message => { throw new GuidanceProblem(message); };
@@ -53,11 +54,12 @@ export function goalForPacket(map) {
     ...(goal.objective ? { objective: shorten(goal.objective) } : {}), ...(goal.successCriteria ? { successCriteria: shorten(goal.successCriteria) } : {}) } };
 }
 export const goalUse = 'Shape the work by the goal: the mode\'s focus, the objective and what done looks like. A change applies to new work only.';
-// The room a typed job's own content may use: the budget less the goal and its sentence. Requests that check a
-// packet before it is queued (Check answers) use the same number, so a job accepted is a job that fits.
+// The room a typed job's own content may use: the budget less the goal and its sentence, and the notice naming the
+// fields that hold map text (SEC-7). Requests that check a packet before it is queued (Check answers) use the same
+// number, so a job accepted is a job that fits.
 export function packetBudget(map, { goal = true, budget = 15500 } = {}) {
   const shared = goal ? goalForPacket(map) : {};
-  return budget - (shared.goal ? JSON.stringify(shared).length + goalUse.length + 1 : 0);
+  return budget - trustRoom - (shared.goal ? JSON.stringify(shared).length + goalUse.length + 1 : 0);
 }
 
 // Markdown for the README and the brief, after the original idea. [] when nothing is set.
