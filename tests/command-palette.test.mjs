@@ -5,7 +5,6 @@ import { commandResults, ideaMatches } from '../skills/explore/assets/workspace-
 
 // Command palette (Z8, #66). A fake page whose controls behave like the real ones: marked with data-command or in a
 // ⋯ menu, visible or not (checkVisibility), and replaced by new elements when the inspector is redrawn.
-const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 const map = { nodes: [
   { id: 'node-a', title: 'Offline sync', summary: 'Conflicts', questions: [{ id: 'q-1', text: 'Which phones?' }, { id: 'q-2', text: 'Who edits?' }] },
   { id: 'node-b', title: 'Photos', summary: '', questions: [] },
@@ -100,7 +99,7 @@ test('the palette opens from the button or Ctrl+K, runs the chosen option, and E
   try {
     const opened = [], previous = { focus() { focused.current = this; } };
     const state = { selected: null, historyStep: null, visibleMap: { nodes: Array.from({ length: 14 }, (_, i) => ({ id: `n${i}`, title: `Sync idea ${i}`, summary: '', questions: [] })) } };
-    commandPalette({ $: selector => dom[selector] ?? null, $$: () => [], esc, state, focusNode: id => opened.push(id), openEditor() {}, toast() {} });
+    commandPalette({ $: selector => dom[selector] ?? null, $$: () => [], state, focusNode: id => opened.push(id), openEditor() {}, toast() {} });
     const key = (target = { tagName: 'BODY' }) => { let prevented = false; for (const fn of listeners.keydown) fn({ key: 'k', ctrlKey: true, target, preventDefault() { prevented = true; } }); return prevented; };
     assert.equal(key({ tagName: 'INPUT' }), false, 'ignored in a text field');
     globalThis.document.activeElement = previous;
@@ -146,7 +145,7 @@ test('opening the palette first brings Map tools\' rows up to date', () => {
   globalThis.document = { activeElement: null, addEventListener() {}, querySelector: () => null };
   try {
     let refreshed = 0;
-    const palette = commandPalette({ $: selector => dom[selector] ?? null, $$: () => [], esc, state: { visibleMap: null }, focusNode() {}, openEditor() {}, toast() {}, beforeOpen: () => refreshed++ });
+    const palette = commandPalette({ $: selector => dom[selector] ?? null, $$: () => [], state: { visibleMap: null }, focusNode() {}, openEditor() {}, toast() {}, beforeOpen: () => refreshed++ });
     palette.open(); assert.equal(refreshed, 1); assert.equal(dom['#command-dialog'].open, true);
   } finally { delete globalThis.document; }
 });

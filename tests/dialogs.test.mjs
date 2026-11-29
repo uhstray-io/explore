@@ -6,7 +6,6 @@ import { fakeDom } from './helpers/fake-dom.mjs';
 import { glossaryDialog } from '../skills/explore/assets/glossary-dialog.js';
 
 // The scaffolding the Map tools dialogs share (#223).
-const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const body = () => { let html = ''; return { writes: 0, get innerHTML() { return html; }, set innerHTML(value) { html = value; this.writes++; } }; };
 
 test('writeHtml writes only what differs from the last string written there, and forgetHtml makes the next write happen', () => {
@@ -116,7 +115,7 @@ test('the glossary dialog is not rewritten when the map changes without changing
   const element = fakePage();
   let map = { id: 'map-1', glossary: [{ id: 'term-1', term: 'Sync', definition: 'Copying.', status: 'agreed' }] };
   try {
-    const dialog = glossaryDialog({ act: async () => true, map: () => map, esc, toast: () => {} });
+    const dialog = glossaryDialog({ act: async () => true, map: () => map, toast: () => {} });
     await element('glossary-open').fire('click');
     assert.equal(element('glossary-dialog').open, true); assert.equal(element('glossary-body').writes, 1);
     map = { ...map, revision: 2 }; dialog.mapChanged();

@@ -1,8 +1,9 @@
 import { plural } from './workspace-view.js';
+import { escapeHtml as esc } from './html.js';
 
 // The Usage dialog (#350): which features the saved maps have used, from each map's recorded events and jobs. Nothing
 // is sent anywhere and nothing changes. Features never used come last, under "Not used in this workspace".
-export function usageHtml(stats, { esc }) {
+export function usageHtml(stats) {
   const { maps, features, unused } = stats;
   const notes = [maps.archivedLeftOut ? `${plural(maps.archivedLeftOut, 'archived map')} left out.` : '',
     ...[['Left out because they cannot be read', maps.excluded.filter(entry => entry.problem !== 'unexpected-shape')], ['Left out because they hold data that cannot be counted', maps.excluded.filter(entry => entry.problem === 'unexpected-shape')]]
@@ -18,7 +19,7 @@ export function usageHtml(stats, { esc }) {
 }
 
 // The dialog in the page: opens from the rail and reloads when archived maps are included.
-export function usageDialog({ api, esc }) {
+export function usageDialog({ api }) {
   const $ = selector => document.querySelector(selector), dialog = $('#usage-dialog'), body = $('#usage-body'), archived = $('#usage-archived'), status = $('#usage-status');
   let request = 0;
   async function load() {
@@ -26,7 +27,7 @@ export function usageDialog({ api, esc }) {
     try {
       const stats = await api(`/stats?archived=${archived.checked ? 'include' : 'exclude'}`);
       if (mine !== request) return; // A newer load replaced this one.
-      body.innerHTML = usageHtml(stats, { esc }); status.textContent = `Counted ${plural(stats.maps.counted, 'map')}.`;
+      body.innerHTML = usageHtml(stats); status.textContent = `Counted ${plural(stats.maps.counted, 'map')}.`;
     } catch (error) { if (mine === request) { body.innerHTML = ''; status.textContent = error.message; } }
     finally { if (mine === request) body.removeAttribute('aria-busy'); }
   }

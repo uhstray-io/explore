@@ -10,7 +10,6 @@ import { foldMenuItems, hiddenLabel, branchBarHtml, revealPlan, shownSelection, 
 import { newMap } from './helpers/maps.mjs';
 
 // Collapse and focus branches (Z6, #64). Illustrative fixtures only, never ideas/.
-const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 const day = n => `2026-01-${String(n).padStart(2, '0')}T00:00:00.000Z`;
 const idea = (id, parentId, extra = {}) => ({ id, parentId, kind: 'idea', title: `Idea ${id}`, status: 'suggested', reviewState: 'unreviewed', questions: [], sources: [], createdAt: day(1), ...extra });
 //   root ─ a ─ a1 ─ a1x
@@ -63,7 +62,7 @@ test('the marker and label say how many ideas are hidden and which need the user
 });
 
 test('the idea menu reads the view: no fold offered where it cannot change, and branch focus everywhere but the start', () => {
-  const map = fixture(), items = (node, view, live = true) => foldMenuItems(map.nodes.find(item => item.id === node), { esc, map, view, live });
+  const map = fixture(), items = (node, view, live = true) => foldMenuItems(map.nodes.find(item => item.id === node), { map, view, live });
   const plain = shownNodes(map, { folded: ['b'] });
   assert.match(items('a', plain), /data-fold="a"[^>]*>Hide its directions \(3\)</); assert.match(items('b', plain), /data-unfold="b"[^>]*>Show its directions</);
   assert.doesNotMatch(items('a2', plain), /directions/, 'an idea without directions has nothing to hide');
@@ -74,9 +73,9 @@ test('the idea menu reads the view: no fold offered where it cannot change, and 
   assert.match(items('a1', focused), /data-fold="a1"/); assert.match(items('a1', focused), /data-branch-focus=""[^>]*>Show whole map</);
   assert.doesNotMatch(items('a', plain, false), /data-fold/, 'growth history never saves a fold'); assert.match(items('a', plain, false), /Show only this branch/);
   assert.match(items('b', plain, false), /data-unfold="b"[^>]*>Show its directions</, 'but a folded idea can be opened there');
-  assert.match(foldMenuItems(map.nodes[1], { esc, map, live: true }), /data-fold="a"/, 'without a view, nothing is folded');
-  assert.equal(branchBarHtml(map, null, { esc }), '');
-  assert.match(branchBarHtml({ ...map, nodes: [...map.nodes.slice(0, 1), { ...map.nodes[1], title: 'Sync <fast>' }] }, 'a', { esc }), /Showing one branch: <strong>Sync &lt;fast&gt;<\/strong>[\s\S]*data-branch-focus=""[^>]*>Show whole map<\/button>/);
+  assert.match(foldMenuItems(map.nodes[1], { map, live: true }), /data-fold="a"/, 'without a view, nothing is folded');
+  assert.equal(branchBarHtml(map, null), '');
+  assert.match(branchBarHtml({ ...map, nodes: [...map.nodes.slice(0, 1), { ...map.nodes[1], title: 'Sync <fast>' }] }, 'a'), /Showing one branch: <strong>Sync &lt;fast&gt;<\/strong>[\s\S]*data-branch-focus=""[^>]*>Show whole map<\/button>/);
 });
 
 test('revealing leaves branch focus if needed and unfolds only folded ancestors; a hidden selection moves to the folded idea', () => {
@@ -104,7 +103,7 @@ function panel({ historic = false, folded = [], selected = 'root' } = {}) {
     state.map = state.visibleMap = next; state.view = folds.render();
     return true;
   };
-  folds = foldsPanel({ $: () => bar, esc, state, act, toast: message => io.toasts.push(message), closeMenus() {}, redraw: () => { io.redraws++; state.view = folds.render(); },
+  folds = foldsPanel({ $: () => bar, state, act, toast: message => io.toasts.push(message), closeMenus() {}, redraw: () => { io.redraws++; state.view = folds.render(); },
     fitMap: () => io.fits++, focusNode: id => io.focused.push(id), showAddress: () => io.addresses++ });
   state.view = folds.render();
   const click = target => folds.click({ target: { closest: selector => (target[selector] ? target.element : null) } });

@@ -1,4 +1,5 @@
-import { escapeHtml, downloadName } from './workspace-view.js';
+import { downloadName } from './workspace-view.js';
+import { escapeHtml } from './html.js';
 import { presentation } from './graph.js';
 import { goalSectionHtml } from './guidance.js';
 
@@ -14,7 +15,7 @@ export function briefPreview(brief) {
   // Show questions and answers separately so long prompts cannot hide the answer.
   const itemsWithAnswers = brief.sections.map(section => ({ ...section, items: section.items.map(item => item.question ? { ...item, text: `Question: ${item.question}\nAnswer: ${item.text}` } : item) }));
   brief = { ...brief, sections: itemsWithAnswers };
-  return `${brief.originalIdea ? `<h3>Original idea</h3><blockquote>${escapeHtml(brief.originalIdea)}</blockquote>` : ''}${brief.goal ? goalSectionHtml(brief.goal, { esc: escapeHtml }) : ''}<h3>Progress</h3><p>${counts.nodes} ideas; ${counts.explored} explored; ${counts.accepted} accepted and current; ${counts.stale} need review; ${counts.awaitingAnswer} awaiting answers.</p><p class="brief-scope-note">A bounded summary of saved material. Sections may overlap; explored findings have not necessarily been verified.</p>${brief.sections.map(section => `<section class="brief-section"><h3>${escapeHtml(section.label)}</h3>${section.items.length ? section.items.map(item => `<article class="brief-item">${itemTitle(item)}<small class="brief-item-state">${escapeHtml(presentation(item).label)}</small><p>${escapeHtml(item.text)}</p></article>`).join('') : '<p class="brief-empty">None recorded in this scope.</p>'}${section.omitted ? `<p class="brief-omitted">${section.omitted} more ${section.omitted === 1 ? 'record' : 'records'} in this section. Open the map to inspect the rest.</p>` : ''}</section>`).join('')}`;
+  return `${brief.originalIdea ? `<h3>Original idea</h3><blockquote>${escapeHtml(brief.originalIdea)}</blockquote>` : ''}${brief.goal ? goalSectionHtml(brief.goal) : ''}<h3>Progress</h3><p>${counts.nodes} ideas; ${counts.explored} explored; ${counts.accepted} accepted and current; ${counts.stale} need review; ${counts.awaitingAnswer} awaiting answers.</p><p class="brief-scope-note">A bounded summary of saved material. Sections may overlap; explored findings have not necessarily been verified.</p>${brief.sections.map(section => `<section class="brief-section"><h3>${escapeHtml(section.label)}</h3>${section.items.length ? section.items.map(item => `<article class="brief-item">${itemTitle(item)}<small class="brief-item-state">${escapeHtml(presentation(item).label)}</small><p>${escapeHtml(item.text)}</p></article>`).join('') : '<p class="brief-empty">None recorded in this scope.</p>'}${section.omitted ? `<p class="brief-omitted">${section.omitted} more ${section.omitted === 1 ? 'record' : 'records'} in this section. Open the map to inspect the rest.</p>` : ''}</section>`).join('')}`;
 }
 
 // The map or branch brief: an extract of the saved map, never new research, to read, copy or download.

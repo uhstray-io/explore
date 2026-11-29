@@ -10,7 +10,6 @@ import { nearbyBrief } from '../skills/explore/scripts/neighbourhood.mjs';
 import { testRoot } from './helpers/temp.mjs';
 
 // Hypothesis ideas (K13, #59); the outcome is the answer to "What did the test show?" (#369). Illustrative fixtures only, never ideas/.
-const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 const OUTCOME = 'What did the test show?';
 
 async function setup() {
@@ -275,14 +274,14 @@ test('format-1 maps without hypotheses load unchanged; a hypothesis must keep it
 test('the inspector shows the test, the outcome and the agent\'s proposal apart, read-only, with no Record outcome', () => {
   const legacy = { id: 'h1', kind: 'hypothesis', title: 'Slow', questions: [], hypothesis: { test: 'Time <ten> volunteers.', outcome: 'supported', outcomeNote: 'On <site>.', outcomeAt: '2026-03-01T10:00:00.000Z', proposed: { outcome: 'refuted', rationale: 'Logs <disagree>.', jobId: 'job-1', at: '2026-03-02T10:00:00.000Z' },
     history: [{ outcome: 'inconclusive', note: 'Too few.', at: '2026-02-01T10:00:00.000Z' }, { outcome: 'supported', note: 'On <site>.', at: '2026-03-01T10:00:00.000Z' }] } };
-  let html = hypothesisHtml(legacy, { esc });
+  let html = hypothesisHtml(legacy);
   assert.match(html, /<h3 class="section-label">Hypothesis<\/h3><p class="hypothesis-field"><small>How to test it<\/small>Time &lt;ten&gt; volunteers\.<\/p>/);
   assert.match(html, /<p class="hypothesis-field hypothesis-outcome supported"><small>Outcome recorded earlier<\/small>Supported · 2026-03-01\. On &lt;site&gt;\.<\/p>/);
   assert.match(html, /<p class="hypothesis-field hypothesis-proposed"><small>Proposed by your agent, not your answer<\/small>Refuted\. Logs &lt;disagree&gt;\.<\/p>/);
   assert.match(html, /<details class="hypothesis-history" data-editor="outcome-history-h1"><summary>Earlier outcomes \(1\)<\/summary><ul><li>Inconclusive · 2026-02-01\. Too few\.<\/li><\/ul><\/details>/);
   assert.doesNotMatch(html, /Record outcome|<form|data-outcome-form/);
   const answered = { ...legacy, questions: [{ id: 'q-1', text: 'What did the test SHOW?', answer: 'Refuted, sadly.', answeredAt: '2026-04-01T10:00:00.000Z' }] };
-  html = hypothesisHtml(answered, { esc });
+  html = hypothesisHtml(answered);
   assert.match(html, /<p class="hypothesis-field hypothesis-outcome refuted"><small>Outcome<\/small>Refuted · 2026-04-01\. Your answer to “What did the test show\?”\.<\/p>/);
   assert.match(html, /Earlier outcomes \(2\)/, 'the recorded ones are earlier');
   assert.equal(outcomeMarkHtml(answered), '<span class="node-outcome refuted" aria-hidden="true">×</span>'); assert.equal(outcomeLabel(answered), ', outcome: Refuted');
@@ -291,14 +290,14 @@ test('the inspector shows the test, the outcome and the agent\'s proposal apart,
   const superseded = { ...answered, questions: [{ ...answered.questions[0], supersededAt: 'x' }] };
   assert.equal(currentOutcome(superseded).answered, false, 'an answer from an earlier premise is not the outcome');
   assert.equal(isOutcomeQuestion({ id: 'r', kind: 'research', questions: [] }, { text: 'What did the test show?' }), false, 'only on a hypothesis');
-  const blank = hypothesisHtml({ id: 'h2', kind: 'hypothesis', questions: [], hypothesis: { test: '', outcome: null, outcomeNote: '', outcomeAt: null, proposed: null, history: [] } }, { esc });
+  const blank = hypothesisHtml({ id: 'h2', kind: 'hypothesis', questions: [], hypothesis: { test: '', outcome: null, outcomeNote: '', outcomeAt: null, proposed: null, history: [] } });
   assert.match(blank, /Not designed yet\./); assert.match(blank, /Not answered yet\. Your agent asks “What did the test show\?”/); assert.doesNotMatch(blank, /Proposed by your agent/);
-  assert.equal(hypothesisHtml({ id: 'r', kind: 'research' }, { esc }), '');
+  assert.equal(hypothesisHtml({ id: 'r', kind: 'research' }), '');
   assert.equal(outcomeMarkHtml(legacy), '<span class="node-outcome supported" aria-hidden="true">+</span>'); assert.equal(outcomeLabel(legacy), ', outcome: Supported');
   assert.equal(outcomeMarkHtml({ ...legacy, hypothesis: { ...legacy.hypothesis, outcome: null } }), ''); assert.equal(outcomeLabel({ id: 'r', kind: 'research' }), '');
-  const form = directionKindHtml('n1', { esc, drafts: { 'n1-kind': 'hypothesis', 'n1-test': 'Time <it>.' } });
+  const form = directionKindHtml('n1', { drafts: { 'n1-kind': 'hypothesis', 'n1-test': 'Time <it>.' } });
   assert.match(form, /<input type="radio" name="kind" value="hypothesis" data-draft="n1-kind" checked>/); assert.match(form, /<textarea id="branch-test" name="test" rows="2" maxlength="2000" data-draft="n1-test">Time &lt;it&gt;\.<\/textarea>/);
-  assert.match(directionKindHtml('n1', { esc, drafts: {} }), /value="research" data-draft="n1-kind" checked>/);
+  assert.match(directionKindHtml('n1', { drafts: {} }), /value="research" data-draft="n1-kind" checked>/);
   assert.deepEqual(suggestPayload({ title: 'Slow', body: '  ', kind: 'hypothesis', test: '  Time it.  ' }), { title: 'Slow', body: 'Slow', kind: 'hypothesis', test: 'Time it.' });
   assert.deepEqual(suggestPayload({ title: 'Plain', body: 'Look.', kind: 'research', test: 'ignored' }), { title: 'Plain', body: 'Look.' });
 });

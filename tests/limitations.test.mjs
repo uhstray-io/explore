@@ -10,7 +10,6 @@ import { optionsHtml } from '../skills/explore/assets/workspace-view.js';
 import { testRoot } from './helpers/temp.mjs';
 
 // Conflicts and evidence gaps (C3, #12). Illustrative maps under .test-output, never ideas/.
-const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 const A = 'https://example.org/a', B = 'https://example.org/b';
 const sources = [{ title: 'Vendor pricing', url: A, note: 'Lists 40 per user.' }, { title: 'Analyst survey', url: B, note: 'Reports 55 per user.' }];
 const conflict = { id: 'price', kind: 'conflict', summary: 'The vendor and the survey disagree on the price per user.', nextStep: 'Ask the vendor for a written quote.', sources: [A, B] };
@@ -74,8 +73,8 @@ test('with options, a record names the options it affects and blocks a recommend
   assert.match(text, /Affects: Buy an app/); assert.match(text, /Blocks a recommendation/);
   // The affected option card points to the record.
   const node = saved.nodes.find(n => n.id === map.rootId);
-  assert.match(optionsHtml(node, esc, option => optionLimitationNotes(node, option, esc)), /data-limitation-show="price"[^>]*>Sources disagree</);
-  assert.equal(optionLimitationNotes(node, options[1], esc), '', 'an option no record names gets nothing');
+  assert.match(optionsHtml(node, option => optionLimitationNotes(node, option)), /data-limitation-show="price"[^>]*>Sources disagree</);
+  assert.equal(optionLimitationNotes(node, options[1]), '', 'an option no record names gets nothing');
 });
 
 test('a stale result keeps its records in job history only, and a revised premise clears them', async () => {
@@ -117,7 +116,7 @@ test('a section read keeps records as saved so they can be resent; node Markdown
 
 test('a kind from elsewhere shows as itself, never as undefined', async () => {
   const node = { id: 'n', options: [], sources: [], limitations: [{ id: 'x', kind: 'assumption', summary: 'A newer kind.', nextStep: 'Check it.' }] };
-  assert.match(limitationsHtml(node, { esc, live: false, map: { nodes: [node] } }), />assumption</);
+  assert.match(limitationsHtml(node, { live: false, map: { nodes: [node] } }), />assumption</);
   const brief = mapBrief({ id: 'm', title: 'M', revision: 1, rootId: 'n', nodes: [{ ...node, title: 'N', status: 'explored', reviewState: 'unreviewed', questions: [], prompt: 'P', summary: 'S' }], edges: [], jobs: [] });
   assert.doesNotMatch(brief.markdown, /undefined/); assert.match(brief.markdown, /assumption: A newer kind/);
 });
@@ -128,7 +127,7 @@ test('results and maps without records show nothing, and never claim none were f
   const node = saved.nodes.find(n => n.id === map.rootId);
   assert.equal(Object.hasOwn(node, 'limitations'), false);
   assert.doesNotMatch(await markdown(), /Conflicts and evidence gaps/);
-  assert.equal(limitationsHtml(node, { esc, live: true, map: saved }), '');
+  assert.equal(limitationsHtml(node, { live: true, map: saved }), '');
   const brief = mapBrief(saved);
   assert.doesNotMatch(brief.markdown, /none found/i); assert.match(brief.markdown, /## Conflicts and evidence gaps — unresolved\n\n_None recorded\. Results saved before this feature could not record them\._/);
   assert.equal(contextExcerpt(saved, map.rootId, { section: 'limitations' }).totalRecords, 0);
@@ -138,13 +137,13 @@ test('the inspector shows each record and turns its next step into an inactive d
   const { store, map, deliver } = await explored();
   let saved = await deliver({ options, recommendation: { optionId: null, missing: 'A quote.' }, limitations: [{ ...conflict, optionIds: ['buy'], blocksRecommendation: true }, gap] });
   const node = () => saved.nodes.find(n => n.id === map.rootId);
-  let html = limitationsHtml(node(), { esc, live: true, map: saved });
+  let html = limitationsHtml(node(), { live: true, map: saved });
   assert.match(html, /Conflicts and evidence gaps/); assert.match(html, /Sources disagree/); assert.match(html, /Evidence not found/);
   assert.match(html, /Affects:<\/span> Buy an app/); assert.match(html, /Affects:<\/span> Whole branch/); assert.match(html, /Blocks a recommendation/);
   assert.match(html, /<p class="limitation-sources"><a href="https:\/\/example\.org\/a"[^>]*>Vendor pricing<\/a>/);
   assert.match(html, /id="limitation-[^"]+-price"/);
   assert.equal((html.match(/data-limitation-direction=/g) || []).length, 2);
-  assert.doesNotMatch(limitationsHtml(node(), { esc, live: false, map: saved }), /data-limitation-direction/, 'history shows records without actions');
+  assert.doesNotMatch(limitationsHtml(node(), { live: false, map: saved }), /data-limitation-direction/, 'history shows records without actions');
   // Add as a direction: the existing suggest action, with the summary as title and the next step as body.
   const direction = directionFrom({ ...gap, summary: 'x'.repeat(150) });
   assert.equal(direction.title.length, 100); assert.ok(direction.title.endsWith('…')); assert.equal(direction.body, gap.nextStep);
@@ -152,7 +151,7 @@ test('the inspector shows each record and turns its next step into an inactive d
   saved = await store.action(map.id, { expectedRevision: saved.revision, type: 'suggest', nodeId: map.rootId, ...directionFrom(gap) });
   const child = saved.nodes.at(-1);
   assert.equal(child.parentId, map.rootId); assert.equal(child.status, 'suggested'); assert.equal(saved.jobs.length, jobs, 'nothing is queued');
-  html = limitationsHtml(node(), { esc, live: true, map: saved });
+  html = limitationsHtml(node(), { live: true, map: saved });
   assert.equal((html.match(/data-limitation-direction=/g) || []).length, 1, 'a record already added says so');
   assert.match(html, /Added as a direction/);
 });

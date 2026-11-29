@@ -6,7 +6,6 @@ import { minimapPanel } from '../skills/explore/assets/minimap.js';
 import { fitView, toScreen, toWorld, viewRect, centredView, detailLevel } from '../skills/explore/assets/graph.js';
 
 // The minimap (Z10, #68): the whole map in a corner, with the current view outlined. Illustrative fixtures only.
-const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 const size = { width: 180, height: 120 }, viewport = { width: 900, height: 450 }, fit = { margin: { x: 16, y: 16 }, maxScale: 0.25 };
 const idea = (id, status, extra = {}) => ({ id, kind: 'idea', title: `Idea ${id}`, status, reviewState: 'unreviewed', ...extra });
 const near = (a, b) => Math.abs(Number(a) - b) < 0.01;
@@ -28,7 +27,7 @@ function page({ stored = null } = {}) {
   const $ = selector => ({ '#minimap-toggle': toggle, '#minimap': panel, '#minimap-dots': dots, '#minimap-view': frame, '#minimap-selected': ring, '#canvas': 'canvas' })[selector];
   const positions = () => Object.fromEntries(map.nodes.filter(node => state.positions[node.id]).map(node => [node.id, state.positions[node.id]]));
   const before = structuredClone(map);
-  const minimap = minimapPanel({ $, esc, state, positions, viewport: () => viewport, moveView: view => { io.moves.push(view); Object.assign(state, view); } });
+  const minimap = minimapPanel({ $, state, positions, viewport: () => viewport, moveView: view => { io.moves.push(view); Object.assign(state, view); } });
   // Dispatches on the panel, then lets the event bubble to the canvas unless the panel stopped it.
   const fire = (type, extra = {}) => {
     let stopped = false;

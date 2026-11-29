@@ -5,7 +5,6 @@ import { historySteps } from '../skills/explore/assets/history.js';
 import { historyPanel, historyStepWords, additionsOnly } from '../skills/explore/assets/history-panel.js';
 
 // One History panel (#361): saved versions, and before them the growth steps from before the first version.
-const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const node = (id, parentId = 'root') => ({ id, parentId: id === 'root' ? null : parentId, kind: 'idea', title: `Idea ${id}`, summary: '', status: 'explored', reviewState: 'unreviewed', questions: [], sources: [] });
 const contains = (from, to) => ({ from, to, type: 'contains' });
 function grownMap() {
@@ -72,7 +71,7 @@ function panel({ list = versions(), held = null } = {}) {
     return { version, map, revision: 9, counts: { nodesAdded: 0, nodesRemoved: 1, nodesChanged: 0, linksAdded: 0, linksRemoved: 1 }, reopened: [] };
   };
   let view;
-  view = historyPanel({ $: io.$, state, api, act: async (...args) => { actions.push(args); return true; }, esc, toast: message => toasts.push(message), redraw: () => view.render(), busy: () => false,
+  view = historyPanel({ $: io.$, state, api, act: async (...args) => { actions.push(args); return true; }, toast: message => toasts.push(message), redraw: () => view.render(), busy: () => false,
     timers: { set: fn => { fn(); return 1; }, clear() {} } });
   return { io, state, view, calls, actions, toasts, click: dataset => io.$('#history-panel').fire('click', { target: { closest: () => ({ dataset }) } }) };
 }
@@ -164,7 +163,7 @@ test('the default timers work as a browser runs them, so opening a map can reset
   globalThis.clearTimeout = strict(clear); globalThis.setTimeout = strict(set);
   try {
     const io = fakePage(), state = { map: grownMap(), historyStep: null, historySource: null, versionPreview: null, versionChoice: null };
-    const view = historyPanel({ $: io.$, state, api: async () => ({ versions: [] }), act: async () => true, esc, toast() {}, redraw() {}, busy: () => false });
+    const view = historyPanel({ $: io.$, state, api: async () => ({ versions: [] }), act: async () => true, toast() {}, redraw() {}, busy: () => false });
     assert.doesNotThrow(() => view.reset());
   } finally { globalThis.clearTimeout = clear; globalThis.setTimeout = set; }
 });

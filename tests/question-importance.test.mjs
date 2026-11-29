@@ -88,12 +88,11 @@ test('levels have words, and the overview notes the highest open importance unde
 });
 
 test('an open question shows its label, and Why? is a native disclosure only when there is a reason', () => {
-  const esc = value => String(value).replace(/</g, '&lt;');
-  assert.equal(importanceHtml({ id: 'q-1', importance: 'high', why: 'Sync <must> queue.' }, { esc }),
-    '<details class="question-importance question-why"><summary><span>High importance</span> · <span class="why-link">Why?</span></summary><p>Sync &lt;must> queue.</p></details>');
-  assert.equal(importanceHtml({ id: 'q-2', importance: 'low' }, { esc }), '<p class="question-importance"><span>Low importance</span></p>');
-  assert.match(importanceHtml({ id: 'q-3', why: 'Only a reason.' }, { esc }), /<summary><span class="why-link">Why\?<\/span><\/summary>/);
-  assert.equal(importanceHtml({ id: 'q-4' }, { esc }), '');
+  assert.equal(importanceHtml({ id: 'q-1', importance: 'high', why: 'Sync <must> queue.' }),
+    '<details class="question-importance question-why"><summary><span>High importance</span> · <span class="why-link">Why?</span></summary><p>Sync &lt;must&gt; queue.</p></details>');
+  assert.equal(importanceHtml({ id: 'q-2', importance: 'low' }), '<p class="question-importance"><span>Low importance</span></p>');
+  assert.match(importanceHtml({ id: 'q-3', why: 'Only a reason.' }), /<summary><span class="why-link">Why\?<\/span><\/summary>/);
+  assert.equal(importanceHtml({ id: 'q-4' }), '');
 });
 
 test('a null importance or why counts as not given, and wrong shapes are refused', () => {

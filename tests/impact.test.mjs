@@ -9,7 +9,6 @@ import { mapOverview } from '../skills/explore/assets/workspace-view.js';
 import { testRoot } from './helpers/temp.mjs';
 
 // Impact level and critical paths (D4, #19). Illustrative fixtures only, never ideas/.
-const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 const idea = (id, parentId, extra = {}) => ({ id, parentId, kind: 'idea', title: `Idea ${id}`, status: 'explored', reviewState: 'unreviewed', questions: [], sources: [], ...extra });
 const contains = (from, to) => ({ from, to, type: 'contains' });
 const dependsOn = (dependent, prerequisite) => ({ from: dependent, to: prerequisite, type: 'depends_on' });
@@ -56,7 +55,7 @@ test('a change passes through an idea missing from the map, as the Store does, a
   const map = { rootId: 'a', nodes: [idea('a', null), idea('b', null)], edges: [dependsOn('b', 'gone'), dependsOn('gone', 'a')] };
   assert.deepEqual([...downstreamOf(map, 'a')], ['a', 'gone', 'b']);
   assert.deepEqual(impactOf(map, 'a').affected, ['b']); assert.equal(impactIndex(map).a.band, 'medium');
-  assert.match(impactHtml(map, map.nodes[0], { esc }), />Through dependencies: a missing idea<strong>Idea b<\/strong>/);
+  assert.match(impactHtml(map, map.nodes[0]), />Through dependencies: a missing idea<strong>Idea b<\/strong>/);
 });
 
 test('bands follow the documented thresholds, untouched suggestions do not count, and cycles end', () => {
@@ -113,7 +112,7 @@ test('the inspector says the band and what a change would reach, and lists the a
   map.nodes.find(node => node.id === 'b').title = 'Storage <fast>';
   map.nodes.push(idea('b1', 'b')); map.edges.push(contains('b', 'b1'));
   for (const id of ['a1', 'b']) Object.assign(map.nodes.find(node => node.id === id), { hasFindings: true });
-  const html = impactHtml(map, map.nodes.find(node => node.id === 'a'), { esc });
+  const html = impactHtml(map, map.nodes.find(node => node.id === 'a'));
   assert.match(html, /<h3 class="section-label">Impact<\/h3><p class="impact-band-line"><span class="impact-band medium">Medium impact<\/span> <span class="impact-reason">\(5 ideas affected, not counting suggestions, 3 of them through dependencies; high starts at 20, or at 5 through dependencies\)<\/span><\/p>/);
   assert.match(html, /Changing this would affect 5 ideas: 2 in this branch, 3 elsewhere through dependencies\. 2 have findings that would need review\./);
   assert.match(html, /<details data-editor="impact"><summary>Show affected ideas<\/summary>/);
@@ -123,14 +122,14 @@ test('the inspector says the band and what a change would reach, and lists the a
   assert.match(html, /data-select="b1">Through dependencies: Idea a1 → Storage &lt;fast&gt;<strong>Idea b1<\/strong>/, 'below a dependent is not below this idea');
   assert.doesNotMatch(html, /<fast>/);
   const direct = { rootId: 'p', nodes: [idea('p', null), idea('q', null)], edges: [dependsOn('q', 'p')] };
-  assert.match(impactHtml(direct, direct.nodes[0], { esc }), /data-select="q">Depends on it<strong>Idea q<\/strong>/);
-  assert.match(impactHtml(map, map.nodes.find(node => node.id === 'x'), { esc }), /Low impact<\/span> <span class="impact-reason">\(0 ideas affected, not counting suggestions; medium starts at 5, or at 1 through dependencies\)<\/span><\/p><p class="impact-sentence">Changing this affects no other ideas\.<\/p>$/);
+  assert.match(impactHtml(direct, direct.nodes[0]), /data-select="q">Depends on it<strong>Idea q<\/strong>/);
+  assert.match(impactHtml(map, map.nodes.find(node => node.id === 'x')), /Low impact<\/span> <span class="impact-reason">\(0 ideas affected, not counting suggestions; medium starts at 5, or at 1 through dependencies\)<\/span><\/p><p class="impact-sentence">Changing this affects no other ideas\.<\/p>$/);
 });
 
 test('the sentence says how many affected ideas are untouched suggestions, which leave the band low', () => {
   const nodes = [idea('hub', null), ...['n1', 'n2', 'n3', 'n4', 'n5', 'n6'].map((id, i) => idea(id, 'hub', i < 4 ? { status: 'suggested' } : {}))];
   const map = { rootId: 'hub', nodes, edges: nodes.slice(1).map(node => contains('hub', node.id)) };
-  const html = impactHtml(map, nodes[0], { esc });
+  const html = impactHtml(map, nodes[0]);
   assert.match(html, /Low impact<\/span> <span class="impact-reason">\(2 ideas affected, not counting suggestions; medium starts at 5, or at 1 through dependencies\)<\/span><\/p><p class="impact-sentence">Changing this would affect 6 ideas: 6 in this branch\. 4 of them are untouched suggestions, which cost little to redo\.<\/p>/, 'the band says the count it rests on and where the next band starts (UX-35)');
   assert.equal(bandLine({ band: 'high', weighed: 25, weighedThrough: 1 }), 'High impact (25 ideas affected, not counting suggestions, 1 of them through dependencies; high from 20, or 5 through dependencies)', 'the high band has no next band, so it says its own threshold');
 });

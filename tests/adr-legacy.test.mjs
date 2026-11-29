@@ -57,17 +57,16 @@ test('a map with the full ADR process\'s settings, records, proposals and queued
 });
 
 test('the handoff dialog offers the decision record as a format and lists earlier ones read-only, escaped', () => {
-  const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
   const map = { id: 'map-1', revision: 3, rootId: 'root', nodes: [{ id: 'root', parentId: null, title: 'Root', status: 'explored', summary: 'S', questions: [{ id: 'q-1', text: 'Who?', answer: 'Us.' }] }], jobs: [],
     proposals: [{ id: 'proposal-1', type: 'adr-draft', included: [], items: [{ id: 'item-1', title: 'Sync <daily>', refs: [], text: '# Sync <daily>\n', review: 'accepted', file: { path: 'docs/adr/0002-sync.md', sha256: 'c'.repeat(64), savedAt: '2026-11-02T00:00:00.000Z' } },
       { id: 'item-2', title: 'Unreviewed', refs: [], text: 'Draft.', review: 'unreviewed' }] }], adrs: [{ ...record, title: 'Store <notes>' }] };
-  const html = handoffDialogHtml({ map, esc, listening: false, live: true });
+  const html = handoffDialogHtml({ map, listening: false, live: true });
   assert.match(html, /<option value="adr">Architecture decision record<\/option>/);
   assert.match(html, /<h3 class="section-label">Earlier decision records<\/h3>/);
   assert.match(html, /<strong>Sync &lt;daily&gt;<\/strong> <span class="form-note">saved to docs\/adr\/0002-sync\.md<\/span>/); assert.match(html, /<pre class="adr-file" tabindex="0"># Sync &lt;daily&gt;\n<\/pre>/);
   assert.match(html, /<strong>Unreviewed<\/strong> <span class="form-note">not reviewed<\/span>/); assert.match(html, /<strong>0001 Store &lt;notes&gt;<\/strong> <span class="form-note">accepted, docs\/adr\/0001-store-notes\.md<\/span>/);
   assert.doesNotMatch(html, /data-handoff-(accept|copy|download)="item-[12]"/, 'nothing to accept, copy or save');
-  assert.doesNotMatch(handoffDialogHtml({ map: { ...map, proposals: [], adrs: undefined }, esc, listening: false, live: true }), /Earlier decision records/);
+  assert.doesNotMatch(handoffDialogHtml({ map: { ...map, proposals: [], adrs: undefined }, listening: false, live: true }), /Earlier decision records/);
 });
 
 test('malformed settings or records from the removed process are reported, but the map still opens', () => {

@@ -32,11 +32,10 @@ test('the address names a map or one idea in it, exactly', () => {
 });
 
 test('the idea menu offers Copy link and shares the question menu\'s structure', () => {
-  const esc = String;
-  const menu = nodeMenuHtml(map.nodes[1], { esc });
+  const menu = nodeMenuHtml(map.nodes[1]);
   assert.match(menu, /<button type="button" class="item-more" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-node-20f918e5" data-menu="node-20f918e5" aria-label="More for this idea">⋯<\/button>/);
   assert.match(menu, /role="menuitem"[^>]*data-copy-link="node-20f918e5"[^>]*>Copy link</);
-  const questions = questionMenuHtml({ id: 'q-1' }, { nodeId: 'node-1', kind: 'answered', esc });
+  const questions = questionMenuHtml({ id: 'q-1' }, { nodeId: 'node-1', kind: 'answered' });
   assert.match(questions, /class="item-more"[^>]*data-menu="q-1"/); assert.match(questions, /class="item-menu"/);
 });
 

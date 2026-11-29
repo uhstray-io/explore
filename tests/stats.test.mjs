@@ -85,9 +85,8 @@ test('unreadable and odd maps are listed as left out; archived maps are left out
 });
 
 test('the dialog lists features with maps, uses and last use, unused ones last, and no structure or weekly counts', () => {
-  const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
   const one = map('map-0000000a', { history: [event('answered'), event('<b>new</b>')] });
-  const html = usageHtml(featureUse([{ id: one.id, map: one }, { id: 'map-0000000c', problem: 'invalid-json' }]), { esc });
+  const html = usageHtml(featureUse([{ id: one.id, map: one }, { id: 'map-0000000c', problem: 'invalid-json' }]));
   assert.match(html, /<th scope="row">Answer questions<\/th><td>1 of 1<\/td><td>1<\/td><td>2026-11-02<\/td>/);
   assert.match(html, /Other<details class="usage-other"><summary>Types without a feature<\/summary><ul><li>event &lt;b&gt;new&lt;\/b&gt; · 1<\/li>/);
   assert.match(html, /<h3 class="section-label">Not used in this workspace<\/h3><p class="usage-unused">[^<]*Glossary/);

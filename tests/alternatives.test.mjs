@@ -15,7 +15,6 @@ import { changeEditorHtml } from '../skills/explore/assets/change-answer.js';
 import { testRoot } from './helpers/temp.mjs';
 
 // "What if" alternatives (E3, #22). Illustrative fixtures only, never ideas/.
-const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 // A map whose root asked three questions; the first two are answered (the second as Decided), so the root still waits on the third.
 async function setup() {
   const root = testRoot; await mkdir(root, { recursive: true });
@@ -280,37 +279,37 @@ test('restoring an original\'s branch keeps which what-if is the current directi
 test('maps without these fields load unchanged; the UI offers what if only on an original\'s saved answers, and only shows in history', () => {
   const plain = { nodes: [{ id: 'node-a', title: 'A', questions: [], sources: [] }] };
   assert.equal(scenarioGroup(plain, plain.nodes[0]), null); assert.equal(scenarioOf(plain, plain.nodes[0]), null); assert.deepEqual(scenarioTag(plain, plain.nodes[0]), {});
-  assert.equal(scenarioHtml(plain, plain.nodes[0], { esc, live: true }), '');
+  assert.equal(scenarioHtml(plain, plain.nodes[0], { live: true }), '');
   const question = { id: 'q-1', text: 'How often <q>?', answer: 'Daily.' }, origin = { id: 'node-a', title: 'Notes <a>', questions: [question, { id: 'q-0', text: 'Old', supersededAt: 'x' }], sources: [], status: 'explored', reviewState: 'unreviewed', summary: 'S <s>', prompt: 'P', body: 'Findings <f>' };
   const alternative = { id: 'node-b', parentId: 'node-a', title: 'What if <b>', alternativeOf: { nodeId: 'node-a', questionId: 'q-1' }, questions: [{ id: 'q-2', text: 'How often <q>?', answer: 'Hourly <i>.', copiedFrom: { nodeId: 'node-a', questionId: 'q-1' } }], sources: [], status: 'queued', reviewState: 'unreviewed', stale: true, summary: 'S2', prompt: 'P', body: 'P' };
   const map = { nodes: [origin, alternative] };
-  assert.match(whatIfItem(origin, question, { esc })[0], /data-what-if="q-1" data-node-id="node-a">Try a different answer</);
-  assert.deepEqual([whatIfItem(alternative, alternative.questions[0], { esc }), whatIfItem(origin, { ...question, supersededAt: 'x' }, { esc }), whatIfItem(origin, question, { esc, completed: true })], [[], [], []], 'on a finished branch, Change answer offers it instead');
-  assert.equal(tryBesideButton(origin, question, { esc }), '<button type="button" class="primary" data-save-change="fork" data-question-id="q-1" data-node-id="node-a">Try it beside the original</button>');
-  assert.equal(tryBesideButton(alternative, alternative.questions[0], { esc }), '', 'an alternative\'s answers are tried on its original');
-  const finished = (node, q) => changeEditorHtml(node, q, { esc, completed: true });
+  assert.match(whatIfItem(origin, question)[0], /data-what-if="q-1" data-node-id="node-a">Try a different answer</);
+  assert.deepEqual([whatIfItem(alternative, alternative.questions[0]), whatIfItem(origin, { ...question, supersededAt: 'x' }), whatIfItem(origin, question, { completed: true })], [[], [], []], 'on a finished branch, Change answer offers it instead');
+  assert.equal(tryBesideButton(origin, question), '<button type="button" class="primary" data-save-change="fork" data-question-id="q-1" data-node-id="node-a">Try it beside the original</button>');
+  assert.equal(tryBesideButton(alternative, alternative.questions[0]), '', 'an alternative\'s answers are tried on its original');
+  const finished = (node, q) => changeEditorHtml(node, q, { completed: true });
   assert.match(finished(origin, question), /data-save-change="fork" data-question-id="q-1" data-node-id="node-a">Try it beside the original<\/button><button type="button" class="text-button" data-restart-preview data-question-id="q-1" data-node-id="node-a">Restart from this answer/);
   const besideAlternative = finished(alternative, alternative.questions[0]);
   assert.doesNotMatch(besideAlternative, /data-save-change/); assert.match(besideAlternative, /class="primary" data-restart-preview[^>]*>Restart from this answer/);
-  assert.equal(whatIfEditorHtml(origin, question, { esc, open: false }), '');
-  assert.match(whatIfEditorHtml(origin, question, { esc, open: true, drafts: { 'what-if:q-1': 'Hourly <x>' } }), /<form class="what-if" data-what-if-form="q-1" data-node-id="node-a">[\s\S]*data-draft="what-if:q-1">Hourly &lt;x&gt;<\/textarea>[\s\S]*nothing is flagged unless you make the new one your current direction[\s\S]*Try this answer[\s\S]*data-what-if-cancel="q-1"/);
+  assert.equal(whatIfEditorHtml(origin, question, { open: false }), '');
+  assert.match(whatIfEditorHtml(origin, question, { open: true, drafts: { 'what-if:q-1': 'Hourly <x>' } }), /<form class="what-if" data-what-if-form="q-1" data-node-id="node-a">[\s\S]*data-draft="what-if:q-1">Hourly &lt;x&gt;<\/textarea>[\s\S]*nothing is flagged unless you make the new one your current direction[\s\S]*Try this answer[\s\S]*data-what-if-cancel="q-1"/);
   assert.deepEqual(whatIfRequest({ dataset: { whatIfForm: 'q-1' } }, { answer: 'Hourly.' }), { type: 'fork-alternative', input: { questionId: 'q-1', answer: 'Hourly.' }, closes: 'whatIf', focus: '[data-compare]' });
   assert.equal(whatIfRequest({ id: 'suggest-form', dataset: {} }, {}), null);
-  let html = scenarioHtml(map, alternative, { esc, live: true });
+  let html = scenarioHtml(map, alternative, { live: true });
   assert.match(html, /<strong>A what-if alternative<\/strong> · no current direction chosen yet: what if you had answered “Hourly &lt;i&gt;\.”/);
   assert.match(html, /data-compare="node-b" data-with="node-a">Compare with Notes &lt;a&gt;<\/button><button type="button" class="secondary" data-prefer="node-b" data-origin="node-a">Make this the current direction/);
   origin.scenarioPreference = { preferred: 'node-b', at: 'x' };
-  html = scenarioHtml(map, alternative, { esc, live: true });
+  html = scenarioHtml(map, alternative, { live: true });
   assert.match(html, /class="scenario current"[\s\S]*your current direction[\s\S]*data-prefer="" data-origin="node-a">No current direction/);
-  assert.doesNotMatch(scenarioHtml(map, alternative, { esc, live: false }), /data-compare|data-prefer/, 'history only shows');
-  assert.match(scenarioHtml(map, origin, { esc, live: true }), /<strong>The original<\/strong> · not your current direction\./);
+  assert.doesNotMatch(scenarioHtml(map, alternative, { live: false }), /data-compare|data-prefer/, 'history only shows');
+  assert.match(scenarioHtml(map, origin, { live: true }), /<strong>The original<\/strong> · not your current direction\./);
   const comparison = compareAlternatives(map, 'node-a', 'node-b');
   assert.deepEqual(comparison.sides.map(side => [side.openQuestions, side.findings, side.state]), [[0, 'Findings <f>', 'Explored'], [0, '', 'Queued · needs review']], 'a superseded question is not open; a premise is no finding');
-  const compared = compareHtml(comparison, { esc });
+  const compared = compareHtml(comparison);
   assert.match(compared, /<h3>Notes &lt;a&gt;<\/h3>[\s\S]*<dt>How often &lt;q&gt;\?<\/dt><dd>Daily\.<\/dd><dt>Summary<\/dt><dd>S &lt;s&gt;<\/dd><dt>Findings<\/dt><dd>Findings &lt;f&gt;<\/dd>/);
   assert.match(compared, /<h3>What if &lt;b&gt;<\/h3><p class="form-note">A what-if alternative · your current direction<\/p>[\s\S]*<dd>Hourly &lt;i&gt;\.<\/dd>[\s\S]*<dt>Work and review<\/dt><dd>Queued · needs review<\/dd>/);
-  assert.match(compareHtml({ sides: [{ title: 'T', role: 'original', question: 'Q', answer: 'A', summary: '', findings: '', state: 'Explored <s>', sources: 0, openQuestions: 0, directions: 0 }] }, { esc }), /<dd>Explored &lt;s&gt;<\/dd>/);
-  assert.match(compareHtml(null, { esc }), /no longer in one what-if group/);
+  assert.match(compareHtml({ sides: [{ title: 'T', role: 'original', question: 'Q', answer: 'A', summary: '', findings: '', state: 'Explored <s>', sources: 0, openQuestions: 0, directions: 0 }] }), /<dd>Explored &lt;s&gt;<\/dd>/);
+  assert.match(compareHtml(null), /no longer in one what-if group/);
 });
 
 test('What if, Cancel, the current direction and Compare act through the app', async () => {

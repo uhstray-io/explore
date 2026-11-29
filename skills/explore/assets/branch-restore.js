@@ -1,10 +1,11 @@
 // Restore one branch (E2) from the version preview's inspector: preview exactly what changes, then confirm.
 // Nothing is written until Confirm, and Confirm stays disabled while anything blocks the restore.
 import { withAlso, peopleRemovedWords } from './workspace-view.js';
+import { escapeHtml as esc } from './html.js';
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const changeWords = { changed: 'changed back', 're-added': 'brought back', removed: 'removed' };
 
-export function branchRestoreHtml(preview, { esc }) {
+export function branchRestoreHtml(preview) {
   const { counts, conflicts } = preview;
   // The first titles, and how many more the list leaves out.
   const titles = (list, total = list.length) => `${list.map(item => esc(item.title)).join(', ')}${total > list.length ? ` and ${total - list.length} more` : ''}`;
@@ -28,7 +29,7 @@ export function branchRestoreHtml(preview, { esc }) {
 
 // The panel in the page. `version()` is the previewed version ({ id }); `reopen(id)` previews it again after a
 // refused restore, so the user is back where they were.
-export function branchRestorePanel({ api, act, esc, mapId, version, returnLive, reopen, toast, rerender }) {
+export function branchRestorePanel({ api, act, mapId, version, returnLive, reopen, toast, rerender }) {
   let shown = null; // { mapId, versionId, nodeId, preview }
   const current = nodeId => shown && shown.mapId === mapId() && shown.versionId === version()?.id && shown.nodeId === nodeId ? shown : null;
   async function load(nodeId, offset = 0) {
@@ -62,7 +63,7 @@ export function branchRestorePanel({ api, act, esc, mapId, version, returnLive, 
     // The inspector's part for `nodeId` while a version is previewed.
     html(nodeId) {
       const open = current(nodeId);
-      return open ? branchRestoreHtml(open.preview, { esc })
+      return open ? branchRestoreHtml(open.preview)
         : `<div class="branch-restore"><button type="button" class="secondary" data-branch-preview="${esc(nodeId)}">Preview restoring this branch…</button><p class="form-note">Shows what would change if this idea and everything below it came back as they were in this version. The rest of the map stays as it is now.</p></div>`;
     },
   };

@@ -16,7 +16,6 @@ import { testRoot } from './helpers/temp.mjs';
 import { browserToken } from './helpers/browser.mjs';
 
 // Reviewed project brief (G2, #29). Every workspace and file is an illustrative fixture under .test-output, never ideas/.
-const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 const sha = text => createHash('sha256').update(text).digest('hex');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const readme = '# Field notebook\r\n\r\nNotes that work offline.\r\nBuilt with   Node 20.\r\n';
@@ -284,11 +283,11 @@ test('a question names the facts that prompted it, as they were; an id not in th
   assert.deepEqual(question.promptedBy, [{ id: 'f2', text: 'It is built with Node 20.', file: 'README.md', sha256: sha(readme) }, { id: 'statement-1', text: 'Works with no signal.' }], 'with the hash its file was read with');
   map = await ctx.act({ type: 'update-project-brief', keep: {}, statements: [{ id: 'statement-1', text: 'Reworded later.' }] });
   assert.equal(map.nodes.find(node => node.title === 'Storage').questions[0].promptedBy[1].text, 'Works with no signal.', 'later edits never rewrite what prompted it');
-  assert.match(promptedByHtml(question, { esc, status: null }), /^<p class="prompted-by">Prompted by: It is built with Node 20\. <span class="form-note">\(README\.md\)<\/span>; Works with no signal\. <span class="form-note">\(your statement\)<\/span><\/p>$/);
-  assert.match(promptedByHtml(question, { esc, status: { files: [{ path: 'README.md', sha256: sha(readme), status: 'changed' }] } }), /class="prompted-by warning">[\s\S]*\(README\.md, changed since\)[\s\S]*Check it before relying on this question\./);
-  assert.doesNotMatch(promptedByHtml(question, { esc, status: { files: [{ path: 'README.md', sha256: 'newer', status: 'changed' }] } }), /warning/, 'only a change to the file as it was read');
-  assert.equal(promptedByHtml({ text: 'Plain' }, { esc }), '');
-  assert.match(promptedByHtml({ promptedBy: [{ id: 'f1', text: 'Uses <b>Node</b>', file: 'a<b>.md' }] }, { esc }), /Uses &lt;b&gt;Node&lt;\/b&gt; <span class="form-note">\(a&lt;b&gt;\.md\)/);
+  assert.match(promptedByHtml(question, { status: null }), /^<p class="prompted-by">Prompted by: It is built with Node 20\. <span class="form-note">\(README\.md\)<\/span>; Works with no signal\. <span class="form-note">\(your statement\)<\/span><\/p>$/);
+  assert.match(promptedByHtml(question, { status: { files: [{ path: 'README.md', sha256: sha(readme), status: 'changed' }] } }), /class="prompted-by warning">[\s\S]*\(README\.md, changed since\)[\s\S]*Check it before relying on this question\./);
+  assert.doesNotMatch(promptedByHtml(question, { status: { files: [{ path: 'README.md', sha256: 'newer', status: 'changed' }] } }), /warning/, 'only a change to the file as it was read');
+  assert.equal(promptedByHtml({ text: 'Plain' }), '');
+  assert.match(promptedByHtml({ promptedBy: [{ id: 'f1', text: 'Uses <b>Node</b>', file: 'a<b>.md' }] }), /Uses &lt;b&gt;Node&lt;\/b&gt; <span class="form-note">\(a&lt;b&gt;\.md\)/);
   const draftOnly = { projectBrief: { version: 1, draft: { files: [], facts: [{ id: 'f1', text: 'x', file: 'a.md' }], inferences: [], unknowns: [], statements: [{ id: 'statement-1', text: 'y' }] }, approved: null } };
   map = await ctx.act({ type: 'clear-project-brief' });
   assert.deepEqual((await briefWithStatus(ctx.store, map)).status.files, [{ path: 'README.md', sha256: sha(readme), status: 'current' }], 'with the brief cleared, the file a question quoted is still checked');
@@ -317,7 +316,7 @@ test('a changed or missing file marks the brief and its facts, per version, with
   ({ status } = await briefWithStatus(ctx.store, map));
   assert.deepEqual(status.files.map(entry => [entry.path, [readmeFile.sha256, packageFile.sha256].includes(entry.sha256) ? 'approved' : 'draft', entry.status]), [['README.md', 'approved', 'changed'], ['package.json', 'approved', 'missing'], ['README.md', 'draft', 'current']]);
   assert.deepEqual(projectForPacket(map, status).project.changedFiles, ['README.md', 'package.json'], 'investigations still hear what changed under the brief they get');
-  assert.doesNotMatch(projectBriefHtml({ map: { jobs: [], proposals: [], ...map }, esc, listening: false, status }), /is changed since/, 'the draft on show is current');
+  assert.doesNotMatch(projectBriefHtml({ map: { jobs: [], proposals: [], ...map }, listening: false, status }), /is changed since/, 'the draft on show is current');
   await writeFile(path.join(ctx.workspace, 'package.json'), '{ "name": "notebook", "type": "commonjs" }'.slice(0, 40) + '\n');
   assert.equal((await briefWithStatus(ctx.store, map)).status.files[1].status, 'changed', 'the same size, other bytes');
   await writeFile(path.join(ctx.workspace, 'README.md'), readme); // As the approved brief read it: current again for it, changed for the draft.
@@ -398,23 +397,23 @@ test('the server gives how the brief\'s files stand, and names each refused path
 const draftFixture = () => ({ files: [{ path: 'README.md', bytes: 1, sha256: 'a' }], facts: [{ id: 'f1', section: 'purpose', text: 'Works <offline>.', file: 'README.md', quote: 'Notes <that> work.' }], inferences: [{ id: 'i1', section: 'architecture', text: 'Local-first.', basedOn: ['f1'] }], unknowns: [{ section: 'constraints', text: 'No deadline.' }], statements: [{ id: 'statement-1', text: 'Mine <b>.' }] });
 test('the dialog labels each item for what it is, lists refused paths, warns of changed files, keeps what is typed, and only shows in history', () => {
   const draft = draftFixture(), map = { jobs: [], proposals: [], projectBrief: { version: 1, draft, approved: null } };
-  let html = projectBriefHtml({ map, esc, listening: false, live: true, status: { files: [{ path: 'README.md', sha256: 'a', status: 'changed' }] }, editing: null });
+  let html = projectBriefHtml({ map, listening: false, live: true, status: { files: [{ path: 'README.md', sha256: 'a', status: 'changed' }] }, editing: null });
   assert.match(html, /README\.md is changed since the brief was written\. Facts from it are unverified/);
   assert.match(html, /<span class="brief-label">Your statement<\/span><\/p><p>Mine &lt;b&gt;\.<\/p>/); assert.match(html, /<span class="brief-label">Fact<\/span> · purpose<\/p><p>Works &lt;offline&gt;\.<\/p>/);
   assert.match(html, /<summary>From README\.md <span class="warning">\(changed since\)<\/span><\/summary><blockquote>Notes &lt;that&gt; work\.<\/blockquote>/);
   assert.match(html, /Agent inference<\/span> · architecture<\/p><p>Local-first\. <span class="form-note">\(from f1\)<\/span><\/p>/); assert.match(html, /Not found in these files<\/span> · constraints/);
   assert.match(html, /data-brief-approve>Approve brief/); assert.match(html, /data-brief-remove="facts:f1"/); assert.match(html, /data-brief-edit="f1"/); assert.match(html, /data-brief-remove="statements:statement-1"/);
   assert.doesNotMatch(html, /data-brief-ask/, 'no new request while a draft waits');
-  assert.doesNotMatch(projectBriefHtml({ map, esc, listening: false, status: { files: [{ path: 'README.md', sha256: 'b', status: 'changed' }] } }), /changed since/, 'another version\'s baseline is not this one');
-  html = projectBriefHtml({ map, esc, listening: false, live: true, editing: 'f1' });
+  assert.doesNotMatch(projectBriefHtml({ map, listening: false, status: { files: [{ path: 'README.md', sha256: 'b', status: 'changed' }] } }), /changed since/, 'another version\'s baseline is not this one');
+  html = projectBriefHtml({ map, listening: false, live: true, editing: 'f1' });
   assert.match(html, /<textarea id="brief-edit-f1"[^>]*>Works &lt;offline&gt;\.<\/textarea>[\s\S]*data-brief-save="f1">Save as your statement/);
-  html = projectBriefHtml({ map, esc, listening: false, live: true, editing: 'f1', editText: 'Typed <so far>', adding: 'Half <typed>' });
+  html = projectBriefHtml({ map, listening: false, live: true, editing: 'f1', editText: 'Typed <so far>', adding: 'Half <typed>' });
   assert.match(html, /<textarea id="brief-edit-f1"[^>]*>Typed &lt;so far&gt;<\/textarea>/); assert.match(html, /<textarea id="brief-statement"[^>]*>Half &lt;typed&gt;<\/textarea>/);
-  const history = projectBriefHtml({ map, esc, listening: false, live: false });
+  const history = projectBriefHtml({ map, listening: false, live: false });
   assert.doesNotMatch(history, /data-brief-(approve|remove|edit|ask|add)/); assert.match(history, /An earlier view of the map/);
-  const empty = projectBriefHtml({ map: { jobs: [], proposals: [] }, esc, listening: false, live: true, errors: [{ path: '.env <x>', message: 'Never read.' }], paths: '.env <x>' });
+  const empty = projectBriefHtml({ map: { jobs: [], proposals: [] }, listening: false, live: true, errors: [{ path: '.env <x>', message: 'Never read.' }], paths: '.env <x>' });
   assert.match(empty, /<textarea id="project-brief-paths"[^>]*>\.env &lt;x&gt;<\/textarea><ul class="state-note warning" id="project-brief-errors" role="alert"><li><code>\.env &lt;x&gt;<\/code>: Never read\.<\/li><\/ul>/);
-  const approved = projectBriefHtml({ map: { jobs: [], proposals: [], projectBrief: { version: 1, draft: null, approved: { ...draft, statements: [] } } }, esc, listening: false, live: true });
+  const approved = projectBriefHtml({ map: { jobs: [], proposals: [], projectBrief: { version: 1, draft: null, approved: { ...draft, statements: [] } } }, listening: false, live: true });
   assert.match(approved, /Approved brief[\s\S]*data-brief-start-edit>Edit[\s\S]*data-brief-refresh>Refresh from files[\s\S]*data-brief-clear>Clear brief/);
   assert.doesNotMatch(approved, /data-brief-remove/, 'the approved brief is edited through a draft');
 });
@@ -422,7 +421,7 @@ test('the dialog labels each item for what it is, lists refused paths, warns of 
 // A dialog in a fake page: elements by id, a body whose controls are found by selector, and events fired by hand.
 function fakeBriefDialog({ map, act, api, onStatus, live = () => true }) {
   const dom = fakeDom(), { element, focused } = dom, toasts = [];
-  const dialog = projectBriefDialog({ map, act, api, esc, toast: message => toasts.push(message), live, listening: () => false, onStatus });
+  const dialog = projectBriefDialog({ map, act, api, toast: message => toasts.push(message), live, listening: () => false, onStatus });
   const body = element('project-brief-body');
   const click = dataset => body.fire('click', { target: { closest: () => ({ dataset, disabled: false }) } });
   return { dom, element, body, dialog, click, focused, toasts };

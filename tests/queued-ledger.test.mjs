@@ -11,7 +11,6 @@ import { browserToken } from './helpers/browser.mjs';
 
 // Only work queued in this copy is handed to an agent (SEC-5, #181). Work that arrives queued in a pulled map.json
 // waits as "Queued in another copy" until the user chooses Run here.
-const esc = value => String(value).replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`);
 // A test-only typed job that covers the whole map, and the action that asks for it.
 const registry = createRegistry({
   jobTypes: { 'test-map-check': { label: 'Test map check', target: 'map', packet: ({ map }) => ({ ideas: map.nodes.length, instruction: 'Count the ideas.' }), validate: result => ({ count: Number(result.count) }) } },
@@ -110,19 +109,19 @@ test('the bar names pulled work by its type and idea, escapes the map\'s text, a
     ...Array.from({ length: 6 }, (_, index) => ({ id: `job-${index}"`, nodeId: 'node-1', status: 'queued', queuedElsewhere: true, label: 'Branch investigation' })),
     { id: 'job-mine', status: 'queued' }, { id: 'job-newer', status: 'queued', queuedElsewhere: true, unsupported: true }] };
   assert.equal(queuedElsewhere(map).length, 6, 'work this version cannot run is left out');
-  const html = elsewhereBarHtml(map, { esc });
+  const html = elsewhereBarHtml(map);
   assert.equal(html.match(/data-run-here=/g).length, 5);
-  assert.match(html, /Queued in another copy<\/strong> · Branch investigation: &#60;img src=x&#62;/);
-  assert.match(html, /data-run-here="job-0&#34;"/);
+  assert.match(html, /Queued in another copy<\/strong> · Branch investigation: &lt;img src=x&gt;/);
+  assert.match(html, /data-run-here="job-0&quot;"/);
   assert.match(html, /1 more after these/);
-  assert.equal(elsewhereBarHtml(map, { esc, live: false }), '', 'not while reading history');
+  assert.equal(elsewhereBarHtml(map, { live: false }), '', 'not while reading history');
 });
 
 test('the inspector shows the note and Run here only for runnable work from another copy, and a click asks for run-here', async () => {
   assert.equal(isQueuedElsewhere({ status: 'running', queuedElsewhere: true }), false);
-  assert.deepEqual(inspectorElsewhere({ id: 'job-1', status: 'queued' }, { esc }), { note: null, action: '' });
-  assert.deepEqual(inspectorElsewhere(undefined, { esc }), { note: null, action: '' });
-  const shown = inspectorElsewhere({ id: 'job-1', status: 'queued', queuedElsewhere: true }, { esc });
+  assert.deepEqual(inspectorElsewhere({ id: 'job-1', status: 'queued' }), { note: null, action: '' });
+  assert.deepEqual(inspectorElsewhere(undefined), { note: null, action: '' });
+  const shown = inspectorElsewhere({ id: 'job-1', status: 'queued', queuedElsewhere: true });
   assert.match(shown.note, /Queued in another copy/); assert.match(shown.action, /class="primary" data-run-here="job-1"/);
   const calls = [], toasts = [], button = { dataset: { runHere: 'job-1' }, disabled: false };
   const handled = await runHereClick({ target: { closest: selector => selector === '[data-run-here]' ? button : null } }, { act: async (...args) => { calls.push(args); return true; }, toast: text => toasts.push(text), agentListening: () => false });

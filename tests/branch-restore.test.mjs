@@ -189,9 +189,9 @@ test('the server previews in pages, and the browser’s preview disables Confirm
     assert.equal((await (await get(`node=${sync.id}&offset=1&limit=1`)).json()).nodes.length, 1);
     assert.equal((await get(`node=${map.rootId}`)).status, 400);
     assert.equal(JSON.parse(await readFile(store.file(map.id), 'utf8')).revision, map.revision, 'a preview writes nothing');
-    const html = branchRestoreHtml(first, { esc: String });
+    const html = branchRestoreHtml(first);
     assert.match(html, /data-branch-confirm(?![^>]*disabled)/); assert.match(html, /1 idea added since/);
-    const blocked = branchRestoreHtml({ ...first, conflicts: [{ code: 'active-work', message: 'Wait for the work.', nodes: [] }] }, { esc: String });
+    const blocked = branchRestoreHtml({ ...first, conflicts: [{ code: 'active-work', message: 'Wait for the work.', nodes: [] }] });
     assert.match(blocked, /data-branch-confirm[^>]*disabled/); assert.match(blocked, /Wait for the work\./);
   } finally { await app.close(); }
 });
@@ -226,7 +226,7 @@ test('the preview says how many more it leaves out of each list', () => {
   const idea = i => ({ id: `n${i}`, title: `Idea ${i}` });
   const preview = { node: idea(0), counts: { changed: 0, readded: 0, removed: 0, linksAdded: 0, linksRemoved: 0, reopened: 60, flaggedInside: 0, affected: 70, flagged: 3, questionsSetAside: 4 },
     nodes: [], nextOffset: null, reopened: Array.from({ length: 50 }, (_, i) => idea(i)), flaggedInside: [], affected: Array.from({ length: 50 }, (_, i) => idea(i)), conflicts: [] };
-  const html = branchRestoreHtml(preview, { esc: String });
+  const html = branchRestoreHtml(preview);
   assert.match(html, /and 10 more\./); assert.match(html, /and 20 more\. 3 findings will be flagged for review, and 4 questions set aside \(their answers are kept\)/);
   assert.doesNotMatch(html, /role="alert"/); assert.match(html, /<section class="branch-restore" tabindex="-1" role="group"/);
 });
@@ -238,7 +238,7 @@ const panelPreview = (overrides = {}) => ({ node: { id: 'n1', title: 'Sync' }, v
 function panelSetup({ pages = [], act = async () => true } = {}) {
   const dom = fakeDom(), routes = [], calls = [], toasts = [], events = [], state = { version: { id: 'v-1' }, mapId: 'map-1' };
   const queue = [...pages];
-  const panel = branchRestorePanel({ api: async route => { routes.push(route); if (!queue.length) throw new Error('The version is gone.'); return queue.shift(); }, act: async (...args) => { calls.push(args); return act(...args); }, esc: String,
+  const panel = branchRestorePanel({ api: async route => { routes.push(route); if (!queue.length) throw new Error('The version is gone.'); return queue.shift(); }, act: async (...args) => { calls.push(args); return act(...args); },
     mapId: () => state.mapId, version: () => state.version, returnLive: () => events.push('live'), reopen: id => events.push(`reopen ${id}`), toast: message => toasts.push(message), rerender: () => events.push('rerender') });
   const click = dataset => dom.element('detail').fire('click', { target: control(dataset) });
   return { dom, panel, routes, calls, toasts, events, state, click };

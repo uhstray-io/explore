@@ -5,7 +5,6 @@ import { downstreamOf } from '../skills/explore/assets/graph.js';
 import { questionSequence } from '../skills/explore/assets/workspace-view.js';
 
 // Suggest the next question (B3, #5). Pure fixtures; nothing touches ideas/ or a store.
-const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 const q = (id, fields = {}) => ({ id, text: `Question ${id}?`, answer: null, ...fields });
 const node = (id, parentId, questions = [], fields = {}) => ({ id, parentId, title: `Idea ${id}`, status: questions.some(x => !x.answer && !x.dismissedAt) ? 'awaiting-answer' : 'explored', questions, ...fields });
 // root ─┬─ a (one open question) ─ a1 … a6 below it
@@ -21,7 +20,7 @@ const pick = (source, options) => { const result = suggestNextQuestion(source, o
 test('with no open question there is no suggestion', () => {
   const source = map(); for (const n of source.nodes) { n.questions = n.questions.map(x => ({ ...x, answer: 'Done.' })); n.status = 'explored'; }
   assert.deepEqual(suggestNextQuestion(source), { status: 'none-open' });
-  assert.equal(nextQuestionPanel({ esc, focusNode() {}, rerender() {} }).html(source), '');
+  assert.equal(nextQuestionPanel({ focusNode() {}, rerender() {} }).html(source), '');
 });
 
 test('a branch more ideas build on comes first, and the reasons give exact counts below it and depending on it', () => {
@@ -78,7 +77,7 @@ test('only ideas waiting for an answer are suggested, and only their open questi
 });
 
 test('Not now hides one question until it, its idea’s status or flag changes, and only on that map', () => {
-  const source = map(), panel = nextQuestionPanel({ esc, focusNode() {}, rerender() {} });
+  const source = map(), panel = nextQuestionPanel({ focusNode() {}, rerender() {} });
   const dismiss = () => { const key = panel.html(source).match(/data-next-dismiss="([^"]+)"/)[1].replace(/&quot;/g, '"'); return panel.click({ target: { closest: selector => (selector === '[data-next-dismiss]' ? { dataset: { nextDismiss: key } } : null) } }); };
   assert.equal(dismiss(), true); assert.match(panel.html(source), /Question qb\?/);
   dismiss(); assert.equal(panel.html(source), '', 'all set aside');
@@ -99,7 +98,7 @@ test('the counts come from one walk: contains edges down and depends_on edges to
 
 test('the card names the question, its idea and the reasons; Open question navigates', () => {
   const source = map(); source.nodes.find(n => n.id === 'a').questions[0].text = 'Is <this> safe?';
-  const opened = [], panel = nextQuestionPanel({ esc, focusNode: id => opened.push(id), rerender() {} });
+  const opened = [], panel = nextQuestionPanel({ focusNode: id => opened.push(id), rerender() {} });
   const html = panel.html(source);
   assert.match(html, /Suggested next/); assert.match(html, /Is &lt;this&gt; safe\?/); assert.doesNotMatch(html, /<this>/);
   assert.match(html, /data-next-open="a"[^>]*>Open question</); assert.match(html, /data-next-dismiss="[^"]+"[^>]*>Not now</);

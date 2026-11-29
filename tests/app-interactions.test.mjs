@@ -21,6 +21,7 @@ import { changeEditorHtml } from '../skills/explore/assets/change-answer.js';
 import { reconsideredHtml } from '../skills/explore/assets/criteria.js';
 import { hypothesisHtml, directionKindHtml, suggestPayload } from '../skills/explore/assets/hypothesis.js';
 import { readOnlyNote } from '../skills/explore/assets/history.js';
+import { escapeHtml } from '../skills/explore/assets/html.js';
 import { isInvestigationJob } from '../skills/explore/assets/workspace-view.js';
 import { answerSavedText, continueText } from '../skills/explore/assets/listening.js';
 import { openMapChange, unreadableLabel, outsideChangeNote, versionLabel, undoTarget, restoreSummary, optionsHtml, appendSuggestion, questionMenuHtml, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml, nodeMenuHtml, nodeReference, connectionsHtml, linkEditorHtml, earlierExplanationHtml, questionResearchHtml, researchSuggestion, runNoteHtml } from '../skills/explore/assets/workspace-view.js';
@@ -78,8 +79,8 @@ function harness({ question = false, hypothesis = false, formAs = null } = {}) {
   focusDraft('node-a-title', 'Submitted title');
   const pending = new Promise(resolve => { complete = resolve; });
   const selectors = [];
-  const context = vm.createContext({ state, document, $: selector => { selectors.push(selector); return detail; },
-    glyphs: { research: 'x' }, kindOf, esc: String, prose: String, notesHtml, promptedByHtml, whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml, changeEditorHtml, projectBrief: { status: () => null }, ideaEditorItems, editorShown, reviseEditorHtml, closeSavedEditor, discussionHtml, discussionRequest, discussionFocus, reconsideredHtml, hypothesisHtml, directionKindHtml, suggestPayload, readOnlyNote, isInvestigationJob, presentation: () => ({ label: 'Unexplored' }), ...questionHelpers, branchComplete, limitationsHtml, optionLimitationNotes, claimsHtml, basisHtml, impactHtml, foldMenuItems, goalSectionHtml, goalEditorHtml, goalEdits, connectionsHtml, linkEditorHtml, earlierExplanationHtml, questionResearchHtml, researchSuggestion, nodeMenuHtml, runNoteHtml, doneWhenSection, doneWhenMenuItem, canExplore, inspectorElsewhere, pinsOf, pinnedAnswersHtml, pinMenuItem, pinnedLabel, nodeReference, optionsHtml, appendSuggestion, questionMenuHtml, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml, answerSavedText, continueText,
+  const context = vm.createContext({ state, document, esc: escapeHtml, $: selector => { selectors.push(selector); return detail; },
+    glyphs: { research: 'x' }, kindOf, prose: String, notesHtml, promptedByHtml, whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml, changeEditorHtml, projectBrief: { status: () => null }, ideaEditorItems, editorShown, reviseEditorHtml, closeSavedEditor, discussionHtml, discussionRequest, discussionFocus, reconsideredHtml, hypothesisHtml, directionKindHtml, suggestPayload, readOnlyNote, isInvestigationJob, presentation: () => ({ label: 'Unexplored' }), ...questionHelpers, branchComplete, limitationsHtml, optionLimitationNotes, claimsHtml, basisHtml, impactHtml, foldMenuItems, goalSectionHtml, goalEditorHtml, goalEdits, connectionsHtml, linkEditorHtml, earlierExplanationHtml, questionResearchHtml, researchSuggestion, nodeMenuHtml, runNoteHtml, doneWhenSection, doneWhenMenuItem, canExplore, inspectorElsewhere, pinsOf, pinnedAnswersHtml, pinMenuItem, pinnedLabel, nodeReference, optionsHtml, appendSuggestion, questionMenuHtml, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml, answerSavedText, continueText,
     act: (...args) => { actCalls.push(args); return pending; }, toast: () => {}, FormData: class {
       constructor(form) { this.entries = form.querySelectorAll().map(field => [field.name, field.value]); }
       [Symbol.iterator]() { return this.entries[Symbol.iterator](); }
@@ -245,7 +246,7 @@ function pinSpecs(html) {
 
 test('refresh restores focus to the same pin control, even when two pins come from one idea', () => {
   const map = { nodes: [{ id: 'node-b', title: 'Budget', questions: [{ id: 'q-1', text: 'How much?', answer: 'x'.repeat(400) }, { id: 'q-2', text: 'Who for?', answer: 'Rangers.' }] }] };
-  const specs = pinSpecs(pinnedAnswersHtml(map, [{ nodeId: 'node-b', questionId: 'q-1' }, { nodeId: 'node-b', questionId: 'q-2' }], { esc: String, selectedId: 'node-a', open: true, live: true }));
+  const specs = pinSpecs(pinnedAnswersHtml(map, [{ nodeId: 'node-b', questionId: 'q-1' }, { nodeId: 'node-b', questionId: 'q-2' }], { selectedId: 'node-a', open: true, live: true }));
   assert.equal(specs.filter(spec => spec.tagName === 'BUTTON').length, 4); assert.equal(specs.filter(spec => spec.tagName === 'SUMMARY').length, 2);
   for (const target of specs) {
     const h = harness(); h.render();
@@ -680,7 +681,7 @@ test('every idea has a ⋯ menu with Copy link, and a clipboard failure shows th
   assert.match(h.markup(), /data-menu="node-a"[^>]*aria-label="More for this idea"/);
   assert.match(h.markup(), /data-copy-link="node-a">Copy link</);
   h.state.linkFallbackFor = 'node-a'; h.render();
-  assert.match(h.markup(), /<input id="link-fallback" readonly value="Explore idea map-a\/node-a: "node-a" \(ideas\/map-a\/nodes\/node-a\.md\)">/, 'built from today\'s title');
+  assert.match(h.markup(), /<input id="link-fallback" readonly value="Explore idea map-a\/node-a: &quot;node-a&quot; \(ideas\/map-a\/nodes\/node-a\.md\)">/, 'built from today\'s title');
 });
 
 test('an old map’s explanation shows under the question, read-only, and never touches the answer or its draft', () => {

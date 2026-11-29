@@ -1,3 +1,4 @@
+import { escapeHtml as esc } from './html.js';
 // "Done when" for a branch (K4): what the user says would be enough, such as "a shortlist of two". It is optional
 // and out of the way: a small field under Explore or Retry, an Edit control while the branch is unfinished and not
 // running, and read-only once complete or in history. Only the user sets it; the agent stops there.
@@ -13,7 +14,7 @@ export const canExplore = (node, completed) => !completed && ['suggested', 'inte
 const fieldKey = id => `done-when:${id}`, editKey = id => `done-when-edit:${id}`;
 
 // The inspector's part for `node`. `editing` shows the edit field; `live` is false while history is shown.
-export function doneWhenSection(node, { esc, completed, live, editing = false, drafts = {} }) {
+export function doneWhenSection(node, { completed, live, editing = false, drafts = {} } = {}) {
   const id = esc(node.id), saved = node.doneWhen ?? '';
   const shown = edit => (node.doneWhen ? `<p class="done-when"><strong>Done when:</strong> ${esc(node.doneWhen)}${edit ? ` <button type="button" class="text-button" data-done-when-edit="${id}">Edit</button>` : ''}</p>` : '');
   if (!live) return shown(false);
@@ -25,7 +26,7 @@ export function doneWhenSection(node, { esc, completed, live, editing = false, d
   return shown(editable) + field;
 }
 // The idea's ⋯ menu item, when the stopping point can be set now.
-export function doneWhenMenuItem(node, { esc, completed, live }) {
+export function doneWhenMenuItem(node, { completed, live } = {}) {
   return live && canSetDoneWhen(node, completed) ? `<button type="button" role="menuitem" tabindex="-1" data-done-when-edit="${esc(node.id)}">Set when it’s done</button>` : '';
 }
 

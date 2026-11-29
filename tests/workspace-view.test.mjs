@@ -138,18 +138,17 @@ test('copies kept around a pull are never the change that undo undoes', async ()
 
 test('option cards label only the recommended one, say it is the agent’s view, and escape text', async () => {
   const { optionsHtml } = await import('../skills/explore/assets/workspace-view.js');
-  const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const node = { options: [
     { id: 'a', title: 'Hands-on <b>', description: 'Do it.', fit: 'Small groups.', pros: ['Fun'], cons: ['Tools'] },
     { id: 'b', title: 'Discussion', description: 'Talk.', fit: 'Big groups.', pros: [], cons: [] },
   ], recommendation: { optionId: 'a', rationale: 'Learning by doing.', mainTradeoff: 'Needs tools.', reconsiderIf: 'No hall.' } };
-  const html = optionsHtml(node, esc);
+  const html = optionsHtml(node);
   assert.match(html, /Hands-on &lt;b&gt;/); assert.doesNotMatch(html, /<b>/);
   assert.equal(html.match(/Recommended/g).length, 1);
   assert.match(html, /not a decision/i); assert.match(html, /Main trade-off/); assert.match(html, /Reconsider if/);
-  const none = optionsHtml({ ...node, recommendation: { optionId: null, missing: 'Budget.' } }, esc);
+  const none = optionsHtml({ ...node, recommendation: { optionId: null, missing: 'Budget.' } });
   assert.match(none, /No recommendation yet/); assert.match(none, /Budget\./); assert.doesNotMatch(none, /Recommended/);
-  assert.equal(optionsHtml({}, esc), '');
+  assert.equal(optionsHtml({}), '');
 });
 
 test('a suggested answer is added to the draft, never replacing it', async () => {
@@ -173,28 +172,26 @@ test('the answer chooser lists saved, current answers by idea, with nothing chos
 
 test('a question’s gloss shows under Why?, with or without a reason (#364)', async () => {
   const { importanceHtml } = await import('../skills/explore/assets/workspace-view.js');
-  const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const gloss = 'A <CRDT> merges offline edits, like a shared document.';
-  assert.equal(importanceHtml({ importance: 'high', why: 'It decides sync.', gloss }, { esc }),
+  assert.equal(importanceHtml({ importance: 'high', why: 'It decides sync.', gloss }),
     '<details class="question-importance question-why"><summary><span>High importance</span> · <span class="why-link">Why?</span></summary><p>It decides sync.</p><p class="question-gloss">A &lt;CRDT&gt; merges offline edits, like a shared document.</p></details>');
-  assert.match(importanceHtml({ gloss }, { esc }), /^<details class="question-importance question-why"><summary><span class="why-link">Why\?<\/span><\/summary><p class="question-gloss">/, 'a gloss alone still sits under Why?');
-  assert.equal(importanceHtml({ importance: 'low' }, { esc }), '<p class="question-importance"><span>Low importance</span></p>', 'nothing changes without one');
+  assert.match(importanceHtml({ gloss }), /^<details class="question-importance question-why"><summary><span class="why-link">Why\?<\/span><\/summary><p class="question-gloss">/, 'a gloss alone still sits under Why?');
+  assert.equal(importanceHtml({ importance: 'low' }), '<p class="question-importance"><span>Low importance</span></p>', 'nothing changes without one');
 });
 
 test('the question menu lists its items in the agreed order and is labelled for assistive technology', async () => {
   const { questionMenuHtml } = await import('../skills/explore/assets/workspace-view.js');
-  const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const open = questionMenuHtml({ id: 'q1', text: 'Budget?', answer: null }, { nodeId: 'n1', kind: 'open', lastBlocking: false, esc });
+  const open = questionMenuHtml({ id: 'q1', text: 'Budget?', answer: null }, { nodeId: 'n1', kind: 'open', lastBlocking: false });
   assert.match(open, /<button[^>]*aria-haspopup="menu"[^>]*aria-expanded="false"[^>]*aria-label="More for this question"/);
   assert.match(open, /role="menu"[^>]*hidden/);
   const labels = [...open.matchAll(/role="menuitem"[^>]*>([^<]+)</g)].map(match => match[1]);
   assert.deepEqual(labels, ['Help me answer', 'Answer later', 'Regenerate', 'Dismiss', 'Good question', 'Bad question']);
   assert.doesNotMatch(open, /role="menuitem"[^>]*hidden/, 'no item waits hidden');
-  assert.match(questionMenuHtml({ id: 'q1', answer: null }, { nodeId: 'n1', kind: 'open', lastBlocking: true, esc }), />Dismiss and continue</);
-  const answered = questionMenuHtml({ id: 'q2', answer: 'Yes' }, { nodeId: 'n1', kind: 'answered', completed: true, esc });
+  assert.match(questionMenuHtml({ id: 'q1', answer: null }, { nodeId: 'n1', kind: 'open', lastBlocking: true }), />Dismiss and continue</);
+  const answered = questionMenuHtml({ id: 'q2', answer: 'Yes' }, { nodeId: 'n1', kind: 'answered', completed: true });
   assert.deepEqual([...answered.matchAll(/role="menuitem"[^>]*>([^<]+)</g)].map(match => match[1]), ['Change answer', 'Good question', 'Bad question']);
   assert.match(open, /data-reason-for="q1"[^>]*hidden/); assert.match(open, /What was wrong\? \(optional\)/);
-  const rated = questionMenuHtml({ id: 'q3', answer: 'Yes', rating: 'bad', ratingReason: 'Leading.' }, { nodeId: 'n1', kind: 'answered', esc });
+  const rated = questionMenuHtml({ id: 'q3', answer: 'Yes', rating: 'bad', ratingReason: 'Leading.' }, { nodeId: 'n1', kind: 'answered' });
   assert.match(rated, /You rated this a bad question/); assert.match(rated, /data-q-rate=""[^>]*>Undo</);
 });
 

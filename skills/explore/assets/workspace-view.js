@@ -1,8 +1,8 @@
 import { treeOrder, branchComplete, branchIds } from './graph.js';
 import { isBlocking, importanceLabel, highestImportance, canResearch, questionJobs, RESEARCH, answerStateLabels, effectiveAnswerState, certaintyText,
   hasCurrentAnswer, isOpen, isSavedForLater, importanceLevels, importanceName } from './questions.js';
+import { escapeHtml as esc } from './html.js';
 
-export const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
 
 // One question at a time (B10). The batch is the questions from the agent's newest result (by jobId;
 // a regenerated question takes its original's place). Older maps without jobId treat all open
@@ -109,11 +109,11 @@ const leftOutWords = { budget: 'no room left in the packet', limit: 'past the mo
 // a changed shape shows only the entries it can read.
 function contextSentHtml(sent, map) {
   const entries = list => (Array.isArray(list) ? list.filter(item => item && typeof item.id === 'string') : []);
-  const idea = id => { const node = map?.nodes.find(n => n.id === id); return node ? `<button type="button" class="text-button" data-select="${escapeHtml(id)}">${escapeHtml(node.title)}</button>` : 'A removed idea'; };
+  const idea = id => { const node = map?.nodes.find(n => n.id === id); return node ? `<button type="button" class="text-button" data-select="${esc(id)}">${esc(node.title)}</button>` : 'A removed idea'; };
   const words = item => (Array.isArray(item.reasons) ? item.reasons.filter(reason => typeof reason === 'string').join('; ') : '');
-  const included = entries(sent.included).map(item => `<li>${idea(item.id)} <span class="form-note">${escapeHtml(words(item))}</span></li>`).join('');
+  const included = entries(sent.included).map(item => `<li>${idea(item.id)} <span class="form-note">${esc(words(item))}</span></li>`).join('');
   const left = entries(sent.omitted), total = Number.isSafeInteger(sent.omittedTotal) ? sent.omittedTotal : left.length;
-  const omitted = left.map(item => `<li>${idea(item.id)} <span class="form-note">${escapeHtml(Object.hasOwn(leftOutWords, item.reason) ? leftOutWords[item.reason] : 'left out')}</span></li>`).join('');
+  const omitted = left.map(item => `<li>${idea(item.id)} <span class="form-note">${esc(Object.hasOwn(leftOutWords, item.reason) ? leftOutWords[item.reason] : 'left out')}</span></li>`).join('');
   return `<details class="context-sent" data-editor="context-sent"><summary>Context sent with the last run</summary>${included ? `<ul>${included}</ul>` : '<p class="form-note">Nothing else from the map: no other idea was linked or had answers.</p>'}`
     + `${total > 0 ? `<p class="form-note">Left out, so your agent did not read them:</p><ul>${omitted}</ul>${total > left.length ? `<p class="form-note">And ${total - left.length} more.</p>` : ''}` : ''}</details>`;
 }
@@ -125,7 +125,7 @@ export function runNoteHtml(job, map) {
   const characters = Number.isFinite(job.contextCharacters) ? job.contextCharacters : 0, guidance = topicProfileLabel(job.result?.topicProfile);
   const parts = [characters ? `Last investigation used ${characters.toLocaleString()} characters of map context. Only relevant context is sent.` : '', guidance ? `Guidance: ${guidance}.` : '',
     // The agent's own report of how it ran, kept on jobs from before #372 and shown only when it has the expected shape.
-    typeof job.execution?.model === 'string' && typeof job.execution.delegated === 'boolean' ? `Your agent reported: ${escapeHtml(job.execution.model)}, ${job.execution.delegated ? 'delegated' : 'not delegated'}.` : ''].filter(Boolean);
+    typeof job.execution?.model === 'string' && typeof job.execution.delegated === 'boolean' ? `Your agent reported: ${esc(job.execution.model)}, ${job.execution.delegated ? 'delegated' : 'not delegated'}.` : ''].filter(Boolean);
   return `${parts.length ? `<p class="run-note">${parts.join(' ')}</p>` : ''}${job.contextSelection && typeof job.contextSelection === 'object' ? contextSentHtml(job.contextSelection, map) : ''}`;
 }
 
@@ -214,7 +214,7 @@ export const peopleRemovedWords = removed => [
   removed?.discussions && `${count(removed.discussions, 'discussion')}${removed.openDiscussions && removed.openDiscussions < removed.discussions ? ` (${removed.openDiscussions} still open)` : ''}`];
 // Importance on an open question (B2): a text label, and a Why? disclosure with the agent's reason and, when the
 // question uses a term the user may not know, its plain-words gloss written when it was asked (#364).
-export function importanceHtml(question, { esc }) {
+export function importanceHtml(question) {
   const label = importanceLabel(question.importance) ? `<span>${importanceLabel(question.importance)}</span>` : '';
   if (!question.why && !question.gloss) return label ? `<p class="question-importance">${label}</p>` : '';
   const why = question.why ? `<p>${esc(question.why)}</p>` : '', gloss = question.gloss ? `<p class="question-gloss">${esc(question.gloss)}</p>` : '';
@@ -246,19 +246,19 @@ export function restoreSummary({ counts, reopened, queuedCancelled = 0 }, { undo
 // whole section says it is the agent's view: the user still decides. `extra(option)` adds to a card (C3's notes).
 // `lead` is shown first, above the cards: a reconsideration the user adopted (C9), after which the comparison's own
 // recommendation reads as the original.
-export function optionsHtml(node, esc, extra = () => '', lead = '') {
+export function optionsHtml(node, extra = () => '', lead = '') {
   if (!node.options?.length) return '';
-  return `<h3 class="section-label">Options</h3><p class="form-note">Your agent's comparison, not a decision. You choose.</p>${lead}${optionCardsHtml(node, esc, extra, { original: !!lead })}`;
+  return `<h3 class="section-label">Options</h3><p class="form-note">Your agent's comparison, not a decision. You choose.</p>${lead}${optionCardsHtml(node, extra, { original: !!lead })}`;
 }
 // The cards and the recommendation for any comparison; `extra(option)` adds controls to a card.
-function optionCardsHtml(comparison, esc, extra = () => '', { original = false } = {}) {
+function optionCardsHtml(comparison, extra = () => '', { original = false } = {}) {
   const r = comparison.recommendation, list = (label, items) => items?.length ? `<p class="option-list"><strong>${label}</strong> ${items.map(esc).join(' · ')}</p>` : '';
   const cards = comparison.options.map(option => `<article class="option-card${r?.optionId === option.id ? ' recommended' : ''}"><h4>${esc(option.title)}${r?.optionId === option.id ? ` <span class="option-badge">${original ? 'Originally recommended' : 'Recommended'}</span>` : ''}</h4><p>${esc(option.description)}</p><p class="option-fit"><strong>Fits when</strong> ${esc(option.fit)}</p>${list('Pros', option.pros)}${list('Cons', option.cons)}${extra(option)}</article>`).join('');
-  return `${comparison.optionsLimit ? `<p class="state-note">Only one real option: ${esc(comparison.optionsLimit)}</p>` : ''}${cards}<div class="option-advice">${original ? '<p class="option-original">Original recommendation</p>' : ''}${adviceHtml(comparison.options, r, esc)}</div>`;
+  return `${comparison.optionsLimit ? `<p class="state-note">Only one real option: ${esc(comparison.optionsLimit)}</p>` : ''}${cards}<div class="option-advice">${original ? '<p class="option-original">Original recommendation</p>' : ''}${adviceHtml(comparison.options, r)}</div>`;
 }
 // A recommendation's advice: why, the main trade-off and what would change it, or what is missing. Shared with the
 // reconsideration (C9), whose `options` are the `{ id, title }` it was asked about.
-export function adviceHtml(options, r, esc) {
+export function adviceHtml(options, r) {
   const chosen = options.find(option => option.id === r?.optionId);
   return chosen
     ? `<p><strong>Why ${esc(chosen.title)}:</strong> ${esc(r.rationale)}</p><p><strong>Main trade-off:</strong> ${esc(r.mainTradeoff)}</p>${r.reconsiderIf ? `<p><strong>Reconsider if:</strong> ${esc(r.reconsiderIf)}</p>` : ''}`
@@ -283,7 +283,7 @@ export function answerChoices(map, { findings = false } = {}) {
 }
 // The choices as checkboxes, one fieldset per idea: each carries data-<prefix>-node and, for an answer,
 // data-<prefix>-question, ticked when `chosen` holds it. Shared by every map review that reads chosen records.
-export function answerChooserHtml(map, { esc, prefix, chosen = [], findings = false }) {
+export function answerChooserHtml(map, { prefix, chosen = [], findings = false } = {}) {
   const isChosen = (nodeId, questionId) => chosen.some(record => record.nodeId === nodeId && (record.questionId ?? null) === (questionId ?? null));
   const box = (nodeId, questionId, label) => `<label class="tools-choice"><input type="checkbox" data-${prefix}-node="${esc(nodeId)}"${questionId ? ` data-${prefix}-question="${esc(questionId)}"` : ''}${isChosen(nodeId, questionId) ? ' checked' : ''}> ${esc(label)}</label>`;
   return answerChoices(map, { findings }).map(group => `<fieldset class="tools-group"><legend>${esc(group.title)}</legend>${group.findings ? box(group.nodeId, null, 'Its findings') : ''}${group.answers.map(answer => box(group.nodeId, answer.questionId, answer.question)).join('')}</fieldset>`).join('');
@@ -296,7 +296,7 @@ export function answerRefLabel(map, ref) {
 // One point of an answer review (Review my answers, through either lens): its kind in `words`, the explanation, what would
 // settle it, the answers it rests on (each selects its idea), then `extra` (such as sources), and Keep or Dismiss while
 // unreviewed and `live`. `kept` is the markup for a kept point, if the review offers more there.
-export function reviewItemHtml(map, item, { esc, proposalId, words, live = true, extra = '', kept = '' }) {
+export function reviewItemHtml(map, item, { proposalId, words, live = true, extra = '', kept = '' } = {}) {
   const refs = item.refs.map(ref => `<button type="button" class="text-button" data-select="${esc(ref.nodeId)}">${esc(answerRefLabel(map, ref))}</button>`).join('');
   const decision = !live ? '' : item.review === 'unreviewed'
     ? `<div class="review-actions"><button type="button" class="secondary" data-review-item="${esc(item.id)}" data-proposal="${esc(proposalId)}" data-decision="accepted">Keep</button><button type="button" class="text-button" data-review-item="${esc(item.id)}" data-proposal="${esc(proposalId)}" data-decision="dismissed">Dismiss</button></div>`
@@ -317,7 +317,7 @@ export function menuHtml(id, label, items) {
 // for later), 'answered' or 'superseded' (an answer from an earlier premise: only the extra items);
 // `completed` says the branch is finished, where nothing but the rating, Change answer and the extra items apply. A question
 // saved for later offers only what leaves a queued or running branch alone: research and a rating.
-export function questionMenuHtml(question, { nodeId, kind, completed = false, lastBlocking = false, esc, items: extra = [] }) {
+export function questionMenuHtml(question, { nodeId, kind, completed = false, lastBlocking = false, items: extra = [] } = {}) {
   const id = esc(question.id), node = esc(nodeId);
   if (kind === 'superseded') return extra.length ? menuHtml(id, 'More for this answer', extra) : ''; // Only Pin answer applies.
   const item = (label, attributes) => `<button type="button" role="menuitem" tabindex="-1" ${attributes} data-question-id="${id}" data-node-id="${node}">${label}</button>`;
@@ -334,14 +334,14 @@ export function questionMenuHtml(question, { nodeId, kind, completed = false, la
 }
 // A result's quiet footer (Z4): asking from the menu again opens a current result while nothing it read has changed;
 // Ask again always queues new work, for earlier research too.
-const askAgainHtml = (job, { question, esc }) => `<p class="reuse-again"><button type="button" class="text-button" data-reuse-again="research" data-node-id="${esc(job.nodeId)}" data-question-id="${esc(question.id)}" aria-label="Ask again for research">Ask again</button></p>`;
+const askAgainHtml = (job, { question }) => `<p class="reuse-again"><button type="button" class="text-button" data-reuse-again="research" data-node-id="${esc(job.nodeId)}" data-question-id="${esc(question.id)}" aria-label="Ask again for research">Ask again</button></p>`;
 const finishedOn = job => (job.finishedAt ? new Date(job.finishedAt).toLocaleDateString(undefined, { dateStyle: 'medium' }) : '');
 const dated = job => (job.finishedAt ? ` · ${finishedOn(job)}` : '');
 // An explanation from Explain this question, which Explore no longer offers (#364: a question now carries its own
 // gloss). An old map's latest current one stays under its question, read-only: it is never an answer, opens the
 // first time it appears and stays collapsed once seen.
 const earlierExplanation = 'question-help';
-export function earlierExplanationHtml({ question, jobs, seen, esc }) {
+export function earlierExplanationHtml({ question, jobs, seen }) {
   const help = (jobs || []).filter(job => job.type === earlierExplanation && job.subjectId === question.id && job.status === 'completed' && typeof job.result?.help === 'string').at(-1);
   return help && !help.stale ? `<details class="question-help" data-help="${esc(help.id)}" data-editor="help-${esc(help.id)}"${seen.has(help.id) ? '' : ' open'}><summary>Help from your agent, not an answer${esc(dated(help))}</summary><p class="question-help-text">${esc(help.result.help)}</p></details>` : '';
 }
@@ -350,14 +350,14 @@ export const waitingWords = (job, listening, doing) => job.status === 'running' 
 // Help me answer (B9): what the agent is doing about it, or its latest research, under the question. Research
 // is never an answer: an option's suggested answer is only copied into the user's draft when they ask, and
 // research from before the question or its context changed stays visible as earlier research, without copy.
-export function questionResearchHtml({ question, jobs, listening, seen, esc }) {
+export function questionResearchHtml({ question, jobs, listening, seen }) {
   const { pending, latest: job } = questionJobs(jobs, RESEARCH, question.id);
   if (pending) return `<p class="question-help-status">${waitingWords(pending, listening, 'researching this question')} <button type="button" class="text-button" data-stop-job="${esc(pending.id)}">Stop</button></p>`;
   if (!job) return '';
   const { summary, sources = [] } = job.result;
   const copy = option => option.suggestedAnswer ? `<button type="button" class="text-button" data-copy-answer="${esc(option.id)}" data-research-job="${esc(job.id)}" data-question-id="${esc(question.id)}"${job.stale ? ' disabled title="The question or its context changed since this research."' : ''}>Copy to my answer</button>` : '';
   const cited = sources.length ? `<ul class="research-sources">${sources.map(s => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a> · ${esc(s.note)}</li>`).join('')}</ul>` : '';
-  return `<details class="question-help question-research" data-help="${esc(job.id)}" data-editor="help-${esc(job.id)}"${seen.has(job.id) ? '' : ' open'}><summary>${job.stale ? 'Earlier research' : 'Research from your agent, not your answer'}${esc(dated(job))}</summary>${job.stale ? '<p class="form-note">The question or its context changed since. Ask again for current research.</p>' : ''}${summary ? `<p class="question-help-text">${esc(summary)}</p>` : ''}${optionCardsHtml(job.result, esc, copy)}${cited}${askAgainHtml(job, { question, esc })}</details>`;
+  return `<details class="question-help question-research" data-help="${esc(job.id)}" data-editor="help-${esc(job.id)}"${seen.has(job.id) ? '' : ' open'}><summary>${job.stale ? 'Earlier research' : 'Research from your agent, not your answer'}${esc(dated(job))}</summary>${job.stale ? '<p class="form-note">The question or its context changed since. Ask again for current research.</p>' : ''}${summary ? `<p class="question-help-text">${esc(summary)}</p>` : ''}${optionCardsHtml(job.result, copy)}${cited}${askAgainHtml(job, { question })}</details>`;
 }
 // The suggested answer to copy from one option of current research, or null.
 export function researchSuggestion(jobs, jobId, optionId) {
@@ -410,7 +410,7 @@ const incoming = { depends_on: 'Needed by', supports: 'Supported by', contradict
 export const connectionLabel = (edge, nodeId) => (edge.from === nodeId ? outgoing : incoming)[edge.type];
 // Connected thinking: each link with its direction; one the user added shows its note and, while live, Remove.
 // Nothing at all when the idea has no links.
-export function connectionsHtml(node, map, { esc, live }) {
+export function connectionsHtml(node, map, { live } = {}) {
   const html = map.edges.filter(edge => edge.type !== 'contains' && (edge.from === node.id || edge.to === node.id)).map(edge => {
     const other = map.nodes.find(item => item.id === (edge.from === node.id ? edge.to : edge.from)); if (!other) return '';
     const remove = live && edge.addedBy === 'user' ? `<button type="button" class="text-button" data-unlink data-from="${esc(edge.from)}" data-to="${esc(edge.to)}" data-relation="${esc(edge.type)}">Remove</button>` : '';
@@ -421,7 +421,7 @@ export function connectionsHtml(node, map, { esc, live }) {
 // Add a connection: what kind, to which idea (any other in the map), and an optional note. It is opened from the
 // idea's ⋯ menu (`shown`), keeps what the user typed across re-renders (`drafts`), and warns while any branch
 // investigation is running, since work that reads either idea would then come back for review.
-export function linkEditorHtml(node, map, { esc, drafts = {}, shown = false }) {
+export function linkEditorHtml(node, map, { drafts = {}, shown = false } = {}) {
   const working = map.jobs.some(job => job.status === 'running' && isInvestigationJob(job));
   const others = map.nodes.filter(item => item.id !== node.id).sort((a, b) => a.title.localeCompare(b.title));
   const id = esc(node.id), draft = key => drafts[`${key}-${node.id}`];
@@ -430,7 +430,7 @@ export function linkEditorHtml(node, map, { esc, drafts = {}, shown = false }) {
 }
 // The idea ⋯ menu (H2): Copy link.
 // `items`: more menu items from features that own them, such as "Set when it’s done" (K4).
-export function nodeMenuHtml(node, { esc, live = false, items = [] }) {
+export function nodeMenuHtml(node, { live = false, items = [] } = {}) {
   const id = esc(node.id);
   return menuHtml(id, 'More for this idea', [`<button type="button" role="menuitem" tabindex="-1" data-copy-link="${id}">Copy link</button>`, ...(live ? [`<button type="button" role="menuitem" tabindex="-1" data-link-open>Add a connection</button>`] : []), ...items.filter(Boolean)]);
 }
@@ -545,7 +545,7 @@ export function reviewQueue(map) {
 }
 const shortDate = at => at ? new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '';
 // One step of the review: what changed upstream, then Still holds, Re-explore or No longer relevant.
-export function reviewStepHtml({ map, nodeId, index, total, esc }) {
+export function reviewStepHtml({ map, nodeId, index, total }) {
   const node = map.nodes.find(n => n.id === nodeId);
   if (!node) return '';
   const title = id => map.nodes.find(n => n.id === id)?.title ?? 'A removed idea';
@@ -573,7 +573,7 @@ export function reviewStepHtml({ map, nodeId, index, total, esc }) {
 
 // Restart preview (Z2): what restarting a finished branch deletes, sets aside and flags, the checkpoint
 // saved first, and the confirm button. Shown inside the Change answer editor; nothing is saved until confirmed.
-export function restartPreviewHtml(preview, { esc, expanded = false }) {
+export function restartPreviewHtml(preview, { expanded = false } = {}) {
   const ideas = preview.deleteCount;
   const lead = ideas
     ? `<p><strong>Restarting deletes ${count(ideas, 'idea')} below this branch${withAlso([preview.linksRemoved && count(preview.linksRemoved, 'link'), ...peopleRemovedWords(preview.peopleRemoved)])}.</strong> This branch keeps its premise and answers and explores again from your new answer.</p>`

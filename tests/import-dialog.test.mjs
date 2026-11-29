@@ -8,7 +8,7 @@ function setup(firstReply) {
   const dom = fakeDom(), element = dom.element;
   const calls = [], opened = [], toasts = [];
   const context = { reply: firstReply };
-  importDialog({ api: async (route, body) => { calls.push([route, body]); return context.reply; }, esc: String, toast: message => toasts.push(message), refresh: async () => {}, openMap: async id => opened.push(id) });
+  importDialog({ api: async (route, body) => { calls.push([route, body]); return context.reply; }, toast: message => toasts.push(message), refresh: async () => {}, openMap: async id => opened.push(id) });
   const pick = async text => { element('import-file').files = [{ text: async () => text }]; await element('import-file').fire('change'); };
   const choose = dataset => element('import-dialog').fire('click', { target: { closest: () => ({ dataset }) } });
   return { dom, element, calls, opened, toasts, context, pick, choose };

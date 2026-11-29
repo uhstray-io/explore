@@ -16,7 +16,6 @@ import { skillDirectory } from './helpers/paths.mjs';
 import { newMap, actor } from './helpers/maps.mjs';
 
 // The map's goal: mode, objective and success criteria (A1, #2). Illustrative maps under .test-output, never ideas/.
-const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 const goal = { mode: 'decide', objective: 'Pick a sync approach for the crew.', successCriteria: 'A recommendation with its trade-offs.' };
 async function workspace(input = {}) {
   const { store, map } = await newMap('guidance-', { idea: 'Notes that work offline for a survey crew.', ...input });
@@ -137,7 +136,7 @@ test('set-guidance changes the fields it is given, refuses a save that changes n
 });
 
 test('one set of fields serves the create dialog and the editor: No mode is a choice, none is checked when creating, drafts survive', () => {
-  const create = goalFieldsHtml({ esc, prefix: 'create' });
+  const create = goalFieldsHtml({ prefix: 'create' });
   assert.equal((create.match(/<input type="radio" name="mode"/g) || []).length, 6); assert.doesNotMatch(create, /checked/);
   assert.match(create, /value=""[^>]*><span><strong>No mode<\/strong><\/span>/);
   assert.match(create, /value="challenge"[^>]*><span><strong>Challenge<\/strong> assumptions, counterexamples and failure conditions/);
@@ -146,16 +145,16 @@ test('one set of fields serves the create dialog and the editor: No mode is a ch
   assert.deepEqual(goalInput(form({ mode: 'design', objective: '  A plan.  ', successCriteria: '' })), { mode: 'design', objective: '  A plan.  ' });
   assert.deepEqual(goalInput(form({ mode: '' })), {}, 'No mode or an unopened disclosure sends nothing');
   const map = { id: 'map-1', rootId: 'root', mode: 'decide', objective: 'Pick <one>.', successCriteria: 'A choice.' };
-  assert.equal(goalSectionHtml({ id: 'map-1', rootId: 'root' }, { esc }), '');
-  const section = goalSectionHtml(map, { esc });
+  assert.equal(goalSectionHtml({ id: 'map-1', rootId: 'root' }), '');
+  const section = goalSectionHtml(map);
   assert.match(section, /^<div class="guidance-summary">/); assert.match(section, /Pick &lt;one&gt;\./); assert.doesNotMatch(section, /<one>/);
-  const editor = goalEditorHtml(map, { esc, drafts: {} });
+  const editor = goalEditorHtml(map, { drafts: {} });
   assert.match(editor, /<details data-editor="guidance"><summary data-command="edit-guidance" data-command-editor="guidance" data-node-id="root">Edit goal and mode<\/summary><form id="guidance-form" data-node-id="root">/);
   assert.match(editor, /value="decide" checked data-draft="guidance-mode:map-1">/); assert.match(editor, /<button class="secondary" type="submit">Save<\/button>/);
   assert.match(editor, /id="guidance-objective" name="objective"[^>]*data-draft="guidance-objective:map-1">Pick &lt;one&gt;\.<\/textarea>/);
-  const drafted = goalEditorHtml(map, { esc, drafts: { 'guidance-mode:map-1': 'design', 'guidance-objective:map-1': 'Draft.' } });
+  const drafted = goalEditorHtml(map, { drafts: { 'guidance-mode:map-1': 'design', 'guidance-objective:map-1': 'Draft.' } });
   assert.match(drafted, /value="design" checked/); assert.match(drafted, />Draft\.<\/textarea>/, 'a draft survives a redraw');
-  assert.match(goalEditorHtml({ id: 'map-1', rootId: 'root' }, { esc, drafts: {} }), /value="" checked[\s\S]*>Set a goal and mode<\/summary>|>Set a goal and mode<\/summary>[\s\S]*value="" checked/);
+  assert.match(goalEditorHtml({ id: 'map-1', rootId: 'root' }, { drafts: {} }), /value="" checked[\s\S]*>Set a goal and mode<\/summary>|>Set a goal and mode<\/summary>[\s\S]*value="" checked/);
   assert.deepEqual(goalEdits(map, { mode: 'decide', objective: ' Pick <one>. ', successCriteria: 'A choice.' }), {}, 'nothing changed');
   assert.deepEqual(goalEdits(map, { mode: '', objective: 'Pick <one>.', successCriteria: '' }), { mode: null, successCriteria: null }, 'only what changed is sent');
   assert.deepEqual(goalEdits({ ...map, mode: 'newer-mode' }, { mode: '', objective: 'Pick <one>.', successCriteria: 'A choice.' }), {}, 'a mode the form cannot show is kept');

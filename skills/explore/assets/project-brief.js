@@ -2,6 +2,7 @@
 // its own inferences and what it could not tell, and the user corrects and approves it. Its rules and markup, shared by
 // the Store and the app.
 import { draftsOf, draftStatusHtml } from './record-drafts.js';
+import { escapeHtml as esc } from './html.js';
 
 export const PROJECT_BRIEF = 'project-brief';
 // The user's own statements are numbered statement-1, statement-2…; an agent's ids may not start so, so they never clash.
@@ -25,7 +26,7 @@ export function briefFiles(map) {
   return [...files.values()];
 }
 // What prompted a question (its snapshot of approved facts and statements), with a warning when a file changed since.
-export function promptedByHtml(question, { esc, status }) {
+export function promptedByHtml(question, { status } = {}) {
   if (!Array.isArray(question.promptedBy) || !question.promptedBy.length) return '';
   const word = item => statusWords[fileState(status, { path: item.file, sha256: item.sha256 })];
   const items = question.promptedBy.map(item => `${esc(item.text)}${item.file ? ` <span class="form-note">(${esc(item.file)}${word(item) ? `, ${word(item)} since` : ''})</span>` : ' <span class="form-note">(your statement)</span>'}`);
@@ -36,12 +37,12 @@ export function promptedByHtml(question, { esc, status }) {
 // The dialog's body: the files' state, progress, the draft under review, the approved brief, and the request form.
 // `editing` the item being rewritten and `editText` what is typed there; `adding` the statement being typed;
 // `errors` per-path refusals of the last request; `paths` the typed paths.
-export function projectBriefHtml({ map, esc, listening, live = true, status = null, editing = null, editText = null, adding = null, errors = [], paths = null }) {
+export function projectBriefHtml({ map, listening, live = true, status = null, editing = null, editText = null, adding = null, errors = [], paths = null }) {
   const brief = projectBriefOf(map), shown = brief.draft ?? brief.approved, drafts = draftsOf(map, PROJECT_BRIEF);
   const stale = (shown?.files ?? []).map(file => ({ path: file.path, word: statusWords[fileState(status, file)] })).filter(file => file.word);
   const banner = stale.length ? `<div class="state-note warning" id="project-brief-files" tabindex="-1"><p>${stale.map(file => `${esc(file.path)} is ${file.word}`).join('; ')} since the brief was written. Facts from ${stale.length === 1 ? 'it' : 'them'} are unverified until you refresh the brief.</p></div>` : '';
   const check = shown && live ? '<button type="button" class="text-button" data-brief-check>Check files</button>' : '';
-  const progress = draftStatusHtml(drafts, { esc, listening, live, prefix: 'project-brief', doing: 'writing the project brief', failure: 'The project brief was not written.', earlier: 'An earlier view of the map: return to the live map to change the brief.' });
+  const progress = draftStatusHtml(drafts, { listening, live, prefix: 'project-brief', doing: 'writing the project brief', failure: 'The project brief was not written.', earlier: 'An earlier view of the map: return to the live map to change the brief.' });
   const from = (version, fact) => { const word = statusWords[fileState(status, version.files.find(file => file.path === fact.file))]; return `<details class="brief-quote"><summary>From ${esc(fact.file)}${word ? ` <span class="warning">(${word} since)</span>` : ''}</summary><blockquote>${esc(fact.quote)}</blockquote></details>`; };
   const editor = (id, text) => `<div class="brief-edit"><label for="brief-edit-${esc(id)}" class="visually-hidden">Your wording</label><textarea id="brief-edit-${esc(id)}" rows="2" maxlength="${briefLimits.text}" data-brief-text>${esc(editText ?? text)}</textarea><div class="brief-actions"><button type="button" class="primary" data-brief-save="${esc(id)}">Save as your statement</button><button type="button" class="text-button" data-brief-cancel>Cancel</button></div></div>`;
   const controls = (kind, id, canEdit) => (live && brief.draft ? `<div class="brief-actions">${canEdit ? `<button type="button" class="text-button" data-brief-edit="${esc(id)}">Edit</button>` : ''}<button type="button" class="text-button" data-brief-remove="${esc(`${kind}:${id}`)}">Remove</button></div>` : '');

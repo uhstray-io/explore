@@ -3,6 +3,7 @@
 // Choosing one opens its form in place, focused on its first field; Cancel closes it and keeps what was typed (drafts
 // live in state.drafts). A form is on the page only while it is open; saving it closes it. Add a direction stays inline.
 import { cssQuote } from './dialog-focus.js';
+import { escapeHtml as esc } from './html.js';
 
 // The forms opened from the menu, by their `data-editor` name.
 export const menuEditors = new Set(['discussion', 'revise']);
@@ -22,7 +23,7 @@ export const cancelEditorHtml = name => `<button type="button" class="text-butto
 
 // Revise this premise (unfinished branch: the premise changes and dependent findings are flagged) or Explore a changed
 // premise (finished: a new branch beside it, started straight away). Only while `shown`.
-export function reviseEditorHtml(node, { esc, completed, drafts = {}, shown = false }) {
+export function reviseEditorHtml(node, { completed, drafts = {}, shown = false }) {
   if (!shown) return '';
   const id = esc(node.id), key = `${node.id}-revision`;
   return `<details data-editor="revise" open><summary>${completed ? 'Explore a changed premise' : 'Revise this premise'}</summary><form id="revise-form" data-completed="${completed}" data-node-id="${id}">`
