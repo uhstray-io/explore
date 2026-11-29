@@ -81,7 +81,7 @@ function withParents(good, parents) {
 }
 
 test('every idea on a parent loop, or led into one, is reported once, and the walk stays linear (#206)', async () => {
-  const { store } = await workspace();
+  const { store } = await newStore('validate-');
   const good = await fullMap(store);
   // 0 → 1 → 2 → 0 is a loop; 3 leads into it; 4 hangs off the root; 5 is a loop with itself.
   const looped = withParents(good, [2, 0, 1, 1, 'root', 5]);
