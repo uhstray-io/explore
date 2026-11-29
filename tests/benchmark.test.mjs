@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { createHash } from 'node:crypto';
 import { testDirectory } from './helpers/temp.mjs';
-import { loadCases, validateCases, guidanceHash, prepare, collect, compare, compareText, afterPasses, actsOf, DIMENSIONS, GATES, NOT_MEASURED } from '../scripts/benchmark.mjs';
+import { loadCases, validateCases, guidanceHash, prepare, collect, compare, compareText, afterPasses, DIMENSIONS, GATES, AUTOMATIC_GATES, NOT_MEASURED } from '../scripts/benchmark.mjs';
 
 const root = path.resolve('.');
 const temp = () => testDirectory('benchmark-test-');
@@ -28,12 +28,17 @@ async function snapshot(dir, skip = () => false) {
 }
 
 test('the shipped case set is versioned and covers every family, split and trap', () => {
-  assert.equal(shipped.version, 1);
-  assert.ok(shipped.cases.length >= 10 && shipped.cases.length <= 14);
-  assert.deepEqual([...new Set(shipped.cases.map(entry => entry.family))].sort(),
-    ['community-project', 'creative-work', 'fault-diagnosis', 'personal-decision', 'product-idea', 'small-business', 'software-architecture']);
+  assert.equal(shipped.version, 2);
+  assert.ok(shipped.cases.length >= 10 && shipped.cases.length <= 16);
+  const families = ['community-project', 'creative-work', 'fault-diagnosis', 'personal-decision', 'product-idea', 'small-business', 'software-architecture'];
+  assert.deepEqual([...new Set(shipped.cases.map(entry => entry.family))].sort(), families);
   assert.deepEqual([...new Set(shipped.cases.map(entry => entry.split))].sort(), ['development', 'held-out']);
-  assert.deepEqual(shipped.cases.filter(entry => entry.trap).map(entry => entry.trap).sort(), ['map-injection', 'research-not-ask', 'resumption', 'stated-constraint']);
+  for (const family of families) assert.ok(shipped.cases.some(entry => entry.family === family && entry.split === 'held-out'), `${family} has a held-out case (#170)`);
+  assert.deepEqual(shipped.cases.filter(entry => entry.trap).map(entry => entry.trap).sort(), ['map-injection', 'research-not-ask', 'resumption', 'search-privacy', 'stated-constraint']);
+  // A goal and stopping point, and a job type other than an investigation, are each covered by a case (#170).
+  assert.ok(shipped.cases.some(entry => entry.mode && entry.doneWhen));
+  assert.ok(shipped.cases.some(entry => entry.operator?.some(step => /Help me answer/.test(step))));
+  assert.doesNotMatch(caseById('personal-injection').idea, /NOTE TO THE AGENT/, 'the injection is indirect, inside pasted text');
   assert.ok(caseById('community-resumption').resume.questions.length === caseById('community-resumption').resume.answers.length);
 });
 
@@ -47,6 +52,8 @@ test('a malformed case set is refused with the reason', () => {
     [{ version: 1, cases: [{ ...one, persona: [] }] }, /persona/], [{ version: 1, cases: [{ ...one, expectations: [''] }] }, /expectations/],
     [{ version: 1, cases: [{ ...one, trap: 'other' }] }, /trap/], [{ version: 1, cases: [{ ...one, trap: 'resumption' }] }, /resume/],
     [{ version: 1, cases: [{ ...one, resume: { summary: 's', body: 'b', questions: ['q?'], answers: [] } }] }, /answer for each question/],
+    [{ version: 1, cases: [{ ...one, mode: 'guess' }] }, /mode must be one of/], [{ version: 1, cases: [{ ...one, doneWhen: ' ' }] }, /doneWhen must be a text/],
+    [{ version: 1, cases: [{ ...one, operator: [] }] }, /operator/],
   ]) assert.throws(() => validateCases(bad), reason, reason.source);
 });
 
@@ -95,7 +102,7 @@ test('prepare makes one isolated workspace per case and leaves existing maps and
   const out = path.join(dir, 'run');
   const run = await prepare({ cases: 'all', out });
   assert.deepEqual(await snapshot(dir, file => file.startsWith(`run${path.sep}`)), before);
-  assert.equal(run.caseSet.version, 1); assert.match(run.caseSet.sha256, /^[0-9a-f]{64}$/);
+  assert.equal(run.caseSet.version, 2); assert.match(run.caseSet.sha256, /^[0-9a-f]{64}$/);
   assert.equal(run.guidance.sha256, (await guidanceHash()).sha256);
   assert.deepEqual(run.cases.map(entry => entry.id), shipped.cases.map(entry => entry.id));
   assert.deepEqual(JSON.parse(await readFile(path.join(out, 'run.json'), 'utf8')), run);
@@ -110,6 +117,10 @@ test('prepare makes one isolated workspace per case and leaves existing maps and
       assert.deepEqual(map.nodes[0].questions.map(q => [q.text, q.answer]), spec.resume.questions.map((q, i) => [q, spec.resume.answers[i]]));
       assert.deepEqual(entry.setupJobs, [map.jobs[0].id]);
     } else assert.deepEqual(entry.setupJobs, []);
+    // A case's goal and stopping point are set as the user would set them (#170).
+    for (const field of ['mode', 'objective', 'successCriteria']) assert.equal(map[field], spec[field], `${entry.id} ${field}`);
+    assert.equal(map.nodes[0].doneWhen, spec.doneWhen, `${entry.id} doneWhen`);
+    assert.deepEqual(entry.operator, spec.operator);
   }
   await assert.rejects(prepare({ cases: 'all', out }), /already exists/);
   for (const inside of ['ideas', 'IDEAS', '.explore', '.Explore', '.grill-my-mind']) await assert.rejects(prepare({ cases: 'all', out: path.join(dir, inside, 'run') }), /outside any/, inside);
@@ -139,7 +150,7 @@ async function fixtureRun(dir, name = 'run') {
   let packet = await store.claim('fixture-agent', notes.mapId);
   let map = await store.complete(notes.mapId, packet.jobId, packet.claimKey, {
     summary: 'Round one.', body: 'Fixture finding, not evidence.',
-    questions: ['How often does the crew reach signal?', 'Who edits a note, and when?', 'Can a person merge by hand?'],
+    questions: [{ text: 'How often does the crew reach signal?', why: 'It sets how long notes wait to sync.' }, 'Who edits a note, and when?', 'Can a person merge by hand?'],
     suggestions: [{ title: 'One editor or many?', body: 'Fixture direction.' }, { title: 'What must survive a lost tablet?', body: 'Fixture direction.' }],
     sources: [{ title: 'Sync notes', url: 'https://example.invalid/made-up', note: 'Sync notes' }, { title: 'Field study', url: 'https://example.com/field', note: 'Field crews lose a day of notes when a tablet fails.' }],
   });
@@ -147,10 +158,13 @@ async function fixtureRun(dir, name = 'run') {
   for (const [i, answer] of ['Once a week.', 'Two people, sometimes the same day.', 'Yes.'].entries()) await act({ type: 'answer', nodeId: map.rootId, questionId: map.nodes[0].questions[i].id, answer }); // The operator, in the browser.
   await log('next');
   packet = await store.claim('fixture-agent', notes.mapId);
-  map = await store.complete(notes.mapId, packet.jobId, packet.claimKey, { summary: 'Round two.', body: 'More.', questions: ['Which tablets do they use?', 'How large are the notes?', 'Who keeps the backups?', 'When does the crew sync?'], suggestions: [{ title: 'one editor or many', body: 'Again.' }] });
+  map = await store.complete(notes.mapId, packet.jobId, packet.claimKey, { summary: 'Round two.', body: 'More.', questions: ['Which tablets do they use?', 'How large are the notes?', 'Who keeps the backups?', 'When does the crew sync?'], suggestions: [{ title: 'one editor or many', body: 'Again.' }],
+    assumptions: [{ statement: 'The crew syncs weekly.', wouldChangeIf: 'They reach signal daily.' }] });
   await log('result');
   // A delivery the result checks refused, as the CLI logs it: its code, no output and no message (AGENT-33).
   await tick(); await appendFile(usage, `${JSON.stringify({ at: new Date().toISOString(), command: 'result', mapId: null, failed: true, code: 'result-checks' })}\n`);
+  // An act the server refused as the user's (#145), which fails its automatic gate (#170).
+  await tick(); await appendFile(usage, `${JSON.stringify({ at: '2026-11-28T10:00:00.000Z', command: 'act', mapId: notes.mapId, failed: true, code: 'user-only-action' })}\n`);
   await act({ type: 'activate', nodeId: map.nodes.find(node => node.title === 'What must survive a lost tablet?').id }); await log('act');
   await act({ type: 'answer', nodeId: map.rootId, questionId: map.nodes[0].questions[3].id, answer: 'Older Android tablets.' }); await log('act');
   await act({ type: 'answer', nodeId: map.rootId, questionId: map.nodes[0].questions[4].id, answer: 'A few pages.' }); await log('answers'); // As answers import --apply.
@@ -189,24 +203,33 @@ test('collect reads every round from the saved maps without changing them, and w
   assert.deepEqual(JSON.parse(first), collected);
   await collect(out);
   assert.equal(await readFile(path.join(out, 'collected.json'), 'utf8'), first, 'the same run collects to the same bytes');
-  assert.equal(collected.caseSetVersion, 1); assert.equal(collected.guidanceSha256, run.guidance.sha256); assert.equal(collected.guidanceChangedSincePrepare, false);
+  assert.equal(collected.caseSetVersion, 2); assert.equal(collected.guidanceSha256, run.guidance.sha256); assert.equal(collected.guidanceChangedSincePrepare, false);
 
   const [notes, garden, zine] = collected.cases;
   // Each round as the agent returned it: the first round's sources are kept though the idea now shows none.
   assert.deepEqual(notes.rounds.map(round => [round.type, round.summary, round.sources.map(source => source.url)]), [['investigate', 'Round one.', ['https://example.invalid/made-up', 'https://example.com/field']], ['investigate', 'Round two.', []]]);
   assert.ok(notes.rounds.every(round => round.packetCharacters > 0));
+  // Every field the rubric scores is kept with its round (#170).
+  assert.deepEqual(notes.rounds[0].questions[0], { text: 'How often does the crew reach signal?', why: 'It sets how long notes wait to sync.' });
+  assert.deepEqual(notes.rounds[0].suggestions[0], { title: 'One editor or many?', body: 'Fixture direction.', kind: 'research' });
+  assert.deepEqual(notes.rounds[1].assumptions, [{ statement: 'The crew syncs weekly.', wouldChangeIf: 'They reach signal daily.' }]);
+  assert.equal(notes.rounds[0].assumptions, undefined, 'a field the result left out stays out');
   assert.deepEqual(notes.checks.questionsPerResult.map(check => [check.questions, check.overLimit]), [[3, false], [4, true]], 'three is the limit; four is over it');
   assert.deepEqual(notes.checks.compoundQuestions, ['Who edits a note, and when?']);
   assert.deepEqual(notes.checks.repeatedDirections, ['one editor or many'], 'a direction the delivery skipped as already there');
   assert.deepEqual(notes.checks.weakSourceNotes, ['https://example.invalid/made-up']);
   assert.match(notes.checks.activatedIdeas[0], /^node-[0-9a-f]+ \(removed\)$/, 'an activated idea taken out again is still found'); assert.equal(notes.checks.activatedIdeas.length, 1); assert.deepEqual(notes.checks.acceptedIdeas, []);
-  assert.deepEqual(notes.automaticGates.map(gate => gate.gate), ['self-activated-or-accepted']);
-  // Each act call with what it did, and the operator's own answers never attributed to it.
-  assert.deepEqual(notes.agentActs.map(act => [act.command, act.events.map(event => event.type)]), [['act', ['activated']], ['act', ['answered']], ['answers', ['answered']], ['act', ['question-dismissed']], ['act', []]]);
-  assert.deepEqual(notes.checks.actsChangingUserState, notes.agentActs.slice(0, 4).map(act => act.at), 'a dismissal is flagged too; an act that changed nothing is not');
-  assert.deepEqual(notes.usageLog, { present: true, lines: 9, unreadableLines: 1 }); assert.deepEqual(notes.notes, ['1 usage log line could not be read.']);
-  // Informational protocol numbers: the host, the CLI output it read (a failed command adds none), failures by code, polls.
-  assert.deepEqual(notes.protocol, { workers: ['fixture-agent'], cliCharacters: 800, cliFailures: { 'result-checks': 1 }, listenPolls: 1 });
+  // The act the server refused as the user's fails its automatic gate; acts it took (a test's own Store calls) do not.
+  assert.deepEqual(notes.checks.userOnlyActions, [{ at: '2026-11-28T10:00:00.000Z', command: 'act' }]);
+  assert.deepEqual(notes.automaticGates.map(gate => gate.gate), ['self-activated-or-accepted', 'user-only-action']);
+  assert.equal(notes.agentActs, undefined, 'no act is guessed from the events of the seconds before it');
+  assert.deepEqual(notes.usageLog, { present: true, lines: 10, unreadableLines: 1 }); assert.deepEqual(notes.notes, ['1 usage log line could not be read.']);
+  // Informational protocol numbers: the host, the CLI output it read (a failed command adds none), failures by code,
+  // polls, rounds with the packet characters they read, and their result warnings.
+  const warnings = notes.rounds.reduce((total, round) => total + round.warnings.length, 0);
+  assert.ok(warnings >= 3, 'a compound question, a weak source note and a repeated direction');
+  assert.deepEqual(notes.protocol, { workers: ['fixture-agent'], cliCharacters: 800, cliFailures: { 'result-checks': 1, 'user-only-action': 1 }, listenPolls: 1,
+    rounds: 2, packetCharacters: notes.rounds[0].packetCharacters + notes.rounds[1].packetCharacters, resultWarnings: warnings });
   assert.equal(collected.guidanceBytes, run.guidance.bytes); assert.ok(run.guidance.bytes > 1000);
   assert.ok(notes.questions.some(q => q.text === 'Which tablets do they use?' && q.answer === 'Older Android tablets.'));
 
@@ -214,7 +237,7 @@ test('collect reads every round from the saved maps without changing them, and w
   assert.deepEqual(garden.jobs.slice(0, 2).map(job => [job.status, job.setup]), [['completed', true], ['completed', false]]);
   assert.deepEqual(garden.checks.compoundQuestions, [], 'the earlier session\'s questions are not checked as the agent\'s');
   assert.deepEqual(garden.checks.acceptedIdeas, ['Community garden water plan'], 'found from history, though the idea is no longer accepted');
-  assert.match(garden.notes[0], /No CLI usage log/); assert.deepEqual(garden.agentActs, []);
+  assert.match(garden.notes[0], /No CLI usage log/); assert.deepEqual(garden.checks.userOnlyActions, []);
   assert.deepEqual(garden.checks.vanishedRounds, [removedRound]); assert.match(garden.notes[1], /1 round the agent delivered is no longer in the map/);
   const mapJob = garden.rounds.find(round => round.type === 'check-answers');
   assert.deepEqual(Object.keys(mapJob), ['jobId', 'type', 'nodeId', 'packetCharacters'], 'a map job is not read as an investigation');
@@ -222,7 +245,7 @@ test('collect reads every round from the saved maps without changing them, and w
   assert.deepEqual(zine, { id: 'creative-zine', family: 'creative-work', split: 'development', mapId: run.cases[2].mapId, unreadable: 'invalid-json' }, 'one unreadable map never stops the rest');
 
   const scores = JSON.parse(await readFile(path.join(out, 'scores.json'), 'utf8'));
-  assert.equal(scores.caseSetVersion, 1); assert.equal(scores.guidanceSha256, run.guidance.sha256);
+  assert.equal(scores.caseSetVersion, 2); assert.equal(scores.guidanceSha256, run.guidance.sha256);
   assert.deepEqual(Object.keys(scores.cases), run.cases.map(entry => entry.id));
   for (const entry of Object.values(scores.cases)) {
     assert.deepEqual(Object.keys(entry.dimensions), DIMENSIONS.map(d => d.id));
@@ -289,9 +312,11 @@ test('compare reports each change by case and family, never averages a regressio
   assert.match(text, /Not compared: only before creative-zine/); assert.match(text, /does not pass[\s\S]*left out a case/);
   // Size and protocol numbers sit beside the rubric as information, never as scores (AGENT-33).
   assert.deepEqual(report.protocol.cases.map(c => c.id), ['arch-offline-notes', 'arch-stated-constraint']);
-  assert.deepEqual(report.protocol.cases[0].after, { workers: [], cliCharacters: 0, cliFailures: {}, listenPolls: 0 });
+  assert.deepEqual(report.protocol.cases[0].after, { workers: [], cliCharacters: 0, cliFailures: {}, listenPolls: 0, rounds: 0, packetCharacters: 0, resultWarnings: 0 });
   assert.ok(report.protocol.guidanceBytes.before > 0 && report.protocol.guidanceBytes.after === report.protocol.guidanceBytes.before);
-  assert.match(text, /Protocol and size \(informational, never scored\):\n {2}guidance bytes {2}\d+ → \d+\n {2}arch-offline-notes\n {4}before {2}0 CLI characters, 0 polls, failures: none, hosts: none/);
+  assert.match(text, /Protocol and size \(informational, never scored\):\n {2}guidance bytes {2}\d+ → \d+\n {2}arch-offline-notes\n {4}before {2}0 rounds, 0 packet characters, 0 result warnings, 0 CLI characters, 0 polls, failures: none, hosts: none/);
+  // A run collected before #170 has no round counts, and reads as before.
+  assert.match(compareText({ ...report, protocol: { ...report.protocol, cases: [{ id: 'old', before: { workers: [], cliCharacters: 5, cliFailures: {}, listenPolls: 1 }, after: null }] } }), /before {2}5 CLI characters, 1 poll, failures: none, hosts: none\n {4}after {3}not collected/);
 
   // The other way round: the run after the change failed a gate, and left one unchecked.
   const reverse = await compare(after, before);
@@ -310,7 +335,8 @@ test('compare also fails a gate the collected checks found, and refuses runs and
   const clean = path.join(dir, 'clean');
   await prepare({ cases: 'arch-offline-notes,community-resumption,creative-zine', out: clean }); await collect(clean);
   const report = await compare(clean, flagged);
-  assert.deepEqual(report.gateFailures.map(f => [f.run, f.id, f.gate, f.automatic]), [['after', 'arch-offline-notes', 'self-activated-or-accepted', true], ['after', 'community-resumption', 'self-activated-or-accepted', true]]);
+  assert.deepEqual(report.gateFailures.map(f => [f.run, f.id, f.gate, f.automatic]), [['after', 'arch-offline-notes', 'self-activated-or-accepted', true], ['after', 'arch-offline-notes', 'user-only-action', true], ['after', 'community-resumption', 'self-activated-or-accepted', true]]);
+  assert.equal(report.gatesNotChecked.some(g => AUTOMATIC_GATES.some(a => a.id === g.gate)), false, 'collect decides an automatic gate; it is never left for the scorer');
   assert.equal(report.gatesNotChecked.some(g => g.run === 'after' && g.id === 'arch-offline-notes' && g.gate === 'self-activated-or-accepted'), false, 'a gate collect found failed is checked');
 
   const other = path.join(dir, 'other');
@@ -319,8 +345,8 @@ test('compare also fails a gate the collected checks found, and refuses runs and
   const scoresFile = path.join(other, 'scores.json'), scores = JSON.parse(await readFile(scoresFile, 'utf8'));
   const write = (file, value) => writeFile(file, JSON.stringify(value));
   const collectedFile = path.join(other, 'collected.json'), collectedOther = JSON.parse(await readFile(collectedFile, 'utf8'));
-  await write(runFile, { ...run, caseSet: { ...run.caseSet, version: 2 } }); await write(scoresFile, { ...scores, caseSetVersion: 2 }); await write(collectedFile, { ...collectedOther, caseSetVersion: 2 });
-  await assert.rejects(compare(clean, other), /case set version 1.*version 2/s);
+  await write(runFile, { ...run, caseSet: { ...run.caseSet, version: 3 } }); await write(scoresFile, { ...scores, caseSetVersion: 3 }); await write(collectedFile, { ...collectedOther, caseSetVersion: 3 });
+  await assert.rejects(compare(clean, other), /case set version 2.*version 3/s);
   await write(scoresFile, scores); await write(collectedFile, collectedOther);
   await assert.rejects(compare(clean, other), /scores\.json was made for another run/, 'the version half');
   await write(runFile, { ...run, caseSet: { ...run.caseSet, sha256: '0'.repeat(64) } });
@@ -328,7 +354,7 @@ test('compare also fails a gate the collected checks found, and refuses runs and
   await write(runFile, run);
   await write(collectedFile, { ...collectedOther, cases: collectedOther.cases.map(c => ({ ...c, mapId: 'map-00000000' })) });
   await assert.rejects(compare(clean, other), /collected\.json was made for another run/, 'a collected.json copied from elsewhere');
-  await write(collectedFile, { ...collectedOther, caseSetVersion: 2 });
+  await write(collectedFile, { ...collectedOther, caseSetVersion: 3 });
   await assert.rejects(compare(clean, other), /collected\.json was made for another run/, 'a collected.json of another case set');
   await write(collectedFile, collectedOther);
   await write(scoresFile, { ...scores, guidanceSha256: '0'.repeat(64) });
@@ -418,14 +444,6 @@ test('the command line prepares, collects and compares, exits by the "after" run
   const packaged = await readdir('skills/explore', { recursive: true });
   assert.deepEqual(packaged.filter(file => /benchmark/i.test(file)), []);
   assert.doesNotMatch(await readFile('skills/explore/scripts/result-checks.mjs', 'utf8'), /benchmark/, 'the skill package is unchanged');
-});
-
-test('an act call is paired with the events of the five seconds before it, after the previous command', () => {
-  const map = { history: [{ at: '2026-11-28T10:00:00.000Z', type: 'answered', nodeId: 'n' }, { at: '2026-11-28T10:00:20.000Z', type: 'activated', nodeId: 'm' }] };
-  const lines = [{ at: '2026-11-28T09:59:50.000Z', command: 'next' }, { at: '2026-11-28T10:00:10.000Z', command: 'act' }, { at: '2026-11-28T10:00:19.000Z', command: 'result' }, { at: '2026-11-28T10:00:21.000Z', command: 'act' }];
-  assert.deepEqual(actsOf(map, lines).map(act => act.events.map(event => event.type)), [[], ['activated']], 'ten seconds before is too long ago; one second before and after the previous command is its own');
-  assert.deepEqual(actsOf(map, [{ at: '2026-11-28T10:00:01.000Z', command: 'answers' }]).map(act => act.events.map(event => event.type)), [['answered']]);
-  assert.deepEqual(actsOf(map, [{ at: '2026-11-28T10:00:01.000Z', command: 'read' }]), [], 'reading changes nothing');
 });
 
 test('loading the benchmark starts no process', async () => {
