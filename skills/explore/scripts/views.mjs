@@ -18,7 +18,7 @@ import { findingsBasis, reasoningLabel } from '../assets/claims.js';
 import { glossaryLines } from './glossary.mjs';
 import { linkSuffix } from './links.mjs';
 import { assignmentLines, discussionLines } from './people.mjs';
-import { generatedFrom, httpUrl, edgeTypes } from './map-validation.mjs';
+import { generatedFrom, generatedNote, httpUrl, edgeTypes } from './map-validation.mjs';
 import { projectBriefLines } from './project-brief.mjs';
 import { premiseOf, summaryOf, findingsOf } from '../assets/export-formats.js';
 
@@ -53,11 +53,14 @@ export function renderViews(map, { resultIsStale }) {
   const overview = [`# ${markdownText(map.title)}`, '', `${generatedFrom(map.revision)} Canonical source: [map.json](map.json).`,
     '', '> Read this overview, then only relevant node documents. Node files are generated; use the application or CLI to make changes.',
     '', '## Original idea', '', map.originalIdea || map.nodes[0].prompt || map.nodes[0].body, ...(goalLines(map).length ? ['', ...goalLines(map)] : []), '', '## Exploration', ''];
+  // Each idea's links, in map order, gathered once rather than by scanning every link for every idea.
+  const linksOf = new Map(map.nodes.map(n => [n.id, []]));
+  for (const e of map.edges) for (const id of new Set([e.from, e.to])) linksOf.get(id)?.push(e);
   for (const n of map.nodes) {
     const findings = hasFindings(map, n);
     overview.push(`- [${markdownText(n.title)}](nodes/${linkTarget(n.id)}.md): ${markdownText(n.status)}; ${markdownText(n.reviewState)}${n.stale ? '; needs review after a premise changed' : ''}. ${n.summary.replace(/[\r\n]+/g, ' ')}`);
     const lines = [`# ${markdownText(n.title)}`, '', `Node: ${markdownText(n.id)} | Kind: ${markdownText(n.kind)} | Work: ${markdownText(n.status)} | Review: ${markdownText(n.reviewState)}`,
-      `${generatedFrom(map.revision)} Edit through Explore.`, ...(n.acceptedBy?.name ? [`Accepted by ${markdownLiteral(n.acceptedBy.name)}.`] : []), '', '## Premise', '', premiseOf(n),
+      generatedNote, ...(n.acceptedBy?.name ? [`Accepted by ${markdownLiteral(n.acceptedBy.name)}.`] : []), '', '## Premise', '', premiseOf(n),
       ...(n.doneWhen ? ['', `Done when: ${markdownText(normalizeDoneWhen(n.doneWhen))}`] : []),
       ...(findings ? ['', '## Findings', '', n.summary, '', n.body] : unresearchedText(n))];
     const guidance = topicProfileLabel(map.jobs.filter(j => currentRun(n, j)).at(-1)?.result?.topicProfile);
@@ -82,7 +85,7 @@ export function renderViews(map, { resultIsStale }) {
     if (dismissedQuestions.length) lines.push('', '## Dismissed questions', '', '_Set aside by the user; do not ask them again._', '',
       ...dismissedQuestions.map(q => `- ${markdownText(q.text)}${q.ratingReason ? ` — ${markdownText(q.ratingReason)}` : ''}${q.replacedBy === 'pending' ? ' (a replacement is on its way)' : q.replacedBy ? ' (replaced)' : ''}`));
     if (n.sources.length) lines.push('', '## Evidence', ...n.sources.flatMap(evidenceLine));
-    const edges = map.edges.filter(e => e.from === n.id || e.to === n.id);
+    const edges = linksOf.get(n.id);
     if (edges.length) lines.push('', '## Relationships', ...edges.map(e => `- ${markdownText(e.from)} ${edgeTypes.has(e.type) ? e.type : markdownText(e.type)} ${markdownText(e.to)}${markdownText(linkSuffix(e))}`));
     const earlierRuns = map.jobs.filter(j => isEarlierResult(j, n));
     for (const j of earlierRuns) {
