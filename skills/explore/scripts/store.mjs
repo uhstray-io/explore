@@ -519,7 +519,7 @@ export class Store {
         }
         // How sure an answer is: an annotation, so it never re-runs research, flags findings or changes content.
         case 'change-answer': {
-          need(!isCompleted(map, n), 'This branch is finished, so its answers stay as they are. Explore the changed answer beside the original instead.', 409);
+          need(!isCompleted(map, n), 'This branch is finished, so its answers stay as they are. Try a different answer beside the original instead.', 409);
           const q = n.questions.find(q => q.id === input.questionId);
           need(q && hasCurrentAnswer(q), 'Only a saved, current answer can be changed.', 409);
           const answer = text(input.answer, 'Answer', 12000);
@@ -586,29 +586,20 @@ export class Store {
           this.event(map, 'revised', n.id, 'Dependent conclusions need review.'); break;
         }
         case 'fork-revision': {
+          // A different answer is a sibling (fork-alternative, #353); maps from before keep their revisesAnswer children.
+          need(input.questionId === undefined, 'Use fork-alternative to try a different answer.');
           need(isCompleted(map, n), 'Revise unfinished work directly; only completed branches need a new investigation.', 409);
-          let revised, title, revisesAnswer;
-          if (input.questionId !== undefined) {
-            const q = n.questions.find(q => q.id === input.questionId);
-            need(q && hasCurrentAnswer(q), 'Choose a saved answer on this branch.', 409);
-            const answer = text(input.answer, 'Changed answer', 12000);
-            need(answer !== q.answer, 'Nothing changed in this answer.');
-            revisesAnswer = { questionId: q.id, previousAnswer: q.answer, answer };
-            // A hypothesis's premise is its claim, so without a new one the fork keeps the claim first.
-            const lead = input.body ? text(input.body, 'Changed premise', 16000) : hypothesisOf(n) ? n.prompt : null;
-            revised = [lead, `Earlier answer to "${q.text}": ${q.answer}`, `Changed answer: ${answer}`].filter(Boolean).join('\n\n');
-            title = `Changed answer: ${q.text}`.slice(0, 100);
-          } else { revised = text(input.body, 'Changed premise', 16000); title = `Changed premise: ${n.title}`.slice(0, 100); }
-          const child = this.node(input.title ? text(input.title, 'Title', 100) : title, revised, hypothesisOf(n) ? 'hypothesis' : 'research', n.id, { test: hypothesisOf(n)?.test ?? '' });
-          child.revises = n.id; if (revisesAnswer) child.revisesAnswer = revisesAnswer;
-          this.invalidatePremises(map, n.id, revisesAnswer ? 'answer-changed' : 'premise-forked');
-          placeDirection(this, map, n, child, { event: 'revision-suggested', detail: `Changed ${revisesAnswer ? 'answer' : 'premise'} for ${n.id}; original findings preserved.` });
+          const revised = text(input.body, 'Changed premise', 16000);
+          const child = this.node(input.title ? text(input.title, 'Title', 100) : `Changed premise: ${n.title}`.slice(0, 100), revised, hypothesisOf(n) ? 'hypothesis' : 'research', n.id, { test: hypothesisOf(n)?.test ?? '' });
+          child.revises = n.id;
+          this.invalidatePremises(map, n.id, 'premise-forked');
+          placeDirection(this, map, n, child, { event: 'revision-suggested', detail: `Changed premise for ${n.id}; original findings preserved.` });
           if (input.resolveReview === true) {
             Object.assign(n, { stale: false, reviewState: 'cleared', clearedAt: now(), replacedBy: child.id }, actor?.name ? { resolvedBy: { name: actor.name } } : {});
             delete n.reviewCauses; delete n.earlierCauses;
           }
           // The user choosing to explore it is the go-ahead (decision 6b); agents never set start.
-          if (input.start === true) this.enqueue(map, child, `The user explored a changed ${revisesAnswer ? 'answer' : 'premise'}. Explore only this direction.`);
+          if (input.start === true) this.enqueue(map, child, 'The user explored a changed premise. Explore only this direction.');
           break;
         }
         case 'position':

@@ -36,9 +36,9 @@ export async function questionClick(event, app) {
     if (!answer) { field?.focus(); return true; }
     changeSave.disabled = true;
     const fork = changeSave.dataset.saveChange === 'fork';
-    const done = fork ? await act(changeSave.dataset.nodeId, 'fork-revision', { questionId, answer, start: true })
+    const done = fork ? await act(changeSave.dataset.nodeId, 'fork-alternative', { questionId, answer }) // Try it beside the original (#353).
       : await act(changeSave.dataset.nodeId, 'change-answer', { questionId, answer, ...('saveWording' in changeSave.dataset ? { rerun: false } : {}) });
-    if (done) { delete state.drafts[`change-${questionId}`]; toast(fork ? (agentListening() ? 'A new branch is exploring your changed answer.' : 'A new branch is queued for your changed answer. Connect your agent to explore it.') : 'saveWording' in changeSave.dataset ? 'Wording saved.' : 'Answer changed. Findings that relied on it are flagged for review.'); }
+    if (done) { delete state.drafts[`change-${questionId}`]; toast(fork ? (agentListening() ? 'A new idea beside the original is exploring your answer.' : 'A new idea beside the original is queued for your answer. Connect your agent to explore it.') : 'saveWording' in changeSave.dataset ? 'Wording saved.' : 'Answer changed. Findings that relied on it are flagged for review.'); }
     changeSave.disabled = false; return true;
   }
   // Restart from this answer: preview first; nothing is deleted until the user confirms.

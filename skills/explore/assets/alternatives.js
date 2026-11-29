@@ -68,18 +68,26 @@ export function compareAlternatives(map, aId, bId) {
   return { sides: [side(a), side(b)] };
 }
 
-// "What if I'd answered differently?" in a saved answer's ⋯ menu (live only, where app.js draws it): on an original
-// idea's current answers only.
-export function whatIfItem(node, question, { esc }) {
-  if (alternativeOf(node) || !question.answer || question.supersededAt) return [];
-  return [`<button type="button" role="menuitem" tabindex="-1" data-what-if="${esc(question.id)}" data-node-id="${esc(node.id)}">What if I'd answered differently?</button>`];
+// Try a different answer (#353), the one way to explore another answer beside the original: on an original idea's
+// current answers only. In a saved answer's ⋯ menu on an unfinished branch (live only, where app.js draws it); on a
+// finished one, Change answer offers it instead (tryBesideHtml), so the menu has one way, not two.
+export function whatIfItem(node, question, { esc, completed = false }) {
+  if (completed || alternativeOf(node) || !question.answer || question.supersededAt) return [];
+  return [`<button type="button" role="menuitem" tabindex="-1" data-what-if="${esc(question.id)}" data-node-id="${esc(node.id)}">Try a different answer</button>`];
+}
+// Change answer on a finished branch: Try it beside the original sends fork-alternative, and Restart from this answer
+// previews a restart. An alternative's own answers are tried on its original, so it offers Restart only.
+export function tryBesideHtml(node, question, { esc }) {
+  const ids = `data-question-id="${esc(question.id)}" data-node-id="${esc(node.id)}"`, restart = `<button type="button" class="${alternativeOf(node) ? 'primary' : 'text-button'}" data-restart-preview ${ids}>Restart from this answer</button>`;
+  if (alternativeOf(node)) return `<p class="form-note">This branch is finished. This is a what-if alternative, so try other answers on its original. Restarting deletes the ideas below it, after saving a checkpoint.</p><div class="question-actions">${restart}</div>`;
+  return `<p class="form-note">This branch is finished. Trying it beside the original starts a new idea from your answer and keeps this one as it is; making the new one your current direction flags what rested on this answer. Restarting deletes the ideas below it, after saving a checkpoint.</p><div class="question-actions"><button type="button" class="primary" data-save-change="fork" ${ids}>Try it beside the original</button>${restart}</div>`;
 }
 // Its editor, under the answer while open (`open`, from state.whatIf): the other answer, kept as a draft through a redraw.
 export function whatIfEditorHtml(node, question, { esc, drafts = {}, open }) {
   if (!open) return '';
   const key = `what-if:${question.id}`, id = esc(question.id), nodeId = esc(node.id);
   return `<form class="what-if" data-what-if-form="${id}" data-node-id="${nodeId}"><label for="what-if-${id}">What if you had answered</label><textarea id="what-if-${id}" name="answer" rows="3" maxlength="12000" required data-draft="${esc(key)}">${esc(drafts[key] ?? '')}</textarea>`
-    + `<p class="form-note">A new idea beside this one explores that answer, starting now. This idea, its answers and findings stay exactly as they are, and nothing is flagged.</p><div class="question-actions"><button type="submit" class="primary">Explore this alternative</button><button type="button" class="text-button" data-what-if-cancel="${id}">Cancel</button></div></form>`;
+    + `<p class="form-note">A new idea beside this one explores that answer, starting now. This idea, its answers and findings stay exactly as they are; nothing is flagged unless you make the new one your current direction.</p><div class="question-actions"><button type="submit" class="primary">Try this answer</button><button type="button" class="text-button" data-what-if-cancel="${id}">Cancel</button></div></form>`;
 }
 // On an idea in a group: what it is (the original, an alternative, the current direction), Compare, and Make this the
 // current direction (or, on the current one, No current direction). Read-only when not `live`.

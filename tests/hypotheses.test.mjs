@@ -122,7 +122,7 @@ test('a changed premise on a finished hypothesis is a hypothesis with the same t
   saved = await act({ type: 'fork-revision', nodeId: hypId, body: 'It takes over two minutes.' });
   const fork = saved.nodes.at(-1);
   assert.equal(fork.kind, 'hypothesis'); assert.equal(fork.hypothesis.test, 'Time ten volunteers.'); assert.equal(fork.hypothesis.outcome, null);
-  // Explore a changed answer beside the original: the claim stays first.
+  // Try a different answer beside the original (#353): a hypothesis with the same claim.
   const { store: other, map: second, act: act2, run: run2 } = await setup();
   await act2({ type: 'suggest', nodeId: second.rootId, title: 'Logging is too slow', body: 'It takes over a minute.', kind: 'hypothesis' });
   const hyp2 = (await other.get(second.id)).nodes.at(-1).id;
@@ -130,8 +130,8 @@ test('a changed premise on a finished hypothesis is a hypothesis with the same t
   const q = nodeOf(done, hyp2).questions[0];
   await act2({ type: 'answer', nodeId: hyp2, questionId: q.id, answer: 'Ten.' });
   done = (await run2(hyp2, {})).saved;
-  done = await act2({ type: 'fork-revision', nodeId: hyp2, questionId: q.id, answer: 'Twenty.' });
-  assert.match(done.nodes.at(-1).prompt, /^It takes over a minute\.\n\nEarlier answer to "How many volunteers\?": Ten\.\n\nChanged answer: Twenty\.$/);
+  done = await act2({ type: 'fork-alternative', nodeId: hyp2, questionId: q.id, answer: 'Twenty.' });
+  assert.deepEqual([done.nodes.at(-1).kind, done.nodes.at(-1).prompt, done.nodes.at(-1).questions.at(-1).answer], ['hypothesis', 'It takes over a minute.', 'Twenty.']);
   // A hand-edited history entry is kept when the next outcome is recorded; views skip it.
   const raw = JSON.parse(await readFile(store.file(map.id), 'utf8'));
   raw.nodes.find(node => node.id === hypId).hypothesis.history.unshift({ outcome: 'proven', at: '2026-01-01' });
