@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { branchIds } from '../assets/graph.js';
 import { answerStates, hasCurrentAnswer, isBlocking, laterQuestions, replaceAnswer } from '../assets/questions.js';
 import { isOpenJob } from './map-validation.mjs';
 import { peopleRemoved, peopleOnIdeas, removeIdeas } from './people.mjs';
@@ -17,12 +18,8 @@ function restartPlan(store, map, node, questionId) {
   const question = node.questions.find(q => q.id === questionId);
   need(question && hasCurrentAnswer(question), 'Choose a saved, current answer on this branch.', 409);
   // Everything below the idea, by containment only: dependency links never widen the deletion.
-  const below = new Set([node.id]);
-  for (let grew = true; grew;) {
-    grew = false;
-    for (const edge of map.edges) if (edge.type === 'contains' && below.has(edge.from) && !below.has(edge.to)) { below.add(edge.to); grew = true; }
-    for (const other of map.nodes) if (other.parentId && below.has(other.parentId) && !below.has(other.id)) { below.add(other.id); grew = true; }
-  }
+  // `parentId` is the containment; a `contains` link that disagrees with it never widens it either.
+  const below = branchIds(map, node.id);
   below.delete(node.id); below.delete(map.rootId);
   need(!map.jobs.some(job => isOpenJob(job) && (job.nodeId === node.id || below.has(job.nodeId))), 'Wait until queued or running work in this branch finishes, or stop it, before restarting.', 409);
   const superseded = laterQuestions(map, node, question);

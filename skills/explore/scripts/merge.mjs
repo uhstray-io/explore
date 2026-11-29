@@ -3,6 +3,7 @@
 // their own; a record both sides changed differently is a conflict the user settles by choosing a side, never by
 // merged text. Only records are chosen here: the merged map's work and review are made consistent by the Store's own
 // rules afterwards (merge-flow.mjs). Explore writes no merged text of its own and never runs a Git write command.
+import { branchIds } from '../assets/graph.js';
 import { removeIdeas } from './people.mjs';
 
 export const isRecord = value => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -45,11 +46,11 @@ function sideOf(value, { base, local, incoming }) {
   return same(value, local) ? 'local' : 'incoming';
 }
 
-// The ids of `id` and every idea below it in `version`, whatever order the ideas are listed in.
+// The ids of `id` and every idea below it in `version`, whatever order the ideas are listed in. The id counts even
+// when `version` lacks it (this side's history may be what knew it).
 function branchOf(version, id) {
-  const ids = new Set([id]), nodes = listOf(version.nodes);
-  for (let grew = true; grew;) { grew = false; for (const node of nodes) if (!ids.has(node.id) && ids.has(node.parentId)) { ids.add(node.id); grew = true; } }
-  return ids;
+  const ids = branchIds({ nodes: listOf(version.nodes) }, id);
+  return ids.size ? ids : new Set([id]);
 }
 // Every idea a version knows it once had: in its growth history or named by its events.
 const knownIds = version => new Set([...listOf(version.growth?.batches).flatMap(batch => (Array.isArray(batch.nodeIds) ? batch.nodeIds : [])), ...listOf(version.history).map(event => event.nodeId)].filter(id => typeof id === 'string'));
@@ -121,11 +122,11 @@ export function mergeMaps(base, local, incoming, { choices = {} } = {}) {
   map.view = { ...(incoming.view ?? {}), ...(local.view ?? {}), positions: { ...(incoming.view?.positions ?? {}), ...(local.view?.positions ?? {}) } };
   // Which ideas survive, once every choice is made: those that reach the first idea through surviving parents. The
   // rest go, with everything that only makes sense with them: links, work, requests, discussions, positions and folds.
-  const surviving = new Set();
-  for (let grew = true; grew;) {
-    grew = false;
-    for (const node of map.nodes) if (!surviving.has(node.id) && (node.id === map.rootId || !node.parentId || surviving.has(node.parentId))) { surviving.add(node.id); grew = true; }
-  }
+  // One walk down a children index from the first idea and any idea with no parent, whatever order ideas are listed in.
+  const children = new Map();
+  for (const node of map.nodes) if (node.parentId) { if (!children.has(node.parentId)) children.set(node.parentId, []); children.get(node.parentId).push(node.id); }
+  const surviving = new Set(map.nodes.filter(node => node.id === map.rootId || !node.parentId).map(byId));
+  for (const id of surviving) for (const child of children.get(id) ?? []) surviving.add(child); // A Set visits what is added while iterating.
   const everyId = new Set([base, local, incoming, map].flatMap(version => listOf(version.nodes).map(byId)));
   const dropped = removeIdeas(map, new Set([...everyId].filter(id => !surviving.has(id))));
 
