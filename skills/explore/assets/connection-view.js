@@ -6,11 +6,17 @@ import { isQueuedElsewhere } from './queued-elsewhere.js';
 // what to do. The banner asks for a restart and never promises one: the browser cannot start the server.
 
 // The connection label in the top bar. A tab that can no longer use the server says so first (the banner says
-// why), then a server that cannot be reached, then whether an agent serves this map.
-export function bridgeLabel({ stale = '', offline = false, connected = false, listening = false } = {}) {
+// why), then a server that cannot be reached, then whether an agent serves this map. With this machine's runner
+// on (#358, `runner` from the server), a running one comes first, then a listening agent, then a pause (Stop, or
+// its run limit), then how its last run ended.
+export function bridgeLabel({ stale = '', offline = false, connected = false, listening = false, runner = null } = {}) {
   if (stale) return 'Not connected';
   if (offline) return 'Server disconnected';
+  if (runner?.working?.length) return 'Runner working';
   if (connected) return 'Agent is listening';
+  if (runner?.paused) return 'Runner paused';
+  if (runner?.failed) return `Runner failed (${Number.isInteger(runner.failed.exitCode) ? `exit ${runner.failed.exitCode}` : 'could not start'})`;
+  if (runner?.enabled) return 'Runner idle';
   return listening ? 'Agent on another map' : 'Connect your agent';
 }
 
@@ -28,7 +34,7 @@ export function createConnectionView({ $, client, state, listening, onCut = () =
     const cut = offline || !!client.stale, connected = listening() && !cut, changed = Boolean(state.cut) !== cut;
     state.offline = offline; state.cut = cut;
     $('#bridge-status').classList.toggle('connected', connected);
-    $('#bridge-status span').textContent = bridgeLabel({ stale: client.stale, offline, connected, listening: state.bridge.listening });
+    $('#bridge-status span').textContent = bridgeLabel({ stale: client.stale, offline, connected, listening: state.bridge.listening, runner: state.bridge.runner });
     $('#bridge-status').title = client.stale;
     // Work queued here with no agent to take it: a status line in the canvas toolbar, never over the canvas (UX-24, #234).
     $('#queued-bar').hidden = cut || !state.map || state.historyStep !== null || connected || !state.map.jobs.some(j => j.status === 'queued' && !j.unsupported && !isQueuedElsewhere(j));
