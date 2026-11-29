@@ -33,7 +33,7 @@ When `result`, `result --check` or `fail` cannot use a claim, the code says why:
 - `claim-missing`: this workspace holds no claim for that job. Use the same `--workspace` you claimed it with, or run `next` for new work.
 - `claim-mismatch`: the claim does not match the job (it was claimed again, or the claim came from another copy). Discard the result.
 - `job-cancelled`: the user stopped the work in the browser, or it was no longer needed. Discard the result.
-- `job-interrupted`: the work was interrupted and is no longer running. Tell the user it needs **Retry** in the browser.
+- `job-interrupted`: the work was interrupted and can no longer deliver (see "Process lifetime" for when a restart still lets it). Tell the user it needs **Retry** in the browser.
 - `job-failed`: the job has already failed. Discard the result.
 - `job-unknown`: no job with that ID is on the map.
 
@@ -307,6 +307,6 @@ The server lives independently of a worker's research result. The browser polls 
 
 `stop` shuts the server down cleanly: it asks the server to close (authenticated `POST /api/shutdown`, which only the agent's token may send), then waits up to 10 seconds until `connection.json` and the lock are gone, and prints `{ stopped, address }`. Prefer it to killing the process, which on Windows leaves both files behind.
 
-On server restart, running jobs become interrupted and require an explicit retry. A running server's stale host-owned job can be stopped/retried from the UI. There is no automatic timeout-based paid retry.
+On server restart, running jobs become interrupted. A branch investigation interrupted that way can still deliver with the same `result` command when its claim matches, nothing it read has changed, the branch is not completed and no newer job for it is queued or running; the result is then saved as usual. Otherwise it is refused with `job-interrupted`, and the user's **Retry** (which ends the old claim) starts it again. Other kinds of work need to be requested again. Nothing is re-queued automatically. A running server's stale host-owned job can be stopped/retried from the UI. There is no automatic timeout-based paid retry.
 
 During this MVP, individual UI activations within the selected map are executed serially by the main agent unless the host agent deliberately delegates bounded investigations. Parallel-result persistence is supported; a pool of autonomous provider workers is not implemented.

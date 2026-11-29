@@ -81,13 +81,22 @@ const resultHashOf = result => fingerprintOf(canonical(result ?? null));
 // `completed` is left to the caller: a result repeats, a fail is refused.
 const stoppedJob = {
   cancelled: ['This work was stopped, by the user in the browser or because it was no longer needed. Discard the result.', 'job-cancelled'],
-  interrupted: ['This work was interrupted, by a server restart or an earlier version being restored, and is no longer running. Tell the user it needs Retry in the browser.', 'job-interrupted'],
+  interrupted: ['This work was interrupted (by a server restart or an earlier version being restored) and can no longer deliver: something it read changed, the branch was completed or newer work for it was queued. Tell the user it needs Retry in the browser.', 'job-interrupted'],
   failed: ['This job has already failed and is no longer running. Discard the result.', 'job-failed'],
 };
-function checkClaim(job, claimKey) {
+// AGENT-8 (#273): an investigation interrupted only by a server restart still delivers, as if it had kept running,
+// while nothing it read has changed, its branch is not completed and no newer work for it is queued or running.
+// Nothing is re-queued: this only keeps research the agent already finished.
+const deliverableAfterRestart = (map, job) => {
+  if (job.status !== 'interrupted' || job.interruptedBy !== 'restart' || !isInvestigation(job) || !job.inputSignature) return false;
+  const node = map.nodes.find(n => n.id === job.nodeId);
+  return !!node && !isCompleted(map, node) && signatureMatches(map, node, job.inputSignature)
+    && !map.jobs.some(other => other !== job && other.nodeId === job.nodeId && isInvestigation(other) && isOpenJob(other));
+};
+function checkClaim(map, job, claimKey) {
   need(job, 'No job with this ID is on this map.', 404, 'job-unknown');
   need(holdsClaim(job, claimKey), 'This claim does not match the job: it was claimed again or the claim is from another copy. Discard the result.', 409, 'claim-mismatch');
-  if (job.status === 'running' || job.status === 'completed') return;
+  if (job.status === 'running' || job.status === 'completed' || deliverableAfterRestart(map, job)) return;
   const [message, code] = stoppedJob[job.status] ?? ['This work is no longer running.', 'job-not-running'];
   throw new Problem(message, 409, code);
 }
@@ -433,6 +442,8 @@ export class Store {
     const existing = this.unlessElsewhere(map, map.jobs.find(j => j.nodeId === node.id && isInvestigation(j) && isOpenJob(j)));
     if (existing) return existing;
     const job = { id: id('job'), nodeId: node.id, status: 'queued', reason, createdAt: now() };
+    // New work for the branch, such as the user's Retry, ends an interrupted run's chance to deliver (AGENT-8).
+    for (const old of map.jobs) if (old.nodeId === node.id && old.interruptedBy === 'restart') { delete old.interruptedBy; delete old.claimHash; }
     map.jobs.push(job); node.status = 'queued'; this.queued.add(map.id, job);
     this.event(map, 'activated', node.id, reason);
     return job;
@@ -868,7 +879,7 @@ export class Store {
     return this.serial(async () => {
       const map = await this.get(mapId);
       const job = map.jobs.find(j => j.id === jobId);
-      checkClaim(job, claimKey);
+      checkClaim(map, job, claimKey);
       // A retry of the same result must not create duplicate branches or re-run checks: it repeats the saved warning
       // codes. A different result is refused, so an agent never takes revised findings for saved ones. A job
       // completed before results were hashed cannot tell the two apart and keeps the old reply.
@@ -890,6 +901,7 @@ export class Store {
         return { map: await this.save(map), warnings: [], created: createdByJob(map, job) };
       }
       const stale = !signatureMatches(map, n, job.inputSignature);
+      delete job.interruptedBy; // A run interrupted by a restart that delivers anyway is simply completed (AGENT-8).
       Object.assign(job, { status: 'completed', finishedAt: now(), result: normalized, resultSha256, stale }, warnings.length ? { resultWarnings: warnings.map(({ code, field }) => ({ code, field })) } : {});
       if (stale) {
         this.flagForReview(n, { sourceId: n.id, kind: 'result-during-change' }); n.status = 'interrupted';
@@ -926,7 +938,7 @@ export class Store {
   // result must be well formed (a malformed one throws, as on delivery), and an investigation result is checked
   // against the exploration rules. Resolves { definition, node, normalized, errors, warnings }.
   async prepareDelivery(map, job, result) {
-    need(job.status === 'running', 'This work is no longer running.', 409, 'job-not-running');
+    need(job.status === 'running' || deliverableAfterRestart(map, job), 'This work is no longer running.', 409, 'job-not-running');
     const definition = this.jobType(jobTypeOf(job));
     need(definition, 'This version of Explore does not know this kind of work.', 409);
     const node = job.nodeId ? map.nodes.find(n => n.id === job.nodeId) || null : null;
@@ -938,7 +950,7 @@ export class Store {
   // `result --check`: every check a delivery would run, against the current map, without saving or touching the job.
   async checkResult(mapId, jobId, claimKey, result) {
     const map = await this.get(mapId), job = map.jobs.find(j => j.id === jobId);
-    checkClaim(job, claimKey);
+    checkClaim(map, job, claimKey);
     need(job.status !== 'completed', 'This job was already completed; its saved result stays.', 409, 'already-completed');
     const { errors, warnings } = await this.prepareDelivery(map, job, result);
     return { ok: !errors.length, errors, warnings };
@@ -946,9 +958,9 @@ export class Store {
   fail(mapId, jobId, claimKey, reason) {
     return this.serial(async () => {
       const map = await this.get(mapId); const j = map.jobs.find(j => j.id === jobId);
-      checkClaim(j, claimKey);
+      checkClaim(map, j, claimKey);
       need(j.status !== 'completed', 'This job was already completed; its saved result stays.', 409, 'already-completed');
-      j.status = 'failed'; j.error = text(reason, 'Reason', 2000); j.finishedAt = now();
+      j.status = 'failed'; delete j.interruptedBy; j.error = text(reason, 'Reason', 2000); j.finishedAt = now();
       const node = isInvestigation(j) ? map.nodes.find(n => n.id === j.nodeId) : null;
       if (node) node.status = 'interrupted';
       if (!isInvestigation(j)) this.jobType(j.type)?.release?.({ map, job: j });
@@ -1001,7 +1013,9 @@ export class Store {
     }
     for (const j of this.deactivateOpenWork(map, { at: now(), runningOnly: true })) {
       changed = true;
-      this.event(map, 'interrupted', j.nodeId, isInvestigation(j) ? 'Server restarted. Retry explicitly to continue.' : 'Server restarted. Request this work again to continue.');
+      // An investigation keeps its claim and what it read, so the agent can still deliver it (AGENT-8).
+      if (isInvestigation(j)) j.interruptedBy = 'restart';
+      this.event(map, 'interrupted', j.nodeId, isInvestigation(j) ? 'Server restarted. The agent can still deliver this work if nothing it read changes; otherwise Retry to continue.' : 'Server restarted. Request this work again to continue.');
     }
     if (changed) await this.save(map); else await this.writeViews(map);
   }
