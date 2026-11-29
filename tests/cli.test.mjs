@@ -191,6 +191,42 @@ test('each command accepts only its own options: a typo or an unknown command is
   }
 });
 
+test('the CLI reads --name=value, -h, --file - and a file with a byte order mark, and usage skips a damaged log line (#168)', async () => {
+  const workspace = await testDirectory('cli-input-');
+  const cliPath = path.join(skill, 'scripts/cli.mjs');
+  const piped = (args, input) => new Promise(resolve => {
+    const child = execFile(process.execPath, [cliPath, ...args], { cwd: workspace }, (error, stdout, stderr) => resolve({ code: error?.code ?? 0, stdout, stderr }));
+    child.stdin.end(input ?? '');
+  });
+  // With no server, create runs directly (AGENT-14): enough to prove each input form is read.
+  const viaStdin = await piped(['create', '--file', '-', `--workspace=${workspace}`], JSON.stringify({ title: 'From stdin', idea: 'Piped in.' }));
+  assert.equal(viaStdin.code, 0, viaStdin.stderr); assert.match(JSON.parse(viaStdin.stdout).mapId, /^map-/);
+  await writeFile(path.join(workspace, 'bom.json'), '﻿' + JSON.stringify({ title: 'With a BOM', idea: 'Written by PowerShell 5.1.' }));
+  const bom = await piped(['create', '--file', 'bom.json', '--workspace', workspace]);
+  assert.equal(bom.code, 0, bom.stderr);
+  const query = await piped(['maps', '--query=--odd', '--workspace', workspace]);
+  assert.equal(query.code, 0, query.stderr); assert.equal(JSON.parse(query.stdout).matching, 0, 'a value starting with -- is taken as written');
+  assert.match((await piped(['-h'])).stdout, /^Explore agent bridge/);
+  assert.match((await piped(['result', '-h'])).stdout, /^result --job ID/);
+  assert.equal((await piped(['next', '--check=1', '--workspace', workspace])).code, 2, 'a switch takes no value');
+  await writeFile(path.join(workspace, '.explore', 'context-usage.jsonl'), '{"command":"maps","characters":5,"utf8Bytes":5}\n{"command":"ma\n');
+  const usage = JSON.parse((await piped(['usage', '--workspace', workspace])).stdout);
+  assert.equal(usage.skippedLines, 1); assert.equal(usage.byCommand.maps.calls, 1);
+  assert.match((await exec(process.execPath, [path.join(skill, 'scripts/doctor.mjs'), '--help'])).stdout, /^node doctor\.mjs/);
+});
+
+test('a reply that is not Explore\'s JSON says another program may hold the port (#168)', async () => {
+  const workspace = await testDirectory('cli-not-json-');
+  const other = http.createServer((req, res) => res.end('<html>not explore</html>'));
+  await new Promise(resolve => other.listen(0, '127.0.0.1', resolve));
+  try {
+    await mkdir(path.join(workspace, '.explore'), { recursive: true });
+    await writeFile(path.join(workspace, '.explore', 'connection.json'), JSON.stringify({ address: `http://127.0.0.1:${other.address().port}`, token: 'a'.repeat(64), workspace, pid: process.pid }), { mode: 0o600 });
+    const reply = await exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), 'maps', '--workspace', workspace]).catch(error => error);
+    assert.equal(reply.code, 1); assert.equal(JSON.parse(reply.stderr).code, 'not-explore');
+  } finally { other.close(); }
+});
+
 test('help COMMAND and COMMAND --help print that command\'s own help (AGENT-35)', async () => {
   const workspace = await testDirectory('cli-help-');
   const run = args => exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), ...args, '--workspace', workspace], { cwd: workspace }).then(({ stdout }) => ({ code: 0, stdout }), error => ({ code: error.code, stderr: error.stderr }));

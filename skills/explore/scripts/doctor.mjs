@@ -164,7 +164,8 @@ export async function runDoctor({ workspace = process.cwd(), support = false, ou
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const value = name => { const i = args.indexOf(name); if (i < 0) return undefined; if (!args[i + 1] || args[i + 1].startsWith('--')) throw new Error(`${name} requires a value.`); return args[i + 1]; };
-  try {
+  if (args.includes('--help') || args.includes('-h')) console.log('node doctor.mjs [--workspace PATH] [--support [--out FILE]]\nRead-only setup and reconnection diagnostics; needs no server. --support prints a redacted report for a bug report; --out writes it to a new file.');
+  else try {
     const { stdout, stderr } = await runDoctor({ workspace: value('--workspace') ?? process.cwd(), support: args.includes('--support'), out: value('--out') });
     if (stdout) console.log(stdout);
     if (stderr) console.error(stderr);
