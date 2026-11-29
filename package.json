@@ -11,6 +11,7 @@
     "check": "node scripts/check.mjs",
     "verify": "node scripts/verify.mjs",
     "verify-prototypes": "node scripts/verify-prototypes.mjs",
+    "validate": "node skills/explore/scripts/validate.mjs --workspace . --strict",
     "demo": "node scripts/review-demo.mjs --serve"
   }
 }

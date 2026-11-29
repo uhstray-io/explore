@@ -288,6 +288,68 @@ try {
     await page.goto('about:blank'); await page.goto(`${app.address}/#${map.id}`); // A fresh page, as the next checks expect.
     await page.locator('#nodes .node').first().waitFor();
   });
+  // #177: the views and dialogs added after the first smoke test, each opened and closed in the real page.
+  await check('the outline view lists every idea and the map view returns', async () => {
+    const ideas = (await current()).nodes.length;
+    await page.locator('[data-view="outline"]').click();
+    await page.locator('#outline').waitFor();
+    assert.equal(await page.locator('#outline [data-outline-node]').count(), ideas);
+    assert.equal(await page.locator('[data-view="outline"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('#canvas').isVisible(), false, 'the outline replaces the map');
+    await page.screenshot({ path: path.join(workspace, 'outline.png') });
+    await page.locator('[data-view="map"]').click();
+    await page.locator('#nodes .node').first().waitFor();
+    assert.equal(await page.locator('#outline').isVisible(), false);
+    assert.equal(await page.locator('[data-view="map"]').getAttribute('aria-pressed'), 'true');
+  });
+  await check('the command palette opens with Ctrl+K, finds a command, and closes on Escape', async () => {
+    await page.keyboard.press('Control+k');
+    await page.locator('#command-dialog[open]').waitFor();
+    await page.locator('#command-input').fill('outline');
+    await page.locator('#command-list [role="option"]').first().waitFor();
+    assert.match(await page.locator('#command-list [role="option"]').first().innerText(), /Outline/i);
+    await page.keyboard.press('Escape');
+    await until(() => !document.querySelector('#command-dialog').open);
+    assert.equal(await page.evaluate(() => document.activeElement && document.activeElement !== document.body), true, 'focus returns to the page, not nowhere');
+  });
+  await check('Map tools opens a tool and returns to the map', async () => {
+    const before = await current();
+    await page.locator('#show-tools').click();
+    await page.locator('#tools-dialog[open]').waitFor();
+    const row = page.locator('#tools-dialog .tool-row[data-opens]:visible').first();
+    const target = await row.getAttribute('data-opens');
+    await row.click();
+    await page.locator(`#${target}[open]`).waitFor();
+    await page.screenshot({ path: path.join(workspace, 'map-tool.png') });
+    await page.locator(`#${target} .close-dialog`).first().click();
+    await until(() => !document.querySelector('dialog[open]'));
+    assert.deepEqual(await current(), before, 'looking at a tool changes nothing');
+  });
+  await check('layout geometry holds in light and dark at desktop and narrow widths', async () => {
+    for (const theme of ['light', 'dark']) {
+      if ((await page.locator('html').getAttribute('data-theme')) !== theme) await page.locator('#theme-toggle').click();
+      for (const [width, height] of [[1280, 900], [768, 900], [390, 844]]) {
+        await page.setViewportSize({ width, height }); await page.waitForTimeout(100);
+        const where = `${theme} ${width}x${height}`;
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `horizontal overflow at ${where}`);
+        assert.ok(await page.locator('#canvas').evaluate(element => element.clientHeight) >= 200, `the map canvas is tall enough at ${where}`);
+        // Two visible buttons in the top bar never sit on top of each other.
+        const overlaps = await page.evaluate(() => {
+          const boxes = [...document.querySelectorAll('header button, header select, header input')].filter(element => element.checkVisibility()).map(element => ({ name: element.id || element.textContent.trim(), ...element.getBoundingClientRect().toJSON() }));
+          const found = [];
+          for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+            const a = boxes[i], b = boxes[j];
+            if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) found.push(`${a.name} / ${b.name}`);
+          }
+          return found;
+        });
+        assert.deepEqual(overlaps, [], `top bar controls overlap at ${where}`);
+        await page.screenshot({ path: path.join(workspace, `geometry-${theme}-${width}.png`) });
+      }
+    }
+    await page.locator('#theme-toggle').click(); // Back to light for the checks after this one.
+    await page.setViewportSize({ width: 1440, height: 1000 });
+  });
   await check('tablet and phone layouts, modal access, and history controls', async () => {
     for (const width of [1024, 768, 390, 320]) {
       await page.setViewportSize({ width, height: 844 }); await page.waitForTimeout(100);
