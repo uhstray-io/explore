@@ -21,7 +21,7 @@ import { normalizeClaims } from './claims.mjs';
 import { addDirection, placeDirection } from './directions.mjs';
 import { scenarioForPacket, scenarioInstructions } from './alternatives.mjs';
 import { scenarioTag } from '../assets/alternatives.js';
-import { isCompleted, hasFindings, currentRun } from './completion.mjs';
+import { isCompleted, hasFindings, currentRun, jobsByNode } from './completion.mjs';
 import { hypothesisTest, normalizeHypothesisResult, applyHypothesisResult, hypothesisPacket, hypothesisInstruction } from './hypotheses.mjs';
 import { newHypothesis, hypothesisOf } from '../assets/hypothesis.js';
 import { normalizeAssumptions, assumptionsForPacket } from './assumptions.mjs';
@@ -36,7 +36,7 @@ import { sourceList, rejectUnknownFields } from './fields.mjs';
 import { reuseKey, contentKey } from './reuse.mjs';
 import { retireRemovedWork } from './retired-work.mjs';
 import { untrustedUse, trustFields, trustOrdered, investigationReason, typedReason } from './packet-trust.mjs';
-import { signature, signatureMatches, nearbyBrief, certaintyFields, ownFindings } from './neighbourhood.mjs';
+import { signature, signatureMatches, nearbyBrief, certaintyFields, ownFindings, withSignaturesRemembered } from './neighbourhood.mjs';
 import { rankContext, admitContext, selectionKey } from './relevance.mjs';
 import { packetSections } from './context.mjs';
 import { nodeKinds, semanticRelations, mapFolderPattern, validId as isExploreId, isOpenJob, openJobKey, unreadableMessages, readProblem, readMapFile, maxMapBytes, validateMap, unreadableReasons } from './map-validation.mjs';
@@ -309,7 +309,7 @@ export class Store {
   // Its views are compared with the files, which a Git merge may have left with conflict markers.
   track(map, fingerprint) { this.basis.set(map, fingerprint); this.viewTexts.delete(map.id); }
   // The readable views of a map (scripts/views.mjs), with this Store's rule for a stale result.
-  renderViews(map) { return renderViews(map, { resultIsStale: (shown, job) => this.resultIsStale(shown, job) }); }
+  renderViews(map) { return withSignaturesRemembered(() => renderViews(map, { resultIsStale: (shown, job) => this.resultIsStale(shown, job) })); }
   // An idea whose ID is not an Explore ID gets no view (validate reports it as invalid-id); the others still do.
   // A write that fails says which view it was (`view`), for viewFailure.
   // A node view is written only when its text changed (CORE-2), so moving one idea changes map.json and README.md
@@ -1075,7 +1075,7 @@ export class Store {
   }
   // The map as the browser and CLI see it. Work this version cannot run is marked so nothing waits on it.
   view(map) {
-    const clone = publicMap(map, { resultIsStale: job => this.resultIsStale(map, job), jobType: type => this.jobType(type), jobTypes: Object.values(this.registry.jobTypes) });
+    const clone = withSignaturesRemembered(() => publicMap(map, { resultIsStale: job => this.resultIsStale(map, job), jobType: type => this.jobType(type), jobTypes: Object.values(this.registry.jobTypes) }));
     const elsewhere = new Set(map.jobs.filter(job => job.status === 'queued' && !this.queued.has(map.id, job)).map(job => job.id));
     for (const job of clone.jobs) {
       if (!this.jobType(jobTypeOf(job))) job.unsupported = true;
@@ -1103,8 +1103,8 @@ export class Store {
 // `resultIsStale(job)` lets the Store mark results that became stale after they arrived, before the input
 // signature it needs is removed.
 export function publicMap(map, { resultIsStale = () => false, jobType = type => defaultRegistry.jobTypes[type], jobTypes = Object.values(defaultRegistry.jobTypes) } = {}) {
-  const clone = structuredClone(map);
-  for (const node of clone.nodes) Object.assign(node, { completed: isCompleted(map, node), hasFindings: hasFindings(map, node) });
+  const clone = structuredClone(map), ownJobs = jobsByNode(map);
+  for (const node of clone.nodes) Object.assign(node, { completed: isCompleted(ownJobs(node), node), hasFindings: hasFindings(ownJobs(node), node) });
   for (const job of clone.jobs) { if (resultIsStale(job)) job.stale = true; delete job.claimKey; delete job.claimHash; delete job.inputSignature; delete job.reuseKey; delete job.resultSha256; }
   for (const proposal of clone.proposals || []) { // Each type names the records it read that changed since (F4).
     const changed = jobType(proposal.type ?? 'check-answers')?.outdatedRecords?.(map, proposal);

@@ -32,6 +32,7 @@ Fixes
 - Map search matches every word, not the whole phrase (#397); the installed skill loads in CommonJS repositories (#415).
 - Committed maps no longer hold plaintext claim keys, and the demo maps are gone from `ideas/` (#411, #404).
 - Opening and checking a very deep map is faster: the parent-loop check takes one pass (#PR).
+- Large maps show, save and zoom with less work: lit connections no longer carry a per-line shadow, wheel zoom stops re-measuring the whole map on every tick, and the map view, the Markdown views, research packets, briefs and answer reviews look ideas and jobs up once instead of scanning for each one (#PR).
 - Saved versions are written as compact JSON, so large maps keep a little more Undo depth; older versions still open (#PR).
 - A work packet's retrieval hint now offers every section an agent can read, including `summary` and `relationships` (#PR).
 

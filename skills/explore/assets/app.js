@@ -199,9 +199,18 @@ function fitMap() {
   if (!state.map || !$('#canvas').clientWidth) return; // Hidden behind the outline: the return to the map fits it.
   setView(overviewView(visiblePositions(), viewport()), { overview: true });
 }
+// How far out the wheel may zoom: the whole map's overview, at most 5%. Working out the overview walks every visible
+// idea, so it is kept until the ideas shown, their positions or the canvas size change, not redone on each wheel tick
+// (#154). A drag moves an idea in place, so it clears this itself.
+let zoomFloor = null;
+function minimumZoom() {
+  const { width, height } = viewport(), key = [state.visibleMap, state.view, state.positions, width, height];
+  if (!zoomFloor || zoomFloor.key.some((value, i) => value !== key[i])) zoomFloor = { key, scale: Math.min(.05, overviewView(visiblePositions(), { width, height }).scale) };
+  return zoomFloor.scale;
+}
 function zoom(factor, cx = $('#canvas').clientWidth / 2, cy = $('#canvas').clientHeight / 2) {
   state.overview = false;
-  const minimum = Math.min(.05, overviewView(visiblePositions(), viewport()).scale);
+  const minimum = minimumZoom();
   const next = Math.max(minimum, Math.min(3, state.scale * factor)); const ratio = next / state.scale;
   state.x = cx - (cx - state.x) * ratio; state.y = cy - (cy - state.y) * ratio; state.scale = next; transform();
 }
@@ -929,7 +938,7 @@ $('#canvas').addEventListener('pointermove', event => {
   if (!gesture.moved && Math.hypot(dx, dy) < 4) return;
   gesture.moved = true; $('#canvas').classList.add('dragging');
   if (gesture.nodeId) {
-    const pos = { x: gesture.position.x + dx / gesture.scale, y: gesture.position.y + dy / gesture.scale }; state.positions[gesture.nodeId] = pos;
+    const pos = { x: gesture.position.x + dx / gesture.scale, y: gesture.position.y + dy / gesture.scale }; state.positions[gesture.nodeId] = pos; zoomFloor = null;
     const el = nodeCard(gesture.nodeId); el.style.left = `${pos.x}px`; el.style.top = `${pos.y}px`; renderEdges();
   } else { state.overview = false; state.x = gesture.x + dx; state.y = gesture.y + dy; transform(); }
 });
