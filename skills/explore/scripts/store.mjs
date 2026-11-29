@@ -35,7 +35,7 @@ import { sourceList } from './fields.mjs';
 import { reuseKey, contentKey } from './reuse.mjs';
 import { signature, signatureMatches, nearbyBrief, certaintyFields, ownFindings } from './neighbourhood.mjs';
 import { rankContext, admitContext, selectionKey } from './relevance.mjs';
-import { nodeKinds, semanticRelations, mapFolderPattern, isOpenJob, openJobKey, unreadableMessages, readProblem, readMapFile, maxMapBytes, validateMap, unreadableReasons } from './map-validation.mjs';
+import { nodeKinds, semanticRelations, mapFolderPattern, validId as isExploreId, isOpenJob, openJobKey, unreadableMessages, readProblem, readMapFile, maxMapBytes, validateMap, unreadableReasons } from './map-validation.mjs';
 
 const now = () => new Date().toISOString();
 const id = prefix => `${prefix}-${randomUUID().slice(0, 8)}`;
@@ -86,7 +86,13 @@ function text(value, field, max = 12000, optional = false) {
   need(value.length <= max, `${field} must be at most ${max} characters.`);
   return value.trim();
 }
-function validId(value) { need(typeof value === 'string' && /^[a-z0-9-]{1,64}$/.test(value), 'Invalid identifier.'); return value; }
+function validId(value) { need(isExploreId(value), 'Invalid identifier.'); return value; }
+// The generated view of one idea in a map's nodes/ folder, or null when its ID is not an Explore ID. A pulled
+// map.json may carry any string as an ID, and the file must never land outside that folder (SEC-1).
+function viewFile(folder, nodeId) {
+  const file = path.join(folder, `${nodeId}.md`);
+  return isExploreId(nodeId) && path.dirname(file) === folder ? file : null;
+}
 export { atomicJson } from './files.mjs';
 
 export class Store {
@@ -247,10 +253,14 @@ export class Store {
   track(map, fingerprint) { this.basis.set(map, fingerprint); }
   // The readable views of a map (scripts/views.mjs), with this Store's rule for a stale result.
   renderViews(map) { return renderViews(map, { resultIsStale: (shown, job) => this.resultIsStale(shown, job) }); }
+  // An idea whose ID is not an Explore ID gets no view (validate reports it as invalid-id); the others still do.
   async project(map, views = this.renderViews(map)) {
-    const dir = path.dirname(this.file(map.id));
-    await mkdir(path.join(dir, 'nodes'), { recursive: true });
-    for (const [id, text] of views.nodes) await writeFile(path.join(dir, 'nodes', `${id}.md`), text);
+    const dir = path.dirname(this.file(map.id)), nodes = path.join(dir, 'nodes');
+    await mkdir(nodes, { recursive: true });
+    for (const [id, text] of views.nodes) {
+      const file = viewFile(nodes, id);
+      if (file) await writeFile(file, text);
+    }
     // Views of ideas that no longer exist, after a restart or restore, are removed; map.json is the source.
     const current = new Set(map.nodes.map(n => `${n.id}.md`));
     for (const name of await readdir(path.join(dir, 'nodes'))) if (/^node-[a-z0-9-]+\.md$/.test(name) && !current.has(name)) await rm(path.join(dir, 'nodes', name), { force: true });
@@ -558,10 +568,11 @@ export class Store {
   }
   packet(map, job, { claimKey, budget = 15500, modelHint = null, project = projectForPacket(map) } = {}) {
     const node = map.nodes.find(n => n.id === job.nodeId);
+    const nodes = path.join(path.dirname(this.file(map.id)), 'nodes'), viewOf = id => { const file = viewFile(nodes, id); return file ? { file } : {}; }; // No path for an ID that is not an Explore ID (SEC-1).
     const clip = (s, length) => s.length > length ? s.slice(0, length) + '\n[Shortened; read the linked node for detail.]' : s;
     const selected = { id: node.id, title: node.title, kind: node.kind, stale: !!node.stale, premise: clip(node.prompt || node.body, 2400), summary: node.summary === node.prompt || node.summary === node.body ? '' : clip(node.summary, 700), body: clip(ownFindings(node), 4000),
       questions: node.questions.filter(q => q.answer || !q.supersededAt).slice(-8).map(q => ({ id: q.id, question: clip(q.text, 600), answer: q.answer ? clip(q.answer, 1000) : null, ...certaintyFields(q), ...(q.deferredAt ? { deferred: true } : {}), ...(q.rating ? { rating: q.rating } : {}), ...(q.dismissedAt ? { dismissed: true } : {}), ...(q.changedAt ? { changedAt: q.changedAt, previousAnswer: clip(q.previousAnswers?.at(-1)?.answer ?? '', 300) } : {}), ...(q.supersededAt ? { supersededAt: q.supersededAt } : {}) })),
-      sources: node.sources.slice(0, 6), file: path.join(path.dirname(this.file(map.id)), 'nodes', `${node.id}.md`),
+      sources: node.sources.slice(0, 6), ...viewOf(node.id),
       ...(node.doneWhen ? { doneWhen: clip(normalizeDoneWhen(node.doneWhen), doneWhenMax) } : {}) }; // The user's stopping point is never trimmed for budget.
     if (node.revisesAnswer) selected.revisesAnswer = { questionId: node.revisesAnswer.questionId, previousAnswer: clip(node.revisesAnswer.previousAnswer, 600), answer: clip(node.revisesAnswer.answer, 600) };
     const dismissed = node.questions.filter(q => q.dismissedAt && !q.supersededAt).map(q => clip(q.text, 300));
@@ -574,7 +585,7 @@ export class Store {
     if (node.limitations?.length) selected.limitations = node.limitations.map(({ id, kind, summary, optionIds }) => ({ id, kind, summary: clip(summary, 200), ...(optionIds ? { optionIds } : {}) }));
     const feedback = questionFeedback(map, 10);
     // The path to this idea, then ranked context admitted within the budget (C13).
-    const ranked = rankContext(map, node), entry = ({ node: n, reasons }) => ({ ...nearbyBrief(n), reasons, file: path.join(path.dirname(this.file(map.id)), 'nodes', `${n.id}.md`), ...scenarioTag(map, n) });
+    const ranked = rankContext(map, node), entry = ({ node: n, reasons }) => ({ ...nearbyBrief(n), reasons, ...viewOf(n.id), ...scenarioTag(map, n) });
     const packet = { mapId: map.id, mapTitle: map.title, mapRevision: map.revision, jobId: job.id, jobType: INVESTIGATE, claimKey,
       reason: job.reason, ...(modelHint ? { modelHint } : {}), ...goalForPacket(map), ...project, ...scenarioForPacket(map, node), ...glossaryForPacket(map, node), selected, context: [], omittedContext: 0, questionFeedback: [], omittedFeedback: feedback.omitted,
       retrieval: 'Use CLI read --map MAP --node NODE --section questions|sources|premise|findings|options|limitations|claims|assumptions|notes [--query TEXT or --question ID]. Pages return nextOffset and revision; pass both on continuation. Prefer excerpts over whole Markdown files.',
