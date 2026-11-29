@@ -25,7 +25,7 @@ import { isCompleted, hasFindings, isCompletedIn, hasFindingsIn, currentRun, job
 import { hypothesisTest, normalizeHypothesisResult, applyHypothesisResult, hypothesisPacket, hypothesisInstruction } from './hypotheses.mjs';
 import { newHypothesis, hypothesisOf } from '../assets/hypothesis.js';
 import { normalizeAssumptions, assumptionsForPacket } from './assumptions.mjs';
-import { normalizeGoal, goalForPacket, goalUse, packetBudget } from './guidance.mjs';
+import { normalizeGoal, goalForPacket, goalUse, packetBudget, packetBudgetCharacters } from './guidance.mjs';
 import { goalOf } from '../assets/guidance.js';
 import { normalizeGlossaryProposals, addProposals, glossaryForPacket, glossaryInstruction, glossaryUse, glossaryRoom } from './glossary.mjs';
 import { includedKey } from './map-jobs.mjs';
@@ -35,7 +35,7 @@ import { checkAgainstMap, existingChild } from './result-checks.mjs';
 import { sourceList, rejectUnknownFields, textField, shortId as id, canonical, edgeKey, clipWithHint as clip } from './fields.mjs';
 import { reuseKey, contentKey } from './reuse.mjs';
 import { retireRemovedWork } from './retired-work.mjs';
-import { untrustedUse, trustFields, trustOrdered, investigationReason, typedReason } from './packet-trust.mjs';
+import { searchPrivacy, untrustedUse, trustFields, trustOrdered, investigationReason, typedReason } from './packet-trust.mjs';
 import { signature, signatureMatches, nearbyBrief, certaintyFields, ownFindings, sentAnswers } from './neighbourhood.mjs';
 import { rankContext, admitContext, selectionKey } from './relevance.mjs';
 import { packetSections } from './context.mjs';
@@ -62,8 +62,7 @@ function validTopicProfile(value) {
 // `execution` is accepted and ignored: agents following guidance from before #372 may still send it.
 const investigationResultFields = new Set(['summary', 'body', 'questions', 'suggestions', 'sources', 'links', 'topicProfile', 'options',
   'optionsLimit', 'recommendation', 'limitations', 'claims', 'assumptions', 'glossary', 'hypothesis', 'execution']);
-// Ends every work packet's instruction (C12). Guidance only: Explore cannot see or filter what a host's search tool sends.
-export const searchPrivacy = 'Keep names, private figures and personal details out of search queries and URLs; if a search needs them, skip it and say so.';
+export { searchPrivacy } from './packet-trust.mjs'; // Kept here too: tests read it from the Store.
 // The investigation instruction (AGENT-24): a short core, then only the clauses whose fields this packet carries, so
 // none is a no-op. It is built before trimming, from the node, so a clause stays when its field gives way to the budget.
 // It ends with the same two sentences as every packet's: search privacy, then the untrusted notice. Answers also reach
@@ -709,7 +708,7 @@ export class Store {
       return this.save(map, { actor });
     }).then(map => ({ map, created: addedSince(map, before) }));
   }
-  packet(map, job, { claimKey, budget = 15500, project = projectForPacket(map) } = {}) {
+  packet(map, job, { claimKey, budget = packetBudgetCharacters, project = projectForPacket(map) } = {}) {
     const node = map.nodes.find(n => n.id === job.nodeId);
     // No file paths: IDs already address `read --map ID --node ID`, and a path costs room that context could use (AGENT-23).
     const selected = { id: node.id, title: node.title, kind: node.kind, stale: !!node.stale, premise: clip(node.prompt || node.body, 2400), summary: node.summary === node.prompt || node.summary === node.body ? '' : clip(node.summary, 700), body: clip(ownFindings(node), 4000),
@@ -755,9 +754,10 @@ export class Store {
   // Packet for a registered job type: its type, instruction, result format and notice, then its content (the type's own
   // fields, goal and glossary) and the fields that identify the work, measured with a fixed-width revision and claim key
   // so a map gives the same content each time (Z4 compares it).
-  async typedPacket(map, job, definition, node, { claimKey, budget = 15500 } = {}) {
+  async typedPacket(map, job, definition, node, { claimKey, budget = packetBudgetCharacters } = {}) {
     const goal = definition.goal === false ? {} : goalForPacket(map);
-    const content = { ...await definition.packet({ map, job, node, store: this, budget: packetBudget(map, { goal: definition.goal !== false, budget }) }), ...goal };
+    const own = packetBudget(map, { goal: definition.goal !== false, budget, reason: typedReason(definition), type: job.type });
+    const content = { ...await definition.packet({ map, job, node, store: this, budget: own }), ...goal };
     need(typeof content.instruction === 'string' && content.instruction.trim(), `${definition.label} work has no instruction.`, 500);
     content.instruction = `${content.instruction.trim()}${content.goal ? ` ${goalUse}` : ''}`; // Before the glossary measures its room.
     // Typed work reads the agreed glossary too (K9), unless its type opts out. Like an investigation, the work's own

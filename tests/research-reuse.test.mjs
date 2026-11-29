@@ -117,7 +117,7 @@ test('nearby ideas give way in one pass exactly as measuring after each removal 
   const { packet } = questionJobTypes[RESEARCH], job = { subjectId: 'q1' };
   for (let budget = 2500; budget <= 40000; budget += 250) {
     const fast = packet({ map, job, node: nodes[0], budget }), slow = packet({ map, job, node: nodes[0], budget: 1e9 });
-    while (JSON.stringify(slow).length > budget - 800 && slow.context.length) { slow.context.pop(); slow.omittedContext++; }
+    while (JSON.stringify(slow).length > budget && slow.context.length) { slow.context.pop(); slow.omittedContext++; }
     assert.equal(fast.context.length, slow.context.length, `budget ${budget}`);
   }
 });

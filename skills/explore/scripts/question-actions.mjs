@@ -126,8 +126,8 @@ export const questionJobTypes = {
         retrieval: 'Use CLI read --map MAP --node NODE --section premise|findings|questions|sources to read more of any idea named here.',
         instruction: researchInstruction,
       };
-      // 800 characters stay free for the fields every packet carries.
-      const limit = budget - 800, size = () => JSON.stringify(packet).length;
+      // `budget` already keeps room for the fields every packet carries (identityReserve).
+      const limit = budget, size = () => JSON.stringify(packet).length;
       const sizes = packet.context.map(item => JSON.stringify(item).length + 1);
       for (let total = size(); total > limit && packet.context.length;) { total -= sizes.pop(); packet.context.pop(); packet.omittedContext++; }
       while (size() > limit && packet.context.length) { packet.context.pop(); packet.omittedContext++; } // The count's own digits.

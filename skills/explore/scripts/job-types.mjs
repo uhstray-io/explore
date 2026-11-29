@@ -14,9 +14,9 @@
 //             and its packet() gets a `budget` already reduced by its size (packetBudget).
 //     packet  returns the type-specific fields of the work packet, including `instruction`. The Store adds the
 //             identifying fields and appends searchPrivacy and untrustedUse to the instruction, so write an instruction
-//             that reads well followed by them, and keep 800 characters of `budget` free for the identifying fields
-//             and searchPrivacy. It also lists in `untrusted` every other field that carries text, as map text
-//             (packet-trust.mjs), and `budget` is already reduced by the room that takes.
+//             that reads well followed by them. It also lists in `untrusted` every other field that carries text, as
+//             map text (packet-trust.mjs). `budget` is already reduced by the room all of that takes (packetBudget,
+//             identityReserve in guidance.mjs), so the type's own fields may use all of it.
 //     validate returns the normalized result kept on the job record, or throws a Problem.
 //     context is { map, job, node } (node is null for map-level jobs).
 //     isStale(context), optional, decides whether a result is stale when it arrives. With `recheck: true` it is
@@ -50,6 +50,7 @@ import { projectBriefJobTypes, projectBriefActions } from './project-brief.mjs';
 import { alternativeActions } from './alternatives.mjs';
 import { assumptionActions } from './assumptions.mjs';
 import { listenSetting } from '../assets/listening.js';
+import { jobTypeWidth } from './guidance.mjs';
 import { retiredJobTypes as retiredByReading } from './retired-work.mjs';
 
 // Kinds of work Explore no longer offers: no registry may reuse their names, and an old map's queued or running one
@@ -85,6 +86,7 @@ export function isAgentAction(input) {
 export function createRegistry({ jobTypes = {}, actions = {}, settings = {} } = {}) {
   for (const [type, definition] of Object.entries(jobTypes)) {
     if (type === INVESTIGATE) throw new Error('The investigate job type is built in.');
+    if (type.length > jobTypeWidth) throw new Error(`Job type ${type} is longer than ${jobTypeWidth} characters, the width its packet's identity is measured at.`);
     if (retiredJobTypes.has(type)) throw new Error(`The ${type} job type was removed; older maps still hold its jobs, so its name may not be reused.`);
     if (!targets.has(definition.target) || typeof definition.packet !== 'function' || typeof definition.validate !== 'function' || !definition.label)
       throw new Error(`Job type ${type} needs a label, a target of node or map, and packet and validate functions.`);

@@ -36,13 +36,14 @@ function validateHandoff(result, { job }) {
   return { title: oneLine(result.title, 'Title', handoffTitleMax, fail), markdown: textField(result.markdown, 'The handoff', handoffTextMax, fail), refs: citedRecords(result.refs, job, fail) };
 }
 
+const handoffReason = 'The user asked for an implementation handoff written from chosen answers and findings.';
 export const handoffJobTypes = {
   [HANDOFF]: {
     label: 'Implementation handoff', target: 'map',
-    reason: 'The user asked for an implementation handoff written from chosen answers and findings.',
+    reason: handoffReason,
     prepare: ({ map, input }) => {
       const selection = chosenRecords(map, input.selection, { max: maxHandoffRecords }), format = formatOf(input.options);
-      handoffPacket({ map, job: { input: { selection, format } }, budget: packetBudget(map) }); // Refuses a choice that cannot fit, before anything is queued.
+      handoffPacket({ map, job: { input: { selection, format } }, budget: packetBudget(map, { reason: handoffReason, type: HANDOFF }) }); // Refuses a choice that cannot fit, before anything is queued.
       return { selection, format };
     },
     packet: handoffPacket,

@@ -40,9 +40,9 @@ export function recordsPacket({ map, selection, budget, fields, tooBig }) {
   for (const caps of steps) {
     const records = build(caps);
     packet = { records, ...(records.some(record => record.shortened) ? { retrieval } : {}), ...fields };
-    if (JSON.stringify(packet).length <= budget - 800) break; // Room for the shared identifying fields the Store adds.
+    if (JSON.stringify(packet).length <= budget) break; // `budget` already keeps room for the identifying fields.
   }
-  need(JSON.stringify(packet).length <= budget - 800, tooBig);
+  need(JSON.stringify(packet).length <= budget, tooBig);
   packet[includedKey] = includedRecords(map, packet.records);
   return packet;
 }
