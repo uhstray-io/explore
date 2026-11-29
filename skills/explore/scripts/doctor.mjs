@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { mapFolderPattern } from './map-validation.mjs';
 import { packageVersion } from './package-version.mjs';
-import { runtimePath, runtimeFolder, legacyRuntimeFolder, inspectLock } from './server-lock.mjs';
+import { runtimePath, runtimeFolder, legacyRuntimeFolder, inspectLock, sameWorkspace } from './server-lock.mjs';
 import { git } from './git.mjs';
 import { toSupportReport, countUnreadableMaps, unreadableMaps, writeSupportReport, leftOut, maxReportBytes } from './support-report.mjs';
 import { fileURLToPath } from 'node:url';
@@ -23,10 +23,7 @@ export async function readConnection(workspace) {
   if (!address || address.protocol !== 'http:' || address.hostname !== '127.0.0.1' || !address.port || address.username || address.password || address.search || address.hash || address.pathname !== '/' || typeof value.token !== 'string' || !/^[a-f0-9]{64}$/.test(value.token) || typeof value.workspace !== 'string' || !path.isAbsolute(value.workspace)) {
     throw Object.assign(new Error('Invalid local connection settings. Run doctor; connection credentials were not sent.'), { code: 'invalid' });
   }
-  const recordedWorkspace = path.resolve(value.workspace);
-  const currentWorkspace = path.resolve(workspace);
-  const sameWorkspace = process.platform === 'win32' ? recordedWorkspace.toLowerCase() === currentWorkspace.toLowerCase() : recordedWorkspace === currentWorkspace;
-  if (!sameWorkspace) throw Object.assign(new Error('This connection belongs to another workspace location. Start the server from the current workspace; copied runtime files cannot reconnect it.'), { code: 'workspace-mismatch' });
+  if (!sameWorkspace(value.workspace, workspace)) throw Object.assign(new Error('This connection belongs to another workspace location. Start the server from the current workspace; copied runtime files cannot reconnect it.'), { code: 'workspace-mismatch' });
   return { ...value, address: address.origin };
 }
 
@@ -98,6 +95,9 @@ async function inspect({ workspace = process.cwd(), timeout = 2500 } = {}) {
   }
   if (lock.state === 'invalid' || (!result.ready && ['process-present', 'unknown'].includes(lock.state))) {
     add('lock', 'warning', 'A local lock needs inspection before another server starts. Doctor does not remove locks or stop processes.');
+  }
+  if (lock.state === 'stale-reused-pid') {
+    add('lock', 'info', 'The lock is stale: its process ID now belongs to another program and no Explore server answers for this workspace. Starting the server replaces the lock; doctor does not remove locks or stop processes.');
   }
   // .explore/ holds the bearer token, so warn when Git would not ignore it: `git add -A` would commit it. Only
   // a repository that answers "not ignored" warns (check-ignore exits 1; outside a repository it exits 128).
