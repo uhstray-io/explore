@@ -2,6 +2,8 @@
 // response, and the browser, where the user chooses it. An agent waits only while its session stays open.
 export const listenChoices = [2, 10, 30, 60];
 export const defaultListenMinutes = 2;
+// The longest one `next` poll waits, in seconds (AGENT-12); a longer request waits this long and says so.
+export const maxWaitSeconds = 300;
 class ListenProblem extends Error { constructor(message) { super(message); this.status = 400; } }
 // The shared setting, built into every registry: listenMinutes in ideas/settings.json.
 export const listenSetting = { default: defaultListenMinutes, validate: value => {

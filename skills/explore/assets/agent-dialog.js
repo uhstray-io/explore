@@ -5,7 +5,7 @@ import { listenChoices } from './listening.js';
 export function restartCommand(session, port) {
   const skill = session?.skillPath ? session.skillPath.replace(/[\\/]SKILL\.md$/, '') : '<skill folder>';
   const sep = skill.includes('\\') ? '\\' : '/';
-  return `node "${skill}${sep}scripts${sep}server.mjs" --workspace "${session?.workspacePath || '<your project>'}"${port ? ` --port ${port}` : ''}`;
+  return `node "${skill}${sep}scripts${sep}server.mjs" --workspace "${session?.workspacePath || '<your project>'}"${port ? ` --port ${port}` : ''} --detach`;
 }
 // What the page says while its server cannot be reached. It asks for a restart and never promises one: the
 // browser cannot start the server.
@@ -15,7 +15,7 @@ export function offlineNotice(session, port) {
 // The prompt to paste into a coding agent: continue this workspace, and this map when one is open. While the
 // server is down, the prompt asks the agent to start it again instead.
 export function agentPrompt(session, map, { offline = false, port = '' } = {}) {
-  if (offline) return `Explore’s local server for the workspace ${session?.workspacePath || session?.workspace || ''} stopped. Start it again in a persistent process on the same port, so the open page reconnects: ${restartCommand(session, port)}. Then use the Explore skill to keep listening for work.`;
+  if (offline) return `Explore’s local server for the workspace ${session?.workspacePath || session?.workspace || ''} stopped. Start it again on the same port, so the open page reconnects: ${restartCommand(session, port)}. Then use the Explore skill to keep listening for work.`;
   const target = map ? `Continue only map ${map.id} (${map.title}). Pick up activated branches for this map only.` : 'Ask me which saved map to continue, then pick up its activated branches.';
   return `Use the Explore skill at ${session.skillPath || 'skills/explore/SKILL.md'} to continue the workspace ${session.workspacePath || session.workspace || ''}. The local app is running. ${target} Use the command bridge, keep context focused, and send findings and questions back to the map.`;
 }

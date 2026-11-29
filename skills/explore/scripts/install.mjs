@@ -8,11 +8,14 @@ import { renameWithRetry } from './files.mjs';
 
 const hosts = { codex: '.agents/skills', claude: '.claude/skills', copilot: '.github/skills' };
 const thisPackage = fileURLToPath(new URL('../', import.meta.url));
-const usage = 'node install.mjs --host codex|claude|copilot --project PATH [--update] [--allow-downgrade] [--stop-hook]\n'
+const usage = 'node install.mjs --host codex|claude|copilot --project PATH [--update] [--allow-downgrade] [--stop-hook] [--json]\n'
+  + 'node install.mjs --target DIR [--project PATH] [--update] [--allow-downgrade] [--json]\n'
   + 'Copies this complete skill to a project discovery folder. An existing installation is replaced only with\n'
-  + '--update, which first keeps the old copy in .explore/skill-backups/.\n'
-  + '--stop-hook (Claude Code only) also adds a Stop hook to .claude/settings.json that keeps the agent working while\n'
-  + 'Explore has queued jobs. Other hooks are kept.';
+  + '--update, which first keeps the old copy in .explore/skill-backups/. --target names any skills folder (the\n'
+  + 'folder that will contain explore/), such as a user-level one; without --project, staging and backups go in\n'
+  + 'DIR/../.explore-install/ and no server lock is checked. --json prints the result as JSON.\n'
+  + '--stop-hook (Claude Code only, with --host claude) also adds a Stop hook to .claude/settings.json that keeps the\n'
+  + 'agent working while Explore has queued jobs. Other hooks are kept.';
 // The Stop hook entry (#366). The installed copy's path, from the project Claude Code started in.
 const stopHookScript = '.claude/skills/explore/scripts/stop-hook.mjs';
 export const stopHookCommand = `node "\${CLAUDE_PROJECT_DIR}/${stopHookScript}"`;
@@ -66,11 +69,8 @@ async function files(dir, prefix = '') {
 }
 const sameFiles = (a, b) => a.size === b.size && [...a].every(([file, bytes]) => b.get(file)?.equals(bytes));
 
-// Installs or updates the package in a project's discovery folder. The new copy is always staged in the
-// project's .explore/ first and then moved into place, so a host never sees a half-copied skill; an existing
-// copy is moved to .explore/skill-backups/ and put back if the final move fails. `rename` is replaceable
-// for tests. Returns { action: 'installed' | 'up-to-date' | 'updated', … }, and for Claude Code `stopHook`: what
-// happened to the Stop hook. `stopHook` adds it; without it, an update only keeps one already there current.
+// Returns { action: 'installed' | 'up-to-date' | 'updated', … }, and for Claude Code `stopHook`: what happened to
+// the Stop hook. `stopHook` adds it; without it, an update only keeps one already there current.
 export async function install({ stopHook = false, ...options }) {
   if (stopHook && options.host !== 'claude') fail('--stop-hook is for Claude Code only (--host claude).');
   // The settings are checked before anything is copied: asked for, a problem there stops the install; not asked for,
@@ -87,20 +87,30 @@ export async function install({ stopHook = false, ...options }) {
   }
   return result;
 }
-async function installCopy({ source = thisPackage, project, host, update = false, allowDowngrade = false, rename = renameWithRetry }) {
-  if (!hosts[host] || !project) fail('Provide --host codex|claude|copilot and --project PATH.');
-  const target = path.resolve(project, hosts[host], 'explore'), from = path.resolve(source);
+// Installs or updates the package in a skills folder: a host's discovery folder in `project`, or any `target`
+// folder (AGENT-32), such as a user-level one. The new copy is always staged first and then moved into place, so a
+// host never sees a half-copied skill; an existing copy is moved to skill-backups/ and put back if the final move
+// fails. Staging and backups go in the project's .explore/, or beside the target in .explore-install/ when no project
+// is given; then no server lock can be checked, and `lockChecked` is false. `rename` is replaceable for tests.
+// Returns { action: 'installed' | 'up-to-date' | 'updated', … }.
+async function installCopy({ source = thisPackage, project, host, target: folder, update = false, allowDowngrade = false, rename = renameWithRetry }) {
+  if (host && folder) fail('Use --host or --target, not both: --host is a shortcut for a project\'s discovery folder.');
+  if (folder === undefined ? !hosts[host] || !project : !folder) fail('Provide --host codex|claude|copilot and --project PATH, or --target DIR.');
+  const target = folder === undefined ? path.resolve(project, hosts[host], 'explore') : path.resolve(folder, 'explore'), from = path.resolve(source);
   if (target === from || target.startsWith(from + path.sep)) fail('The installation destination cannot be inside the source skill.');
   const installed = await exists(target), newVersion = await packageVersion(source), oldVersion = installed ? await packageVersion(target) : null;
   if (installed) {
     if (!update) fail(`An installation already exists at ${target} (version ${shown(oldVersion)}; this package is ${shown(newVersion)}). Run again with --update to replace it; the current copy is backed up first.`);
-    if (!lockIsFree(await inspectLock(project))) fail('Stop the Explore server for this project first; it may be using the installed copy.');
+    if (project && !lockIsFree(await inspectLock(project))) fail('Stop the Explore server for this project first; it may be using the installed copy.');
     if (compareVersions(oldVersion, newVersion) > 0 && !allowDowngrade) fail(`The installed copy (${shown(oldVersion)}) is newer than this package (${shown(newVersion)}). Add --allow-downgrade to replace it anyway.`);
   }
+  const lockChecked = !!project;
   const before = installed ? await files(target) : null, after = installed ? await files(source) : null;
-  if (installed && sameFiles(before, after)) return { action: 'up-to-date', target, version: newVersion };
+  if (installed && sameFiles(before, after)) return { action: 'up-to-date', target, version: newVersion, lockChecked };
 
-  const runtime = await ensureRuntime(project), staging = path.join(runtime, `install-staging-${randomBytes(4).toString('hex')}`);
+  const runtime = project ? await ensureRuntime(project) : path.join(path.dirname(path.dirname(target)), '.explore-install');
+  await mkdir(runtime, { recursive: true });
+  const staging = path.join(runtime, `install-staging-${randomBytes(4).toString('hex')}`);
   const discard = () => rm(staging, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
   // A discovery folder linked to another drive cannot be renamed into; copy there instead.
   const place = async (from, to) => {
@@ -112,9 +122,9 @@ async function installCopy({ source = thisPackage, project, host, update = false
   if (!installed) {
     try { await mkdir(path.dirname(target), { recursive: true }); await place(staging, target); }
     catch (error) { await discard(); fail(`The new copy could not be moved into place, so nothing was installed: ${error.message}`, error); }
-    return { action: 'installed', target, version: newVersion };
+    return { action: 'installed', target, version: newVersion, lockChecked };
   }
-  const backups = path.join(runtime, 'skill-backups'), backup = path.join(backups, `${host}-${shown(oldVersion)}-${new Date().toISOString().replace(/[-:.]/g, '')}`);
+  const backups = path.join(runtime, 'skill-backups'), backup = path.join(backups, `${host ?? 'target'}-${shown(oldVersion)}-${new Date().toISOString().replace(/[-:.]/g, '')}`);
   await mkdir(backups, { recursive: true });
   try { await place(target, backup); }
   catch (error) { await discard(); await rmdir(backups).catch(() => {}); fail(`The installed copy could not be moved aside, so it was not changed: ${error.message}`, error); }
@@ -125,7 +135,7 @@ async function installCopy({ source = thisPackage, project, host, update = false
     await discard();
     fail(`The new copy could not be moved into place, so the previous copy was put back: ${error.message}`, error);
   }
-  return { action: 'updated', target, oldVersion, newVersion, backup, onlyInOld: [...before.keys()].filter(file => !after.has(file)).sort() };
+  return { action: 'updated', target, oldVersion, newVersion, backup, onlyInOld: [...before.keys()].filter(file => !after.has(file)).sort(), lockChecked };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -134,17 +144,22 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try {
     if (args.includes('--help')) console.log(usage);
     else {
-      const host = option('host'), result = await install({ project: option('project'), host, update: args.includes('--update'), allowDowngrade: args.includes('--allow-downgrade'), stopHook: args.includes('--stop-hook') });
+      const host = option('host'), result = await install({ project: option('project'), host, target: option('target'), update: args.includes('--update'), allowDowngrade: args.includes('--allow-downgrade'), stopHook: args.includes('--stop-hook') });
+      const unchecked = result.action === 'updated' && !result.lockChecked ? ['No --project was given, so whether an Explore server uses this copy was not checked.'] : [];
       const hookLine = { added: 'Added the Explore Stop hook to .claude/settings.json: Claude Code keeps working while Explore has queued jobs.', updated: 'The Explore Stop hook in .claude/settings.json now points at this copy.', unchanged: 'The Explore Stop hook in .claude/settings.json is already set.' }[result.stopHook];
-      if (hookLine) console.log(hookLine);
-      console.log({
-        installed: () => `Installed Explore ${shown(result.version)} for ${host}: ${result.target}\nReload your agent's skill discovery if necessary. Requires Node.js 20+.`,
+      if (args.includes('--json')) console.log(JSON.stringify(result, null, 2));
+      else {
+        if (hookLine) console.log(hookLine);
+        console.log({
+        installed: () => `Installed Explore ${shown(result.version)}${host ? ` for ${host}` : ''}: ${result.target}\nReload your agent's skill discovery if necessary. Requires Node.js 20+.`,
         'up-to-date': () => `Already up to date: Explore ${shown(result.version)} at ${result.target}.`,
-        updated: () => [`Updated Explore for ${host} from ${shown(result.oldVersion)} to ${shown(result.newVersion)}: ${result.target}`,
+        updated: () => [`Updated Explore${host ? ` for ${host}` : ''} from ${shown(result.oldVersion)} to ${shown(result.newVersion)}: ${result.target}`,
           `The previous copy is kept at ${result.backup}.`,
           ...(result.onlyInOld.length ? [`Only in the previous copy (kept in the backup): ${result.onlyInOld.join(', ')}`] : []),
+          ...unchecked,
           "Restart the server and reload your agent's skill discovery."].join('\n'),
-      }[result.action]());
+        }[result.action]());
+      }
     }
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }
