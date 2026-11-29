@@ -1,4 +1,4 @@
-import { isVersion } from '../skills/explore/scripts/package-version.mjs';
+import { isVersion, compareVersions } from '../skills/explore/scripts/package-version.mjs';
 
 // The skill package and the repository release together: version.json must match the root package.json.
 export function versionProblems({ packageJson, versionJson }) {
@@ -8,4 +8,16 @@ export function versionProblems({ packageJson, versionJson }) {
   if (!isVersion(versionJson.version)) problems.push('skills/explore/version.json version must look like 1.2.3.');
   else if (versionJson.version !== packageJson?.version) problems.push(`skills/explore/version.json version ${versionJson.version} differs from package.json version ${packageJson?.version}. Bump both together.`);
   return problems;
+}
+
+// A pull request that changes the skill package raises its version (#329): an installed copy and doctor tell versions
+// apart only by this number. `changedFiles` are repository paths with forward slashes; `baseVersion` is the base's
+// version.json version (null when the base has none) and `headVersion` the pull request's.
+export function versionBumpProblems({ changedFiles, baseVersion, headVersion }) {
+  const changed = changedFiles.filter(file => file.startsWith('skills/explore/'));
+  if (!changed.length) return [];
+  if (!isVersion(headVersion)) return ['skills/explore/version.json version must look like 1.2.3.'];
+  if (compareVersions(headVersion, isVersion(baseVersion) ? baseVersion : null) > 0) return [];
+  const shown = changed.slice(0, 5).join(', ') + (changed.length > 5 ? ` and ${changed.length - 5} more` : '');
+  return [`This change touches the skill package (${shown}) but keeps version ${headVersion}. Raise the version in package.json and skills/explore/version.json above ${baseVersion}: patch for fixes, minor for a feature or an agent protocol change, major for a map format change.`];
 }

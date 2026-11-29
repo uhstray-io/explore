@@ -67,6 +67,25 @@ jobs:
           include-hidden-files: true
           retention-days: 5
           if-no-files-found: warn
+  # A pull request that changes skills/explore/ raises the package version above its base's (#329). It needs the base
+  # commit, so it runs here with the full history rather than in check.mjs.
+  version:
+    name: Version bump
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: The skill package's version is raised when it changes
+        run: node scripts/version-bump.mjs "$BASE_SHA"
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
   # Optional type check (#320): TypeScript is a development tool installed only here, into a throwaway folder
   # outside the repository: never in package.json, check.mjs or skills/explore/. jsconfig.json checks every skill
   # file; a file that does not pass yet starts with "// @ts-nocheck". jsconfig.json holds the exact local command.

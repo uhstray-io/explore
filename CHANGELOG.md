@@ -4,7 +4,9 @@ What changed for people who update an installed copy (`install.mjs --update`), n
 
 PR links are `https://github.com/uhstray-io/explore/pull/N`, written below as `#N`.
 
-## Unreleased (after 0.2.0)
+## Unreleased (after 0.3.0)
+
+## 0.3.0 (pull requests #145 to #474)
 
 Security and safety
 - Every pull request now runs the real-browser smoke test (Playwright and Chromium, pinned, installed only in that CI job), and keeps its screenshots when it fails (#310); it also opens the outline, the command palette and Map tools and checks light and dark layouts at desktop and phone widths, and the demo map (`npm run demo`) now shows options, sources, claims, a limitation, glossary terms, a named version and a folded branch (#177).
@@ -21,6 +23,7 @@ Security and safety
 - The server refuses your actions (accepting, answering, activating, restoring, linking, settings and so on) when they come with the agent's token, with `403 user-only-action`, so they work only from the browser (one exception: while no tab has used the server for 90 seconds, a launch link the agent asks for can be traded for a browser token, #447); `answers import --apply` is gone, and you save an answers file in the browser's **Answer in a file** dialog (#449).
 
 Removed or simplified
+- Nearby ideas and Impact in the inspector are folded under their headings (with the number of nearby ideas, or the impact band, beside them), so an idea's findings and actions fit the panel; open one and it stays open for every idea in this browser (#474).
 - **Merge from a branch** is removed; `git merge` and **Resolve the Git conflict** remain (#432).
 - The Storage dialog and the shared research-model hint are removed; automatic version pruning is the only retention control (#427, #426).
 - **Compare with my criteria** is removed; the agent asks one priorities question when options need it (#433).
@@ -143,6 +146,9 @@ Agent guidance and output
 - The brief's hand-off line now tells the agent to ask you the pending questions and record only your words, instead of "answer pending questions" (#445).
 
 Project
+- Explore now requires Node.js 22 or later (Node 20 reached end of life on 2026-04-30): `doctor`, the install message and the docs say 22, and CI tests Node 22, 24 and 26 (#474).
+- The version is 0.3.0, and a pull request that changes the skill package must raise it, so `install.mjs --update` and `doctor` can tell one release from the next (#474).
+- Every pull request type-checks the skill with TypeScript (pinned, installed only in that CI job); files that do not pass yet start with `// @ts-nocheck` and are listed in #475 (#474).
 - `app.js` only wires the page together: the inspector, the poll and change queue, routing, selection, the canvas view, pointer and camera, the overview, Find an idea, ⋯ menus, Git status and the create dialog are modules that tests import instead of cutting code out of `app.js`; nothing you see changes (#469). The page's state declares every field in one sealed object, and leaving a map clears one list of them (#469).
 - `store.mjs` is split into map rules, investigation, view files, startup and settings modules, every map action (the core ones included) is a registry entry that no feature can silently replace, and the server's API is one route table; nothing you see changes, except that a merge request for an ID that is not a map is refused as "Map not found" (#462).
 - `docs/mcp-evaluation.md` compares a dependency-free MCP front end with staying CLI-only, and recommends staying CLI-only until a host test shows fewer failed deliveries (#457).
