@@ -9,7 +9,7 @@ Status as of 2026-11-27, plus the owner's 2026-11-28 decisions on that day's rev
 - Each issue has a summary, current behaviour with `path:line` references, proposed behaviour, acceptance criteria, out of scope, implementer notes, **Depends on** and **Related** links, and the base branch and checks. References were checked against `rename-to-explore` on 2026-11-27 and drift as work lands.
 - Labels: `area: …`; `size: S`, `S-M`, `M`, `L` (rough estimates); `runs: app` (works with no agent connected), `runs: agent` (a new job type or result format, so it needs a listening agent) or `runs: app+agent`; `origin: copilot-explore` or `origin: new idea`; `foundation`; `changes-invariant`.
 - Pick an issue whose **Depends on** issues are closed. X1 ([#1](https://github.com/uhstray-io/explore/issues/1)) comes first: it defines job types, map-level jobs, actions without a node and the shared `ideas/settings.json` once, so features built in parallel share one design. H3 ([#32](https://github.com/uhstray-io/explore/issues/32)) comes next: shared maps make outside changes from `git pull` routine.
-- A whole-project review on 2026-11-28 filed improvement issues #178–#375, tracked in [#376](https://github.com/uhstray-io/explore/issues/376) (labels `Opus 5.5` and `project feedback`; titles carry finding IDs such as `SEC-3`). Another review filed #145–#177 the same day (label `Gemini for Neon`), and #376 maps where the two overlap. The owner's decisions on that review are under [Decisions from the 2026-11-28 review](#decisions-from-the-2026-11-28-review). Each open issue in #178–#375 has a **Depends on** line naming what must close first.
+- A whole-project review on 2026-11-28 filed improvement issues #178–#375, tracked in [#376](https://github.com/uhstray-io/explore/issues/376) (labels `Opus 5.5` and `project feedback`; titles carry finding IDs such as `SEC-3`). Another review filed #145–#177 the same day (label `Gemini for Neon`), and #376 maps where the two overlap. The owner's decisions on both reviews are under [Decisions from the 2026-11-28 review](#decisions-from-the-2026-11-28-review). Each open issue in #145–#375 has a **Depends on** line naming what must close first.
 
 ## Branch state
 
@@ -100,7 +100,7 @@ The owner settled every open decision on 2026-11-27. Where an issue body still d
 
 ## Decisions from the 2026-11-28 review
 
-On 2026-11-28 the owner decided each `changes-invariant` issue from the whole-project review (tracker #376), five further judgement calls from it (#350, #362, #351, #352 and #368), and the questions only the owner could answer, choosing between options with their trade-offs. Each issue's "Owner decision" section (for #237, #276 and #307, its "Owner decision" bullet) has the detail and wins where the rest of the issue differs. The earlier entries these supersede are marked above.
+On 2026-11-28 the owner decided each `changes-invariant` issue from the whole-project review (tracker #376), five further judgement calls from it (#350, #362, #351, #352 and #368), the questions only the owner could answer, and how the other review's issues (#145–#177) fit those decisions, choosing between options with their trade-offs. Each issue's "Owner decision" section (for #237, #276 and #307, its "Owner decision" bullet) has the detail and wins where the rest of the issue differs. The earlier entries these supersede are marked above.
 
 | Issue | Decision | Reason |
 |---|---|---|
@@ -138,10 +138,24 @@ On 2026-11-28 the owner decided each `changes-invariant` issue from the whole-pr
 | #237 UX-9 | Waits for #352 and does only the reorder into bands and the empty-state rule. Its size targets are measured on the panel #352 leaves, so #352's menu moves count toward them. | Both edit the inspector, and the targets should describe the final panel. |
 | #276 AGENT-11 | The 8 KB cut is measured from bridge.md plus job-types.md on `main` when this issue starts, so bytes the removals delete do not count. If one place per rule saves less, the PR reports the measured saving instead of cutting rules to reach 8 KB, and the owner decides. | The goal is less duplication in the guidance that stays. |
 | #307 TEST-9 | After #356, time `merge.test.mjs` again (the median of three runs). Under 25 s closes the issue with the numbers and no other change; otherwise, split the remaining tests, build the Git fixture once and use async `execFile`. | #356 deletes 14 of its 36 tests, the branch-mode and `merged`-record ones, which may fix the time on its own. |
+| #145–#177 (the other review) | Where a Gemini issue and an Opus issue cover the same change, work from the Opus issue. Where they propose different solutions to one problem (in #156, #157, #165, #166, #172, #174 and #175), the Opus solution wins. #159, #160, #161, #162 and #169 are closed, since nothing in them is left to do; each other issue says which parts to do there and which to skip. | The Opus issues carry the decisions and the dependency graph, so each change has one place. |
+| #145 | A separate agent token: the server refuses user-only actions sent with it (403), so they work only from the browser. #357 keeps its agent action list and drops `--for-user`, and the CLI's `answers import --apply` goes. | "Questions use actual user answers" and "An agent … does not accept its own conclusion" become enforced, not only written down. |
+| #167 | Add `release`, which returns a claimed job to the queue, and show how long a running job has been claimed. Nothing is re-queued automatically (#273). | Work the user chose is not marked failed when an agent must stop early, and a stuck job is visible. |
+| #152 | A stale view in `nodes/` is removed only when it carries Explore's generated-view marker, whatever its name. | It removes every stale generated view and never a file a person wrote. |
+| #158 | Wheel and two-finger scroll pan the canvas; Ctrl or ⌘ with the wheel, and pinch, zoom. | Trackpads work as they do in most canvas tools. |
+| #164 | Suggested ideas can be renamed in place; explored ones cannot. Reset layout clears saved positions for everyone, after a confirmation that says so. Canvas nodes get no + handle. | A vague suggestion can be fixed before it is chosen, a tangled layout can be reset, and Jot a direction (#371) stays the one quick way to add. |
+| #155 | Canvas label density is a shared setting in `ideas/settings.json`. | Settings are shared by the repo (decision F1). |
+| #163 | The guidance tells the research agent it may read relevant repository files with its own tools, beside the project brief, and cite what it read. | Research on questions about the code is grounded in the code. |
+| #171 | Reformat packed code one file at a time, each after its split or rewrite lands, then cap line length in the reformatted files. | One large reformat would break the line references of every open issue at once. |
+| #174 | `install.mjs` gains `--status`, `--dry-run` and `--uninstall`. | Installs and updates in other people's repositories become visible and safe to preview. |
+| #343, #174 | Move the four prototype study files to `prototypes/skill-tree-studies/`. | They hold the only copy of the rejected Research paths variant. |
+| #374, #170 | The guidance benchmark becomes optional tooling: run it when a guidance change alters agent behaviour, and otherwise record in the PR which job you ran live and its result. | A required step nobody can practically take teaches agents to ignore AGENTS.md. |
+| #166 | Agents write result and action JSON to `.explore/drafts/` and delete it after delivery, or pipe it with `--file -` (#168). | Drafts never land in the project or in a commit. |
 
 ### Rules that change when the 2026-11-28 issues land
 
-- `AGENTS.md` "Only the server token and connection, the lock, and live claim keys stay in `.explore/`" gains the queued-work ledger (#181).
+- `AGENTS.md` "Only the server token and connection, the lock, and live claim keys stay in `.explore/`" gains the queued-work ledger (#181), the agent's separate token (#145) and the agent's drafts folder, `.explore/drafts/` (#166).
+- `AGENTS.md` "Use it before and after changing `SKILL.md` or `references/`" (the benchmark) becomes optional (#374).
 - `AGENTS.md` "Growth history shows additions with current content and positions" describes the one History panel (#361).
 - `AGENTS.md` "The localhost UI stores and queues work. It does not run or wake an LLM" describes the opt-in runner, and only once #358 lands.
 - `references/bridge.md` "On server restart, running jobs become interrupted and require an explicit retry" changes with #273.
