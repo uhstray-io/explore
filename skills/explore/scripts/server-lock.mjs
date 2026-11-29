@@ -66,17 +66,18 @@ export const sameWorkspace = (a, b) => process.platform === 'win32' ? path.resol
 // answers for this same workspace, and also when the probe times out: something accepted the connection but
 // did not answer in time, which may be a busy server, and a busy server is not a stale one. False for a
 // missing or foreign connection.json, a non-loopback address, a refused connection, or any other answer.
-// The session route needs no token, so none is sent; the token in its answer is read and dropped.
+// The probe sends the token recorded with that address: if anything else answers there, the server that made
+// the token has stopped, so the token no longer opens anything.
 async function mayBeServing(runtime, workspace) {
-  let address;
+  let address, connection;
   try {
-    const connection = JSON.parse(await readFile(path.join(runtime, 'connection.json'), 'utf8'));
+    connection = JSON.parse(await readFile(path.join(runtime, 'connection.json'), 'utf8'));
     address = new URL(connection.address);
     if (address.protocol !== 'http:' || address.hostname !== '127.0.0.1' || !address.port) return false; // Only ever probe this machine.
     if (typeof connection.workspace !== 'string' || !sameWorkspace(connection.workspace, workspace)) return false; // Copied from another workspace.
   } catch { return false; }
   try {
-    const response = await fetch(`${address.origin}/api/session`, { redirect: 'error', signal: AbortSignal.timeout(probeTimeoutMs) });
+    const response = await fetch(`${address.origin}/api/workspace`, { headers: { Authorization: `Bearer ${connection.token}` }, redirect: 'error', signal: AbortSignal.timeout(probeTimeoutMs) });
     const { workspacePath } = response.ok ? await response.json() : {};
     return typeof workspacePath === 'string' && sameWorkspace(workspacePath, workspace);
   } catch (error) { return error.name === 'TimeoutError'; }

@@ -214,6 +214,13 @@ test('CLI discovers a large saved-map catalog and invalidates changed catalog pa
     const found = await cli(['maps', '--query', 'WORKSHOP 42']); assert.equal(found.matching, 1);
     await app.store.create({ title: 'Newest fixture', idea: 'Invalidates the catalog revision.' });
     await assert.rejects(cli(['maps', '--offset', '40', '--revision', first.revision]), /list changed/);
-    assert.equal((await cli(['status'])).maps.length, 20);
+    const status = await cli(['status']);
+    assert.equal(status.maps.length, 20);
+    // SEC-9 (#186): status gives a fresh launch link while no browser is connected, and none once one is.
+    assert.match(status.link, new RegExp(`^${app.address}/#k=[0-9a-f]{64}$`));
+    const code = new URL(status.link).hash.slice(3);
+    assert.equal((await fetch(`${app.address}/api/session`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) })).status, 200);
+    const busy = await cli(['status']);
+    assert.equal(busy.link, undefined); assert.equal(busy.browser, 'connected'); assert.equal(busy.maps.length, 20);
   } finally { await app.close(); }
 });

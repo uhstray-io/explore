@@ -136,7 +136,7 @@ test('the browser can preview a check without starting it', async () => {
   const app = await startServer({ workspace, port: 0 });
   try {
     const map = await app.store.create({ title: 'Workshop', idea: 'Plan it.' });
-    const { token } = await (await fetch(app.address + '/api/session')).json();
+    const { token } = app;
     const get = route => fetch(app.address + '/api' + route, { headers: { Authorization: `Bearer ${token}` } });
     const response = await get(`/maps/${map.id}/job-preview?type=check-answers`);
     assert.equal(response.status, 200);

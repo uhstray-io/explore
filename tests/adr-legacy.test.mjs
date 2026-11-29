@@ -35,7 +35,7 @@ async function legacyWorkspace() {
 test('a map with the full ADR process\'s settings, records, proposals and queued work opens, validates and is saved without touching them', async () => {
   const { app, store, workspace, map } = await legacyWorkspace();
   try {
-    const { token } = await (await fetch(`${app.address}/api/session`)).json();
+    const { token } = app;
     const opened = await fetch(`${app.address}/api/maps/${map.id}`, { headers: { Authorization: `Bearer ${token}` } });
     assert.equal(opened.status, 200, 'the server opens it');
     assert.deepEqual((await opened.json()).adrs, [record]);

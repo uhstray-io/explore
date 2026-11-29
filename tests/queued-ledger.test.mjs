@@ -169,7 +169,7 @@ test('over HTTP, pulled work stays idle for the agent until Run here', async () 
   const workspace = await mkdtemp(path.join(root, 'queued-http-'));
   const app = await startServer({ workspace, port: 0 });
   try {
-    const { token } = await (await fetch(`${app.address}/api/session`)).json();
+    const token = app.token;
     const request = async (route, body) => {
       const response = await fetch(`${app.address}/api${route}`, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
       assert.ok(response.ok, await response.clone().text()); return response.json();
