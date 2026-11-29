@@ -106,11 +106,15 @@ export function answerReviewJob({ label, reason, categories: kinds, instruction,
     const build = () => ({ records, omittedRecords: omitted, resultFormat, instruction,
       retrieval: 'Use CLI read --map MAP --node NODE --section questions --question ID for an answer shortened here.' });
     // Leave room for the shared identifying fields the Store adds. Reading every answer drops the last ones that do
-    // not fit; a choice the user made is never cut.
-    while (JSON.stringify(build()).length > budget - 800 && records.length > 1) {
+    // not fit; a choice the user made is never cut. The packet's length is kept up to date as records move, rather
+    // than measured again after each one (#154): a record leaves the list with its comma (one always stays), and its
+    // omission joins the other list with a comma unless it is the first there.
+    let length = JSON.stringify(build()).length;
+    while (length > budget - 800 && records.length > 1) {
       need(!selection.length, 'Choose fewer answers: these do not fit in one review.');
-      const dropped = records.pop();
-      omitted.push({ nodeId: dropped.nodeId, questionId: dropped.questionId, reason: 'over the packet budget' });
+      const dropped = records.pop(), omission = { nodeId: dropped.nodeId, questionId: dropped.questionId, reason: 'over the packet budget' };
+      length += JSON.stringify(omission).length + (omitted.length ? 1 : 0) - JSON.stringify(dropped).length - 1;
+      omitted.push(omission);
     }
     const built = build();
     built[includedKey] = includedRecords(map, records);

@@ -14,7 +14,7 @@ import { goalSectionHtml, goalEditorHtml, goalInput, goalEdits } from '../skills
 import { branchComplete, kindOf } from '../skills/explore/assets/graph.js';
 import { notesHtml } from '../skills/explore/assets/jot.js';
 import { ideaEditorItems, editorShown, reviseEditorHtml, closeSavedEditor, ideaEditorClick } from '../skills/explore/assets/idea-editors.js';
-import { discussionHtml, discussionRequest, discussionClick, discussionFocus } from '../skills/explore/assets/discussions.js';
+import { discussionHtml, discussionRequest, discussionFocus } from '../skills/explore/assets/discussions.js';
 import { promptedByHtml } from '../skills/explore/assets/project-brief.js';
 import { whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml } from '../skills/explore/assets/alternatives.js';
 import { changeEditorHtml } from '../skills/explore/assets/change-answer.js';

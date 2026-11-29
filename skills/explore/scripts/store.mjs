@@ -22,7 +22,7 @@ import { normalizeClaims } from './claims.mjs';
 import { addDirection, placeDirection } from './directions.mjs';
 import { scenarioForPacket, scenarioInstructions } from './alternatives.mjs';
 import { scenarioTag } from '../assets/alternatives.js';
-import { isCompleted, hasFindings, currentRun } from './completion.mjs';
+import { isCompleted, hasFindings, isCompletedIn, hasFindingsIn, currentRun, jobsByNode } from './completion.mjs';
 import { hypothesisTest, normalizeHypothesisResult, applyHypothesisResult, hypothesisPacket, hypothesisInstruction } from './hypotheses.mjs';
 import { newHypothesis, hypothesisOf } from '../assets/hypothesis.js';
 import { normalizeAssumptions, assumptionsForPacket } from './assumptions.mjs';
@@ -39,11 +39,11 @@ import { retireRemovedWork } from './retired-work.mjs';
 import { untrustedUse, trustFields, trustOrdered, investigationReason, typedReason } from './packet-trust.mjs';
 import { signature, signatureMatches, nearbyBrief, certaintyFields, ownFindings, sentAnswers } from './neighbourhood.mjs';
 import { rankContext, admitContext, selectionKey } from './relevance.mjs';
+import { packetSections } from './context.mjs';
 import { nodeKinds, semanticRelations, mapFolderPattern, validId as isExploreId, isOpenJob, openJobKey, unreadableMessages, readProblem, readMapFile, maxMapBytes, validateMap, unreadableReasons } from './map-validation.mjs';
 
 const now = () => new Date().toISOString();
 const id = prefix => `${prefix}-${randomUUID().slice(0, 8)}`;
-// Packet fields for an answer's certainty; older answers say theirs was not recorded.
 // Built-in actions that cover the whole map rather than one idea.
 const mapLevelActions = new Set(['cancel-job', 'run-here', 'restore-version', 'name-version', 'unname-version']);
 export { isCompleted, hasFindings } from './completion.mjs'; // Kept here too: many modules read them from the Store.
@@ -170,6 +170,9 @@ export class Store {
     // Per map: each node view's text as this Store last wrote or found it on disk, so a save writes only the views
     // that changed (project). Dropped after an outside change, a failed write, or a restart: then the files decide.
     this.viewTexts = new Map();
+    // Per map: what the map list and the search for queued work need from it, kept while its map.json is unchanged
+    // (CORE-4, #195), and how many times this Store has saved it, so a summary read across a save is not kept.
+    this.summaries = new Map(); this.saves = new Map();
     this.versions = new Versions(this.directory, versionLimits);
     // Which queued work this copy queued (SEC-5): only that is handed to an agent.
     this.queued = createQueuedLedger(this.workspace);
@@ -262,17 +265,44 @@ export class Store {
     }
     return out;
   }
+  // Every map folder with what the list and the search for queued work need from it (`{ id, summary }`), or why it
+  // could not be read (`{ id, error }`); `only` limits it to one map. A map whose map.json has the same size,
+  // modification time (in nanoseconds) and inode as when it was last summarised is not read again (CORE-4, #195), so
+  // an idle poll reads no file. The file is checked before it is read, and any change reads it again through get(),
+  // which adopts it, so a pull is still noticed on the next read. A summary read while this Store saved that map is
+  // not kept. Unreadable maps are never kept, so a fixed file opens at once.
+  async summarise({ only } = {}) {
+    await this.queued.load();
+    await mkdir(this.directory, { recursive: true });
+    let entries = [];
+    try { entries = await readdir(this.directory, { withFileTypes: true }); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    const out = [];
+    for (const entry of entries.filter(e => e.isDirectory() && mapFolderPattern.test(e.name) && (!only || e.name === only))) {
+      const id = entry.name, saves = this.saves.get(id) ?? 0;
+      const info = await stat(this.file(id), { bigint: true }).catch(() => null), key = info && `${info.size} ${info.mtimeNs} ${info.ctimeNs} ${info.ino}`;
+      const kept = this.summaries.get(id);
+      if (key && kept?.key === key) { out.push({ id, summary: kept.summary }); continue; }
+      this.summaries.delete(id);
+      try {
+        const m = await this.get(id);
+        const summary = { title: m.title, revision: m.revision, updatedAt: m.updatedAt, fingerprint: this.basis.get(m), count: m.nodes.length, demo: !!m.demo,
+          pinned: !!m.library?.pinned, archived: !!m.library?.archived, busy: m.jobs.some(j => j.status === 'queued' || j.status === 'running'),
+          changedAt: m.history.at(-1)?.at ?? m.updatedAt, queued: m.jobs.filter(j => j.status === 'queued') };
+        if (key && (this.saves.get(id) ?? 0) === saves) this.summaries.set(id, { key, summary });
+        out.push({ id, summary });
+      } catch (error) { if (!(error instanceof Problem && error.code === 'not-found')) out.push({ id, error }); } // A folder left behind by a branch switch is not a map.
+    }
+    return out;
+  }
   async list() {
     const maps = [], readable = [];
-    for (const { id, map: m, error } of await this.eachMap()) {
+    for (const { id, summary, error } of await this.summarise()) {
       if (error) {
         if (unreadable(error)) { maps.push({ id, unreadable: true, problem: error.code }); continue; }
         throw error;
       }
-      readable.push({ id: m.id, title: m.title, revision: m.revision, updatedAt: m.updatedAt, fingerprint: this.basis.get(m),
-        count: m.nodes.length, demo: !!m.demo, pending: this.runnableQueued(m).length,
-        pinned: !!m.library?.pinned, archived: !!m.library?.archived, busy: m.jobs.some(j => j.status === 'queued' || j.status === 'running'),
-        changedAt: m.history.at(-1)?.at ?? m.updatedAt, ...(this.viewProblems.has(m.id) ? { viewsFailed: true, viewProblem: this.viewProblems.get(m.id) } : {}) });
+      const { queued, ...shown } = summary;
+      readable.push({ id, ...shown, pending: this.runnableOf(id, queued).length, ...(this.viewProblems.has(id) ? { viewsFailed: true, viewProblem: this.viewProblems.get(id) } : {}) });
     }
     // Pinned maps first, then the most recently changed (I1).
     return [...readable.sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.changedAt.localeCompare(a.changedAt)), ...maps];
@@ -310,6 +340,7 @@ export class Store {
         }
       });
       this.adopted.set(map.id, { fingerprint, bytes }); this.basis.set(map, fingerprint); this.eventsAtLoad.set(map, map.history.length);
+      this.saves.set(map.id, (this.saves.get(map.id) ?? 0) + 1); this.summaries.delete(map.id);
       // After the map, so a crash between the two leaves new work waiting for Run here, never the reverse. A ledger
       // that cannot be written still holds the work in memory; after a restart it waits for Run here.
       await this.queued.settle(map).catch(() => {});
@@ -336,7 +367,7 @@ export class Store {
   // Its views are compared with the files, which a Git merge may have left with conflict markers.
   track(map, fingerprint) { this.basis.set(map, fingerprint); this.viewTexts.delete(map.id); }
   // The readable views of a map (scripts/views.mjs), with this Store's rule for a stale result.
-  renderViews(map) { return renderViews(map, { resultIsStale: (shown, job) => this.resultIsStale(shown, job) }); }
+  renderViews(map) { const signatures = new Map(); return renderViews(map, { resultIsStale: (shown, job) => this.resultIsStale(shown, job, shown === map ? signatures : undefined) }); }
   // An idea whose ID is not an Explore ID gets no view (validate reports it as invalid-id); the others still do.
   // A write that fails says which view it was (`view`), for viewFailure.
   // A node view is written only when its text changed (CORE-2), so moving one idea changes map.json and README.md
@@ -710,7 +741,7 @@ export class Store {
     const packet = { jobType: INVESTIGATE, instruction: '',
       dataNotice: '', untrusted: [], mapId: map.id, mapTitle: map.title, mapRevision: map.revision, jobId: job.id, claimKey,
       reason: investigationReason(map, node), ...goalForPacket(map), ...project, ...scenarioForPacket(map, node), ...glossaryForPacket(map, node), selected, context: [], omittedContext: 0, questionFeedback: [], omittedFeedback: feedback.omitted,
-      retrieval: 'Use CLI read --map MAP --node NODE --section questions|sources|premise|findings|options|limitations|claims|assumptions|notes [--query TEXT or --question ID]. Pages return nextOffset and revision; pass both on continuation. Prefer excerpts over whole Markdown files.' };
+      retrieval: `Use CLI read --map MAP --node NODE --section ${packetSections} [--query TEXT or --question ID]. Pages return nextOffset and revision; pass both on continuation. Prefer excerpts over whole Markdown files.` };
     packet.instruction = investigationInstruction(node, packet, feedback.items.length > 0, ranked);
     Object.assign(packet, trustFields({ ...packet, omitted: [] }, { provisional: true })); // Measured with the context it may admit.
     // Context is admitted in rank order, and the user's question feedback gives way to it first. The goal is never trimmed.
@@ -754,15 +785,16 @@ export class Store {
   }
   // Queued jobs whose type this version of Explore can run; others wait for a newer version.
   // Work queued in another copy is not runnable here until the user chooses Run here (SEC-5).
-  runnableQueued(map) { return map.jobs.filter(j => j.status === 'queued' && this.jobType(jobTypeOf(j)) && this.queued.has(map.id, j)); }
+  runnableQueued(map) { return this.runnableOf(map.id, map.jobs); }
+  runnableOf(mapId, jobs) { return jobs.filter(j => j.status === 'queued' && this.jobType(jobTypeOf(j)) && this.queued.has(mapId, j)); }
   // Maps with work this version can run, the one whose oldest queued job was created first leading, ties by map id.
   // Not the library's order: pinning or editing a map must not move its queued work behind other maps' (CORE-11).
   // A job saved without `createdAt` counts as oldest. Unreadable maps are skipped, as `claim` skips them.
   async queuedOldestFirst() {
     const waiting = [];
-    for (const { id, map, error } of await this.eachMap()) {
+    for (const { id, summary, error } of await this.summarise()) {
       if (error) { if (unreadable(error)) continue; throw error; }
-      const queuedAt = this.runnableQueued(map).map(j => j.createdAt ?? '');
+      const queuedAt = this.runnableOf(id, summary.queued).map(j => j.createdAt ?? '');
       if (queuedAt.length) waiting.push({ id, oldest: queuedAt.sort()[0] }); // ISO timestamps sort as strings.
     }
     const order = (a, b) => a < b ? -1 : a > b ? 1 : 0;
@@ -774,10 +806,19 @@ export class Store {
     try { await this.save(map); return null; }
     catch (error) { if (error instanceof Problem && error.code === 'saved') return { code: 'saved-with-problem', message: error.message }; throw error; }
   }
-  claim(worker, mapId) {
+  // Looking for queued work happens outside the one queue every change waits in, and reads no map that has not
+  // changed (CORE-4, #195), so an agent listening for work no longer holds up the user's actions. Only the claim
+  // itself takes its turn, re-reading the chosen map. A named map that cannot be summarised is still tried there, so
+  // it fails as it always did.
+  async claim(worker, mapId) {
+    text(worker, 'Worker', 100);
+    let maps;
+    if (mapId) {
+      const [entry] = await this.summarise({ only: validId(mapId) });
+      if (entry?.summary ? !this.runnableOf(mapId, entry.summary.queued).length : entry && unreadable(entry.error)) return null;
+      maps = [{ id: mapId }];
+    } else if (!(maps = await this.queuedOldestFirst()).length) return null;
     return this.serial(async () => {
-      text(worker, 'Worker', 100);
-      const maps = mapId ? [{ id: validId(mapId) }] : await this.queuedOldestFirst();
       for (const item of maps) {
         let map;
         try { map = await this.get(item.id); }
@@ -897,11 +938,13 @@ export class Store {
       const { definition, node: n, normalized, errors, warnings } = await this.prepareDelivery(map, job, result);
       if (errors.length) throw new Problem('This result breaks the exploration rules. Fix the listed items and send it again with the same claim.', 400, 'result-checks', errors);
       if (!isInvestigation(job)) {
-        // The result stays on the job record: only investigations change an idea.
+        // The result stays on the job record: only investigations change an idea, except that a
+        // regenerate-question job's store hook adds its new question to the idea.
         // Like an investigation, work whose idea changed while it ran is kept but marked stale.
         const stale = definition.isStale ? !!definition.isStale({ map, job, node: n }) : !!(job.inputSignature && n && !signatureMatches(map, n, job.inputSignature));
         Object.assign(job, { status: 'completed', finishedAt: now(), result: normalized, resultSha256, stale });
-        // A type may record its result for the user to review (map jobs add a proposal); it never changes ideas.
+        // A type may record its result for the user to review (map jobs add a proposal); only the regenerate-question
+        // type adds to an idea (its new question).
         if (definition.store) definition.store({ map, job, result: job.result, stale, makeId: id, at: now() });
         this.event(map, 'job-result', job.nodeId, `${definition.label}; ${job.id}`);
         return { map: await this.save(map), warnings: [], created: createdByJob(map, job) };
@@ -1143,7 +1186,8 @@ export class Store {
   }
   // The map as the browser and CLI see it. Work this version cannot run is marked so nothing waits on it.
   view(map) {
-    const clone = publicMap(map, { resultIsStale: job => this.resultIsStale(map, job), jobType: type => this.jobType(type), jobTypes: Object.values(this.registry.jobTypes) });
+    const signatures = new Map(); // Each neighbourhood is walked once for this view, not once per job (#154).
+    const clone = publicMap(map, { resultIsStale: job => this.resultIsStale(map, job, signatures), jobType: type => this.jobType(type), jobTypes: Object.values(this.registry.jobTypes) });
     const elsewhere = new Set(map.jobs.filter(job => job.status === 'queued' && !this.queued.has(map.id, job)).map(job => job.id));
     for (const job of clone.jobs) {
       if (!this.jobType(jobTypeOf(job))) job.unsupported = true;
@@ -1153,11 +1197,12 @@ export class Store {
     return Object.assign(clone, this.tracking(map.id));
   }
   // Whether a delivered result is stale: marked so when it arrived, or, for a type that asks to be rechecked,
-  // stale against the map as it is now. The view and the Markdown both use this.
-  resultIsStale(map, job) {
+  // stale against the map as it is now. The view and the Markdown both use this. `signatures` is an optional memo
+  // (see `signature`) shared across one read of this unchanged map.
+  resultIsStale(map, job, signatures) {
     if (job.stale) return true;
     const definition = this.jobType(jobTypeOf(job));
-    return !!(job.status === 'completed' && definition?.recheck && definition.isStale({ map, job, node: map.nodes.find(n => n.id === job.nodeId) ?? null }));
+    return !!(job.status === 'completed' && definition?.recheck && definition.isStale({ map, job, node: map.nodes.find(n => n.id === job.nodeId) ?? null, signatures }));
   }
   stopCompletedRepeat(map, node) {
     for (const job of map.jobs.filter(j => j.nodeId === node.id && isInvestigation(j) && isOpenJob(j))) {
@@ -1171,8 +1216,8 @@ export class Store {
 // `resultIsStale(job)` lets the Store mark results that became stale after they arrived, before the input
 // signature it needs is removed.
 export function publicMap(map, { resultIsStale = () => false, jobType = type => defaultRegistry.jobTypes[type], jobTypes = Object.values(defaultRegistry.jobTypes) } = {}) {
-  const clone = structuredClone(map);
-  for (const node of clone.nodes) Object.assign(node, { completed: isCompleted(map, node), hasFindings: hasFindings(map, node) });
+  const clone = structuredClone(map), ownJobs = jobsByNode(map);
+  for (const node of clone.nodes) Object.assign(node, { completed: isCompletedIn(ownJobs(node), node), hasFindings: hasFindingsIn(ownJobs(node), node) });
   for (const job of clone.jobs) { if (resultIsStale(job)) job.stale = true; delete job.claimKey; delete job.claimHash; delete job.inputSignature; delete job.reuseKey; delete job.resultSha256; }
   for (const proposal of clone.proposals || []) { // Each type names the records it read that changed since (F4).
     const changed = jobType(proposal.type ?? 'check-answers')?.outdatedRecords?.(map, proposal);

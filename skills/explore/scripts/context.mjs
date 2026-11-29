@@ -11,6 +11,30 @@ import { stanceOf } from '../assets/stance.js';
 import { notesOf } from '../assets/jot.js';
 import { discussionRecords } from './discussions.mjs';
 
+const questionRecord = q => `## ${q.id}\nQuestion: ${q.text}\nImportance: ${importanceName(q.importance)}${q.why ? `\nWhy: ${q.why}` : ''}\nAnswer: ${q.answer ?? (q.supersededAt ? '[Superseded after a premise changed; no answer recorded]' : '[Awaiting answer]')}${q.answer ? `\nCertainty: ${certaintyText(q)}` : ''}${(q.previousAnswers || []).map(p => `\nEarlier answer (${(p.replacedAt || '').slice(0, 10)}${p.wordingFix ? ', wording fix' : ''}): ${p.answer}`).join('')}${q.deferredAt && !q.answer ? `\nSaved for later: ${q.deferredAt}` : ''}${q.rating ? `\nRated: ${q.rating}${q.ratingReason ? ` — ${q.ratingReason}` : ''}` : ''}${q.dismissedAt ? `\nDismissed: ${q.dismissedAt}; do not ask it again` : ''}${q.replacedBy && q.replacedBy !== 'pending' ? `\nReplaced by: ${q.replacedBy}` : ''}${q.answeredAt ? `\nAnswered: ${q.answeredAt}` : ''}${q.supersededAt ? `\nSuperseded: ${q.supersededAt}` : ''}`;
+
+// The sections `read --node ID --section NAME` returns, in the order they are listed, each with what builds its records
+// ({ map, node, options } in, a list of text records out). The CLI usage, the unknown-section error and the work
+// packet's retrieval hint are all built from it (CORE-21, #211). `inPacketHint: false` keeps a section out of that hint.
+export const sections = {
+  summary: { records: ({ map, node }) => [`# ${node.title}\nNode: ${node.id}\nWork: ${node.status}\nCompleted: ${isCompleted(map, node)}\nReview: ${node.reviewState}\nStale: ${!!node.stale}${node.doneWhen ? `\nDone when: ${normalizeDoneWhen(node.doneWhen)}` : ''}\n\n${node.summary}\n\nSections: premise, findings, questions, sources, relationships. Read only the section needed; query filters question/evidence records.`] },
+  premise: { records: ({ node }) => [node.prompt || node.body] },
+  findings: { records: ({ node }) => [node.body] },
+  questions: { records: ({ node, options }) => node.questions.filter(q => !options.question || q.id === options.question).map(questionRecord) },
+  options: { records: ({ map, node }) => node.options?.length ? [[...comparisonLines(node), ...reconsiderationLines(map, node, { format: text => text })].join('\n')] : [] },
+  limitations: { records: ({ node }) => (node.limitations || []).map(record => limitationRecord(node, record).join('\n')) },
+  claims: { records: ({ node }) => (node.claims || []).map(claim => claimRecord(node, claim).join('\n')) },
+  assumptions: { records: ({ node }) => interpretationsOf(node).map(item => assumptionRecord(item).join('\n')) },
+  notes: { records: ({ node }) => notesOf(node).map(note => note.text) }, // K8: the user's own words, in full.
+  discussion: { inPacketHint: false, records: ({ map, node }) => discussionRecords(map, node) }, // H6: people talking, never an answer.
+  sources: { records: ({ node }) => node.sources.map(s => `## ${s.title}\nURL: ${s.url}\nRetrieved: ${s.retrievedAt}\nStance: ${stanceOf(s) ?? 'not recorded'}\nEvidence: ${s.note}`) },
+  relationships: { records: ({ map, node }) => map.edges.filter(e => e.from === node.id || e.to === node.id).map(e => `${e.from} ${e.type} ${e.to}`) },
+};
+export const sectionNames = Object.keys(sections);
+// The sections a work packet's retrieval hint offers, as `a|b|c`.
+export const packetSections = sectionNames.filter(name => sections[name].inPacketHint !== false).join('|');
+const unknownSection = `Unknown section. Use ${sectionNames.slice(0, -1).join(', ')}, or ${sectionNames.at(-1)}.`;
+
 // Pages are tied to a map revision so a resumed read cannot silently mix versions.
 export function contextExcerpt(map, nodeId, options = {}) {
   const node = map.nodes.find(n => n.id === nodeId);
@@ -22,22 +46,8 @@ export function contextExcerpt(map, nodeId, options = {}) {
   if (options.revision != null && Number(options.revision) !== map.revision) throw new Problem('The map changed. Restart this read at offset 0.', 409);
   const query = String(options.query || '').trim().toLowerCase();
   if (query.length > 500) throw new Problem('Search query must be at most 500 characters.');
-  let records;
-  switch (section) {
-    case 'summary': records = [`# ${node.title}\nNode: ${node.id}\nWork: ${node.status}\nCompleted: ${isCompleted(map, node)}\nReview: ${node.reviewState}\nStale: ${!!node.stale}${node.doneWhen ? `\nDone when: ${normalizeDoneWhen(node.doneWhen)}` : ''}\n\n${node.summary}\n\nSections: premise, findings, questions, sources, relationships. Read only the section needed; query filters question/evidence records.`]; break;
-    case 'premise': records = [node.prompt || node.body]; break;
-    case 'findings': records = [node.body]; break;
-    case 'questions': records = node.questions.filter(q => !options.question || q.id === options.question).map(q => `## ${q.id}\nQuestion: ${q.text}\nImportance: ${importanceName(q.importance)}${q.why ? `\nWhy: ${q.why}` : ''}\nAnswer: ${q.answer ?? (q.supersededAt ? '[Superseded after a premise changed; no answer recorded]' : '[Awaiting answer]')}${q.answer ? `\nCertainty: ${certaintyText(q)}` : ''}${(q.previousAnswers || []).map(p => `\nEarlier answer (${(p.replacedAt || '').slice(0, 10)}${p.wordingFix ? ', wording fix' : ''}): ${p.answer}`).join('')}${q.deferredAt && !q.answer ? `\nSaved for later: ${q.deferredAt}` : ''}${q.rating ? `\nRated: ${q.rating}${q.ratingReason ? ` — ${q.ratingReason}` : ''}` : ''}${q.dismissedAt ? `\nDismissed: ${q.dismissedAt}; do not ask it again` : ''}${q.replacedBy && q.replacedBy !== 'pending' ? `\nReplaced by: ${q.replacedBy}` : ''}${q.answeredAt ? `\nAnswered: ${q.answeredAt}` : ''}${q.supersededAt ? `\nSuperseded: ${q.supersededAt}` : ''}`); break;
-    case 'sources': records = node.sources.map(s => `## ${s.title}\nURL: ${s.url}\nRetrieved: ${s.retrievedAt}\nStance: ${stanceOf(s) ?? 'not recorded'}\nEvidence: ${s.note}`); break;
-    case 'options': records = node.options?.length ? [[...comparisonLines(node), ...reconsiderationLines(map, node, { format: text => text })].join('\n')] : []; break;
-    case 'limitations': records = (node.limitations || []).map(record => limitationRecord(node, record).join('\n')); break;
-    case 'assumptions': records = interpretationsOf(node).map(item => assumptionRecord(item).join('\n')); break;
-    case 'notes': records = notesOf(node).map(note => note.text); break; // K8: the user's own words, in full.
-    case 'claims': records = (node.claims || []).map(claim => claimRecord(node, claim).join('\n')); break;
-    case 'discussion': records = discussionRecords(map, node); break; // H6: people talking, never an answer.
-    case 'relationships': records = map.edges.filter(e => e.from === node.id || e.to === node.id).map(e => `${e.from} ${e.type} ${e.to}`); break;
-    default: throw new Problem('Unknown section. Use summary, premise, findings, questions, options, limitations, claims, assumptions, notes, discussion, sources, or relationships.');
-  }
+  if (!Object.hasOwn(sections, section)) throw new Problem(unknownSection);
+  let records = sections[section].records({ map, node, options });
   if (options.question && section !== 'questions') throw new Problem('Question IDs require the questions section.');
   if (options.question && !node.questions.some(q => q.id === options.question)) throw new Problem('Question not found.', 404);
   const totalRecords = records.length;

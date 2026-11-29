@@ -76,6 +76,31 @@ test('each structural problem is reported with a code and where it is', async ()
   for (const [change, expected] of cases) assert.ok(broken(change).includes(expected), `${expected}: got ${broken(change).join('; ')}`);
 });
 
+// A map whose ideas below the root have the given parents (index into the list, or 'root'); ideas carry no questions.
+function withParents(good, parents) {
+  const map = structuredClone(good), template = { ...map.nodes[1], questions: [] };
+  const idOf = i => `node-c${String(i).padStart(7, '0')}`;
+  map.nodes = [map.nodes[0], ...parents.map((parent, i) => ({ ...template, id: idOf(i), parentId: parent === 'root' ? map.rootId : idOf(parent) }))];
+  map.edges = []; map.jobs = []; map.view = {}; delete map.growth;
+  return map;
+}
+
+test('every idea on a parent loop, or led into one, is reported once, and the walk stays linear (#206)', async () => {
+  const { store } = await workspace();
+  const good = await fullMap(store);
+  // 0 → 1 → 2 → 0 is a loop; 3 leads into it; 4 hangs off the root; 5 is a loop with itself.
+  const looped = withParents(good, [2, 0, 1, 1, 'root', 5]);
+  assert.deepEqual(codes(validateMap(looped, { folderId: good.id })).filter(code => code.startsWith('parent-cycle')),
+    [1, 2, 3, 4, 6].map(i => `parent-cycle nodes[${i}].parentId`));
+  // A 5,000-idea chain (the import limit) used to take about 335 ms and now about 16; the generous bound keeps CI steady.
+  const chain = withParents(good, Array.from({ length: 5000 }, (_, i) => i ? i - 1 : 'root'));
+  const started = performance.now();
+  const result = validateMap(chain, { folderId: good.id });
+  const took = performance.now() - started;
+  assert.deepEqual(result.errors, []);
+  assert.ok(took < 200,`validateMap took ${took.toFixed(1)} ms`);
+});
+
 test('unknown additive fields and unknown job types are accepted', async () => {
   const { store } = await workspace();
   const map = await fullMap(store);

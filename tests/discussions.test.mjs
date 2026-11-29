@@ -7,7 +7,6 @@ import { mapBrief } from '../skills/explore/scripts/brief.mjs';
 import { contextExcerpt } from '../skills/explore/scripts/context.mjs';
 import { validateMap, readProblem } from '../skills/explore/scripts/map-validation.mjs';
 import { compareVersion } from '../skills/explore/scripts/versions.mjs';
-import { previewRestart } from '../skills/explore/scripts/restart.mjs';
 import { discussionLines } from '../skills/explore/scripts/discussions.mjs';
 import { mapOverview, versionLabel, restoreSummary, restartPreviewHtml } from '../skills/explore/assets/workspace-view.js';
 import { discussionHtml, discussionRequest, discussionClick, discussionFocus, openDiscussionsFilter, threadsOf, nodeThreads, discussionLimits } from '../skills/explore/assets/discussions.js';
