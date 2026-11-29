@@ -1,8 +1,11 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { atomicWrite } from './files.mjs';
 
 // The workspace's runtime folder, .explore/: the connection, the server lock and the CLI's claim copies.
-// None of it belongs in a repository, so the folder ignores itself in Git.
+// None of it belongs in a repository, so the folder ignores itself in Git. Its `.gitignore` is the only
+// protection in a project whose own `.gitignore` does not list `.explore/` (Explore never edits that one), so
+// a missing file, or one with any other content (say a collaborator committed one), is rewritten to `*`.
 import { runtimeFolder, legacyRuntimeFolder, runtimeFolders } from '../assets/runtime-folders.js';
 
 export { runtimeFolder, legacyRuntimeFolder, runtimeFolders }; // Its name before the rename held the same credentials too.
@@ -10,7 +13,9 @@ export const runtimePath = workspace => path.join(path.resolve(workspace), runti
 export async function ensureRuntime(workspace) {
   const runtime = runtimePath(workspace);
   await mkdir(runtime, { recursive: true });
-  await writeFile(path.join(runtime, '.gitignore'), '*\n', { flag: 'wx' }).catch(error => { if (error.code !== 'EEXIST') throw error; });
+  const ignore = path.join(runtime, '.gitignore');
+  const current = await readFile(ignore, 'utf8').catch(error => { if (error.code === 'ENOENT') return null; throw error; });
+  if (current?.replace(/\r\n?/g, '\n').replace(/\n$/, '') !== '*') await atomicWrite(ignore, '*\n');
   return runtime;
 }
 
