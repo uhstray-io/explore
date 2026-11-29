@@ -19,6 +19,7 @@ node scripts/cli.mjs read --map <map-id> --node <node-id> --section questions --
 node scripts/cli.mjs read --map <map-id> --node <node-id> --section findings --offset <nextOffset> --revision <revision> --workspace <repo>
 node scripts/cli.mjs brief --map <map-id> [--node <node-id>] [--format markdown] --workspace <repo>
 node scripts/cli.mjs usage [--map <map-id>] --workspace <repo>
+node scripts/cli.mjs usage --features --workspace <repo>
 node scripts/cli.mjs act --map <map-id> --file <action.json> --workspace <repo>
 ```
 
@@ -156,44 +157,32 @@ A `regenerate-question` packet carries the `question` to replace, the user's `us
 
 Every investigation packet carries `questionFeedback`: up to 10 of the map's most recent questions the user rated, dismissed or replaced, with any reason (trimmed first when the packet is over budget), and `selected.dismissedQuestions`, which are never to be asked again.
 
-## Map jobs: Check answers
+## Map jobs: answer reviews
 
-A map job reads across many saved answers instead of one branch. Only the user starts one, from the browser's Map tools; an agent never requests a map job, as it never activates a branch. `next` returns it with `jobType: "check-answers"`, `nodeId: null` and:
+A map job reads across many saved answers instead of one branch. Only the user starts one, from the browser's Map tools; an agent never requests a map job, as it never activates a branch. **Review my answers** queues one of two job types, by the lens the user chose: `check-answers` (look for tensions and open choices) or `challenge` (argue against them). `next` returns either with `nodeId: null` and:
 
-- `records`: the original idea, then every current answer (with its question, idea title, certainty, work and review state, staleness) and open question, root first. A user may have narrowed the check to chosen answers.
-- `omittedRecords`: IDs left out, with the reason (`earlier premise`, or `over the packet budget`).
+- `records`: the original idea, then the current answers (with its question, idea title, certainty, work and review state, staleness), root first: the ones the user chose, or every one. A whole-map `check-answers` also reads the open questions.
+- `omittedRecords`: IDs left out, with the reason (`earlier premise`, or `over the packet budget`; a user's own choice is never cut).
 - `resultFormat`, `instruction`, and `retrieval`: how to read an answer shortened here in full.
 
 Like every map job, the packet also carries the map's title and, when the map has them, its goal and agreed glossary terms. Deliver with the same `result --job ID --file result.json`:
 
 ```json
 {
-  "summary": "Optional overview.",
+  "summary": "Optional overview, check-answers only.",
   "findings": [
     {"category": "possible-tension", "explanation": "What does not fit together.", "resolution": "What would settle it.", "refs": [{"nodeId": "…", "questionId": "…"}]}
   ]
 }
 ```
 
-Categories: `possible-tension`, `unresolved-choice`, `untested-assumption`. At most 12 findings; text up to 1,000 characters; each finding cites 1–8 records from `records`. An empty list is a valid result. Any other field rejects the result. Report what you notice between saved statements; never call an answer wrong or answer for the user. The result becomes a proposal: each point waits for the user to keep or dismiss it, and nothing in the map changes. A tension that rests on an answer the user has not marked Decided is shown as an unresolved choice. A check is marked stale once an answer it read changes, or how sure the user is of it, or an open question it read is answered, or a changed premise sets it aside; another question on the same idea leaves it current. A check of chosen answers that were set aside before you took it fails with the reason instead of reading fewer. `GET /api/maps/ID/job-preview?type=check-answers` shows the packet without starting anything.
+At most 12 findings, an empty list being a valid result; explanation and resolution up to 1,000 characters each; each cites 1–8 records from `records`. Any other field rejects the result. Per lens:
 
-## Map jobs: Challenge decisions
+- `check-answers`: categories `possible-tension`, `unresolved-choice`, `untested-assumption`. Report what you notice between saved statements; never call an answer wrong or answer for the user. A tension that rests on an answer the user has not marked Decided is shown as an unresolved choice.
+- `challenge`: categories `assumption`, `counterargument`, `alternative`, `evidence-gap`, and no summary; a finding may add `"sources": [{"title": "…", "url": "https://…", "note": "The claim it supports"}]`, at most 3 you actually read. Argue in good faith; do not manufacture objections when none matter, and missing context is not evidence against a choice. Each finding is a hypothesis: never ask the user to change an answer.
 
-Only the user asks for this (`request-map-job` with `challenge`); never request it on their behalf. `next` returns it with `jobType: "challenge"` and `nodeId: null`. It is an answer review like Check answers, with the same packet shape: `records` holds the original idea, then exactly the 1–40 saved answers the user chose (`{ nodeId, questionId, nodeTitle, question, answer, certainty, status, reviewState, stale }`), with the map's title and, when it has them, its goal and agreed glossary terms. The browser shows the user that packet first, through `GET /api/maps/ID/job-preview?type=challenge&selection=[…]`. If a chosen answer was set aside before you take the job, it fails with the reason. Argue against them in good faith:
+The result becomes a proposal: each point waits for the user to keep or dismiss it, and nothing in the map changes. A review is marked stale once an answer it read changes, or how sure the user is of it, or an open question it read is answered, or a changed premise sets it aside; another question on the same idea leaves it current. A review of chosen answers that were set aside before you took it fails with the reason instead of reading fewer. `GET /api/maps/ID/job-preview?type=TYPE[&selection=[…]]` shows the packet without starting anything; the browser shows it to the user before queueing.
 
-```json
-{
-  "findings": [{
-    "category": "assumption",
-    "explanation": "What the answer takes for granted",
-    "resolution": "What would confirm or settle it",
-    "refs": [{"nodeId": "node-…", "questionId": "q-…"}],
-    "sources": [{"title": "…", "url": "https://…", "note": "The claim it supports"}]
-  }]
-}
-```
-
-`category` is `assumption`, `counterargument`, `alternative` or `evidence-gap`. Give at most 12 findings (an empty list is fine: do not manufacture objections when none matter), each with an explanation and a resolution of at most 1,000 characters, 1–8 refs to answers you were given, and at most 3 sources you actually read. Missing context is not evidence against a choice. Each finding is a hypothesis for the user to keep or dismiss: never ask the user to change an answer, and never present one as a finding about the map. Anything else rejects the result.
 
 ## Map jobs: Implementation handoff
 
@@ -280,7 +269,7 @@ A user may paste a reference to an idea, such as `Explore idea "Title": map-3e4d
 
 Each section response includes `excerpt`, work/review state, staleness, total/matching record counts, `totalCharacters`, `offset`, `nextOffset`, and `revision`. Summary and findings reads also identify `contentKind` as `findings` or `premise`; an unfinished branch can contain a revised premise before it has new research. Question reads label superseded records as belonging to earlier premises and preserve any actual answer; unanswered superseded questions are not awaiting the user. Default raw-text limit is 4,000 characters; `--limit` accepts 1–6,000. Formatted JSON is capped at 8,000 characters even with escaped text. Continue only if needed, passing `--offset <nextOffset> --revision <revision>` with the same section/query/question. A changed map rejects continuation, preventing silent mixing of versions. Offsets count JavaScript UTF-16 code units, not UTF-8 bytes or model tokens.
 
-Successful CLI commands append content-free counts to `.explore/context-usage.jsonl`. `usage [--map ID]` sums recorded stdout characters and UTF-8 bytes, including formatting and its newline, by command. It excludes its own reports, failed commands, direct file reads, browser observations, research tools, model replies, and host compaction. It does not measure vendor token use or active context. No credentials or excerpts are stored in the log.
+Successful CLI commands append content-free counts to `.explore/context-usage.jsonl`. `usage [--map ID]` sums recorded stdout characters and UTF-8 bytes, including formatting and its newline, by command. It excludes its own reports, failed commands, direct file reads, browser observations, research tools, model replies, and host compaction. It does not measure vendor token use or active context. No credentials or excerpts are stored in the log. `usage --features [--archived include]` is a different report: which Explore features the saved maps have used (maps, uses and last use per feature, read from each map's events and jobs), as JSON. It only reads `ideas/` and sends nothing anywhere.
 
 `brief --map ID` returns a bounded extraction of the saved map's findings, answers, open questions, review state, stale material, directions, work states, and relationships. This includes partial findings while a branch waits for an answer. A revised premise without a current result appears separately from findings; superseded questions and actual answers appear as records of previous premises. `--node ID` narrows it to that branch. Each section identifies its source nodes and omitted items; use targeted reads when a detail matters. The default JSON omits the duplicate Markdown representation; `--format markdown` prints the readable version instead. Neither form runs research, accepts conclusions, nor changes a map. These are saved statements, not a newly verified synthesis. Brief output, including Markdown, is counted exactly by `usage`.
 
