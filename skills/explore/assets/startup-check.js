@@ -1,3 +1,4 @@
+// @ts-nocheck
 // Says so when Explore cannot start in this browser (UICODE-20, #228). A classic script loaded before app.js and
 // written without modern syntax, so it runs where app.js cannot. app.js marks the page data-started when its module
 // runs and data-ready once it has connected and shown its first view. If the page is not ready 5 seconds after load and either

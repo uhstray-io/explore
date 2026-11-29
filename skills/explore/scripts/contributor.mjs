@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { git } from './git.mjs';
 
 // Contributions are attributed by each person's Git name: the same name that appears on the

@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { isAssumption, disproveIfMax } from './questions.js';
 import { changeLinks, changeWalk, treeOrder } from './graph.js';
 import { impactOf } from './impact.js';

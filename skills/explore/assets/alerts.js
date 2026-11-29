@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { appliedResults } from './since-visit.js';
 import { isWaiting } from './questions.js';
 import { preferences } from './preferences.js';

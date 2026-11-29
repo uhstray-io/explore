@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { appendSuggestion, researchSuggestion } from './workspace-view.js';
 import { cssQuote } from './dialog-focus.js';
 import { isOutcomeQuestion } from './hypothesis.js';

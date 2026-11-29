@@ -1,5 +1,5 @@
 import { changeLinks, changeWalk, treeOrder } from './graph.js';
-import { escapeHtml as esc } from './html.js';
+import { escapeHtml as esc, contextFoldHtml } from './html.js';
 import { plural as count } from './text.js';
 
 // Impact level and critical paths (D4): how much of the map rests on each idea. A change to an idea reaches its
@@ -109,11 +109,13 @@ const bandReason = entry => {
 export const bandLine = entry => `${bandWords[entry.band]} (${bandReason(entry)})`;
 
 // The inspector's Impact section: the band, the sentence, and the first 12 affected ideas, each with how the change
-// gets there, in the Nearby ideas style. Nothing at all when changing the idea affects no other (UX-9).
-export function impactHtml(map, node) {
+// gets there, in the Nearby ideas style. Nothing at all when changing the idea affects no other (UX-9). Folded unless
+// `open` (#237); the band shows beside the heading while it is folded.
+export function impactHtml(map, node, { open = false } = {}) {
   const entry = impactOf(map, node.id), byId = cacheOf(map).byId;
   if (!entry.affected.length) return '';
-  const head = `<h3 class="section-label">Impact</h3><p class="impact-band-line"><span class="impact-band ${entry.band}">${bandWords[entry.band]}</span> <span class="impact-reason">(${esc(bandReason(entry))})</span></p><p class="impact-sentence">${esc(impactSentence(entry, map))}</p>`;
+  const band = ` <span class="impact-band ${entry.band}">${bandWords[entry.band]}</span>`;
+  const head = `<p class="impact-band-line"><span class="impact-reason">(${esc(bandReason(entry))})</span></p><p class="impact-sentence">${esc(impactSentence(entry, map))}</p>`;
   const titleOf = id => byId.get(id)?.title ?? 'a missing idea';
   const branch = new Set(entry.inBranch);
   const via = id => {
@@ -123,7 +125,7 @@ export function impactHtml(map, node) {
   };
   const items = entry.affected.slice(0, 12).map(id => `<button type="button" class="relationship" data-select="${esc(id)}">${esc(via(id))}<strong>${esc(titleOf(id))}</strong></button>`).join('');
   const more = entry.affected.length > 12 ? `<p class="form-note">${entry.affected.length - 12} more. Find an idea reaches any of them.</p>` : '';
-  return `${head}<details data-editor="impact"><summary>Show affected ideas</summary>${items}${more}</details>`;
+  return contextFoldHtml('impact', 'Impact', `${head}${items}${more}`, { open, after: band });
 }
 
 // High impact, still open: a More filter, which the app passes to mapOverview on the live map. Each row says why the

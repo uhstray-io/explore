@@ -1,3 +1,4 @@
+// @ts-nocheck
 // Restore one branch (E2) from the version preview's inspector: preview exactly what changes, then confirm.
 // Nothing is written until Confirm, and Confirm stays disabled while anything blocks the restore.
 import { withAlso, peopleRemovedWords } from './versions-view.js';

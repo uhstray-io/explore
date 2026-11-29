@@ -1,3 +1,4 @@
+// @ts-nocheck
 // A new direction under an idea, made one way for Add a direction and Jot a direction (`suggest`) and for an old
 // map's thought added as a direction (#371): a suggested child, never activated, in one growth batch. A hypothesis (K13) carries how to test it. `unique`
 // refuses a title the idea already has a direction for, as agent suggestions are refused.

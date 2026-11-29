@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { escapeHtml as esc } from './html.js';
 import { clip } from './text.js';
 // Jot a direction (#371): a field in the canvas heading, also in the command palette, that adds an inactive direction

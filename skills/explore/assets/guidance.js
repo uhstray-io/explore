@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { escapeHtml as esc } from './html.js';
 import { clip } from './text.js';
 // The map's goal (A1): a mode, an objective and what done looks like. All three are optional, and a map without

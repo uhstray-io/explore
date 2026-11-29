@@ -1,3 +1,4 @@
+// @ts-nocheck
 // Reviewed project brief (G2): the user picks files, the agent writes a brief separating facts (quoted from a file),
 // its own inferences and what it could not tell, and the user corrects and approves it. Its rules and markup, shared by
 // the Store and the app.

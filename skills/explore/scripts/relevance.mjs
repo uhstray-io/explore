@@ -1,3 +1,4 @@
+// @ts-nocheck
 // Relevant answers from elsewhere on the map (C13): which ideas an investigation packet carries as context, and why.
 // The root and the path down to the idea come first. Then, ranked: explicit prerequisites, other linked ideas, ideas
 // whose answers share the branch's or goal's words, and every other idea with answers. Matching is lexical, not

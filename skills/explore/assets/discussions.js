@@ -1,3 +1,4 @@
+// @ts-nocheck
 // Comment threads (H6): people sharing a map through Git question a finding, ask about an answer or leave context on an
 // idea, and reply. Threads are saved in the map and can be resolved and reopened. A comment is never an answer: it
 // unblocks no question, changes no work state and is never sent with the agent's work. Shared by the Store and the app.

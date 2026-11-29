@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { readdir, lstat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { randomBytes, createHash } from 'node:crypto';

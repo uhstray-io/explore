@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { execFile } from 'node:child_process';
 
 // Read-only Git. Every Git command Explore runs goes through `git()`: literal arguments and no shell, no

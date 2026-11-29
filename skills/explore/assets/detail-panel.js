@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { detailHtml, emptyDetailHtml } from './detail-view.js';
 import { discussionRequest, discussionFocus } from './discussions.js';
 import { whatIfRequest } from './alternatives.js';
@@ -6,22 +7,32 @@ import { suggestPayload } from './hypothesis.js';
 import { goalEdits } from './guidance.js';
 import { answerSavedText } from './listening.js';
 import { canContinue } from './questions.js';
+import { readPreference, writePreference } from './preferences.js';
 
 // Which control had focus, so the same one can take it back after the inspector is redrawn.
 export function detailFocusKey(element) {
-  const form = element.closest('form'), editor = element.closest('details[data-editor]');
+  const form = element.closest('form'), editor = element.closest('details[data-editor]'), fold = element.closest('details[data-context-fold]');
   return JSON.stringify([element.tagName, element.getAttribute('href'),
     ...['explore', 'cancel', 'accept', 'branchBrief', 'select', 'copyLink', 'menu', 'pinGo', 'pinUnpin', 'fold', 'unfold', 'branchFocus', 'questionId', 'origin', 'compare', 'with']
       .map(key => element.dataset[key] ?? null),
-    form?.dataset.question || form?.id || null, editor?.dataset.editor || null]);
+    form?.dataset.question || form?.id || null, editor?.dataset.editor || null, fold?.dataset.contextFold || null]);
+}
+
+// The inspector's folded Context sections (#237), open or closed as this browser last left them, for every idea.
+const foldKey = name => `explore-fold-${name}`;
+export const openFolds = (read = readPreference) => Object.fromEntries(['nearby', 'impact'].map(name => [name, read(foldKey(name)) === 'open']));
+// A `toggle` listener (capturing: toggle does not bubble) that remembers a fold's choice.
+export function rememberFold(event, write = writePreference) {
+  const fold = event.target;
+  if (fold?.dataset?.contextFold) write(foldKey(fold.dataset.contextFold), fold.open ? 'open' : 'closed');
 }
 
 // The inspector (#detail, UICODE-9): it draws the selected idea with detail-view.js, keeps the user's place while it
 // does, and saves its forms. `state` is the app's; the inspector reads the map and selection and keeps drafts, editors
 // and the answers being saved there. `listening(mapId)` says whether an agent listens for a map; `briefStatus()` is the
 // project brief's state; `branchRestoreHtml(id)` is Restore this branch; `rememberHelp(id)` marks agent help as seen.
-// `document` and `FormData` are the page's, replaceable in tests.
-export function detailPanel({ $, state, act, toast, listening, briefStatus, branchRestoreHtml, rememberHelp, document = globalThis.document, FormData = globalThis.FormData }) {
+// `document`, `FormData` and `read` (this browser's preferences) are the page's, replaceable in tests.
+export function detailPanel({ $, state, act, toast, listening, briefStatus, branchRestoreHtml, rememberHelp, document = globalThis.document, FormData = globalThis.FormData, read = readPreference }) {
   function render(force = false) {
     const detail = $('#detail'), previousNode = detail.dataset.nodeId;
     const historic = state.historyStep !== null;
@@ -46,7 +57,7 @@ export function detailPanel({ $, state, act, toast, listening, briefStatus, bran
       shown: state.view, drafts: state.drafts, editors: state.editors, pendingAnswers: state.pendingAnswers, restartPreview: state.restartPreview,
       reviewing: state.reviewing, whatIf: state.whatIf, doneWhenEditing: state.doneWhenEditing, showAllQuestions: state.showAllQuestions,
       linkFallbackFor: state.linkFallbackFor, contributor: state.contributor, helpSeen: state.helpSeen,
-      listening: listening(), briefStatus: briefStatus(), branchRestoreHtml,
+      listening: listening(), briefStatus: briefStatus(), branchRestoreHtml, openFolds: openFolds(read),
     });
     // The user's open or closed choice wins; otherwise a disclosure stays as rendered (closed, or new help open).
     for (const editor of detail.querySelectorAll('details[data-editor]')) editor.open = state.editors[`${n.id}:${editor.dataset.editor}`] ?? editor.open;

@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { presentation } from './graph.js';
 import { ideaSearch } from './idea-search.js';
 import { parseNodeReference } from './addresses.js';

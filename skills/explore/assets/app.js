@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { canvasLayout } from './graph.js';
 import { cssQuote } from './dialog-focus.js';
 import { canvasTabStop } from './canvas.js';
@@ -58,7 +59,7 @@ import { selection } from './selection.js';
 import { canvasCamera } from './canvas-camera.js';
 import { canvasPointer } from './canvas-pointer.js';
 import { canvasRenderer } from './canvas-view.js';
-import { detailPanel } from './detail-panel.js';
+import { detailPanel, rememberFold } from './detail-panel.js';
 import { overviewPanel } from './overview-panel.js';
 import { nodeFinder } from './node-finder.js';
 import { createMapDialog } from './create-map.js';
@@ -265,6 +266,7 @@ const menus = itemMenus({ menuClosed: () => { if (state.detailDeferred && state.
 // The inspector (#detail); see detail-panel.js and detail-view.js.
 const detail = detailPanel({ $, state, act, toast, listening: agentListening, rememberHelp, briefStatus: () => projectBrief.status(), branchRestoreHtml: id => branchRestore.html(id) });
 const renderDetail = force => detail.render(force);
+$('#detail').addEventListener('toggle', rememberFold, true); // Nearby ideas and Impact stay as the user left them (#237).
 // Changing how sure an answer is saves at once; it never re-runs research.
 $('#detail').addEventListener('change', event => {
   const select = event.target.closest('[data-certainty]');

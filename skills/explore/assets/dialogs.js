@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { cssQuote } from './dialog-focus.js';
 
 // What the dialogs opened from Map tools share (#351, #223). Each Map tools row opens its own dialog in place of Map

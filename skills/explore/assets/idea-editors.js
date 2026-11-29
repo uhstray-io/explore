@@ -1,3 +1,4 @@
+// @ts-nocheck
 // The idea's secondary forms (PRODUCT-3 #352): Start a discussion (which may name who it is for, #365) and Revise this
 // premise (Explore a changed premise once the branch is finished) are items in the idea's ⋯ menu, so an inspector shows them only when the user asks.
 // Choosing one opens its form in place, focused on its first field; Cancel closes it and keeps what was typed (drafts

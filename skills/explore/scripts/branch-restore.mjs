@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { createHash } from 'node:crypto';
 import { isOpenJob, readProblem } from './map-validation.mjs';
 import { snapshotOf } from './versions.mjs';

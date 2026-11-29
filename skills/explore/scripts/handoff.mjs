@@ -1,3 +1,4 @@
+// @ts-nocheck
 // Implementation handoff (F4) in the Store: the handoff map job. From records the user chose, the agent writes one
 // document in the format they picked; it becomes one editable proposal item the user accepts or dismisses, once. The
 // agent's own text is kept beside the user's. Nothing is executed, sent or created anywhere.

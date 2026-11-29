@@ -4,7 +4,7 @@ Explore is an agent skill and a local web app for thinking an idea through on a 
 
 ## Requirements
 
-Node.js 20 or later; no package installation or API key. A current browser: Chrome and Edge 111, Firefox 121 or Safari 16.2 and later (in an older one the page says it could not start). For research, an agent host that supports skills, local shell commands and a persistent server process.
+Node.js 22 or later; no package installation or API key. A current browser: Chrome and Edge 111, Firefox 121 or Safari 16.2 and later (in an older one the page says it could not start). For research, an agent host that supports skills, local shell commands and a persistent server process.
 
 ## Try it
 

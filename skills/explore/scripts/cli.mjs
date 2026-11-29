@@ -1,3 +1,4 @@
+// @ts-nocheck
 import path from 'node:path';
 import { readFile, writeFile, mkdir, appendFile, access, rm, stat, rename, readdir } from 'node:fs/promises';
 import { atomicJson } from './files.mjs';
@@ -89,7 +90,7 @@ function inFormat(output, format, name) {
   return output.markdown;
 }
 const usage = [
-  `Explore agent bridge (Node 20+)`,
+  `Explore agent bridge (Node 22+)`,
   ``,
   `Commands:`,
   `  doctor                                 Read-only setup/reconnection diagnostics; server optional`,

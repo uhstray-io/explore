@@ -1,3 +1,4 @@
+// @ts-nocheck
 // "What if" alternatives (E3): an alternative answer kept beside the original as its own idea. Which ideas form a
 // scenario group and what each alternative differs on, what a job on one is told, and how two compare. Shared by the
 // Store and the app; reads only.

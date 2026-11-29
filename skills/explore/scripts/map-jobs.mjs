@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { createHash } from 'node:crypto';
 import { packetBudget } from './guidance.mjs';
 import { typedReason } from './packet-trust.mjs';

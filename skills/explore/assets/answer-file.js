@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { isOpen, answerStates, answerRefusal } from './questions.js';
 import { branchComplete } from './graph.js';
 

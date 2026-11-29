@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { compareVersions } from '../skills/explore/scripts/package-version.mjs';
-import { versionProblems } from '../scripts/version-check.mjs';
+import { versionProblems, versionBumpProblems, changedFiles } from '../scripts/version-check.mjs';
 import { testDirectory } from './helpers/temp.mjs';
 
 // Versions and safe updates (J4, #46). Every fixture lives under .test-output.
@@ -46,6 +46,34 @@ test('the package version matches the repository and is checked for consistency'
   assert.match(versionProblems({ packageJson: pkg, versionJson: null }).join(), /version\.json is missing or not valid JSON/);
   assert.match(versionProblems({ packageJson: pkg, versionJson: { name: 'other', version: 'x' } }).join(), /version\.json name must be "explore".*version\.json version must look like 1\.2\.3/s);
   assert.equal(compareVersions('0.10.0', '0.9.9'), 1); assert.equal(compareVersions(null, '0.1.0'), -1); assert.equal(compareVersions('1.0.0', '1.0.0'), 0);
+});
+
+test('a change to the skill package must raise the version; a change outside it need not (#329)', () => {
+  const skillChange = ['README.md', 'skills/explore/scripts/store.mjs'];
+  assert.deepEqual(versionBumpProblems({ changedFiles: ['README.md', 'tests/store.test.mjs'], baseVersion: '0.3.0', headVersion: '0.3.0' }), [], 'nothing in skills/explore/');
+  assert.match(versionBumpProblems({ changedFiles: skillChange, baseVersion: '0.3.0', headVersion: '0.3.0' }).join(), /touches the skill package \(skills\/explore\/scripts\/store\.mjs\) but keeps version 0\.3\.0/);
+  assert.equal(versionBumpProblems({ changedFiles: skillChange, baseVersion: '0.3.0', headVersion: '0.2.9' }).length, 1, 'a lower version is no bump');
+  assert.deepEqual(versionBumpProblems({ changedFiles: skillChange, baseVersion: '0.3.0', headVersion: '0.3.1' }), []);
+  assert.deepEqual(versionBumpProblems({ changedFiles: skillChange, baseVersion: '0.9.0', headVersion: '0.10.0' }), [], 'compared as numbers');
+  assert.deepEqual(versionBumpProblems({ changedFiles: skillChange, baseVersion: null, headVersion: '0.1.0' }), [], 'a base without a version');
+  assert.match(versionBumpProblems({ changedFiles: skillChange, baseVersion: '0.3.0', headVersion: 'next' }).join(), /must look like 1\.2\.3/);
+  const many = Array.from({ length: 7 }, (_, i) => `skills/explore/assets/file-${i}.js`);
+  assert.match(versionBumpProblems({ changedFiles: many, baseVersion: '0.3.0', headVersion: '0.3.0' }).join(), /file-4\.js and 2 more\)/);
+});
+
+test('a file moved out of the skill package counts as a change to it (#329)', async () => {
+  const dir = await testDirectory('version-bump-');
+  const git = (...args) => exec('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'init.defaultBranch=main', ...args], { cwd: dir });
+  await git('init', '-q');
+  await mkdir(path.join(dir, 'skills/explore/scripts'), { recursive: true }); await mkdir(path.join(dir, 'scripts'));
+  const body = Array.from({ length: 20 }, (_, i) => `export const line${i} = ${i};`).join('\n');
+  await writeFile(path.join(dir, 'skills/explore/scripts/helper.mjs'), body);
+  await git('add', '.'); await git('commit', '-q', '-m', 'base');
+  await git('mv', 'skills/explore/scripts/helper.mjs', 'scripts/helper.mjs'); await git('commit', '-q', '-m', 'move');
+  const { files } = changedFiles('HEAD~1', dir);
+  assert.deepEqual(files.sort(), ['scripts/helper.mjs', 'skills/explore/scripts/helper.mjs'], 'both sides of the rename');
+  assert.equal(versionBumpProblems({ changedFiles: files, baseVersion: '0.3.0', headVersion: '0.3.0' }).length, 1);
+  assert.match(changedFiles('no-such-ref', dir).error, /no-such-ref/);
 });
 
 test('installing over a copy still refuses without --update, names both versions and changes nothing', async () => {

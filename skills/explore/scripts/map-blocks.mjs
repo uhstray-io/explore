@@ -1,3 +1,4 @@
+// @ts-nocheck
 // Every top-level field of map.json, classified once (CORE-5, #196). Restore (versions.mjs), its preview
 // (compareVersion), the Git-conflict merge (merge.mjs) and removing ideas (people.mjs: restart, branch restore, merge)
 // read this table instead of keeping their own lists, so a new block cannot reach one of them and miss another. A test

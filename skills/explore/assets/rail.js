@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { escapeHtml as esc } from './html.js';
 import { plural } from './text.js';
 // The map rail (I1): maps in the Store's order (pinned first), each with one ⋯ menu holding Pin and Archive.

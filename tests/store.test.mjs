@@ -527,7 +527,7 @@ async function escapingMap() {
 }
 async function markdownFiles(folder) {
   const found = [];
-  for (const entry of await readdir(folder, { withFileTypes: true, recursive: true })) if (entry.isFile() && entry.name.endsWith('.md')) found.push(path.join(entry.parentPath ?? entry.path, entry.name));
+  for (const entry of await readdir(folder, { withFileTypes: true, recursive: true })) if (entry.isFile() && entry.name.endsWith('.md')) found.push(path.join(entry.parentPath, entry.name));
   return found;
 }
 const exists = file => access(file).then(() => true, () => false);

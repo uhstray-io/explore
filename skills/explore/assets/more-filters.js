@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { escapeHtml as esc } from './html.js';
 import { cssQuote } from './dialog-focus.js';
 // The More filters panel (Z9): its markup and controller. The filters themselves are in workspace-view.js, and the

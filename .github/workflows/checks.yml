@@ -23,8 +23,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        # package.json engines is ">=20": the floor, every later LTS line, and the current Active LTS (26).
-        node: [20, 22, 24, 26]
+        # package.json engines is ">=22": the floor, every later LTS line, and the current Active LTS (26).
+        node: [22, 24, 26]
     # Each check after setup runs even when an earlier one failed, so one run reports them all.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -67,6 +67,48 @@ jobs:
           include-hidden-files: true
           retention-days: 5
           if-no-files-found: warn
+  # A pull request that changes skills/explore/ raises the package version above its base's (#329). It needs the base
+  # commit, so it runs here with the full history rather than in check.mjs. A pull request's base is fixed when its run
+  # starts, so a push to main is checked too, against the commit main was at before: two pull requests that raised the
+  # same version and both merged fail here.
+  version:
+    name: Version bump
+    if: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: The skill package's version is raised when it changes
+        run: node scripts/version-bump.mjs "$BASE_SHA"
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+  # Optional type check (#320): TypeScript is a development tool installed only here, into a throwaway folder
+  # outside the repository: never in package.json, check.mjs or skills/explore/. jsconfig.json checks every skill
+  # file; a file that does not pass yet starts with "// @ts-nocheck". jsconfig.json holds the exact local command.
+  types:
+    name: Type check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TYPESCRIPT_VERSION: 7.0.2
+      NODE_TYPES_VERSION: 22.19.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Install TypeScript outside the repository
+        run: npm install --prefix "$RUNNER_TEMP/ts" --no-save --ignore-scripts --no-audit --no-fund "typescript@${TYPESCRIPT_VERSION}" "@types/node@${NODE_TYPES_VERSION}"
+      - name: Type check
+        run: '"$RUNNER_TEMP/ts/node_modules/.bin/tsc" -p jsconfig.json --typeRoots "$RUNNER_TEMP/ts/node_modules/@types"'
   # The real-browser smoke test (#310). Playwright and Chromium are development tools installed only here, into a
   # throwaway folder outside the repository: never in package.json or skills/explore/, never on the Windows jobs.
   # Both versions move together: Chromium is whichever build this exact Playwright release pins.

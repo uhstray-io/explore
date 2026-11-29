@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { offlineNotice } from './agent-dialog.js';
 import { isQueuedElsewhere } from './queued-elsewhere.js';
 

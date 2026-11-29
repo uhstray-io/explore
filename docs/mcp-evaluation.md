@@ -20,7 +20,7 @@ Checked against each host's documentation on 2026-11-29, not in a live session:
 | Codex | `.codex/config.toml` in the repository | Trusted projects only; otherwise `~/.codex/config.toml`. Stdio servers are supported (`command`, `args`, `env`, `cwd`). |
 | VS Code (GitHub Copilot) | A workspace `mcp.json` | The documentation page read describes a shareable workspace configuration and server trust prompts, but did not confirm the exact path or whether it loads automatically: unverified. |
 
-So no single file serves every host, and each needs its own registration, with a trust prompt on most. The CLI needs none: a shell tool and Node 20 are enough, which is also what direct mode relies on for hosts that cannot keep a process running.
+So no single file serves every host, and each needs its own registration, with a trust prompt on most. The CLI needs none: a shell tool and Node 22 are enough, which is also what direct mode relies on for hosts that cannot keep a process running.
 
 ## Keeping the claim key out of model context
 

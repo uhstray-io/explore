@@ -1,0 +1,22 @@
+{
+  // Optional type check (#320). Not part of check.mjs, package.json or the skill. Run from the repository root:
+  //   npm install --prefix "$TMPDIR/ts" --no-save --ignore-scripts typescript@7.0.2 @types/node@22.19.0
+  //   "$TMPDIR/ts/node_modules/.bin/tsc" -p jsconfig.json --typeRoots "$TMPDIR/ts/node_modules/@types"
+  // CI runs the same two commands (.github/workflows/checks.yml, job "Type check").
+  "compilerOptions": {
+    // Every file is checked, so a new file is checked from its first commit. Files that do not pass yet start with
+    // "// @ts-nocheck" (listed in #475); remove the marker once a file is clean.
+    "checkJs": true,
+    "allowJs": true,
+    "noEmit": true,
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "target": "es2023",
+    "lib": ["es2023", "dom"],
+    "strict": false,
+    "skipLibCheck": true,
+    "types": ["node"]
+  },
+  // First pass: the skill only. tests/ (vm-sliced code, globalThis fakes) and scripts/ are out of scope for now.
+  "include": ["skills/explore/**/*.js", "skills/explore/**/*.mjs"]
+}

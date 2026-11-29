@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { sourceLibrary, sourcesHtml, matchingSources } from './sources.js';
 import { mapToolDialog, writeHtml } from './dialogs.js';
 import { plural as count } from './text.js';

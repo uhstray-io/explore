@@ -1,3 +1,4 @@
+// @ts-nocheck
 // Merge one map across two Git branches (H4), record by record. Pure: base, local and incoming are three versions of
 // one map.json, and the result takes every record whole from one of them. Changes to different records combine on
 // their own; a record both sides changed differently is a conflict the user settles by choosing a side, never by

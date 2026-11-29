@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { pinnedAnswersHtml } from '../skills/explore/assets/pinned-answers.js';
 import { closeSavedEditor, ideaEditorClick } from '../skills/explore/assets/idea-editors.js';
 import { answerSavedText, listensFor } from '../skills/explore/assets/listening.js';
-import { detailPanel } from '../skills/explore/assets/detail-panel.js';
+import { detailPanel, detailFocusKey, openFolds, rememberFold } from '../skills/explore/assets/detail-panel.js';
 import { createSync } from '../skills/explore/assets/sync.js';
 import { createRouting } from '../skills/explore/assets/routing.js';
 import { selection } from '../skills/explore/assets/selection.js';
@@ -13,7 +13,7 @@ import { createMapDialog } from '../skills/explore/assets/create-map.js';
 // imported and run with the page and the server replaced by fakes (UICODE-9). This verifies control replacement
 // decisions, not browser-native undo or IME behavior itself.
 const listeningFor = state => (mapId = state.map?.id) => listensFor(state.bridge, mapId);
-function harness({ question = false, hypothesis = false, formAs = null } = {}) {
+function harness({ question = false, hypothesis = false, formAs = null, preferences = {} } = {}) {
   const actCalls = [];
   const node = id => ({ id, kind: 'research', title: id, summary: 'Saved premise', body: 'Saved premise',
     status: 'suggested', reviewState: 'unreviewed', questions: [], sources: [] });
@@ -55,7 +55,7 @@ function harness({ question = false, hypothesis = false, formAs = null } = {}) {
   const selectors = [];
   const panel = detailPanel({ $: selector => { selectors.push(selector); return detail; }, state, document,
     act: (...args) => { actCalls.push(args); return pending; }, toast: () => {}, listening: listeningFor(state),
-    briefStatus: () => null, branchRestoreHtml: () => '', rememberHelp: () => {},
+    briefStatus: () => null, branchRestoreHtml: () => '', rememberHelp: () => {}, read: key => preferences[key] ?? null,
     FormData: class {
       constructor(form) { this.entries = form.querySelectorAll().map(field => [field.name, field.value]); }
       [Symbol.iterator]() { return this.entries[Symbol.iterator](); }
@@ -315,6 +315,36 @@ test('the inspector reads findings first, then what to do, then where the idea s
   assert.deepEqual(headings(markup), ['Notes & findings', 'Sources & evidence', 'Nearby ideas', 'Connected thinking', 'Impact']);
   assert.ok(at('detail-summary') < at('Notes & findings') && at('Sources & evidence') < at('class="detail-actions"') && at('class="detail-actions"') < at('Which way?')
     && at('Which way?') < at('Add a direction') && at('Add a direction') < at('Nearby ideas'), 'Read, then Act, then Context');
+});
+
+test('Nearby ideas and Impact are closed disclosures unless this browser keeps them open, for every idea (#237)', () => {
+  const folded = preferences => {
+    const h = harness({ preferences });
+    const [node, other] = h.state.visibleMap.nodes;
+    other.parentId = node.id; other.status = 'explored';
+    h.state.visibleMap = { ...h.state.visibleMap, edges: [{ from: node.id, to: other.id, type: 'contains' }] };
+    h.document.activeElement = null; h.render(true);
+    return h.markup();
+  };
+  const closed = folded({});
+  assert.match(closed, /<details class="context-fold" data-context-fold="nearby"><summary><h3 class="section-label">Nearby ideas<\/h3> <span class="fold-count">\(1\)<\/span><\/summary><button class="relationship" data-select="node-b">/);
+  assert.match(closed, /<details class="context-fold" data-context-fold="impact"><summary><h3 class="section-label">Impact<\/h3> <span class="impact-band low">Low impact<\/span><\/summary>/);
+  const open = folded({ 'explore-fold-nearby': 'open', 'explore-fold-impact': 'closed' });
+  assert.match(open, /data-context-fold="nearby" open>/);
+  assert.match(open, /data-context-fold="impact"><summary>/);
+});
+
+test('opening or closing a fold is remembered under its own name, and other disclosures are left alone (#237)', () => {
+  const written = [];
+  const write = (key, value) => written.push([key, value]);
+  rememberFold({ target: { dataset: { contextFold: 'impact' }, open: true } }, write);
+  rememberFold({ target: { dataset: { contextFold: 'nearby' }, open: false } }, write);
+  rememberFold({ target: { dataset: { editor: 'suggest' }, open: true } }, write);
+  assert.deepEqual(written, [['explore-fold-impact', 'open'], ['explore-fold-nearby', 'closed']]);
+  assert.deepEqual(openFolds(key => ({ 'explore-fold-impact': 'open' })[key] ?? null), { nearby: false, impact: true });
+  const inFold = name => ({ tagName: 'SUMMARY', dataset: {}, getAttribute: () => null,
+    closest: selector => (selector === 'details[data-context-fold]' ? { dataset: { contextFold: name } } : null) });
+  assert.notEqual(detailFocusKey(inFold('nearby')), detailFocusKey(inFold('impact')), 'focus comes back to the same fold after a redraw');
 });
 
 test('the inspector reports the branch investigation, not later helper work on the same idea', () => {

@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { escapeHtml as esc } from './html.js';
 // Hypothesis ideas (K13): "I think X is true". The idea's premise is the claim; it records how to test the claim. The
 // outcome is the user's answer to the agent's question "What did the test show?" (#369), so answers, certainty and

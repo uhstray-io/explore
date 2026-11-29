@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { goalInput } from './guidance.js';
 
 // Start a new map (UICODE-9): the create dialog and its save. The new map opens only when the dialog still shows what

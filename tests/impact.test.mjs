@@ -113,9 +113,9 @@ test('the inspector says the band and what a change would reach, and lists the a
   map.nodes.push(idea('b1', 'b')); map.edges.push(contains('b', 'b1'));
   for (const id of ['a1', 'b']) Object.assign(map.nodes.find(node => node.id === id), { hasFindings: true });
   const html = impactHtml(map, map.nodes.find(node => node.id === 'a'));
-  assert.match(html, /<h3 class="section-label">Impact<\/h3><p class="impact-band-line"><span class="impact-band medium">Medium impact<\/span> <span class="impact-reason">\(5 ideas affected, not counting suggestions, 3 of them through dependencies; high starts at 20, or at 5 through dependencies\)<\/span><\/p>/);
+  assert.match(html, /^<details class="context-fold" data-context-fold="impact"><summary><h3 class="section-label">Impact<\/h3> <span class="impact-band medium">Medium impact<\/span><\/summary><p class="impact-band-line"><span class="impact-reason">\(5 ideas affected, not counting suggestions, 3 of them through dependencies; high starts at 20, or at 5 through dependencies\)<\/span><\/p>/, 'folded, with the band beside the heading (#237)');
   assert.match(html, /Changing this would affect 5 ideas: 2 in this branch, 3 elsewhere through dependencies\. 2 have findings that would need review\./);
-  assert.match(html, /<details data-editor="impact"><summary>Show affected ideas<\/summary>/);
+  assert.match(impactHtml(map, map.nodes.find(node => node.id === 'a'), { open: true }), /^<details class="context-fold" data-context-fold="impact" open>/, 'open when this browser keeps it open');
   assert.match(html, /<button type="button" class="relationship" data-select="a1">Below it<strong>Idea a1<\/strong><\/button>/, 'a direct child does not repeat its own title');
   assert.match(html, /data-select="a2">Below it · through Idea a1<strong>/);
   assert.match(html, /data-select="b">Through dependencies: Idea a1<strong>Storage &lt;fast&gt;<\/strong>/);
@@ -130,7 +130,7 @@ test('the sentence says how many affected ideas are untouched suggestions, which
   const nodes = [idea('hub', null), ...['n1', 'n2', 'n3', 'n4', 'n5', 'n6'].map((id, i) => idea(id, 'hub', i < 4 ? { status: 'suggested' } : {}))];
   const map = { rootId: 'hub', nodes, edges: nodes.slice(1).map(node => contains('hub', node.id)) };
   const html = impactHtml(map, nodes[0]);
-  assert.match(html, /Low impact<\/span> <span class="impact-reason">\(2 ideas affected, not counting suggestions; medium starts at 5, or at 1 through dependencies\)<\/span><\/p><p class="impact-sentence">Changing this would affect 6 ideas: 6 in this branch\. 4 of them are untouched suggestions, which cost little to redo\.<\/p>/, 'the band says the count it rests on and where the next band starts (UX-35)');
+  assert.match(html, /Low impact<\/span><\/summary><p class="impact-band-line"><span class="impact-reason">\(2 ideas affected, not counting suggestions; medium starts at 5, or at 1 through dependencies\)<\/span><\/p><p class="impact-sentence">Changing this would affect 6 ideas: 6 in this branch\. 4 of them are untouched suggestions, which cost little to redo\.<\/p>/, 'the band says the count it rests on and where the next band starts (UX-35)');
   assert.equal(bandLine({ band: 'high', weighed: 25, weighedThrough: 1 }), 'High impact (25 ideas affected, not counting suggestions, 1 of them through dependencies; high from 20, or 5 through dependencies)', 'the high band has no next band, so it says its own threshold');
 });
 

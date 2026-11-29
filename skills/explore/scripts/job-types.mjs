@@ -1,3 +1,4 @@
+// @ts-nocheck
 // One registry for the kinds of agent work, the Store actions that need no idea,
 // and the shared settings fields. Feature issues register their own entries here
 // so features built in parallel share one design.

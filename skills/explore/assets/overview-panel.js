@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { presentation } from './graph.js';
 import { cssQuote } from './dialog-focus.js';
 import { writeHtml } from './dialogs.js';

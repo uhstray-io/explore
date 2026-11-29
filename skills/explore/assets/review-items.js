@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { escapeHtml as esc } from './html.js';
 
 // The answers a review or a write-up can read, and how its items cite them (F1, F4).
