@@ -353,6 +353,8 @@ body{background:var(--surface)}
   box-shadow:0 4px 20px var(--shadow);
 }
 .node:hover .node-tooltip,.node:focus-visible .node-tooltip{opacity:1}
+#world:not([data-detail=far]) .node:not(.caption-cut):not(.caption-clash) .node-tooltip{display:none}
+#world[data-detail=far] .node.root:not(.caption-cut) .node-tooltip{display:none}
 .canvas.dragging,.canvas.dragging .node{cursor:grabbing}
 .canvas.dragging .node-tooltip{opacity:0}
 .detail{width:340px;background:linear-gradient(140deg,var(--paper),var(--soft));border:1px solid var(--line);border-top:2px solid var(--teal);padding:25px 26px;box-shadow:0 10px 40px var(--shadow);scrollbar-width:thin}

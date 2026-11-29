@@ -34,6 +34,15 @@ test('clashing captions are hidden from the idea farther from the selection, and
   assert.ok(cards.every(item => !item.classes.has('caption-clash')), 'far out, only the root is captioned, and it always is');
 });
 
+// #263: the tooltip repeats the title, so it shows only when the caption is cut, hidden by a clash or zoomed away.
+test('a node whose whole caption shows has no tooltip', async () => {
+  const css = await readFile(new URL('../skills/explore/assets/app.css', import.meta.url), 'utf8');
+  assert.match(css, /\n#world:not\(\[data-detail=far\]\) \.node:not\(\.caption-cut\):not\(\.caption-clash\) \.node-tooltip\{display:none\}\n/);
+  assert.match(css, /\n#world\[data-detail=far\] \.node\.root:not\(\.caption-cut\) \.node-tooltip\{display:none\}\n/);
+  const app = await readFile(new URL('../skills/explore/assets/app.js', import.meta.url), 'utf8');
+  assert.match(app, /\$\{caption === n\.title \? '' : 'caption-cut'\}/, 'a cut caption marks its node');
+});
+
 test('every connection on the canvas names its ends', async () => {
   const app = await readFile(new URL('../skills/explore/assets/app.js', import.meta.url), 'utf8');
   assert.match(app, /<path class="edge [^>]*data-from="\$\{esc\(e\.from\)\}" data-to="\$\{esc\(e\.to\)\}"/);
