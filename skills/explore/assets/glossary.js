@@ -1,4 +1,4 @@
-import { comparableText } from './workspace-view.js';
+import { comparableText } from './text.js';
 
 // Map glossary (K9): the one reading of map.glossary, shared by the Store and the dialog. Entries that are not
 // well formed are skipped, as map validation reports them.

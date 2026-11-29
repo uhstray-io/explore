@@ -4,7 +4,7 @@
 import { textField } from './fields.mjs';
 import { includedKey, includedRecords } from './map-jobs.mjs';
 import { certaintyText } from '../assets/questions.js';
-import { answerChoices } from '../assets/workspace-view.js';
+import { answerChoices } from '../assets/review-items.js';
 
 class DraftProblem extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
 const need = (condition, message, status) => { if (!condition) throw new DraftProblem(message, status); };

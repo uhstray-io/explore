@@ -40,7 +40,7 @@ test('each content change records one version; moving an idea and claiming work 
 });
 
 test('a new version names the ideas its change was about, from its own snapshot; an older version is labelled as before (#256)', async () => {
-  const { versionLabel } = await import('../skills/explore/assets/workspace-view.js');
+  const { versionLabel } = await import('../skills/explore/assets/versions-view.js');
   const { store, map } = await fixture();
   const job = await store.claim('test');
   await store.complete(map.id, job.jobId, job.claimKey, { summary: 'Found.', body: 'Details.', questions: ['Who decides?'] });

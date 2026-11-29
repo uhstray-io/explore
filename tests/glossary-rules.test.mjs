@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { mapBrief } from '../skills/explore/scripts/brief.mjs';
 import { validateMap } from '../skills/explore/scripts/map-validation.mjs';
-import { restoreSummary } from '../skills/explore/assets/workspace-view.js';
+import { restoreSummary } from '../skills/explore/assets/versions-view.js';
 import { glossaryHtml } from '../skills/explore/assets/glossary-dialog.js';
 import { newMap } from './helpers/maps.mjs';
 

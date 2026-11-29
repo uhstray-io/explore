@@ -7,7 +7,7 @@ import { mapBrief } from '../skills/explore/scripts/brief.mjs';
 import { validateMap } from '../skills/explore/scripts/map-validation.mjs';
 import { previewBranchRestore } from '../skills/explore/scripts/branch-restore.mjs';
 import { scenarioForPacket, alternativeSections } from '../skills/explore/scripts/alternatives.mjs';
-import { versionLabel } from '../skills/explore/assets/workspace-view.js';
+import { versionLabel } from '../skills/explore/assets/versions-view.js';
 import { downstreamOf } from '../skills/explore/assets/graph.js';
 import { copyQuestion } from '../skills/explore/assets/questions.js';
 import { alternativeOf, scenarioGroup, scenarioOf, scenarioTag, compareAlternatives, whatIfItem, tryBesideButton, whatIfEditorHtml, whatIfRequest, scenarioHtml, compareHtml, alternativeClick } from '../skills/explore/assets/alternatives.js';

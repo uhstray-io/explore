@@ -7,7 +7,7 @@ import { startServer } from '../skills/explore/scripts/server.mjs';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { runDoctor } from '../skills/explore/scripts/doctor.mjs';
 import { recoverHtml } from '../skills/explore/assets/recover-dialog.js';
-import { versionLabel } from '../skills/explore/assets/workspace-view.js';
+import { versionLabel } from '../skills/explore/assets/versions-view.js';
 import { newStore } from './helpers/maps.mjs';
 import { apiClient, serverFixture } from './helpers/server.mjs';
 import { browserToken } from './helpers/browser.mjs';

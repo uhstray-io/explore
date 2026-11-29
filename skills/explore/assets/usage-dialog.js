@@ -1,4 +1,4 @@
-import { plural } from './workspace-view.js';
+import { plural } from './text.js';
 import { escapeHtml as esc } from './html.js';
 
 // The Usage dialog (#350): which features the saved maps have used, from each map's recorded events and jobs. Nothing

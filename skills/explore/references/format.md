@@ -121,7 +121,7 @@ Older shapes Explore still reads, where each is handled, and whether it can go. 
 | Older shape | Handled at | Retire? |
 | --- | --- | --- |
 | A job's plaintext `claimKey` | `scripts/store.mjs:321` replaces it with `claimHash` on the next save; `scripts/job-claims.mjs:13` still accepts it | Once no committed map holds one |
-| A proposal without `type` is a Check answers review | `scripts/map-validation.mjs:280`, `scripts/store.mjs:1221`, `assets/workspace-view.js:69` | No: older maps keep them |
+| A proposal without `type` is a Check answers review | `scripts/map-validation.mjs:280`, `scripts/store.mjs:1214`, `assets/jobs.js:6` | No: older maps keep them |
 | An input signature without the `v2:` prefix (before links counted) | `scripts/neighbourhood.mjs:59` compares it with the older formula | Once no job holds one |
 | Decision records (`adr`, `adrs`, `adr-draft` proposals) from the removed ADR process | `assets/handoff.js:68` lists them read-only; `scripts/map-validation.mjs:117` checks them; nothing writes them | No: they are the user's records |
 | Node views stamped "Generated view of map revision N" | `scripts/map-validation.mjs:76` reads the stamp; the next save rewrites the view | Once no committed view carries it |

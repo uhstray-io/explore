@@ -10,7 +10,8 @@ import { validateMap, readProblem, isMergedEntry } from '../skills/explore/scrip
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { mergeHtml, mergeDialog } from '../skills/explore/assets/merge-dialog.js';
 import { recoverHtml, recoverDialog } from '../skills/explore/assets/recover-dialog.js';
-import { versionLabel, reviewStepHtml } from '../skills/explore/assets/workspace-view.js';
+import { versionLabel } from '../skills/explore/assets/versions-view.js';
+import { reviewStepHtml } from '../skills/explore/assets/workspace-view.js';
 import { testRoot } from './helpers/temp.mjs';
 import { browserToken } from './helpers/browser.mjs';
 import { fakeDom } from './helpers/fake-dom.mjs';

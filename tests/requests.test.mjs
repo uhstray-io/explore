@@ -8,7 +8,8 @@ import { mapBrief } from '../skills/explore/scripts/brief.mjs';
 import { validateMap, readProblem } from '../skills/explore/scripts/map-validation.mjs';
 import { compareVersion } from '../skills/explore/scripts/versions.mjs';
 import { discussionLines, discussionRecords } from '../skills/explore/scripts/discussions.mjs';
-import { mapOverview, versionLabel, restoreSummary } from '../skills/explore/assets/workspace-view.js';
+import { mapOverview } from '../skills/explore/assets/workspace-view.js';
+import { versionLabel, restoreSummary } from '../skills/explore/assets/versions-view.js';
 import { discussionHtml, discussionRequest, openDiscussionsFilter, threadsOf } from '../skills/explore/assets/discussions.js';
 import { formerRequestsOf } from '../skills/explore/assets/former-requests.js';
 

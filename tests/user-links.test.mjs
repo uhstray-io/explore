@@ -112,7 +112,8 @@ test('a link never makes a Check answers result look out of date', async () => {
 });
 
 test('the editor keeps what was typed, opens only from the ⋯ menu, and names version history entries', async () => {
-  const { linkEditorHtml, nodeMenuHtml, versionLabel } = await import('../skills/explore/assets/workspace-view.js');
+  const { linkEditorHtml, nodeMenuHtml } = await import('../skills/explore/assets/workspace-view.js');
+  const { versionLabel } = await import('../skills/explore/assets/versions-view.js');
   const map = { nodes: [{ id: 'a', title: 'Battery' }, { id: 'b', title: 'Rules' }], edges: [], jobs: [] };
   const drafts = { 'link-relation-b': 'supports', 'link-to-b': 'a', 'link-note-b': 'Because <power>.' };
   const html = linkEditorHtml(map.nodes[1], map, { esc: value => String(value).replace(/</g, '&lt;'), drafts, shown: true });

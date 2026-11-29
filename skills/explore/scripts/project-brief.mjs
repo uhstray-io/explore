@@ -7,7 +7,7 @@ import path from 'node:path';
 import { textField } from './fields.mjs';
 import { runtimeFolders } from '../assets/runtime-folders.js';
 import { findWorkspaceFile, readFound } from './workspace-files.mjs';
-import { markdownText } from '../assets/workspace-view.js';
+import { markdownText } from '../assets/text.js';
 import { briefFiles, briefLimits, briefSections, fileState, isRecord, projectBriefOf, PROJECT_BRIEF, STATEMENT } from '../assets/project-brief.js';
 
 // A refusal the server passes on with `errors`, each one { path, message }, so the app can list them by path.

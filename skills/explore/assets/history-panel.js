@@ -1,5 +1,6 @@
 import { growthTimeline, historySteps } from './history.js';
-import { versionLabel, undoTarget, restoreSummary } from './workspace-view.js';
+import { versionLabel } from './versions-view.js';
+import { undoTarget, restoreSummary } from './versions-view.js';
 import { writeHtml } from './dialogs.js';
 import { escapeHtml as esc } from './html.js';
 

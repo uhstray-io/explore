@@ -1,4 +1,4 @@
-import { downloadName } from './workspace-view.js';
+import { downloadName } from './text.js';
 import { escapeHtml } from './html.js';
 import { presentation } from './graph.js';
 import { goalSectionHtml } from './guidance.js';

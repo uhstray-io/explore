@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { availableCommands, commandPalette } from '../skills/explore/assets/command-palette.js';
-import { commandResults, ideaMatches } from '../skills/explore/assets/workspace-view.js';
+import { commandResults } from '../skills/explore/assets/idea-search.js';
+import { ideaMatches } from '../skills/explore/assets/idea-search.js';
 
 // Command palette (Z8, #66). A fake page whose controls behave like the real ones: marked with data-command or in a
 // ⋯ menu, visible or not (checkVisibility), and replaced by new elements when the inspector is redrawn.

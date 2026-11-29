@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
-import { nodeReference, parseNodeReference, nodeAddress, parseAddress, missingMapMessage, missingIdeaMessage, nodeMenuHtml, questionMenuHtml } from '../skills/explore/assets/workspace-view.js';
+import { nodeReference } from '../skills/explore/assets/addresses.js';
+import { nodeMenuHtml, questionMenuHtml } from '../skills/explore/assets/workspace-view.js';
+import { parseNodeReference, nodeAddress, parseAddress, missingMapMessage, missingIdeaMessage } from '../skills/explore/assets/addresses.js';
 
 // Link to an idea (H2, #31).
 const map = { id: 'map-3e4d4390', rootId: 'node-00000001', nodes: [{ id: 'node-00000001', title: 'Root' }, { id: 'node-20f918e5', title: 'Offline *sync* [v2]' }] };

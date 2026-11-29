@@ -2,7 +2,7 @@ import { readdir, lstat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { randomBytes, createHash } from 'node:crypto';
 import { atomicJson, folderRefusal, readPlainFile, refusalText, removeInterruptedWrites } from './files.mjs';
-import { undoDependencies } from '../assets/workspace-view.js';
+import { undoDependencies } from '../assets/versions-view.js';
 import { decodeMap, readProblem } from './map-validation.mjs';
 
 // Version history (E1). Each saved change to a map is one standalone file in the map's folder,

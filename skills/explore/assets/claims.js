@@ -1,6 +1,6 @@
 // Claims linked to evidence (C2): a result's key statements, each pointing to the passage of a source it consulted,
 // or saying its support is unknown. A linked passage is the agent's reading of a source, never a verification.
-import { sourceTitle } from './workspace-view.js';
+import { sourceTitle } from './text.js';
 import { escapeHtml as esc } from './html.js';
 
 export const reasoningLabel = 'Reasoning — no sources consulted';

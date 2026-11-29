@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mapOverview, visibleSelection, bridgeLabel, ideaSearch, ideaMatches, commandResults } from '../skills/explore/assets/workspace-view.js';
+import { mapOverview, visibleSelection } from '../skills/explore/assets/workspace-view.js';
+import { bridgeLabel } from '../skills/explore/assets/connection-view.js';
+import { ideaSearch, ideaMatches, commandResults } from '../skills/explore/assets/idea-search.js';
 
 test('Find an idea searches findings, questions, answers and sources, title matches first, and says which field matched (UX-12)', () => {
   const nodes = [
@@ -45,7 +47,7 @@ test('scrubbing clears a selection absent from that growth step instead of displ
 });
 
 test('the open map is reported removed, unreadable or changed, comparing content rather than revision alone', async () => {
-  const { openMapChange } = await import('../skills/explore/assets/workspace-view.js');
+  const { openMapChange } = await import('../skills/explore/assets/map-changes.js');
   const shown = { id: 'map-a', revision: 4, fingerprint: 'f1' };
   assert.equal(openMapChange({ id: 'map-a', revision: 4, fingerprint: 'f1' }, shown), null);
   assert.equal(openMapChange(undefined, shown), 'removed');
@@ -56,13 +58,13 @@ test('the open map is reported removed, unreadable or changed, comparing content
 });
 
 test('unreadable maps are explained in plain words without quoting the file', async () => {
-  const { unreadableLabel } = await import('../skills/explore/assets/workspace-view.js');
+  const { unreadableLabel } = await import('../skills/explore/assets/map-changes.js');
   assert.equal(unreadableLabel('conflict-markers'), "Can't open: unresolved Git conflict");
   for (const problem of ['invalid-json', 'unsupported-version', 'invalid-map', 'something-new']) assert.match(unreadableLabel(problem), /^Can't open/);
 });
 
 test('an outside change is announced once, quietly', async () => {
-  const { outsideChangeNote } = await import('../skills/explore/assets/workspace-view.js');
+  const { outsideChangeNote } = await import('../skills/explore/assets/map-changes.js');
   const change = { at: '2026-11-27T10:00:00Z', preserved: 'preserved/a.json', inGit: false };
   assert.match(outsideChangeNote(change, null), /outside Explore, for example a pull.*earlier version was kept/);
   assert.equal(outsideChangeNote(change, change.at), null);
@@ -71,7 +73,7 @@ test('an outside change is announced once, quietly', async () => {
 });
 
 test('versions are described in plain words, never internal event names', async () => {
-  const { versionLabel } = await import('../skills/explore/assets/workspace-view.js');
+  const { versionLabel } = await import('../skills/explore/assets/versions-view.js');
   assert.equal(versionLabel({ labels: ['answered', 'activated'] }), 'Answer saved');
   assert.equal(versionLabel({ labels: ['result'] }), 'Agent result');
   assert.equal(versionLabel({ labels: ['version-restored'] }), 'Restored an earlier version');
@@ -85,7 +87,7 @@ test('versions are described in plain words, never internal event names', async 
 });
 
 test('undo goes back to the version before my latest change and names anything newer it also undoes', async () => {
-  const { undoTarget } = await import('../skills/explore/assets/workspace-view.js');
+  const { undoTarget } = await import('../skills/explore/assets/versions-view.js');
   const versions = [{ id: 'v4', author: 'Bo' }, { id: 'v3', author: 'Ana' }, { id: 'v2' }, { id: 'v1', author: 'Ana' }];
   assert.deepEqual(undoTarget(versions, 'Ana'), { target: versions[2], undoing: versions[1], alsoUndone: [versions[0]] });
   assert.deepEqual(undoTarget(versions, null), { target: versions[1], undoing: versions[0], alsoUndone: [] });
@@ -95,7 +97,7 @@ test('undo goes back to the version before my latest change and names anything n
 });
 
 test('undo never passes a version where an older Explore saved a decision record into the project', async () => {
-  const { undoTarget } = await import('../skills/explore/assets/workspace-view.js');
+  const { undoTarget } = await import('../skills/explore/assets/versions-view.js');
   const versions = [{ id: 'v3', author: 'Bo' }, { id: 'v2', author: 'Ana', labels: ['adr-saved'] }, { id: 'v1', author: 'Ana' }];
   assert.equal(undoTarget(versions, 'Ana'), null, 'my latest change saved the file: nothing is offered');
   assert.equal(undoTarget([{ id: 'v4', author: 'Ana' }, ...versions], 'Ana').target.id, 'v3', 'a later change of mine still undoes, back to the save');
@@ -103,7 +105,7 @@ test('undo never passes a version where an older Explore saved a decision record
 });
 
 test('a restore summary says what changes and that research does not start', async () => {
-  const { restoreSummary } = await import('../skills/explore/assets/workspace-view.js');
+  const { restoreSummary } = await import('../skills/explore/assets/versions-view.js');
   const text = restoreSummary({ counts: { nodesAdded: 0, nodesRemoved: 2, nodesChanged: 1, linksAdded: 0, linksRemoved: 2 }, reopened: ['node-a'] });
   assert.match(text, /removes 2 ideas/); assert.match(text, /changes 1 idea\b/); assert.match(text, /removes 2 connections/);
   assert.match(text, /reopens 1 finished branch\b/); assert.match(text, /Nothing is explored until you choose Retry/);
@@ -112,14 +114,14 @@ test('a restore summary says what changes and that research does not start', asy
 });
 
 test('an undo summary speaks of undoing', async () => {
-  const { restoreSummary } = await import('../skills/explore/assets/workspace-view.js');
+  const { restoreSummary } = await import('../skills/explore/assets/versions-view.js');
   assert.match(restoreSummary({ counts: { nodesAdded: 1, nodesRemoved: 0, nodesChanged: 0, linksAdded: 0, linksRemoved: 0 }, reopened: [], queuedCancelled: 1 }), / It cancels 1 queued exploration\./);
   const text = restoreSummary({ counts: { nodesAdded: 1, nodesRemoved: 0, nodesChanged: 0, linksAdded: 1, linksRemoved: 0 }, reopened: [] }, { undo: true });
   assert.match(text, /^Undoing brings back 1 idea and brings back 1 connection\./); assert.match(text, /you can undo this too/);
 });
 
 test('pressing undo again steps further back instead of redoing', async () => {
-  const { undoTarget } = await import('../skills/explore/assets/workspace-view.js');
+  const { undoTarget } = await import('../skills/explore/assets/versions-view.js');
   const T = { id: 'T' }, A = { id: 'A', author: 'Ana', labels: ['suggested'] }, B = { id: 'B', author: 'Ana', labels: ['suggested'] };
   const U1 = { id: 'U1', author: 'Ana', labels: ['change-undone'] };
   assert.deepEqual(undoTarget([U1, B, A, T], 'Ana'), { target: T, undoing: A, alsoUndone: [] });
@@ -129,7 +131,7 @@ test('pressing undo again steps further back instead of redoing', async () => {
 });
 
 test('copies kept around a pull are never the change that undo undoes', async () => {
-  const { undoTarget } = await import('../skills/explore/assets/workspace-view.js');
+  const { undoTarget } = await import('../skills/explore/assets/versions-view.js');
   const A = { id: 'A', author: 'Ana', labels: ['answered'] }, X = { id: 'X', author: 'Bo', labels: ['result'] };
   const P = { id: 'P', labels: ['before-outside-change'] }, K = { id: 'K', labels: ['preserved'] }, O = { id: 'O' };
   assert.deepEqual(undoTarget([P, X, A, O], 'Ana'), { target: O, undoing: A, alsoUndone: [X] });
@@ -158,7 +160,7 @@ test('a suggested answer is added to the draft, never replacing it', async () =>
 });
 
 test('the answer chooser lists saved, current answers by idea, with nothing chosen at first', async () => {
-  const { answerChoices } = await import('../skills/explore/assets/workspace-view.js');
+  const { answerChoices } = await import('../skills/explore/assets/review-items.js');
   const map = { rootId: 'a', nodes: [
     { id: 'a', title: 'Root', parentId: null, questions: [{ id: 'q1', text: 'Budget?', answer: 'None.' }, { id: 'q2', text: 'Old?', answer: 'x', supersededAt: 't' }, { id: 'q3', text: 'Open?', answer: null }] },
     { id: 'b', title: 'Venue', parentId: 'a', questions: [{ id: 'q4', text: 'Hall?', answer: 'Church.' }] },

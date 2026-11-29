@@ -1,6 +1,9 @@
 // Drafts written from records the user chose (F4 implementation handoff, in any of its formats): their state and the
 // markup they share, loaded by the Store and the app. Their one dialog controller is record-draft-dialog.js.
-import { answerChooserHtml, proposalsOf, waitingWords, plural } from './workspace-view.js';
+import { answerChooserHtml } from './review-items.js';
+import { proposalsOf } from './jobs.js';
+import { waitingWords } from './workspace-view.js';
+import { plural } from './text.js';
 import { escapeHtml as esc } from './html.js';
 
 // Today, or `at`, in the user's own time zone, as YYYY-MM-DD.

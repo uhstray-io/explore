@@ -1,4 +1,4 @@
-import { plural } from './workspace-view.js';
+import { plural } from './text.js';
 import { escapeHtml as esc } from './html.js';
 
 // Import (I2): a map with this ID is already here and the file differs. Nothing has been changed yet.

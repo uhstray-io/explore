@@ -1,4 +1,4 @@
-import { comparableText, sourceTitle } from './workspace-view.js';
+import { comparableText, sourceTitle } from './text.js';
 import { escapeHtml as esc } from './html.js';
 import { clickMap } from './clicks.js';
 

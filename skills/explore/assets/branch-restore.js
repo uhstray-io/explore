@@ -1,6 +1,6 @@
 // Restore one branch (E2) from the version preview's inspector: preview exactly what changes, then confirm.
 // Nothing is written until Confirm, and Confirm stays disabled while anything blocks the restore.
-import { withAlso, peopleRemovedWords } from './workspace-view.js';
+import { withAlso, peopleRemovedWords } from './versions-view.js';
 import { escapeHtml as esc } from './html.js';
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const changeWords = { changed: 'changed back', 're-added': 'brought back', removed: 'removed' };

@@ -1,6 +1,6 @@
 import { answerFileMarkdown, parseAnswerFile, answerPreview, applyAnswers } from './answer-file.js';
 import { answerStateLabels, answerMax } from './questions.js';
-import { downloadName } from './workspace-view.js';
+import { downloadName } from './text.js';
 import { openFromTools } from './dialogs.js';
 import { escapeHtml as esc } from './html.js';
 

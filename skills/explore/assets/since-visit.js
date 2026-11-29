@@ -1,5 +1,5 @@
 import { isWaiting } from './questions.js';
-import { plural } from './workspace-view.js';
+import { plural } from './text.js';
 import { readPreference, writePreference } from './preferences.js';
 import { escapeHtml as esc } from './html.js';
 

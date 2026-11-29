@@ -1,4 +1,5 @@
-import { versionLabel, unreadableReason as reason } from './workspace-view.js';
+import { versionLabel } from './versions-view.js';
+import { unreadableReason as reason } from './map-changes.js';
 import { exportAs } from './export-formats.js';
 import { escapeHtml as esc } from './html.js';
 

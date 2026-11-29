@@ -9,7 +9,7 @@ import { offeredAnswers } from './challenge.js';
 import { openQuestionsForFile } from './answer-file.js';
 import { projectBriefOf } from './project-brief.js';
 import { handoffsOf } from './handoff.js';
-import { plural } from './workspace-view.js';
+import { plural } from './text.js';
 
 // Each row's button ID and the notes that stand in for hidden rows, in the order the dialog lists them.
 export const toolGroups = [

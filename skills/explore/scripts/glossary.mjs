@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { textField } from './fields.mjs';
-import { markdownText } from '../assets/workspace-view.js';
+import { markdownText } from '../assets/text.js';
 import { glossaryOf, agreedTerms, proposedTerms, sameTerm, replacedTerm } from '../assets/glossary.js';
 
 // Map glossary (K9): terms and definitions agreed during the exploration. The user adds and edits them; the agent

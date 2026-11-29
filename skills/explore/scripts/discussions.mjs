@@ -3,7 +3,8 @@
 // questions, answers or revision, its jobs or its growth. A comment is never an answer. A thread `for` someone is a
 // request to look at the branch (#365): their reply takes it up, Resolve means done, and Pass on changes who it is for.
 import { textField, shortId as id } from './fields.mjs';
-import { markdownLiteral, fencedText } from '../assets/workspace-view.js';
+import { markdownLiteral } from '../assets/text.js';
+import { fencedText } from '../assets/text.js';
 import { discussionLimits, threadsOf, threadsOn, nodeThreads, isOpenThread, forName } from '../assets/discussions.js';
 import { nodeRequests, formerRequestLines, requestSummary, eventLine } from '../assets/former-requests.js';
 

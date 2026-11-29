@@ -2,7 +2,9 @@
 // read it without Explore. Generated from map.json, never edited by hand. Pure, so a map whose views cannot be generated
 // is refused before anything is written (an import), not after.
 import { normalizeDoneWhen } from '../assets/done-when.js';
-import { topicProfileLabel, isEarlierResult, markdownText, markdownLiteral } from '../assets/workspace-view.js';
+import { topicProfileLabel } from '../assets/topic-profiles.js';
+import { isEarlierResult } from '../assets/jobs.js';
+import { markdownText, markdownLiteral } from '../assets/text.js';
 import { stanceOf } from '../assets/stance.js';
 import { certaintyText, importanceName, questionJobs, RESEARCH, isAssumption } from '../assets/questions.js';
 import { comparisonLines } from './options.mjs';

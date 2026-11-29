@@ -62,7 +62,7 @@ test('an agent suggestion of kind hypothesis creates a hypothesis with its test,
   const { hypothesisPacket } = await import('../skills/explore/scripts/hypotheses.mjs');
   const clip = (text, length) => (text.length > length ? `${text.slice(0, length)}…` : text);
   assert.equal(hypothesisPacket({ kind: 'hypothesis', hypothesis: { test: 'x'.repeat(2000), outcome: null, proposed: null } }, clip).test.length, 601, 'a long test is shortened like the premise');
-  const { versionLabel } = await import('../skills/explore/assets/workspace-view.js');
+  const { versionLabel } = await import('../skills/explore/assets/versions-view.js');
   assert.equal(versionLabel({ labels: ['outcome-recorded'] }), 'Outcome recorded', 'older maps keep their labels');
   assert.match(packet.instruction, /smallest test that could refute it/); assert.match(packet.instruction, /end with exactly that question, with options supported, refuted and inconclusive/);
   assert.match(packet.instruction, /What did the test show\?/); assert.match(packet.instruction, /Never answer it for them/);

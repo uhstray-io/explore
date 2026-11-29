@@ -2,7 +2,7 @@
 // prompt, task list or architecture decision record for whoever implements the work. The user edits and accepts it,
 // then copies or downloads it with a footer Explore adds. Nothing is executed, sent or created anywhere: Explore writes
 // nothing into the project outside ideas/ and .explore/. Shared by the Store and the app.
-import { downloadName } from './workspace-view.js';
+import { downloadName } from './text.js';
 import { certaintyText } from './questions.js';
 import { draftsOf, draftStatusHtml, draftReviewHtml, draftAskHtml, readsWords, localDay, oneLineText, recordIds } from './record-drafts.js';
 import { escapeHtml as esc } from './html.js';

@@ -1,7 +1,7 @@
 // The map's goal (A1) for the Store: checking it, the set-guidance action, the packet's `goal` and its budget, and the
 // Markdown lines. Changing it steers new work only: no idea, flag, review or queued job changes.
 import { modes, goalFields, goalMax, goalOf, modeLine } from '../assets/guidance.js';
-import { markdownText } from '../assets/workspace-view.js';
+import { markdownText } from '../assets/text.js';
 import { textField } from './fields.mjs';
 import { trustRoom } from './packet-trust.mjs';
 

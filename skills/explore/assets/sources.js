@@ -1,4 +1,4 @@
-import { isEarlierResult } from './workspace-view.js';
+import { isEarlierResult } from './jobs.js';
 import { questionJobs, RESEARCH } from './questions.js';
 import { stanceWords, stanceOf } from './stance.js';
 import { escapeHtml as esc } from './html.js';

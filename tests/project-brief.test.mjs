@@ -10,7 +10,8 @@ import { briefWithStatus, pathProblem, checkFiles, looksLikeSecret, secretPatter
 import { PROJECT_BRIEF, projectBriefHtml, promptedByHtml, briefLimits } from '../skills/explore/assets/project-brief.js';
 import { projectBriefDialog } from '../skills/explore/assets/project-brief-dialog.js';
 import { fakeDom } from './helpers/fake-dom.mjs';
-import { versionLabel, restoreSummary } from '../skills/explore/assets/workspace-view.js';
+import { versionLabel } from '../skills/explore/assets/versions-view.js';
+import { restoreSummary } from '../skills/explore/assets/versions-view.js';
 import { compareVersion } from '../skills/explore/scripts/versions.mjs';
 import { testRoot } from './helpers/temp.mjs';
 import { browserToken } from './helpers/browser.mjs';
