@@ -86,7 +86,7 @@ jobs:
           node-version: 24
       - name: Install Playwright and Chromium outside the repository
         run: |
-          npm install --prefix "$RUNNER_TEMP/pw" --no-save --no-audit --no-fund "playwright@${PLAYWRIGHT_VERSION}"
+          npm install --prefix "$RUNNER_TEMP/pw" --no-save --ignore-scripts --no-audit --no-fund "playwright@${PLAYWRIGHT_VERSION}"
           node "$RUNNER_TEMP/pw/node_modules/playwright/cli.js" install --with-deps chromium
       - name: Browser smoke test
         run: |
@@ -99,5 +99,7 @@ jobs:
         with:
           name: browser-smoke-output
           path: .test-output/browser-*
+          # .test-output is hidden, and so are the demo map's synthetic .explore/ tokens inside it.
+          include-hidden-files: true
           retention-days: 5
           if-no-files-found: warn

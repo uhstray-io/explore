@@ -49,6 +49,7 @@ latest = await store.action(map.id, { type: 'activate', nodeId: photo.id, expect
 // An agreed glossary term, a named saved version and a folded branch, so History, Map tools and the fold control have something to show.
 latest = await store.action(map.id, { type: 'glossary-add', term: 'Conflict', definition: 'Two edits to the same record that cannot both stand.', expectedRevision: latest.revision });
 const saved = await store.versions.list(map.id);
+// Naming a version does not save the map, so the revision is unchanged and `latest` stays current.
 await store.action(map.id, { type: 'name-version', version: saved.versions.at(-1).id, name: 'After the conflict policy', expectedRevision: latest.revision });
 latest = await store.action(map.id, { type: 'fold', nodeId: privacy.id, collapsed: true, expectedRevision: latest.revision });
 console.log(`Review data: ${workspace}\nMap: ${map.id}\nAll content and actions are illustrative fixtures. The owner's ideas directory was not accessed.`);

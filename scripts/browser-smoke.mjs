@@ -303,6 +303,7 @@ try {
     assert.equal(await page.locator('[data-view="map"]').getAttribute('aria-pressed'), 'true');
   });
   await check('the command palette opens with Ctrl+K, finds a command, and closes on Escape', async () => {
+    await page.locator('#find-node').focus(); // A known element, so the return of focus can be checked exactly.
     await page.keyboard.press('Control+k');
     await page.locator('#command-dialog[open]').waitFor();
     await page.locator('#command-input').fill('outline');
@@ -310,7 +311,7 @@ try {
     assert.match(await page.locator('#command-list [role="option"]').first().innerText(), /Outline/i);
     await page.keyboard.press('Escape');
     await until(() => !document.querySelector('#command-dialog').open);
-    assert.equal(await page.evaluate(() => document.activeElement && document.activeElement !== document.body), true, 'focus returns to the page, not nowhere');
+    assert.equal(await page.locator('#find-node').evaluate(element => document.activeElement === element), true, 'focus returns to the element that had it');
   });
   await check('Map tools opens a tool and returns to the map', async () => {
     const before = await current();
@@ -325,10 +326,10 @@ try {
     await until(() => !document.querySelector('dialog[open]'));
     assert.deepEqual(await current(), before, 'looking at a tool changes nothing');
   });
-  await check('layout geometry holds in light and dark at desktop and narrow widths', async () => {
+  await check('layout geometry, modal access, and history controls hold in light and dark at desktop, tablet and phone widths', async () => {
     for (const theme of ['light', 'dark']) {
       if ((await page.locator('html').getAttribute('data-theme')) !== theme) await page.locator('#theme-toggle').click();
-      for (const [width, height] of [[1280, 900], [768, 900], [390, 844]]) {
+      for (const [width, height] of [[1280, 900], [1024, 844], [768, 900], [390, 844], [320, 844]]) {
         await page.setViewportSize({ width, height }); await page.waitForTimeout(100);
         const where = `${theme} ${width}x${height}`;
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `horizontal overflow at ${where}`);
@@ -344,24 +345,18 @@ try {
           return found;
         });
         assert.deepEqual(overlaps, [], `top bar controls overlap at ${where}`);
-        await page.screenshot({ path: path.join(workspace, `geometry-${theme}-${width}.png`) });
+        await page.screenshot({ path: path.join(workspace, `layout-${theme}-${width}.png`), fullPage: true });
+        if (theme !== 'light') continue; // The history and brief dialogs are theme-independent; once per width is enough.
+        await page.locator('#show-history').click(); await page.locator('#history-description', { hasText: 'Step' }).waitFor(); await page.locator('#history-slider').press('Home');
+        assert.equal(await page.locator('#nodes .node').count(), 1);
+        await page.screenshot({ path: path.join(workspace, `history-${width}.png`), fullPage: true });
+        await page.locator('#return-live').click();
+        await page.locator('#show-brief').click(); await page.locator('#download-brief:enabled').waitFor();
+        await page.locator('#brief-dialog .close-dialog').click();
       }
     }
     await page.locator('#theme-toggle').click(); // Back to light for the checks after this one.
     await page.setViewportSize({ width: 1440, height: 1000 });
-  });
-  await check('tablet and phone layouts, modal access, and history controls', async () => {
-    for (const width of [1024, 768, 390, 320]) {
-      await page.setViewportSize({ width, height: 844 }); await page.waitForTimeout(100);
-      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `horizontal overflow at ${width}`);
-      await page.screenshot({ path: path.join(workspace, `layout-${width}.png`), fullPage: true });
-      await page.locator('#show-history').click(); await page.locator('#history-description', { hasText: 'Step' }).waitFor(); await page.locator('#history-slider').press('Home');
-      assert.equal(await page.locator('#nodes .node').count(), 1);
-      await page.screenshot({ path: path.join(workspace, `history-${width}.png`), fullPage: true });
-      await page.locator('#return-live').click();
-      await page.locator('#show-brief').click(); await page.locator('#download-brief:enabled').waitFor();
-      await page.locator('#brief-dialog .close-dialog').click();
-    }
   });
   await check('new-map examples create one queued root', async () => {
     await page.locator('#maps-toggle').click(); await page.locator('#new-map').click();

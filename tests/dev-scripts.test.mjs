@@ -31,8 +31,12 @@ test('review-demo.mjs builds one valid illustrative map and leaves ideas/ alone'
   assert.ok(map.nodes.some(node => node.questions?.some(question => question.importance && question.why)), 'a rated question with its reason');
   assert.ok(map.glossary?.some(entry => entry.status === 'agreed') && map.glossary.some(entry => entry.status === 'proposed'), 'an agreed and a proposed glossary term');
   assert.ok(map.view.collapsed?.length > 0, 'a folded branch');
-  const versions = await readdir(path.join(workspace, 'ideas', folders[0].name, 'versions')).catch(() => []);
+  assert.ok(map.nodes.some(node => node.questions?.some(question => question.gloss)), 'a question with a gloss');
+  const versionsFolder = path.join(workspace, 'ideas', folders[0].name, 'versions');
+  const versions = await readdir(versionsFolder).catch(() => []);
   assert.ok(versions.length > 0, 'saved versions');
+  const records = await Promise.all(versions.filter(name => name.endsWith('.json')).map(async name => JSON.parse(await readFile(path.join(versionsFolder, name), 'utf8'))));
+  assert.ok(records.some(record => record.name === 'After the conflict policy'), 'the named saved version');
   assert.equal(await gitStatus(), before, 'ideas/ was not modified');
 });
 
