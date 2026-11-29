@@ -22,7 +22,12 @@ export function branchRestoreHtml(preview) {
     + (preview.nextOffset !== null ? `<button type="button" class="text-button" data-branch-more="${preview.nextOffset}">Show more</button>` : '')
     + (counts.reopened ? `<p class="form-note">Finished, now unfinished again: ${titles(preview.reopened, counts.reopened)}.</p>` : '')
     + (counts.flaggedInside ? `<p class="form-note">Flagged for review, because what they relied on changed since: ${titles(preview.flaggedInside, counts.flaggedInside)}.</p>` : '')
-    + (counts.affected ? `<p class="form-note">Outside the branch, ${plural(counts.affected, 'idea')} ${counts.affected === 1 ? 'depends' : 'depend'} on what changes: ${titles(preview.affected, counts.affected)}. ${counts.flagged ? `${plural(counts.flagged, 'finding')} will be flagged for review` : 'None has findings to flag'}${counts.questionsSetAside ? `, and ${plural(counts.questionsSetAside, 'question')} set aside (their answers are kept)` : ''}.</p>` : '')
+    + (counts.affected
+      ? `<p class="form-note">Outside the branch, ${plural(counts.affected, 'idea')} ${counts.affected === 1 ? 'depends' : 'depend'} on what changes: `
+        + `${titles(preview.affected, counts.affected)}. `
+        + `${counts.flagged ? `${plural(counts.flagged, 'finding')} will be flagged for review` : 'None has findings to flag'}`
+        + `${counts.questionsSetAside ? `, and ${plural(counts.questionsSetAside, 'question')} set aside (their answers are kept)` : ''}.</p>`
+      : '')
     + '<p class="form-note">The rest of the map stays as it is now. No research starts, and you can undo this from History.</p>'
     + `<div class="version-actions"><button type="button" class="primary" data-branch-confirm${conflicts.length ? ' disabled' : ''}>Restore this branch</button><button type="button" class="secondary" data-branch-cancel>Cancel</button></div></section>`;
 }
@@ -64,7 +69,9 @@ export function branchRestorePanel({ api, act, mapId, version, returnLive, reope
     html(nodeId) {
       const open = current(nodeId);
       return open ? branchRestoreHtml(open.preview)
-        : `<div class="branch-restore"><button type="button" class="secondary" data-branch-preview="${esc(nodeId)}">Preview restoring this branch…</button><p class="form-note">Shows what would change if this idea and everything below it came back as they were in this version. The rest of the map stays as it is now.</p></div>`;
+        : `<div class="branch-restore"><button type="button" class="secondary" data-branch-preview="${esc(nodeId)}">Preview restoring this branch…</button>`
+          + `<p class="form-note">Shows what would change if this idea and everything below it came back as they were in this version. `
+          + `The rest of the map stays as it is now.</p></div>`;
     },
   };
 }
