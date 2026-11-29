@@ -13,7 +13,7 @@ const states = new Set(['not-started', 'ready', 'invalid', 'workspace-mismatch',
 // Every name doctor can give a check; a name missing here is reported as 'unknown'. A test keeps it in step.
 export const checkNames = new Set(['node', 'workspace', 'package', 'maps', 'damaged-maps', 'views-failed', 'connection', 'lock', 'version', 'git-ignore']);
 const statuses = new Set(['ok', 'info', 'warning', 'error']);
-const lockStates = new Set(['absent', 'invalid', 'process-present', 'process-absent', 'unknown']);
+const lockStates = new Set(['absent', 'invalid', 'process-present', 'process-absent', 'stale-reused-pid', 'unknown']);
 const pick = (value, allowed) => allowed.has(value) ? value : 'unknown';
 
 // Map files the server could not open, by the server's own read rule. Counted, never quoted; any failure
