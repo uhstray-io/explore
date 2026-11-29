@@ -1,5 +1,5 @@
 import { treeOrder, branchComplete, branchIds } from './graph.js';
-import { isBlocking, importanceLabel, highestImportance, canResearch, questionJobs, EXPLAIN, RESEARCH, answerStateLabels, effectiveAnswerState, certaintyText,
+import { isBlocking, importanceLabel, highestImportance, canResearch, questionJobs, RESEARCH, answerStateLabels, effectiveAnswerState, certaintyText,
   hasCurrentAnswer, isOpen, isSavedForLater, importanceLevels, importanceName } from './questions.js';
 
 export const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
@@ -211,11 +211,13 @@ export const withAlso = parts => { const shown = parts.filter(Boolean); return s
 export const peopleRemovedWords = removed => [
   removed?.requests && `${count(removed.requests, 'request')} to look at them${removed.openRequests && removed.openRequests < removed.requests ? ` (${removed.openRequests} still open)` : ''}`,
   removed?.discussions && `${count(removed.discussions, 'discussion')}${removed.openDiscussions && removed.openDiscussions < removed.discussions ? ` (${removed.openDiscussions} still open)` : ''}`];
-// Importance on an open question (B2): a text label, and a Why? disclosure with the agent's reason.
+// Importance on an open question (B2): a text label, and a Why? disclosure with the agent's reason and, when the
+// question uses a term the user may not know, its plain-words gloss written when it was asked (#364).
 export function importanceHtml(question, { esc }) {
   const label = importanceLabel(question.importance) ? `<span>${importanceLabel(question.importance)}</span>` : '';
-  if (!question.why) return label ? `<p class="question-importance">${label}</p>` : '';
-  return `<details class="question-importance question-why"><summary>${label ? `${label} · ` : ''}<span class="why-link">Why?</span></summary><p>${esc(question.why)}</p></details>`;
+  if (!question.why && !question.gloss) return label ? `<p class="question-importance">${label}</p>` : '';
+  const why = question.why ? `<p>${esc(question.why)}</p>` : '', gloss = question.gloss ? `<p class="question-gloss">${esc(question.gloss)}</p>` : '';
+  return `<details class="question-importance question-why"><summary>${label ? `${label} · ` : ''}<span class="why-link">Why?</span></summary>${why}${gloss}</details>`;
 }
 
 export function restoreSummary({ counts, reopened, queuedCancelled = 0 }, { undo = false } = {}) {
@@ -325,18 +327,17 @@ export function menuHtml(id, label, items) {
   return `<div class="item-more-wrap"><button type="button" class="item-more" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-${id}" data-menu="${id}" aria-label="${label}">⋯</button><div class="item-menu" role="menu" id="menu-${id}" aria-label="${label}" hidden>${items.join('')}</div></div>`;
 }
 // The question ⋯ menu (B7). Items keep one fixed order so later features slot in predictably:
-// Help me answer, Explain this question, Answer later, Regenerate,
+// Help me answer, Answer later, Regenerate,
 // Dismiss, Change answer, extra `items` (Pin answer), Good question / Bad question. `kind` is 'open', 'waiting' (saved
 // for later), 'answered' or 'superseded' (an answer from an earlier premise: only the extra items);
 // `completed` says the branch is finished, where nothing but the rating, Change answer and the extra items apply. A question
-// saved for later offers only what leaves a queued or running branch alone: research, an explanation, a rating.
+// saved for later offers only what leaves a queued or running branch alone: research and a rating.
 export function questionMenuHtml(question, { nodeId, kind, completed = false, lastBlocking = false, esc, items: extra = [] }) {
   const id = esc(question.id), node = esc(nodeId);
   if (kind === 'superseded') return extra.length ? menuHtml(id, 'More for this answer', extra) : ''; // Only Pin answer applies.
   const item = (label, attributes) => `<button type="button" role="menuitem" tabindex="-1" ${attributes} data-question-id="${id}" data-node-id="${node}">${label}</button>`;
   const items = [
     ...(canResearch(question, { completed }) ? [item('Help me answer', 'data-q-research')] : []),
-    ...(kind === 'answered' ? [] : [item('Explain this question', 'data-q-help')]),
     ...(kind === 'open' ? [item('Answer later', `data-answer-later="${id}"`), item('Regenerate', 'data-q-reason="regenerate"'), item(lastBlocking ? 'Dismiss and continue' : 'Dismiss', 'data-q-dismiss')] : []),
     ...(kind === 'answered' ? [item('Change answer', 'data-q-change')] : []),
     ...extra,
@@ -346,18 +347,18 @@ export function questionMenuHtml(question, { nodeId, kind, completed = false, la
   return menuHtml(id, 'More for this question', items)
     + `<div class="question-reason" data-reason-for="${id}" hidden><label class="visually-hidden" for="reason-${id}">What was wrong? (optional)</label><input id="reason-${id}" maxlength="600" placeholder="What was wrong? (optional)"><button type="button" class="secondary" data-send-reason="${id}" data-node-id="${node}">Send</button></div>${rated}`;
 }
-// Explain this question (B4): what the agent is doing about it, or its latest current help, under the
-// question. Help is never an answer: it is labelled so and never touches the answer field. It opens the
-// first time it appears and stays collapsed once seen.
 // A result's quiet footer (Z4): asking from the menu again opens a current result while nothing it read has changed;
 // Ask again always queues new work, for earlier research too.
-const askAgainHtml = (job, kind, { question, esc }) => `<p class="reuse-again"><button type="button" class="text-button" data-reuse-again="${kind}" data-node-id="${esc(job.nodeId)}" data-question-id="${esc(question.id)}" aria-label="${kind === 'research' ? 'Ask again for research' : 'Ask again for an explanation'}">Ask again</button></p>`;
+const askAgainHtml = (job, { question, esc }) => `<p class="reuse-again"><button type="button" class="text-button" data-reuse-again="research" data-node-id="${esc(job.nodeId)}" data-question-id="${esc(question.id)}" aria-label="Ask again for research">Ask again</button></p>`;
 const finishedOn = job => (job.finishedAt ? new Date(job.finishedAt).toLocaleDateString(undefined, { dateStyle: 'medium' }) : '');
 const dated = job => (job.finishedAt ? ` · ${finishedOn(job)}` : '');
-export function questionHelpHtml({ question, jobs, listening, seen, esc }) {
-  const { pending, latest: help } = questionJobs(jobs, EXPLAIN, question.id);
-  if (pending) return `<p class="question-help-status">${waitingWords(pending, listening, 'explaining this question')}</p>`;
-  return help && !help.stale ? `<details class="question-help" data-help="${esc(help.id)}" data-editor="help-${esc(help.id)}"${seen.has(help.id) ? '' : ' open'}><summary>Help from your agent, not an answer${esc(dated(help))}</summary><p class="question-help-text">${esc(help.result.help)}</p>${askAgainHtml(help, 'help', { question, esc })}</details>` : '';
+// An explanation from Explain this question, which Explore no longer offers (#364: a question now carries its own
+// gloss). An old map's latest current one stays under its question, read-only: it is never an answer, opens the
+// first time it appears and stays collapsed once seen.
+const earlierExplanation = 'question-help';
+export function earlierExplanationHtml({ question, jobs, seen, esc }) {
+  const help = (jobs || []).filter(job => job.type === earlierExplanation && job.subjectId === question.id && job.status === 'completed' && typeof job.result?.help === 'string').at(-1);
+  return help && !help.stale ? `<details class="question-help" data-help="${esc(help.id)}" data-editor="help-${esc(help.id)}"${seen.has(help.id) ? '' : ' open'}><summary>Help from your agent, not an answer${esc(dated(help))}</summary><p class="question-help-text">${esc(help.result.help)}</p></details>` : '';
 }
 // What a queued or running question job is doing, promising nothing while no agent is listening.
 export const waitingWords = (job, listening, doing) => job.status === 'running' ? `Your agent is ${doing}.` : listening ? 'Your agent will pick this up next.' : 'Queued for your agent.';
@@ -371,7 +372,7 @@ export function questionResearchHtml({ question, jobs, listening, seen, esc }) {
   const { summary, sources = [] } = job.result;
   const copy = option => option.suggestedAnswer ? `<button type="button" class="text-button" data-copy-answer="${esc(option.id)}" data-research-job="${esc(job.id)}" data-question-id="${esc(question.id)}"${job.stale ? ' disabled title="The question or its context changed since this research."' : ''}>Copy to my answer</button>` : '';
   const cited = sources.length ? `<ul class="research-sources">${sources.map(s => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a> · ${esc(s.note)}</li>`).join('')}</ul>` : '';
-  return `<details class="question-help question-research" data-help="${esc(job.id)}" data-editor="help-${esc(job.id)}"${seen.has(job.id) ? '' : ' open'}><summary>${job.stale ? 'Earlier research' : 'Research from your agent, not your answer'}${esc(dated(job))}</summary>${job.stale ? '<p class="form-note">The question or its context changed since. Ask again for current research.</p>' : ''}${summary ? `<p class="question-help-text">${esc(summary)}</p>` : ''}${optionCardsHtml(job.result, esc, copy)}${cited}${askAgainHtml(job, 'research', { question, esc })}</details>`;
+  return `<details class="question-help question-research" data-help="${esc(job.id)}" data-editor="help-${esc(job.id)}"${seen.has(job.id) ? '' : ' open'}><summary>${job.stale ? 'Earlier research' : 'Research from your agent, not your answer'}${esc(dated(job))}</summary>${job.stale ? '<p class="form-note">The question or its context changed since. Ask again for current research.</p>' : ''}${summary ? `<p class="question-help-text">${esc(summary)}</p>` : ''}${optionCardsHtml(job.result, esc, copy)}${cited}${askAgainHtml(job, { question, esc })}</details>`;
 }
 // The suggested answer to copy from one option of current research, or null.
 export function researchSuggestion(jobs, jobId, optionId) {

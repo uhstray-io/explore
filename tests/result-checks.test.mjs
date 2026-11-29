@@ -127,6 +127,17 @@ test('checking a result reports errors and warnings without saving or touching t
   await assert.rejects(store.checkResult(mapId, job.jobId, 'wrong-key', { summary: 'x', body: 'b' }), error => error.status === 409);
 });
 
+test('a question may carry a gloss of at most 300 characters, kept on the question as asked (#364)', async () => {
+  const { store, mapId, job } = await running();
+  const ask = gloss => ({ summary: 'x', body: 'b', questions: [{ text: 'Do you need CRDT merging?', gloss }] });
+  assert.deepEqual(await store.checkResult(mapId, job.jobId, job.claimKey, ask('g'.repeat(300))), { ok: true, errors: [], warnings: [] });
+  await assert.rejects(store.checkResult(mapId, job.jobId, job.claimKey, ask('g'.repeat(301))), error => error.status === 400 && /gloss must be at most 300 characters/.test(error.message));
+  await assert.rejects(store.checkResult(mapId, job.jobId, job.claimKey, ask('  ')), error => error.status === 400 && /gloss must be text/.test(error.message));
+  const gloss = 'A CRDT lets two phones edit the same note offline and merge later without conflicts, like two people typing in one shared document.';
+  const saved = await store.complete(mapId, job.jobId, job.claimKey, ask(`  ${gloss} `));
+  assert.equal(saved.nodes[0].questions.at(-1).gloss, gloss);
+});
+
 test('the CLI checks with --check, prints warnings on delivery and exits non-zero on rejection', async () => {
   const dir = path.resolve('.test-output'); await mkdir(dir, { recursive: true });
   const workspace = await mkdtemp(path.join(dir, 'checks-cli-'));

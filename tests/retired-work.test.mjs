@@ -4,7 +4,9 @@ import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { retireRemovedWork } from '../skills/explore/scripts/retired-work.mjs';
+import { earlierExplanationHtml, questionMenuHtml } from '../skills/explore/assets/workspace-view.js';
 
+const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 // Work kinds this Explore no longer offers, in maps saved by an earlier one. Illustrative fixtures under
 // .test-output, never ideas/.
 async function oldMap(jobs) {
@@ -37,6 +39,25 @@ test('an old map opens with its Tidy my wording requests stopped and its drafts 
   const onDisk = await readFile(file, 'utf8');
   assert.doesNotMatch(onDisk, /we both edits|My partner and I/); assert.match(onDisk, /"cancelled"/);
   await assert.rejects(store.action(mapId, { expectedRevision: (await store.get(mapId)).revision, nodeId, type: 'clean-answer', questionId, text: draft }), error => error.status === 400, 'the action is gone');
+});
+
+test('an old map keeps its finished explanations read-only and stops the queued ones (#364)', async () => {
+  const { directory, mapId, nodeId, questionId } = await oldMap(({ nodeId, questionId }) => [
+    { id: 'job-0000bb01', type: 'question-help', nodeId, subjectId: questionId, status: 'completed', reason: 'Explain.', input: { question: 'Who edits the notes?' }, result: { help: 'It asks <who> writes.' }, createdAt: '2026-11-01T00:00:00.000Z', finishedAt: '2026-11-01T00:01:00.000Z' },
+    { id: 'job-0000bb02', type: 'question-help', nodeId, subjectId: questionId, status: 'queued', reason: 'Explain.', input: { question: 'Who edits the notes?' }, createdAt: '2026-11-02T00:00:00.000Z' },
+  ]);
+  const store = new Store(directory);
+  const view = store.view(await store.get(mapId));
+  const [done, queued] = view.jobs.filter(job => job.type === 'question-help');
+  assert.equal(queued.status, 'cancelled'); assert.equal(store.runnableQueued(await store.get(mapId)).length, 0);
+  assert.equal(done.status, 'completed'); assert.equal(done.result.help, 'It asks <who> writes.', 'the explanation is kept');
+  const html = earlierExplanationHtml({ question: { id: questionId }, jobs: view.jobs, seen: new Set(), esc });
+  assert.match(html, /<details class="question-help" data-help="job-0000bb01"[^>]* open><summary>Help from your agent, not an answer · [^<]+<\/summary><p class="question-help-text">It asks &lt;who&gt; writes\.<\/p><\/details>/);
+  assert.doesNotMatch(html, /Ask again|data-reuse-again/, 'read-only: nothing asks for more');
+  assert.equal(earlierExplanationHtml({ question: { id: questionId }, jobs: [{ ...done, stale: true }], seen: new Set(), esc }), '', 'stale help is not shown as current');
+  assert.equal(earlierExplanationHtml({ question: { id: 'q-other' }, jobs: view.jobs, seen: new Set(), esc }), '');
+  await assert.rejects(store.action(mapId, { expectedRevision: (await store.get(mapId)).revision, nodeId, type: 'request-help', questionId }), error => error.status === 400, 'the action is gone');
+  assert.ok(!questionMenuHtml({ id: questionId }, { nodeId, kind: 'open', esc }).includes('Explain this question'), 'the menu no longer offers it');
 });
 
 test('retiring work changes nothing in a map without it, and says whether it changed one', () => {

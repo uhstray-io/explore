@@ -1,9 +1,12 @@
 // Kinds of work an earlier Explore could queue and this one no longer offers. Maps from then still open (format 1 is
 // preserved): nothing will ever run their open requests of these kinds, so those are cancelled, and private texts a
-// removed kind kept on its jobs are dropped. Finished results of a kind marked `keepResults` stay, read-only.
+// removed kind kept on its jobs (`drop`) are dropped. Anything else stays: finished results remain readable.
 const retiredKinds = {
   // Tidy my wording (removed by #363) kept the user's draft answer and the agent's tidied copy.
   'clean-answer': { drop: ['input', 'result', 'transient'] },
+  // Explain this question (removed by #364, now a gloss written when a question is asked): finished explanations
+  // stay under their question, read-only.
+  'question-help': {},
 };
 const stopped = 'Explore no longer offers this kind of work.';
 
