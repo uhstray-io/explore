@@ -1,15 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { mapBrief } from '../skills/explore/scripts/brief.mjs';
 import { validateMap } from '../skills/explore/scripts/map-validation.mjs';
-import { hypothesisHtml, directionKindHtml, outcomeMarkHtml, outcomeLabel, suggestPayload, outcomePayload } from '../skills/explore/assets/hypothesis.js';
+import { hypothesisHtml, directionKindHtml, outcomeMarkHtml, outcomeLabel, suggestPayload, currentOutcome, isOutcomeQuestion } from '../skills/explore/assets/hypothesis.js';
 import { nearbyBrief } from '../skills/explore/scripts/neighbourhood.mjs';
 
-// Hypothesis ideas (K13, #59). Illustrative fixtures only, never ideas/.
+// Hypothesis ideas (K13, #59); the outcome is the answer to "What did the test show?" (#369). Illustrative fixtures only, never ideas/.
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
+const OUTCOME = 'What did the test show?';
 
 async function setup() {
   const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
@@ -29,20 +30,27 @@ async function setup() {
   return { store, map, act, run };
 }
 const nodeOf = (map, id) => map.nodes.find(node => node.id === id);
+const outcomeQuestion = (map, id) => nodeOf(map, id).questions.find(q => q.text === OUTCOME);
+// An outcome recorded with the removed Record outcome, written into map.json as an older map has it.
+async function recordLegacy(store, mapId, nodeId, fields) {
+  const raw = JSON.parse(await readFile(store.file(mapId), 'utf8'));
+  Object.assign(raw.nodes.find(node => node.id === nodeId).hypothesis, fields);
+  await writeFile(store.file(mapId), JSON.stringify(raw, null, 2));
+}
 
 test('the user can add a hypothesis with an optional test; it stays suggested until activated, and other kinds are refused', async () => {
   const { map, act } = await setup();
   let saved = await act({ type: 'suggest', nodeId: map.rootId, title: 'Logging is too slow', body: 'Volunteers stop because logging takes over a minute.', kind: 'hypothesis', test: '  Time ten volunteers logging one observation.  ' });
   const added = saved.nodes.at(-1);
   assert.equal(added.kind, 'hypothesis'); assert.equal(added.status, 'suggested');
-  assert.deepEqual(added.hypothesis, { test: 'Time ten volunteers logging one observation.', outcome: null, outcomeNote: '', outcomeAt: null, proposed: null, history: [] });
+  assert.deepEqual(added.hypothesis, { test: 'Time ten volunteers logging one observation.', proposed: null }, 'no recorded-outcome fields (#369)');
   saved = await act({ type: 'suggest', nodeId: map.rootId, title: 'Plain direction', body: 'Look around.' });
   assert.equal(saved.nodes.at(-1).kind, 'research'); assert.equal(Object.hasOwn(saved.nodes.at(-1), 'hypothesis'), false);
   await assert.rejects(act({ type: 'suggest', nodeId: map.rootId, title: 'Risky', body: 'x', kind: 'risk' }), /direction or a hypothesis/);
   await assert.rejects(act({ type: 'suggest', nodeId: map.rootId, title: 'Long test', body: 'x', kind: 'hypothesis', test: 'x'.repeat(2001) }), /at most 2000/);
 });
 
-test('an agent suggestion of kind hypothesis creates a hypothesis with its test, and the packet asks for the smallest refuting test', async () => {
+test('an agent suggestion of kind hypothesis creates a hypothesis with its test, and the packet asks for the smallest refuting test and the outcome question', async () => {
   const { store, map, act, run } = await setup();
   await act({ type: 'suggest', nodeId: map.rootId, title: 'Parent', body: 'Explore causes.' });
   const parent = (await store.get(map.id)).nodes.at(-1).id;
@@ -55,8 +63,9 @@ test('an agent suggestion of kind hypothesis creates a hypothesis with its test,
   const clip = (text, length) => (text.length > length ? `${text.slice(0, length)}…` : text);
   assert.equal(hypothesisPacket({ kind: 'hypothesis', hypothesis: { test: 'x'.repeat(2000), outcome: null, proposed: null } }, clip).test.length, 601, 'a long test is shortened like the premise');
   const { versionLabel } = await import('../skills/explore/assets/workspace-view.js');
-  assert.equal(versionLabel({ labels: ['outcome-recorded'] }), 'Outcome recorded');
-  assert.match(packet.instruction, /smallest test that could refute it/); assert.match(packet.instruction, /never record an outcome/i);
+  assert.equal(versionLabel({ labels: ['outcome-recorded'] }), 'Outcome recorded', 'older maps keep their labels');
+  assert.match(packet.instruction, /smallest test that could refute it/); assert.match(packet.instruction, /end with exactly that question, with options supported, refuted and inconclusive/);
+  assert.match(packet.instruction, /What did the test show\?/); assert.match(packet.instruction, /Never answer it for them/);
 });
 
 test('a hypothesis result sets the test and a proposed outcome, never the outcome; on any other idea it is rejected unchanged', async () => {
@@ -78,13 +87,13 @@ test('a hypothesis result sets the test and a proposed outcome, never the outcom
   for (const [bad, message] of [[{ outcome: 'proven', rationale: 'x' }, /supported, refuted, inconclusive or null/], [{ outcome: 'refuted' }, /rationale is required/], ['yes', /must be an object/]]) {
     await assert.rejects(store.complete(map.id, claim.jobId, claim.claimKey, { summary: 'S', body: 'B', hypothesis: bad }), message);
   }
-  await store.complete(map.id, claim.jobId, claim.claimKey, { summary: 'S', body: 'B' });
+  await store.complete(map.id, claim.jobId, claim.claimKey, { summary: 'S', body: 'B', questions: [OUTCOME] });
   const { saved } = await run(hypId, { questions: ['Can you time five volunteers?'], hypothesis: { test: 'Time five volunteers.', outcome: 'refuted', rationale: 'Logs show 20 seconds on average.' } });
   const record = nodeOf(saved, hypId).hypothesis;
-  assert.equal(record.test, 'Time five volunteers.'); assert.equal(record.outcome, null, 'the agent never records it');
+  assert.equal(record.test, 'Time five volunteers.'); assert.equal(Object.hasOwn(record, 'outcome'), false, 'the agent never records it'); assert.equal(currentOutcome(nodeOf(saved, hypId)), null);
   assert.deepEqual(record.proposed, { outcome: 'refuted', rationale: 'Logs show 20 seconds on average.', jobId: saved.jobs.at(-1).id, at: record.proposed.at }); assert.match(record.proposed.at, /^\d{4}-/);
   await act({ type: 'answer', nodeId: hypId, questionId: nodeOf(saved, hypId).questions[0].id, answer: 'Yes, next week.' }); // The branch continues.
-  const later = await run(hypId, { hypothesis: { outcome: null } });
+  const later = await run(hypId, { questions: [OUTCOME], hypothesis: { outcome: null } });
   assert.equal(nodeOf(later.saved, hypId).hypothesis.proposed, null, 'a test that needs the user proposes nothing'); assert.equal(nodeOf(later.saved, hypId).hypothesis.test, 'Time five volunteers.');
 });
 
@@ -106,111 +115,151 @@ test('the proposal lives with the findings: a later result without one clears it
   await act({ type: 'activate', nodeId: hypId });
   const job = await store.claim('agent', map.id);
   await act({ type: 'revise', nodeId: hypId, body: 'Changed while it ran.' });
-  saved = await store.complete(map.id, job.jobId, job.claimKey, { summary: 'S', body: 'B', hypothesis: { outcome: 'refuted', rationale: 'Stale.' } });
+  saved = await store.complete(map.id, job.jobId, job.claimKey, { summary: 'S', body: 'B', questions: [OUTCOME], hypothesis: { outcome: 'refuted', rationale: 'Stale.' } });
   assert.equal(nodeOf(saved, hypId).hypothesis.proposed, null, 'a stale result never sets it');
   assert.equal(saved.jobs.find(item => item.id === job.jobId).result.hypothesis.outcome, 'refuted', 'it stays on its job');
 });
 
-test('a changed premise on a finished hypothesis is a hypothesis with the same test, and nearby ideas in packets say what was recorded', async () => {
+test('the outcome is the answer to "What did the test show?": packets and nearby ideas read it, and a changed premise or a different answer keeps the claim and test', async () => {
   const { store, map, act, run } = await setup();
   await act({ type: 'suggest', nodeId: map.rootId, title: 'Logging is too slow', body: 'It takes over a minute.', kind: 'hypothesis', test: 'Time ten volunteers.' });
   const hypId = (await store.get(map.id)).nodes.at(-1).id;
-  await run(hypId, {});
-  let saved = await act({ type: 'record-outcome', nodeId: hypId, outcome: 'supported' });
-  assert.deepEqual(nearbyBrief(nodeOf(saved, hypId)).kind, 'hypothesis'); assert.equal(nearbyBrief(nodeOf(saved, hypId)).outcome, 'supported');
+  let { saved } = await run(hypId, { questions: [OUTCOME] });
+  assert.equal(nearbyBrief(nodeOf(saved, hypId)).outcome, null, 'not answered yet');
+  saved = await act({ type: 'answer', nodeId: hypId, questionId: outcomeQuestion(saved, hypId).id, answer: 'Supported: ten volunteers took 70 seconds on average.' });
+  assert.deepEqual([nearbyBrief(nodeOf(saved, hypId)).kind, nearbyBrief(nodeOf(saved, hypId)).outcome], ['hypothesis', 'supported']);
+  assert.equal(Object.hasOwn(nodeOf(saved, hypId).hypothesis, 'outcome'), false, 'nothing is recorded beside the answer');
   assert.equal(Object.hasOwn(nearbyBrief(nodeOf(saved, map.rootId)), 'kind'), false, 'other ideas are unchanged');
+  const { packet } = await run(hypId, {}); // The answer continues the branch; this result finishes it.
+  assert.equal(packet.selected.hypothesis.outcome, 'supported');
+  // On the finished hypothesis a changed outcome is tried beside the original (#353): its own answer is its outcome.
+  saved = await act({ type: 'fork-alternative', nodeId: hypId, questionId: outcomeQuestion(await store.get(map.id), hypId).id, answer: 'Refuted: a bigger sample took 30 seconds.' });
+  const alternative = saved.nodes.at(-1);
+  assert.deepEqual([alternative.kind, alternative.prompt, currentOutcome(alternative).outcome, currentOutcome(nodeOf(saved, hypId)).outcome], ['hypothesis', 'It takes over a minute.', 'refuted', 'supported']);
   saved = await act({ type: 'fork-revision', nodeId: hypId, body: 'It takes over two minutes.' });
   const fork = saved.nodes.at(-1);
-  assert.equal(fork.kind, 'hypothesis'); assert.equal(fork.hypothesis.test, 'Time ten volunteers.'); assert.equal(fork.hypothesis.outcome, null);
-  // Explore a changed answer beside the original: the claim stays first.
-  const { store: other, map: second, act: act2, run: run2 } = await setup();
-  await act2({ type: 'suggest', nodeId: second.rootId, title: 'Logging is too slow', body: 'It takes over a minute.', kind: 'hypothesis' });
-  const hyp2 = (await other.get(second.id)).nodes.at(-1).id;
-  let done = (await run2(hyp2, { questions: ['How many volunteers?'] })).saved;
-  const q = nodeOf(done, hyp2).questions[0];
-  await act2({ type: 'answer', nodeId: hyp2, questionId: q.id, answer: 'Ten.' });
-  done = (await run2(hyp2, {})).saved;
-  done = await act2({ type: 'fork-revision', nodeId: hyp2, questionId: q.id, answer: 'Twenty.' });
-  assert.match(done.nodes.at(-1).prompt, /^It takes over a minute\.\n\nEarlier answer to "How many volunteers\?": Ten\.\n\nChanged answer: Twenty\.$/);
-  // A hand-edited history entry is kept when the next outcome is recorded; views skip it.
-  const raw = JSON.parse(await readFile(store.file(map.id), 'utf8'));
-  raw.nodes.find(node => node.id === hypId).hypothesis.history.unshift({ outcome: 'proven', at: '2026-01-01' });
-  const { writeFile } = await import('node:fs/promises'); await writeFile(store.file(map.id), JSON.stringify(raw));
-  saved = await act({ type: 'record-outcome', nodeId: hypId, outcome: 'refuted' });
-  assert.deepEqual(nodeOf(saved, hypId).hypothesis.history.map(item => item.outcome), ['proven', 'supported', 'refuted']);
+  assert.equal(fork.kind, 'hypothesis'); assert.equal(fork.hypothesis.test, 'Time ten volunteers.'); assert.equal(currentOutcome(fork), null);
 });
 
-test('recording an outcome works on a finished hypothesis, changes no findings, keeps a history, and flags what rests on it unless a first one is supported', async () => {
+test('record-outcome is refused as unknown; answering the outcome flags what rests on the hypothesis only when it changes an earlier answer', async () => {
   const { store, map, act, run } = await setup();
   await act({ type: 'suggest', nodeId: map.rootId, title: 'Logging is too slow', body: 'It takes over a minute.', kind: 'hypothesis' });
   const hypId = (await store.get(map.id)).nodes.at(-1).id;
-  let { saved } = await run(hypId, { suggestions: [{ title: 'Shorter form', body: 'A two-field form.' }], hypothesis: { outcome: 'supported', rationale: 'Timings.' } });
+  let { saved } = await run(hypId, { questions: [OUTCOME], suggestions: [{ title: 'Shorter form', body: 'A two-field form.' }], hypothesis: { outcome: 'supported', rationale: 'Timings.' } });
   const child = saved.nodes.at(-1).id;
   await run(child, {}); // The child below it has findings.
   await act({ type: 'suggest', nodeId: map.rootId, title: 'Training plan', body: 'Train volunteers.' });
   const dependent = (await store.get(map.id)).nodes.at(-1).id;
   await act({ type: 'link', nodeId: dependent, to: hypId, relation: 'depends_on' });
   await run(dependent, {});
-  const finished = nodeOf(await store.get(map.id), hypId);
-  assert.equal(finished.status, 'explored');
-  saved = await act({ type: 'record-outcome', nodeId: hypId, outcome: 'supported', note: '  Timed on site.  ' });
-  let hyp = nodeOf(saved, hypId);
-  assert.deepEqual([hyp.status, hyp.body, hyp.completedAt, hyp.reviewState], [finished.status, finished.body, finished.completedAt, finished.reviewState], 'its findings and completion stay');
-  assert.equal(hyp.contentRevision, finished.contentRevision, 'a first supported changes nothing that rests on it');
-  assert.equal(hyp.hypothesis.outcome, 'supported'); assert.equal(hyp.hypothesis.outcomeNote, 'Timed on site.'); assert.ok(hyp.hypothesis.outcomeAt);
-  assert.deepEqual([child, dependent].map(id => nodeOf(saved, id).stale), [false, false], 'a first supported flags nothing');
-  assert.equal(saved.history.at(-1).type, 'outcome-recorded');
-  saved = await act({ type: 'record-outcome', nodeId: hypId, outcome: 'supported', note: 'Timed again.' });
-  assert.deepEqual([child, dependent].map(id => nodeOf(saved, id).stale), [false, false], 'the same outcome again changes nothing that rests on it');
-  saved = await act({ type: 'record-outcome', nodeId: hypId, outcome: 'refuted', note: 'A bigger sample disagreed.' });
-  hyp = nodeOf(saved, hypId);
-  assert.deepEqual(hyp.hypothesis.history.map(item => item.outcome), ['supported', 'supported', 'refuted'], 'earlier outcomes stay in the history');
-  assert.deepEqual([child, dependent].map(id => nodeOf(saved, id).stale), [true, true], 'a changed outcome flags descendants and dependents');
-  assert.equal(hyp.contentRevision, finished.contentRevision + 1, 'and makes work running on it or what rests on it stale');
-  assert.equal(nodeOf(saved, child).reviewCauses.at(-1).kind, 'hypothesis-outcome'); assert.equal(hyp.stale, false, 'the hypothesis itself is left as it is');
-  assert.equal(nodeOf(saved, dependent).status, 'explored', 'flagged, not interrupted');
-  await assert.rejects(act({ type: 'record-outcome', nodeId: hypId, outcome: 'proven' }), /supported, refuted or inconclusive/);
-  await assert.rejects(act({ type: 'record-outcome', nodeId: dependent, outcome: 'refuted' }), error => error.status === 409 && /Only a hypothesis/.test(error.message));
+  const before = await readFile(store.file(map.id), 'utf8');
+  await assert.rejects(act({ type: 'record-outcome', nodeId: hypId, outcome: 'supported' }), error => error.status === 400 && /Unknown action/.test(error.message));
+  assert.equal(await readFile(store.file(map.id), 'utf8'), before, 'nothing saved');
+  const questionId = outcomeQuestion(await store.get(map.id), hypId).id;
+  saved = await act({ type: 'answer', nodeId: hypId, questionId, answer: 'Supported.' });
+  assert.deepEqual([child, dependent].map(id => nodeOf(saved, id).stale), [false, false], 'a first answer flags nothing');
+  saved = await act({ type: 'change-answer', nodeId: hypId, questionId, answer: 'Refuted: a bigger sample disagreed.' });
+  assert.deepEqual([child, dependent].map(id => nodeOf(saved, id).reviewCauses?.at(-1).kind), ['answer-changed', 'answer-changed'], 'a changed outcome flags descendants and dependents');
+  assert.equal(currentOutcome(nodeOf(saved, hypId)).outcome, 'refuted');
+  assert.deepEqual(outcomeQuestion(saved, hypId).previousAnswers.map(item => item.answer), ['Supported.'], 'the earlier outcome is kept as an earlier answer');
 });
 
-test('a first refuted or inconclusive outcome flags what rests on the hypothesis, and questions below it stay answerable', async () => {
+test('Answer later on the outcome question keeps the hypothesis waiting for the test, and the answer continues it', async () => {
   const { store, map, act, run } = await setup();
-  await act({ type: 'suggest', nodeId: map.rootId, title: 'Phones are full', body: 'Storage fills.', kind: 'hypothesis' });
+  await act({ type: 'suggest', nodeId: map.rootId, title: 'Logging is too slow', body: 'It takes over a minute.', kind: 'hypothesis' });
   const hypId = (await store.get(map.id)).nodes.at(-1).id;
-  const { saved } = await run(hypId, { suggestions: [{ title: 'Clear caches', body: 'A cleanup step.' }, { title: 'Ask the team', body: 'A survey.' }] });
-  const [child, asking] = saved.nodes.slice(-2).map(node => node.id);
-  await run(child, {});
-  await run(asking, { questions: ['Which phones do they use?'] }); // Waiting for an answer.
-  const flagged = await act({ type: 'record-outcome', nodeId: hypId, outcome: 'inconclusive', note: '   ' });
-  assert.equal(nodeOf(flagged, child).stale, true); assert.equal(nodeOf(flagged, hypId).hypothesis.outcomeNote, '', 'a note of spaces is no note');
-  const waiting = nodeOf(flagged, asking);
-  assert.equal(waiting.status, 'awaiting-answer'); assert.equal(waiting.questions[0].supersededAt, undefined);
-  const answered = await act({ type: 'answer', nodeId: asking, questionId: waiting.questions[0].id, answer: 'Android, mostly.' });
-  assert.equal(nodeOf(answered, asking).questions[0].answer, 'Android, mostly.', 'still answerable');
+  let { saved } = await run(hypId, { questions: [OUTCOME] });
+  const jobs = saved.jobs.length, questionId = outcomeQuestion(saved, hypId).id;
+  saved = await act({ type: 'answer-later', nodeId: hypId, questionId });
+  assert.equal(saved.jobs.length, jobs, 'nothing is queued while the user runs the test');
+  assert.equal(nodeOf(saved, hypId).status, 'awaiting-answer'); assert.ok(outcomeQuestion(saved, hypId).deferredAt);
+  saved = await act({ type: 'answer', nodeId: hypId, questionId, answer: 'Inconclusive: only three volunteers came.' });
+  assert.equal(nodeOf(saved, hypId).status, 'queued', 'the answer continues the branch');
+  assert.equal(currentOutcome(nodeOf(saved, hypId)).outcome, 'inconclusive');
+  // Another question saved for later still lets the branch continue without it.
+  await act({ type: 'suggest', nodeId: map.rootId, title: 'Phones are full', body: 'Storage fills.', kind: 'hypothesis' });
+  await store.claim('agent', map.id).then(packet => store.complete(map.id, packet.jobId, packet.claimKey, { summary: 'S', body: 'B' }));
+  const other = (await store.get(map.id)).nodes.at(-1).id;
+  ({ saved } = await run(other, { questions: ['Which phones?'] }));
+  saved = await act({ type: 'answer-later', nodeId: other, questionId: nodeOf(saved, other).questions[0].id });
+  assert.equal(nodeOf(saved, other).status, 'queued');
 });
 
-test('node Markdown and the brief keep the proposed outcome apart from the recorded one', async () => {
+test('while the outcome question waits for the test, answering, changing, dismissing or saving another question queues nothing', async () => {
+  const { store, map, act, run } = await setup();
+  await act({ type: 'suggest', nodeId: map.rootId, title: 'Logging is too slow', body: 'It takes over a minute.', kind: 'hypothesis' });
+  const hypId = (await store.get(map.id)).nodes.at(-1).id;
+  let { saved } = await run(hypId, { questions: ['How many volunteers?', 'Which phones?', 'Which week?', OUTCOME] });
+  const [count, phones, week] = nodeOf(saved, hypId).questions, outcome = outcomeQuestion(saved, hypId), jobs = saved.jobs.length;
+  saved = await act({ type: 'answer-later', nodeId: hypId, questionId: outcome.id });
+  saved = await act({ type: 'answer', nodeId: hypId, questionId: count.id, answer: 'Ten.' });
+  saved = await act({ type: 'change-answer', nodeId: hypId, questionId: count.id, answer: 'Twelve.' });
+  saved = await act({ type: 'dismiss-question', nodeId: hypId, questionId: phones.id });
+  saved = await act({ type: 'answer-later', nodeId: hypId, questionId: week.id });
+  assert.equal(saved.jobs.length, jobs, 'nothing is queued while the outcome is open');
+  assert.equal(nodeOf(saved, hypId).status, 'awaiting-answer');
+  await assert.rejects(act({ type: 'activate', nodeId: hypId }), /Answer the pending questions/);
+  saved = await act({ type: 'answer', nodeId: hypId, questionId: outcome.id, answer: 'Refuted.' });
+  assert.equal(saved.jobs.length, jobs + 1, 'the outcome answer continues it'); assert.equal(nodeOf(saved, hypId).status, 'queued');
+});
+
+test('result checks refuse finishing a hypothesis that never asked its outcome question, warn while other questions come first, and never refuse it for another hypothesis\'s answer', async () => {
+  const { store, map, act, run } = await setup();
+  await act({ type: 'suggest', nodeId: map.rootId, title: 'Logging is too slow', body: 'It takes over a minute.', kind: 'hypothesis' });
+  await act({ type: 'suggest', nodeId: map.rootId, title: 'Phones are full', body: 'Storage fills.', kind: 'hypothesis' });
+  await act({ type: 'suggest', nodeId: map.rootId, title: 'Plain', body: 'Look around.' });
+  const [first, second, plain] = (await store.get(map.id)).nodes.slice(-3).map(node => node.id);
+  const codes = saved => (saved.jobs.at(-1).resultWarnings ?? []).map(warning => warning.code);
+  await act({ type: 'activate', nodeId: first });
+  const claim = await store.claim('agent', map.id), before = await readFile(store.file(map.id), 'utf8');
+  await assert.rejects(store.complete(map.id, claim.jobId, claim.claimKey, { summary: 'S', body: 'B' }), error => error.errors?.map(item => item.code).join() === 'hypothesis-outcome-question');
+  assert.equal(await readFile(store.file(map.id), 'utf8'), before, 'finishing without it is refused, and nothing is saved');
+  let saved = await store.complete(map.id, claim.jobId, claim.claimKey, { summary: 'S', body: 'B', questions: ['what did the test show'] });
+  assert.deepEqual(codes(saved), [], 'the same claim delivers it, matched without case or punctuation');
+  ({ saved } = await run(second, { questions: ['How full?'] }));
+  assert.deepEqual(codes(saved), ['hypothesis-outcome-question'], 'not asked yet');
+  saved = await act({ type: 'answer', nodeId: second, questionId: nodeOf(saved, second).questions[0].id, answer: 'Nearly.' });
+  ({ saved } = await run(second, { questions: [OUTCOME] }));
+  assert.deepEqual(codes(saved), [], 'asked');
+  await act({ type: 'answer', nodeId: second, questionId: outcomeQuestion(saved, second).id, answer: 'Supported.' });
+  ({ saved } = await run(second, {}));
+  assert.deepEqual(codes(saved), [], 'already asked on this idea');
+  ({ saved } = await run(plain, {}));
+  assert.deepEqual(codes(saved), [], 'other ideas are not checked');
+  // A third hypothesis asks it although the second's is answered; asking it again on the second is refused.
+  await act({ type: 'suggest', nodeId: map.rootId, title: 'Forms are long', body: 'Too many fields.', kind: 'hypothesis' });
+  const third = (await store.get(map.id)).nodes.at(-1).id;
+  ({ saved } = await run(third, { questions: [OUTCOME] }));
+  assert.ok(outcomeQuestion(saved, third)); assert.equal(isOutcomeQuestion(nodeOf(saved, third), outcomeQuestion(saved, third)), true);
+  await act({ type: 'answer', nodeId: third, questionId: outcomeQuestion(saved, third).id, answer: 'Refuted.' });
+  const packet = await store.claim('agent', map.id);
+  await assert.rejects(store.complete(map.id, packet.jobId, packet.claimKey, { summary: 'S', body: 'B', questions: [OUTCOME] }), error => error.errors?.map(item => item.code).join() === 'answered-question');
+});
+
+test('node Markdown and the brief keep the proposed outcome apart from the user\'s, and show one recorded on an older map', async () => {
   const { store, map, act, run } = await setup();
   await act({ type: 'suggest', nodeId: map.rootId, title: 'Logging is too slow', body: 'It takes over a minute.', kind: 'hypothesis', test: 'Time ten volunteers.' });
   const hypId = (await store.get(map.id)).nodes.at(-1).id;
-  await run(hypId, { hypothesis: { outcome: 'refuted', rationale: 'Logs show 20 seconds.' } });
-  let markdown = await readFile(path.join(path.dirname(store.file(map.id)), 'nodes', `${hypId}.md`), 'utf8');
-  assert.match(markdown, /## Hypothesis test\n\nTime ten volunteers\.\n\n## Outcome\n\n_Not recorded yet\._\n\n_Proposed by the agent, not recorded: Refuted\. Logs show 20 seconds\._/);
+  let { saved } = await run(hypId, { questions: [OUTCOME], hypothesis: { outcome: 'refuted', rationale: 'Logs show 20 seconds.' } });
+  const view = () => readFile(path.join(path.dirname(store.file(map.id)), 'nodes', `${hypId}.md`), 'utf8');
+  assert.match(await view(), /## Hypothesis test\n\nTime ten volunteers\.\n\n## Outcome\n\n_Not answered yet\._\n\n_Proposed by the agent, not the user's answer: Refuted\. Logs show 20 seconds\._/);
   let brief = mapBrief(await store.get(map.id));
   const section = () => brief.sections.find(s => s.id === 'hypotheses');
-  assert.equal(section().label, 'Hypotheses — outcomes the user recorded, proposals kept apart');
-  assert.match(section().items[0].text, /^Recorded: none — Proposed by the agent, not recorded: Refuted — Claim: It takes over a minute\. — Test: Time ten volunteers\.$/);
-  await act({ type: 'record-outcome', nodeId: hypId, outcome: 'supported', note: 'We timed it ourselves.' });
-  await store.action(map.id, { expectedRevision: (await store.get(map.id)).revision, type: 'record-outcome', nodeId: hypId, outcome: 'inconclusive', note: 'A bigger sample.' }, { actor: { name: 'Ana' } });
-  markdown = await readFile(path.join(path.dirname(store.file(map.id)), 'nodes', `${hypId}.md`), 'utf8');
-  assert.match(markdown, /## Outcome\n\nRecorded: Inconclusive \(\d{4}-\d{2}-\d{2}\) by Ana\. A bigger sample\.\n\n_Proposed by the agent, not recorded: Refuted\. Logs show 20 seconds\._\n\nEarlier outcomes:\n- Supported \(\d{4}-\d{2}-\d{2}\)\. We timed it ourselves\./);
+  assert.equal(section().label, 'Hypotheses — the user\'s outcomes, proposals kept apart');
+  assert.match(section().items[0].text, /^Outcome: none — Proposed by the agent, not the user's answer: Refuted — Claim: It takes over a minute\. — Test: Time ten volunteers\.$/);
+  // An older map's recorded outcomes are read as they are.
+  await recordLegacy(store, map.id, hypId, { outcome: 'inconclusive', outcomeNote: 'A bigger sample.', outcomeAt: '2026-03-01T10:00:00.000Z', history: [{ outcome: 'supported', note: 'We timed it ourselves.', at: '2026-02-01T10:00:00.000Z' }, { outcome: 'inconclusive', note: 'A bigger sample.', at: '2026-03-01T10:00:00.000Z', by: 'Ana' }] });
+  saved = await act({ type: 'answer-later', nodeId: hypId, questionId: outcomeQuestion(saved, hypId).id }); // Any save writes the views again.
+  assert.match(await view(), /## Outcome\n\nRecorded: Inconclusive \(2026-03-01\) by Ana\. A bigger sample\.\n\n_Proposed by the agent, not the user's answer: Refuted\. Logs show 20 seconds\._\n\nEarlier outcomes:\n- Supported \(2026-02-01\)\. We timed it ourselves\./);
   brief = mapBrief(await store.get(map.id));
-  assert.match(section().items[0].text, /^Recorded: Inconclusive \(\d{4}-\d{2}-\d{2}\) — Proposed by the agent, not recorded: Refuted — Claim/);
+  assert.match(section().items[0].text, /^Outcome: Inconclusive \(2026-03-01\) — Proposed by the agent, not the user's answer: Refuted — Claim/);
   assert.deepEqual([section().items[0].outcome, section().items[0].proposed], ['inconclusive', 'refuted']);
-  await store.action(map.id, { expectedRevision: (await store.get(map.id)).revision, type: 'fork-revision', nodeId: hypId, body: 'x'.repeat(400) });
+  // The user's answer takes over; the recorded ones become earlier outcomes.
+  saved = await act({ type: 'answer', nodeId: hypId, questionId: outcomeQuestion(saved, hypId).id, answer: 'Supported.' });
+  assert.match(await view(), /## Outcome\n\nAnswered: Supported \(\d{4}-\d{2}-\d{2}\), to "What did the test show\?"\n\n[\s\S]*Earlier outcomes:\n- Supported \(2026-02-01\)\. We timed it ourselves\.\n- Inconclusive \(2026-03-01\) by Ana\. A bigger sample\./);
   brief = mapBrief(await store.get(map.id));
-  const long = section().items.find(item => item.text.includes('xxxx'));
-  assert.match(long.text, /^Recorded: none — Claim: x{159}… — Test: Time ten volunteers\.$/, 'a long claim never hides the outcome');
+  assert.equal(section().items[0].outcome, 'supported');
+  assert.deepEqual(validateMap(await store.get(map.id)).errors, []);
 });
 
 test('format-1 maps without hypotheses load unchanged; a hypothesis must keep its record', () => {
@@ -222,30 +271,33 @@ test('format-1 maps without hypotheses load unchanged; a hypothesis must keep it
   assert.ok(validateMap({ ...base, nodes: [idea({ kind: 'hypothesis', hypothesis: { outcome: 'proven', history: [] } })] }).errors.some(error => error.at === 'nodes[0].hypothesis.outcome'));
 });
 
-test('the inspector shows the test, the recorded outcome and the agent\'s proposal apart, and offers Record outcome only while live', () => {
-  const node = { id: 'h1', kind: 'hypothesis', title: 'Slow', hypothesis: { test: 'Time <ten> volunteers.', outcome: 'supported', outcomeNote: 'On <site>.', outcomeAt: '2026-03-01T10:00:00.000Z', proposed: { outcome: 'refuted', rationale: 'Logs <disagree>.', jobId: 'job-1', at: '2026-03-02T10:00:00.000Z' },
+test('the inspector shows the test, the outcome and the agent\'s proposal apart, read-only, with no Record outcome', () => {
+  const legacy = { id: 'h1', kind: 'hypothesis', title: 'Slow', questions: [], hypothesis: { test: 'Time <ten> volunteers.', outcome: 'supported', outcomeNote: 'On <site>.', outcomeAt: '2026-03-01T10:00:00.000Z', proposed: { outcome: 'refuted', rationale: 'Logs <disagree>.', jobId: 'job-1', at: '2026-03-02T10:00:00.000Z' },
     history: [{ outcome: 'inconclusive', note: 'Too few.', at: '2026-02-01T10:00:00.000Z' }, { outcome: 'supported', note: 'On <site>.', at: '2026-03-01T10:00:00.000Z' }] } };
-  const html = hypothesisHtml(node, { esc, live: true, drafts: {} });
+  let html = hypothesisHtml(legacy, { esc });
   assert.match(html, /<h3 class="section-label">Hypothesis<\/h3><p class="hypothesis-field"><small>How to test it<\/small>Time &lt;ten&gt; volunteers\.<\/p>/);
-  assert.match(html, /<p class="hypothesis-field hypothesis-outcome supported"><small>Outcome you recorded<\/small>Supported · 2026-03-01\. On &lt;site&gt;\.<\/p>/);
-  assert.match(html, /<p class="hypothesis-field hypothesis-proposed"><small>Proposed by your agent, not recorded<\/small>Refuted\. Logs &lt;disagree&gt;\.<\/p>/);
+  assert.match(html, /<p class="hypothesis-field hypothesis-outcome supported"><small>Outcome recorded earlier<\/small>Supported · 2026-03-01\. On &lt;site&gt;\.<\/p>/);
+  assert.match(html, /<p class="hypothesis-field hypothesis-proposed"><small>Proposed by your agent, not your answer<\/small>Refuted\. Logs &lt;disagree&gt;\.<\/p>/);
   assert.match(html, /<details class="hypothesis-history" data-editor="outcome-history-h1"><summary>Earlier outcomes \(1\)<\/summary><ul><li>Inconclusive · 2026-02-01\. Too few\.<\/li><\/ul><\/details>/);
-  assert.match(html, /<details data-editor="outcome-h1"><summary>Record outcome<\/summary><form class="outcome-form" data-outcome-form="" data-node-id="h1">/);
-  assert.match(html, /value="refuted" data-draft="h1-outcome" required checked>/, 'a proposal newer than the recorded outcome is preselected');
-  const older = { ...node, hypothesis: { ...node.hypothesis, proposed: { ...node.hypothesis.proposed, at: '2026-02-15T10:00:00.000Z' } } };
-  assert.match(hypothesisHtml(older, { esc, live: true, drafts: {} }), /value="supported" data-draft="h1-outcome" required checked>/, 'after the user disagreed, their outcome stays chosen');
-  assert.match(html, /<details class="hypothesis-history" data-editor="outcome-history-h1">/, 'earlier outcomes stay open across polls');
-  assert.match(hypothesisHtml(node, { esc, live: true, drafts: { 'h1-outcome': 'inconclusive' } }), /value="inconclusive" data-draft="h1-outcome" required checked>/, 'a draft choice wins');
-  assert.doesNotMatch(hypothesisHtml(node, { esc, live: false, drafts: {} }), /Record outcome/);
-  const blank = hypothesisHtml({ id: 'h2', kind: 'hypothesis', hypothesis: { test: '', outcome: null, outcomeNote: '', outcomeAt: null, proposed: null, history: [] } }, { esc, live: true, drafts: {} });
-  assert.match(blank, /Not designed yet\./); assert.match(blank, /Not recorded yet\./); assert.doesNotMatch(blank, /Proposed by your agent/);
-  assert.equal(hypothesisHtml({ id: 'r', kind: 'research' }, { esc, live: true, drafts: {} }), '');
-  assert.equal(outcomeMarkHtml(node), '<span class="node-outcome supported" aria-hidden="true">+</span>'); assert.equal(outcomeLabel(node), ', outcome: Supported');
-  assert.equal(outcomeMarkHtml({ ...node, hypothesis: { ...node.hypothesis, outcome: null } }), ''); assert.equal(outcomeLabel({ id: 'r', kind: 'research' }), '');
+  assert.doesNotMatch(html, /Record outcome|<form|data-outcome-form/);
+  const answered = { ...legacy, questions: [{ id: 'q-1', text: 'What did the test SHOW?', answer: 'Refuted, sadly.', answeredAt: '2026-04-01T10:00:00.000Z' }] };
+  html = hypothesisHtml(answered, { esc });
+  assert.match(html, /<p class="hypothesis-field hypothesis-outcome refuted"><small>Outcome<\/small>Refuted · 2026-04-01\. Your answer to “What did the test show\?”\.<\/p>/);
+  assert.match(html, /Earlier outcomes \(2\)/, 'the recorded ones are earlier');
+  assert.equal(outcomeMarkHtml(answered), '<span class="node-outcome refuted" aria-hidden="true">×</span>'); assert.equal(outcomeLabel(answered), ', outcome: Refuted');
+  const free = { ...answered, hypothesis: { ...legacy.hypothesis, outcome: null }, questions: [{ ...answered.questions[0], answer: 'It mostly held.' }] };
+  assert.equal(currentOutcome(free), null, 'an answer that names no outcome is none');
+  const superseded = { ...answered, questions: [{ ...answered.questions[0], supersededAt: 'x' }] };
+  assert.equal(currentOutcome(superseded).answered, false, 'an answer from an earlier premise is not the outcome');
+  assert.equal(isOutcomeQuestion({ id: 'r', kind: 'research', questions: [] }, { text: 'What did the test show?' }), false, 'only on a hypothesis');
+  const blank = hypothesisHtml({ id: 'h2', kind: 'hypothesis', questions: [], hypothesis: { test: '', outcome: null, outcomeNote: '', outcomeAt: null, proposed: null, history: [] } }, { esc });
+  assert.match(blank, /Not designed yet\./); assert.match(blank, /Not answered yet\. Your agent asks “What did the test show\?”/); assert.doesNotMatch(blank, /Proposed by your agent/);
+  assert.equal(hypothesisHtml({ id: 'r', kind: 'research' }, { esc }), '');
+  assert.equal(outcomeMarkHtml(legacy), '<span class="node-outcome supported" aria-hidden="true">+</span>'); assert.equal(outcomeLabel(legacy), ', outcome: Supported');
+  assert.equal(outcomeMarkHtml({ ...legacy, hypothesis: { ...legacy.hypothesis, outcome: null } }), ''); assert.equal(outcomeLabel({ id: 'r', kind: 'research' }), '');
   const form = directionKindHtml('n1', { esc, drafts: { 'n1-kind': 'hypothesis', 'n1-test': 'Time <it>.' } });
   assert.match(form, /<input type="radio" name="kind" value="hypothesis" data-draft="n1-kind" checked>/); assert.match(form, /<textarea id="branch-test" name="test" rows="2" maxlength="2000" data-draft="n1-test">Time &lt;it&gt;\.<\/textarea>/);
   assert.match(directionKindHtml('n1', { esc, drafts: {} }), /value="research" data-draft="n1-kind" checked>/);
   assert.deepEqual(suggestPayload({ title: 'Slow', body: '  ', kind: 'hypothesis', test: '  Time it.  ' }), { title: 'Slow', body: 'Slow', kind: 'hypothesis', test: 'Time it.' });
   assert.deepEqual(suggestPayload({ title: 'Plain', body: 'Look.', kind: 'research', test: 'ignored' }), { title: 'Plain', body: 'Look.' });
-  assert.deepEqual(outcomePayload({ outcome: 'refuted', note: '  ' }), { outcome: 'refuted', note: '' });
 });

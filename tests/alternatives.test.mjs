@@ -10,7 +10,8 @@ import { scenarioForPacket, alternativeSections } from '../skills/explore/script
 import { versionLabel } from '../skills/explore/assets/workspace-view.js';
 import { downstreamOf } from '../skills/explore/assets/graph.js';
 import { copyQuestion } from '../skills/explore/assets/questions.js';
-import { alternativeOf, scenarioGroup, scenarioOf, scenarioTag, compareAlternatives, whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml, compareHtml, alternativeClick } from '../skills/explore/assets/alternatives.js';
+import { alternativeOf, scenarioGroup, scenarioOf, scenarioTag, compareAlternatives, whatIfItem, tryBesideButton, whatIfEditorHtml, whatIfRequest, scenarioHtml, compareHtml, alternativeClick } from '../skills/explore/assets/alternatives.js';
+import { changeEditorHtml } from '../skills/explore/assets/change-answer.js';
 
 // "What if" alternatives (E3, #22). Illustrative fixtures only, never ideas/.
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
@@ -138,10 +139,10 @@ test('a copied question keeps what the user wrote, and leaves behind what belong
   copy.promptedBy[0].text = 'changed'; assert.equal(question.promptedBy[0].text, 'T', 'a copy, not a shared object');
 });
 
-test('a preference can be set, changed and cleared without changing any answer or finding, and choosing it again is refused', async () => {
+test('a preference can be set, changed and cleared without changing any answer, and choosing it again is refused', async () => {
   const ctx = await setup();
   let map = await whatIf(ctx);
-  const alternative = map.nodes.find(node => node.alternativeOf), content = m => JSON.stringify(m.nodes.map(({ scenarioPreference, ...node }) => node));
+  const alternative = map.nodes.find(node => node.alternativeOf), content = m => JSON.stringify(m.nodes.map(({ scenarioPreference, stale, reviewCauses, ...node }) => node)); // The review flag is #353's, tested below.
   const before = content(map);
   map = await ctx.act({ type: 'prefer-alternative', nodeId: ctx.map.rootId, preferred: alternative.id, reason: 'Hourly fits the field team.' });
   assert.deepEqual([map.nodes[0].scenarioPreference.preferred, map.nodes[0].scenarioPreference.reason], [alternative.id, 'Hourly fits the field team.']);
@@ -157,6 +158,33 @@ test('a preference can be set, changed and cleared without changing any answer o
   await assert.rejects(ctx.act({ type: 'prefer-alternative', nodeId: ctx.map.rootId, preferred: 'node-other000' }), /original or one of its alternatives/);
   await assert.rejects(ctx.act({ type: 'prefer-alternative', nodeId: alternative.id, preferred: alternative.id }), /original idea of a "what if"/);
   assert.equal(versionLabel({ labels: ['alternative-preferred'] }), 'Current direction chosen');
+});
+
+test('making an alternative the current direction flags what rested on the original answer; moving the choice back flags nothing (#353)', async () => {
+  const ctx = await setup();
+  let { map, storage } = await exploreStorage(ctx);
+  // Storage is finished with an accepted finding, and Cache, below it, is explored too.
+  map = await ctx.act({ type: 'accept', nodeId: storage.id });
+  map = await ctx.act({ type: 'activate', nodeId: map.nodes.find(node => node.title === 'Cache').id });
+  const run = await ctx.store.claim('agent', map.id);
+  map = await ctx.store.complete(map.id, run.jobId, run.claimKey, { summary: 'Keep a week.', body: 'Cache findings.' });
+  const cache = map.nodes.find(node => node.title === 'Cache');
+  map = await ctx.act({ type: 'fork-alternative', nodeId: storage.id, questionId: storage.questions[0].id, answer: 'A month of notes.' });
+  const alternative = map.nodes.find(node => node.alternativeOf?.nodeId === storage.id), byId = (m, id) => m.nodes.find(node => node.id === id);
+  assert.equal(byId(map, storage.id).stale, false, 'trying a different answer flags nothing');
+  map = await ctx.act({ type: 'prefer-alternative', nodeId: storage.id, preferred: alternative.id });
+  const flagged = byId(map, storage.id);
+  assert.equal(flagged.stale, true); assert.equal(flagged.reviewState, 'accepted', 'the accepted finding is kept, flagged for review');
+  assert.deepEqual(flagged.reviewCauses.map(cause => [cause.sourceId, cause.kind]), [[storage.id, 'answer-changed']]);
+  assert.deepEqual(byId(map, cache.id).reviewCauses.map(cause => [cause.sourceId, cause.kind]), [[storage.id, 'answer-changed']], 'and what rests on it');
+  assert.equal(byId(map, alternative.id).stale, false, 'the alternative is not flagged');
+  assert.equal(flagged.questions[0].answer, 'A week of notes.', 'no answer changes');
+  map = await ctx.act({ type: 'reaffirm', nodeId: storage.id });
+  map = await ctx.act({ type: 'prefer-alternative', nodeId: storage.id, preferred: storage.id });
+  assert.equal(byId(map, storage.id).stale, false, 'choosing the original again adds no flag');
+  assert.equal(byId(map, cache.id).reviewCauses.length, 1);
+  map = await ctx.act({ type: 'prefer-alternative', nodeId: storage.id, preferred: null });
+  assert.equal(byId(map, storage.id).stale, false, 'nor does choosing none');
 });
 
 test('copies are snapshots: changing the first idea\'s answer never flags its alternatives, and they are not its directions', async () => {
@@ -255,10 +283,16 @@ test('maps without these fields load unchanged; the UI offers what if only on an
   const question = { id: 'q-1', text: 'How often <q>?', answer: 'Daily.' }, origin = { id: 'node-a', title: 'Notes <a>', questions: [question, { id: 'q-0', text: 'Old', supersededAt: 'x' }], sources: [], status: 'explored', reviewState: 'unreviewed', summary: 'S <s>', prompt: 'P', body: 'Findings <f>' };
   const alternative = { id: 'node-b', parentId: 'node-a', title: 'What if <b>', alternativeOf: { nodeId: 'node-a', questionId: 'q-1' }, questions: [{ id: 'q-2', text: 'How often <q>?', answer: 'Hourly <i>.', copiedFrom: { nodeId: 'node-a', questionId: 'q-1' } }], sources: [], status: 'queued', reviewState: 'unreviewed', stale: true, summary: 'S2', prompt: 'P', body: 'P' };
   const map = { nodes: [origin, alternative] };
-  assert.match(whatIfItem(origin, question, { esc })[0], /data-what-if="q-1" data-node-id="node-a">What if I'd answered differently\?</);
-  assert.deepEqual([whatIfItem(alternative, alternative.questions[0], { esc }), whatIfItem(origin, { ...question, supersededAt: 'x' }, { esc })], [[], []]);
+  assert.match(whatIfItem(origin, question, { esc })[0], /data-what-if="q-1" data-node-id="node-a">Try a different answer</);
+  assert.deepEqual([whatIfItem(alternative, alternative.questions[0], { esc }), whatIfItem(origin, { ...question, supersededAt: 'x' }, { esc }), whatIfItem(origin, question, { esc, completed: true })], [[], [], []], 'on a finished branch, Change answer offers it instead');
+  assert.equal(tryBesideButton(origin, question, { esc }), '<button type="button" class="primary" data-save-change="fork" data-question-id="q-1" data-node-id="node-a">Try it beside the original</button>');
+  assert.equal(tryBesideButton(alternative, alternative.questions[0], { esc }), '', 'an alternative\'s answers are tried on its original');
+  const finished = (node, q) => changeEditorHtml(node, q, { esc, completed: true });
+  assert.match(finished(origin, question), /data-save-change="fork" data-question-id="q-1" data-node-id="node-a">Try it beside the original<\/button><button type="button" class="text-button" data-restart-preview data-question-id="q-1" data-node-id="node-a">Restart from this answer/);
+  const besideAlternative = finished(alternative, alternative.questions[0]);
+  assert.doesNotMatch(besideAlternative, /data-save-change/); assert.match(besideAlternative, /class="primary" data-restart-preview[^>]*>Restart from this answer/);
   assert.equal(whatIfEditorHtml(origin, question, { esc, open: false }), '');
-  assert.match(whatIfEditorHtml(origin, question, { esc, open: true, drafts: { 'what-if:q-1': 'Hourly <x>' } }), /<form class="what-if" data-what-if-form="q-1" data-node-id="node-a">[\s\S]*data-draft="what-if:q-1">Hourly &lt;x&gt;<\/textarea>[\s\S]*nothing is flagged[\s\S]*data-what-if-cancel="q-1"/);
+  assert.match(whatIfEditorHtml(origin, question, { esc, open: true, drafts: { 'what-if:q-1': 'Hourly <x>' } }), /<form class="what-if" data-what-if-form="q-1" data-node-id="node-a">[\s\S]*data-draft="what-if:q-1">Hourly &lt;x&gt;<\/textarea>[\s\S]*nothing is flagged unless you make the new one your current direction[\s\S]*Try this answer[\s\S]*data-what-if-cancel="q-1"/);
   assert.deepEqual(whatIfRequest({ dataset: { whatIfForm: 'q-1' } }, { answer: 'Hourly.' }), { type: 'fork-alternative', input: { questionId: 'q-1', answer: 'Hourly.' }, closes: 'whatIf', focus: '[data-compare]' });
   assert.equal(whatIfRequest({ id: 'suggest-form', dataset: {} }, {}), null);
   let html = scenarioHtml(map, alternative, { esc, live: true });

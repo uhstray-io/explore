@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Store } from '../skills/explore/scripts/store.mjs';
+import { validateWorkspace } from '../skills/explore/scripts/validate.mjs';
 import { contextExcerpt } from '../skills/explore/scripts/context.mjs';
 
 // Root asks "Budget?" (answered), then a follow-up; a child branch depends on the root and has findings.
@@ -73,9 +74,9 @@ test('what cannot be changed is refused without changing the map', async () => {
   assert.equal(await readFile(store.file(map.id), 'utf8'), before);
 });
 
-test('on a finished branch the change becomes a new branch beside the original, started straight away', async () => {
+async function finished(prefix) {
   const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
-  const fresh = new Store(path.join(await mkdtemp(path.join(root, 'change-done-')), 'ideas'));
+  const fresh = new Store(path.join(await mkdtemp(path.join(root, prefix)), 'ideas'));
   let map = await fresh.create({ title: 'Done', idea: 'A finished branch.' });
   let job = await fresh.claim('test');
   map = await fresh.complete(map.id, job.jobId, job.claimKey, { summary: 'Asked.', body: 'Q.', questions: ['Format?'] });
@@ -83,14 +84,37 @@ test('on a finished branch the change becomes a new branch beside the original, 
   map = await fresh.action(map.id, { expectedRevision: map.revision, nodeId: map.rootId, type: 'answer', questionId: q.id, answer: 'Hands-on.' });
   job = await fresh.claim('test');
   map = await fresh.complete(map.id, job.jobId, job.claimKey, { summary: 'Finished.', body: 'Done.' });
-  await assert.rejects(fresh.action(map.id, { expectedRevision: map.revision, nodeId: map.rootId, type: 'change-answer', questionId: q.id, answer: 'Talk.' }), /changed answer|beside the original/i);
-  const saved = await fresh.action(map.id, { expectedRevision: map.revision, nodeId: map.rootId, type: 'fork-revision', questionId: q.id, answer: 'A discussion group.', start: true });
+  return { fresh, map, q };
+}
+
+test('on a finished branch a different answer is tried beside the original (fork-alternative), started straight away', async () => {
+  const { fresh, map, q } = await finished('change-done-');
+  await assert.rejects(fresh.action(map.id, { expectedRevision: map.revision, nodeId: map.rootId, type: 'change-answer', questionId: q.id, answer: 'Talk.' }), /different answer beside the original/i);
+  // A changed answer through fork-revision is refused for new requests (#353); nothing is written.
+  const before = await readFile(fresh.file(map.id), 'utf8');
+  await assert.rejects(fresh.action(map.id, { expectedRevision: map.revision, nodeId: map.rootId, type: 'fork-revision', questionId: q.id, answer: 'A discussion group.', start: true }),
+    error => error.status === 400 && error.message === 'Use fork-alternative to try a different answer.');
+  assert.equal(await readFile(fresh.file(map.id), 'utf8'), before);
+  const saved = await fresh.action(map.id, { expectedRevision: map.revision, nodeId: map.rootId, type: 'fork-alternative', questionId: q.id, answer: 'A discussion group.' });
   const child = saved.nodes.at(-1);
-  assert.deepEqual(child.revisesAnswer, { questionId: q.id, previousAnswer: 'Hands-on.', answer: 'A discussion group.' });
-  assert.equal(child.title, 'Changed answer: Format?'); assert.match(child.prompt, /Hands-on\./); assert.match(child.prompt, /A discussion group\./);
+  assert.deepEqual(child.alternativeOf, { nodeId: map.rootId, questionId: q.id });
+  assert.equal(child.revisesAnswer, undefined);
   assert.equal(child.status, 'queued', 'the user’s choice is the go-ahead');
   assert.equal(saved.nodes[0].questions[0].answer, 'Hands-on.', 'the finished branch keeps its answer');
+  assert.equal(saved.nodes[0].stale, false, 'nothing is flagged until the user chooses it');
+});
+
+test('an older map with a revisesAnswer branch still loads, validates and sends it in packets', async () => {
+  const { fresh, map } = await finished('change-old-');
+  const forked = await fresh.action(map.id, { expectedRevision: map.revision, nodeId: map.rootId, type: 'fork-revision', body: 'Earlier answer to "Format?": Hands-on.\n\nChanged answer: Talk.', start: true });
+  const raw = JSON.parse(await readFile(fresh.file(map.id), 'utf8')), child = raw.nodes.find(n => n.id === forked.nodes.at(-1).id);
+  child.revisesAnswer = { questionId: map.nodes[0].questions[0].id, previousAnswer: 'Hands-on.', answer: 'Talk.' }; // As fork-revision wrote it before #353.
+  await writeFile(fresh.file(map.id), JSON.stringify(raw, null, 2));
+  const { ok, maps } = await validateWorkspace({ workspace: path.dirname(fresh.directory) });
+  assert.equal(ok, true, JSON.stringify(maps));
+  assert.deepEqual((await fresh.get(map.id)).nodes.find(n => n.id === child.id).revisesAnswer, child.revisesAnswer);
   const packet = await fresh.claim('test');
+  assert.equal(packet.selected.id, child.id);
   assert.deepEqual(packet.selected.revisesAnswer, child.revisesAnswer);
 });
 

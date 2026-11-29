@@ -1,4 +1,4 @@
-import { isOpen, isBlocking, normalizeQuestion, canResearch, RESEARCH } from '../assets/questions.js';
+import { isOpen, canContinue, normalizeQuestion, canResearch, RESEARCH } from '../assets/questions.js';
 import { normalizeComparison } from './options.mjs';
 import { textField, sourceList } from './fields.mjs';
 import { nearbyIdeas, nearbyBrief, answerBrief, ownFindings, signatureMatches } from './neighbourhood.mjs';
@@ -71,7 +71,7 @@ export const questionActions = {
     const question = openQuestion(map, node, input.questionId, store, 'dismissed');
     Object.assign(question, { dismissedAt: now(), ...(by(actor) ? { dismissedBy: by(actor) } : {}) });
     store.event(map, 'question-dismissed', node.id, question.id);
-    if (!node.questions.some(isBlocking)) store.enqueue(map, node, 'The user dismissed the remaining questions. Continue without them and do not ask them again.');
+    if (canContinue(node)) store.enqueue(map, node, 'The user dismissed the remaining questions. Continue without them and do not ask them again.');
   } },
   'restore-question': { target: 'node', apply: ({ map, node, input, store }) => {
     const question = findQuestion(node, input.questionId);

@@ -21,6 +21,7 @@ Removed or simplified
 - The thought inbox and its agent sort are replaced by a **Jot a direction** field with a parent picker (#433).
 - **Tidy my wording**, **Explain this question** and **Changes since a commit** are removed (#434).
 - A node's premise is no longer printed three times in its Markdown (#395).
+- **Try a different answer** is the one way to explore another answer beside the original, replacing "What if I'd answered differently?" and "Explore beside the original"; a hypothesis's outcome is now the answer to "What did the test show?" and **Record outcome** is removed (#436).
 
 Fixes
 - A result that differs from the one already saved for a completed job is refused instead of reporting `saved: true` (#412); unknown top-level fields in a result are rejected (#401); the question limit per result is one number (#396).

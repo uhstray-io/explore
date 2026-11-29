@@ -1,4 +1,4 @@
-import { hypothesisOf, outcomeOf } from '../assets/hypothesis.js';
+import { hypothesisOf, outcomeNow } from '../assets/hypothesis.js';
 import { createHash } from 'node:crypto';
 import { effectiveAnswerState, isAssumption } from '../assets/questions.js';
 
@@ -70,6 +70,6 @@ export const answerBrief = (q, { question = 200, answer = 300 } = {}) => ({ ques
 // One nearby idea in a packet: enough to keep accepted, provisional and stale material apart.
 export const nearbyBrief = n => ({ id: n.id, title: n.title, summary: clip(n.summary, 500), premise: clip(n.prompt || n.body, 600),
   answers: sentAnswers(n).map(q => answerBrief(q)), status: n.status, reviewState: n.reviewState, stale: n.stale,
-  ...(hypothesisOf(n) ? { kind: 'hypothesis', outcome: outcomeOf(hypothesisOf(n).outcome) } : {}) });
+  ...(hypothesisOf(n) ? { kind: 'hypothesis', outcome: outcomeNow(n) } : {}) });
 // An idea's researched findings, or '' while its body is still only the premise.
 export const ownFindings = node => node.body === node.prompt ? '' : node.body;

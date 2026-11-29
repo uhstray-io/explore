@@ -1,6 +1,7 @@
 import { appendSuggestion, researchSuggestion } from './workspace-view.js';
 import { cssQuote } from './dialog-focus.js';
-import { isBlocking, RESEARCH } from './questions.js';
+import { isOutcomeQuestion } from './hypothesis.js';
+import { canContinue, RESEARCH } from './questions.js';
 
 // Clicks on a question's controls: starting a draft from a suggestion or research, stopping the agent's work on it,
 // one question at a time or all, changing or restarting from an answer, and the question's ⋯ menu. Resolves true
@@ -35,9 +36,9 @@ export async function questionClick(event, app) {
     if (!answer) { field?.focus(); return true; }
     changeSave.disabled = true;
     const fork = changeSave.dataset.saveChange === 'fork';
-    const done = fork ? await act(changeSave.dataset.nodeId, 'fork-revision', { questionId, answer, start: true })
+    const done = fork ? await act(changeSave.dataset.nodeId, 'fork-alternative', { questionId, answer }) // Try it beside the original (#353).
       : await act(changeSave.dataset.nodeId, 'change-answer', { questionId, answer, ...('saveWording' in changeSave.dataset ? { rerun: false } : {}) });
-    if (done) { delete state.drafts[`change-${questionId}`]; toast(fork ? (agentListening() ? 'A new branch is exploring your changed answer.' : 'A new branch is queued for your changed answer. Connect your agent to explore it.') : 'saveWording' in changeSave.dataset ? 'Wording saved.' : 'Answer changed. Findings that relied on it are flagged for review.'); }
+    if (done) { delete state.drafts[`change-${questionId}`]; toast(fork ? (agentListening() ? 'A new idea beside the original is exploring your answer.' : 'A new idea beside the original is queued for your answer. Connect your agent to explore it.') : 'saveWording' in changeSave.dataset ? 'Wording saved.' : 'Answer changed. Findings that relied on it are flagged for review.'); }
     changeSave.disabled = false; return true;
   }
   // Restart from this answer: preview first; nothing is deleted until the user confirms.
@@ -106,10 +107,17 @@ export async function questionClick(event, app) {
     return true;
   }
   const dismiss = event.target.closest('[data-q-dismiss]');
-  if (dismiss) { closeMenus(); if (await act(dismiss.dataset.nodeId, 'dismiss-question', { questionId: dismiss.dataset.questionId })) toast(state.map?.nodes.find(node => node.id === dismiss.dataset.nodeId)?.questions.some(isBlocking) ? 'Dismissed.' : 'Dismissed. The branch continues without it.'); return true; }
+  if (dismiss) { closeMenus(); if (await act(dismiss.dataset.nodeId, 'dismiss-question', { questionId: dismiss.dataset.questionId })) { const node = state.map?.nodes.find(other => other.id === dismiss.dataset.nodeId); toast(node && canContinue(node) ? 'Dismissed. The branch continues without it.' : 'Dismissed.'); } return true; }
   const restore = event.target.closest('[data-q-restore]');
   if (restore) { if (await act(restore.dataset.nodeId, 'restore-question', { questionId: restore.dataset.questionId })) toast('The question is back.'); return true; }
   const later = event.target.closest('[data-answer-later]');
-  if (later) { closeMenus(); later.disabled = true; if (await act(later.dataset.nodeId, 'answer-later', { questionId: later.dataset.answerLater })) toast(state.map?.nodes.find(node => node.id === later.dataset.nodeId)?.questions.some(isBlocking) ? 'Saved for later.' : 'Saved for later. The branch continues without it.'); later.disabled = false; return true; }
+  if (later) {
+    closeMenus(); later.disabled = true;
+    if (await act(later.dataset.nodeId, 'answer-later', { questionId: later.dataset.answerLater })) {
+      const node = state.map?.nodes.find(other => other.id === later.dataset.nodeId), outcome = isOutcomeQuestion(node, node?.questions.find(q => q.id === later.dataset.answerLater));
+      toast(outcome ? 'Saved for later. Answer it once you have run the test; the hypothesis waits for it.' : node && canContinue(node) ? 'Saved for later. The branch continues without it.' : 'Saved for later.');
+    }
+    later.disabled = false; return true;
+  }
   return false;
 }
