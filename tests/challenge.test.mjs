@@ -5,11 +5,13 @@ import path from 'node:path';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { mapBrief } from '../skills/explore/scripts/brief.mjs';
-import { challengeDialogHtml, challengesOf, directionFrom, CHALLENGE } from '../skills/explore/assets/challenge.js';
-import { challengeDialog } from '../skills/explore/assets/challenge-dialog.js';
+import { directionFrom, CHALLENGE } from '../skills/explore/assets/challenge.js';
+import { answerReviewHtml, answerReviewsOf } from '../skills/explore/assets/answer-review.js';
+import { reviewDialog } from '../skills/explore/assets/review-dialog.js';
 import { proposalOutdated, CHECK_ANSWERS } from '../skills/explore/scripts/map-jobs.mjs';
 
-// Challenge decisions (F2, #25). Illustrative fixtures only, never ideas/.
+// Review my answers (#354): Check answers (F1) and Challenge decisions (F2, #25) as two lenses of one dialog.
+// Illustrative fixtures only, never ideas/.
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 
 // A map with three saved answers on an idea that still has an open question, so its answers can change.
@@ -37,10 +39,15 @@ const manyAnswers = (count, length = 20) => current => {
 };
 const many = count => Array.from({ length: count }, (_, i) => ({ nodeId: 'node-many0000', questionId: `q-many${String(i).padStart(4, '0')}` }));
 
-test('a challenge needs 1–40 saved, current answers that fit, and its packet holds those and the original idea alone', async () => {
+test('a challenge reads up to 40 chosen saved, current answers that fit, or every answer, and the original idea alone', async () => {
   const { store } = await memoryStore(), { map, act, questions, raw } = await setup(store);
+  // None chosen reads every saved answer, and no open question: a challenge argues against answers.
+  await act({ type: 'request-map-job', jobType: CHALLENGE });
+  const all = await store.claim('agent', map.id);
+  assert.deepEqual(all.records.map(record => record.kind), ['idea', 'answer', 'answer', 'answer']);
+  await store.fail(map.id, all.jobId, all.claimKey, 'Stopped for the test.');
   const before = await store.get(map.id);
-  for (const [selection, message] of [[[], /Choose 1 to 40/], [undefined, /Choose 1 to 40/], [[{ nodeId: map.rootId, questionId: questions[3].id }], /not a saved answer/],
+  for (const [selection, message] of [[[{ nodeId: map.rootId, questionId: questions[3].id }], /not a saved answer/],
     [[{ nodeId: map.rootId, questionId: questions[0].id }, { nodeId: map.rootId, questionId: questions[0].id }], /chosen twice/]]) {
     await assert.rejects(act({ type: 'request-map-job', jobType: CHALLENGE, ...(selection ? { selection } : {}) }), message, message.source);
   }
@@ -57,7 +64,7 @@ test('a challenge needs 1–40 saved, current answers that fit, and its packet h
   await store.fail(map.id, packet.jobId, packet.claimKey, 'Stopped for the test.');
   // Forty is the most, and forty long answers cannot fit: both refused before anything is queued.
   await raw(manyAnswers(41));
-  await assert.rejects(act({ type: 'request-map-job', jobType: CHALLENGE, selection: many(41) }), /Choose 1 to 40/);
+  await assert.rejects(act({ type: 'request-map-job', jobType: CHALLENGE, selection: many(41) }), /Choose at most 40/);
   await act({ type: 'request-map-job', jobType: CHALLENGE, selection: many(40) });
   const forty = await store.claim('agent', map.id);
   assert.equal(forty.records.filter(record => record.kind === 'answer').length, 40);
@@ -81,7 +88,7 @@ test('a challenge whose answers were set aside before the agent took it fails wi
   assert.notEqual(claimed?.jobType, CHALLENGE, 'the agent never gets a challenge of fewer answers than the user chose');
   const job = (await store.get(map.id)).jobs.find(entry => entry.type === CHALLENGE);
   assert.equal(job.status, 'failed'); assert.match(job.error, /not a saved answer on this map, or a changed premise set it aside/);
-  assert.match(challengeDialogHtml({ map: await store.get(map.id), esc, listening: false, live: true }), /Your agent could not challenge these answers\. A chosen record is not a saved answer/);
+  assert.match(answerReviewHtml({ map: await store.get(map.id), esc, listening: false, live: true }), /Your agent could not review these answers\. A chosen record is not a saved answer/);
 });
 
 test('results are checked: four categories, refs from what was read, at most 12, valid sources; a valid one adds one unreviewed proposal and changes no idea', async () => {
@@ -145,7 +152,7 @@ test('the browser previews exactly the answers it will send', async () => {
     await app.store.action(map.id, { expectedRevision: (await app.store.get(map.id)).revision, type: 'request-map-job', jobType: CHALLENGE, selection });
     const claimed = await app.store.claim('agent', map.id);
     assert.deepEqual(preview.records, claimed.records, 'the preview is what the agent reads'); assert.equal(JSON.stringify(preview).includes('The field team.'), false);
-    assert.match(challengeDialogHtml({ map: shown, esc, listening: false, live: true, chosen: selection, preview }), /<li>How often do teams sync\? <span class="form-note">Once a day\.<\/span><\/li>/, 'the dialog lists the exact answers');
+    assert.match(answerReviewHtml({ map: shown, esc, listening: false, live: true, lens: CHALLENGE, chosen: selection, preview }), /<li>How often do teams sync\? <span class="form-note">Once a day\.<\/span><\/li>/, 'the dialog lists the exact answers');
   } finally { await app.close(); }
 });
 
@@ -158,51 +165,56 @@ const fixture = () => {
   return map;
 };
 
-test('the dialog labels each hypothesis and says when it is reasoning; a kept one can be explored on an idea it cites that still exists', () => {
-  const map = fixture(), html = challengeDialogHtml({ map, esc, listening: false, live: true });
-  assert.match(html, /<h3 class="section-label">Hypotheses to consider<\/h3><p class="form-note">Your agent's challenge, not findings: your answers stay as they are\.<\/p>/);
+test('the dialog labels each point by its lens, says when a hypothesis is reasoning, and a kept point can be explored on an idea it cites that still exists', () => {
+  const map = fixture(), html = answerReviewHtml({ map, esc, listening: false, live: true });
+  assert.match(html, /<h3 class="section-label">Arguments against your answers<\/h3><p class="form-note">Points to consider, not findings: your answers stay as they are\.<\/p>/);
   assert.match(html, /<strong>Hidden assumption<\/strong><p>It &lt;assumes&gt; one team\.<\/p><p><strong>What would settle it:<\/strong> Ask\.<\/p>/);
   assert.match(html, /data-select="root">Root &lt;a&gt; · Who &lt;edits&gt;\?<\/button>/, 'refs select the idea'); assert.match(html, /data-select="gone">A removed idea<\/button>/);
   assert.match(html, /<p class="form-note">Reasoning, not research\.<\/p>/); assert.match(html, /<a href="https:\/\/example\.org\/s" target="_blank" rel="noopener noreferrer">Survey &lt;1&gt;<\/a> · Says so\./);
   assert.match(html, /<li>Odd · Pulled from Git\.<\/li>/, 'only an http(s) source is a link'); assert.doesNotMatch(html, /javascript:/);
   assert.match(html, /data-review-item="item-1" data-proposal="proposal-1" data-decision="accepted">Keep<\/button>/);
-  assert.match(html, /Kept\. <button type="button" class="text-button" data-challenge-direction="item-2" data-proposal="proposal-1">Explore this as a direction<\/button>/);
-  assert.doesNotMatch(html, /data-challenge-direction="item-(1|3|4)"/, 'only a kept one, and only while an idea it cites exists'); assert.match(html, /<strong>Counter-argument<\/strong>[\s\S]*<p class="review-decision">Dismissed\.<\/p>/);
-  assert.match(html, /<input type="checkbox" data-challenge-node="root" data-challenge-question="q-1"> Who &lt;edits&gt;\?/); assert.match(html, /data-challenge-preview="" disabled>/);
-  assert.match(challengeDialogHtml({ map: { ...map, proposals: [{ ...map.proposals[0], stale: true }] }, esc, listening: false, live: true }), /Answers you challenged changed since/);
-  const history = challengeDialogHtml({ map, esc, listening: false, live: false });
-  assert.match(history, /return to the live map/); assert.doesNotMatch(history, /data-(review-item|challenge-preview|challenge-direction)/);
+  assert.match(html, /Kept\. <button type="button" class="text-button" data-review-direction="item-2" data-proposal="proposal-1">Explore this as a direction<\/button>/);
+  assert.doesNotMatch(html, /data-review-direction="item-(1|3|4)"/, 'only a kept one, and only while an idea it cites exists'); assert.match(html, /<strong>Counter-argument<\/strong>[\s\S]*<p class="review-decision">Dismissed\.<\/p>/);
+  assert.match(html, /<input type="checkbox" data-review-node="root" data-review-question="q-1"> Who &lt;edits&gt;\?/); assert.match(html, /data-review-preview="">/, 'none chosen reviews every answer');
+  assert.match(html, /<input type="radio" name="review-lens" value="check-answers" data-review-lens="check-answers" checked> Look for tensions and open choices/, 'the default lens');
+  assert.match(html, /value="challenge" data-review-lens="challenge"> Argue against them/);
+  assert.match(answerReviewHtml({ map, esc, listening: false, live: true, lens: CHALLENGE }), /data-review-lens="challenge" checked>/);
+  assert.match(answerReviewHtml({ map: { ...map, proposals: [{ ...map.proposals[0], stale: true }] }, esc, listening: false, live: true }), /Answers this review read changed since/);
+  const history = answerReviewHtml({ map, esc, listening: false, live: false });
+  assert.match(history, /return to the live map/); assert.doesNotMatch(history, /data-(review-item|review-preview|review-direction|review-lens)/);
   assert.deepEqual(directionFrom(map, map.proposals[0].items[1]), { nodeId: 'root', title: 'Evidence gap: No survey.', body: 'No survey.\n\nWhat would settle it: Survey.' }, 'the first cited idea that exists');
   assert.equal(directionFrom(map, map.proposals[0].items[3]), null);
   const long = directionFrom(map, { category: 'assumption', explanation: 'x'.repeat(200), resolution: 'R', refs: [{ nodeId: 'root' }] });
   assert.equal(long.title.length, 100); assert.match(long.title, /^Hidden assumption: x+…$/);
+  assert.equal(directionFrom(map, { category: 'possible-tension', explanation: 'E.', resolution: 'R.', refs: [{ nodeId: 'root' }] }).title, 'Possible tension: E.', 'a check point can be explored too');
+  assert.match(answerReviewHtml({ map: { ...map, nodes: [{ ...map.nodes[0], questions: [] }] }, esc, listening: false, live: true }), /Save some answers first/);
 });
 
-test('earlier challenges stay reachable while a point waits or is kept; progress and failure show, and only challenge work counts', () => {
+test('old check-answers and challenge proposals render in the one dialog, newest first, with Keep and Dismiss; progress and failure of either lens show', () => {
   const map = fixture();
-  map.proposals.push({ id: 'proposal-2', type: CHALLENGE, items: [{ id: 'item-5', category: 'alternative', explanation: 'Newer.', resolution: 'R.', refs: [{ nodeId: 'root', questionId: 'q-2' }], review: 'unreviewed' }] });
   map.proposals.unshift({ id: 'proposal-0', type: CHALLENGE, items: [{ id: 'item-0', category: 'alternative', explanation: 'All dismissed.', resolution: 'R.', refs: [{ nodeId: 'root', questionId: 'q-1' }], review: 'dismissed' }] });
-  map.proposals.push({ id: 'proposal-c', type: 'check-answers', items: [{ id: 'item-c', category: 'possible-tension', explanation: 'A check point.', resolution: 'R.', refs: [{ nodeId: 'root', questionId: 'q-1' }], review: 'unreviewed' }] });
-  const { latest, earlier } = challengesOf(map);
-  assert.equal(latest.id, 'proposal-2'); assert.deepEqual(earlier.map(proposal => proposal.id), ['proposal-1'], 'one with nothing left open or kept is not offered');
-  let html = challengeDialogHtml({ map, esc, listening: false, live: true });
-  assert.match(html, /Newer\.[\s\S]*<details class="challenge-earlier"><summary>Earlier challenges \(1\)<\/summary>[\s\S]*It &lt;assumes&gt; one team[\s\S]*data-challenge-direction="item-2" data-proposal="proposal-1"/);
-  assert.doesNotMatch(html, /Teams rotate|All dismissed|A check point/, 'dismissed points and other reviews stay out');
-  map.jobs = [{ id: 'job-i', status: 'queued' }, { id: 'job-c', type: 'check-answers', status: 'running' }];
-  assert.doesNotMatch(challengeDialogHtml({ map, esc, listening: false, live: true }), /data-challenge-stop/, 'an investigation or a check is not a challenge in progress');
-  map.jobs.push({ id: 'job-1', type: CHALLENGE, status: 'queued' });
-  html = challengeDialogHtml({ map, esc, listening: false, live: true });
-  assert.match(html, /Queued for your agent\. <button type="button" class="text-button" data-challenge-stop="job-1">Stop<\/button>/); assert.doesNotMatch(html, /Challenge answers<\/h3>/, 'one challenge at a time');
-  assert.match(challengeDialogHtml({ map, esc, listening: true, live: true }), /Your agent will pick this up next\./);
-  map.jobs[2].status = 'running';
-  assert.match(challengeDialogHtml({ map, esc, listening: true, live: true }), /Your agent is challenging these answers\./);
-  map.jobs[2] = { id: 'job-1', type: CHALLENGE, status: 'failed', error: 'Too <long>.' };
-  html = challengeDialogHtml({ map, esc, listening: false, live: true });
-  assert.match(html, /Your agent could not challenge these answers\. Too &lt;long&gt;\./); assert.match(html, /Challenge answers<\/h3>/, 'a failure leaves the choice open');
-  assert.match(challengeDialogHtml({ map: { ...map, jobs: [{ id: 'job-2', type: CHALLENGE, status: 'interrupted' }] }, esc, listening: false, live: true }), /It stopped before it finished\./);
+  // An old check-answers proposal saved before proposals had a type, and a newer one, after the challenge.
+  map.proposals.unshift({ id: 'proposal-old', createdAt: '2026-01-01T10:00:00Z', items: [{ id: 'item-o', category: 'untested-assumption', explanation: 'Untyped check.', resolution: 'R.', refs: [{ nodeId: 'root', questionId: 'q-1' }], review: 'accepted' }] });
+  map.proposals.push({ id: 'proposal-c', type: CHECK_ANSWERS, summary: 'One <tension>.', items: [{ id: 'item-c', category: 'possible-tension', explanation: 'A check point.', resolution: 'R.', refs: [{ nodeId: 'root', questionId: 'q-1' }], review: 'unreviewed' }] });
+  const { latest, earlier } = answerReviewsOf(map);
+  assert.equal(latest.id, 'proposal-c'); assert.deepEqual(earlier.map(proposal => proposal.id), ['proposal-1', 'proposal-old'], 'newest first; one with nothing open or kept is not offered');
+  let html = answerReviewHtml({ map, esc, listening: false, live: true });
+  assert.match(html, /<h3 class="section-label">Tensions and open choices<\/h3><p>One &lt;tension&gt;\.<\/p>[\s\S]*<strong>Possible tension<\/strong><p>A check point\.<\/p>[\s\S]*data-review-item="item-c" data-proposal="proposal-c" data-decision="accepted">Keep/);
+  assert.match(html, /<details class="review-earlier"><summary>Earlier reviews \(2\)<\/summary><h3 class="section-label">Arguments against your answers<\/h3>[\s\S]*It &lt;assumes&gt; one team[\s\S]*<hr><h3 class="section-label">Tensions and open choices · [^<]+<\/h3>[\s\S]*<strong>Untested assumption<\/strong><p>Untyped check\.[\s\S]*data-review-direction="item-o" data-proposal="proposal-old"/);
+  assert.doesNotMatch(html, /Teams rotate|All dismissed/, 'dismissed points stay out of earlier reviews');
+  map.jobs = [{ id: 'job-i', status: 'queued' }, { id: 'job-x', type: 'adr-draft', status: 'running' }];
+  assert.doesNotMatch(answerReviewHtml({ map, esc, listening: false, live: true }), /data-review-stop/, 'other work is not a review in progress');
+  map.jobs.push({ id: 'job-1', type: CHALLENGE, status: 'queued' }, { id: 'job-2', type: CHECK_ANSWERS, status: 'running' });
+  html = answerReviewHtml({ map, esc, listening: false, live: true });
+  assert.match(html, /Queued for your agent\. <button type="button" class="text-button" data-review-stop="job-1">Stop<\/button>/); assert.match(html, /Your agent is reviewing your answers\. <button type="button" class="text-button" data-review-stop="job-2">/);
+  assert.doesNotMatch(html, /data-review-preview/, 'one review at a time');
+  map.jobs = [{ id: 'job-1', type: CHALLENGE, status: 'failed', error: 'Too <long>.' }];
+  html = answerReviewHtml({ map, esc, listening: false, live: true });
+  assert.match(html, /Your agent could not review these answers\. Too &lt;long&gt;\./); assert.match(html, /data-review-preview/, 'a failure leaves the choice open');
+  assert.match(answerReviewHtml({ map: { ...map, jobs: [{ id: 'job-2', type: CHECK_ANSWERS, status: 'interrupted' }] }, esc, listening: false, live: true }), /It stopped before it finished\./);
 });
 
-function fakeDialog({ map, act, api, explored, selected = [] }) {
+function fakeDialog({ map, act, api, explored = [], selected = [] }) {
   const elements = new Map(), focused = [], toasts = [];
   const element = id => {
     if (!elements.has(id)) {
@@ -222,70 +234,114 @@ function fakeDialog({ map, act, api, explored, selected = [] }) {
     return elements.get(id);
   };
   globalThis.document = { querySelector: selector => element(selector.replace(/^#/, '')), activeElement: null };
-  const dialog = challengeDialog({ map, act, api, esc, toast: message => toasts.push(message), live: () => true, listening: () => false, select: id => selected.push(id), exploreAsDirection: direction => explored.push(direction) });
-  const body = element('challenge-body');
+  const dialog = reviewDialog({ map, act, api, esc, toast: message => toasts.push(message), live: () => true, listening: () => false, select: id => selected.push(id), exploreAsDirection: direction => explored.push(direction) });
+  const body = element('review-body');
   const click = dataset => body.fire('click', { target: { closest: () => ({ dataset, disabled: false }) } });
-  const tick = (nodeId, questionId, checked = true) => body.fire('change', { target: { closest: () => ({ dataset: { challengeNode: nodeId, challengeQuestion: questionId }, checked }) } });
-  return { element, body, dialog, click, tick, focused, toasts };
+  const tick = (nodeId, questionId, checked = true) => body.fire('change', { target: { closest: () => ({ dataset: { reviewNode: nodeId, reviewQuestion: questionId }, checked }) } });
+  const choose = type => body.fire('change', { target: { closest: () => ({ dataset: { reviewLens: type } }) } });
+  return { element, body, dialog, click, tick, choose, focused, toasts };
 }
+test('Map tools offers one answer review, and the separate Challenge decisions dialog is gone', async () => {
+  const page = await readFile(new URL('../skills/explore/assets/index.html', import.meta.url), 'utf8');
+  assert.equal(page.match(/id="review-open"/g)?.length, 1); assert.match(page, /<dialog id="review-dialog"/);
+  assert.doesNotMatch(page, /challenge-dialog|challenge-open|tools-body|Check answers/);
+});
+const previewRoute =(type, selection) => `/maps/map-1/job-preview?type=${type}${selection ? `&selection=${encodeURIComponent(JSON.stringify(selection))}` : ''}`;
 
-test('the dialog previews and queues the chosen answers, and Explore this as a direction opens the form without queueing anything', async () => {
-  let map = fixture();
-  const calls = [], routes = [], explored = [], selected = [];
-  const io = fakeDialog({ map: () => map, act: async (...args) => { calls.push(args); return true; }, api: async route => { routes.push(route); return { records: [{ kind: 'idea' }, { kind: 'answer', question: 'Who <edits>?', answer: 'The team.' }], mapRevision: map.revision }; }, explored, selected });
-  const previewOf = selection => `/maps/map-1/job-preview?type=challenge&selection=${encodeURIComponent(JSON.stringify(selection))}`;
+test('the default lens queues a check-answers job of every answer; Argue against them queues a challenge of the chosen answers', async () => {
+  const map = fixture(), calls = [], routes = [];
+  const io = fakeDialog({ map: () => map, act: async (...args) => { calls.push(args); return true; }, api: async route => { routes.push(route); return { records: [{ kind: 'idea' }, { kind: 'answer', question: 'Who <edits>?', answer: 'The team.' }, { kind: 'open-question' }], omittedRecords: [], mapRevision: map.revision }; } });
   try {
-    await io.element('challenge-open').fire('click');
-    assert.equal(io.element('challenge-dialog').open, true); assert.equal(io.focused.at(-1), '[data-review-item]');
+    io.element('tools-dialog').open = true;
+    await io.element('review-open').fire('click');
+    assert.equal(io.element('review-dialog').open, true); assert.equal(io.element('tools-dialog').open, false); assert.equal(io.focused.at(-1), '[data-review-item]');
+    await io.click({ reviewPreview: '' });
+    assert.equal(routes.at(-1), previewRoute(CHECK_ANSWERS), 'nothing chosen previews every answer');
+    assert.match(io.body.innerHTML, /Your agent will read the original idea and 1 answer and 1 open question/); assert.equal(io.focused.at(-1), '[data-review-send]');
+    await io.click({ reviewSend: '' });
+    assert.deepEqual(calls.at(-1), [null, 'request-map-job', { jobType: CHECK_ANSWERS }]);
+    await io.choose(CHALLENGE);
+    assert.match(io.body.innerHTML, /data-review-lens="challenge" checked>/); assert.equal(io.focused.at(-1), '[data-review-lens="challenge"]');
     await io.tick('root', 'q-1'); await io.tick('root', 'q-2'); await io.tick('root', 'q-2', false);
-    await io.click({ challengePreview: '' });
-    assert.equal(routes.at(-1), previewOf([{ nodeId: 'root', questionId: 'q-1' }]), 'an unticked answer is not sent');
-    assert.match(io.body.innerHTML, /Your agent will read the original idea and 1 answer, with the map's title/); assert.match(io.body.innerHTML, /<li>Who &lt;edits&gt;\?/); assert.equal(io.focused.at(-1), '[data-challenge-send]');
-    // A poll with a new revision drops the preview: it described the map as it was.
-    map = { ...fixture(), revision: 3 }; io.dialog.mapChanged();
-    assert.doesNotMatch(io.body.innerHTML, /data-challenge-send/); assert.match(io.body.innerHTML, /data-challenge-preview="">/, 'the choice is kept');
-    await io.click({ challengePreview: '' });
-    await io.click({ challengeSend: '' });
+    assert.match(io.body.innerHTML, /<details class="review-choose" open><summary>Review only some answers \(1 chosen\)/);
+    await io.click({ reviewPreview: '' });
+    assert.equal(routes.at(-1), previewRoute(CHALLENGE, [{ nodeId: 'root', questionId: 'q-1' }]), 'an unticked answer is not sent');
+    await io.click({ reviewSend: '' });
     assert.deepEqual(calls.at(-1), [null, 'request-map-job', { jobType: CHALLENGE, selection: [{ nodeId: 'root', questionId: 'q-1' }] }]);
-    assert.match(io.body.innerHTML, /data-challenge-preview="" disabled>/, 'the choice is cleared after sending');
-    await io.click({ reviewItem: 'item-1', proposal: 'proposal-1', decision: 'accepted' });
-    assert.deepEqual(calls.at(-1), [null, 'review-proposal', { proposalId: 'proposal-1', itemId: 'item-1', decision: 'accepted' }]); assert.equal(io.toasts.at(-1), 'Kept.');
-    map.jobs = [{ id: 'job-1', type: CHALLENGE, status: 'queued' }]; io.dialog.mapChanged();
-    await io.click({ challengeStop: 'job-1' });
-    assert.deepEqual(calls.at(-1), [null, 'cancel-job', { jobId: 'job-1' }]);
-    await io.click({ select: 'root' });
-    assert.deepEqual(selected, ['root']); assert.equal(io.element('challenge-dialog').open, false, 'a reference opens its idea');
-    map.jobs = []; await io.tick('root', 'q-2');
-    await io.element('challenge-open').fire('click');
-    assert.match(io.body.innerHTML, /data-challenge-preview="" disabled>/, 'opening again starts with nothing chosen');
-    const before = calls.length;
-    await io.click({ challengeDirection: 'item-2', proposal: 'proposal-1' });
-    assert.deepEqual(explored, [{ nodeId: 'root', title: 'Evidence gap: No survey.', body: 'No survey.\n\nWhat would settle it: Survey.' }]); assert.equal(calls.length, before, 'nothing queued or written');
-    assert.equal(io.element('challenge-dialog').open, false, 'the dialog makes way for the form');
+    assert.doesNotMatch(io.body.innerHTML, /data-review-question="q-1" checked/, 'the choice is cleared after sending');
+    await io.choose('investigate'); assert.match(io.body.innerHTML, /data-review-lens="challenge" checked>/, 'an unknown lens is ignored');
   } finally { delete globalThis.document; }
 });
 
-test('the choice drops answers no longer offered, a late preview of an older choice is ignored, and focus stays on the same box', async () => {
+test('the dialog stops, keeps and dismisses, opens references, and Explore this as a direction opens the form without queueing anything', async () => {
+  let map = fixture();
+  const calls = [], explored = [], selected = [];
+  const io = fakeDialog({ map: () => map, act: async (...args) => { calls.push(args); return true; }, api: async () => ({ records: [{ kind: 'idea' }], mapRevision: map.revision }), explored, selected });
+  try {
+    await io.element('review-open').fire('click');
+    await io.click({ reviewPreview: '' });
+    // A poll with a new revision drops the preview: it described the map as it was.
+    map = { ...fixture(), revision: 3 }; io.dialog.mapChanged();
+    assert.doesNotMatch(io.body.innerHTML, /data-review-send/); assert.match(io.body.innerHTML, /data-review-preview="">/);
+    await io.click({ reviewItem: 'item-1', proposal: 'proposal-1', decision: 'accepted' });
+    assert.deepEqual(calls.at(-1), [null, 'review-proposal', { proposalId: 'proposal-1', itemId: 'item-1', decision: 'accepted' }]); assert.equal(io.toasts.at(-1), 'Kept.');
+    await io.click({ reviewItem: 'item-1', proposal: 'proposal-1', decision: 'dismissed' }); assert.equal(io.toasts.at(-1), 'Dismissed.');
+    map.jobs = [{ id: 'job-1', type: CHALLENGE, status: 'queued' }]; io.dialog.mapChanged();
+    await io.click({ reviewStop: 'job-1' });
+    assert.deepEqual(calls.at(-1), [null, 'cancel-job', { jobId: 'job-1' }]);
+    await io.click({ select: 'root' });
+    assert.deepEqual(selected, ['root']); assert.equal(io.element('review-dialog').open, false, 'a reference opens its idea');
+    map.jobs = []; await io.tick('root', 'q-2'); await io.choose(CHALLENGE);
+    await io.element('review-open').fire('click');
+    assert.doesNotMatch(io.body.innerHTML, /data-review-question="q-2" checked/, 'opening again starts with nothing chosen');
+    assert.match(io.body.innerHTML, /data-review-lens="check-answers" checked>/, 'and the default lens');
+    const before = calls.length;
+    await io.click({ reviewDirection: 'item-2', proposal: 'proposal-1' });
+    assert.deepEqual(explored, [{ nodeId: 'root', title: 'Evidence gap: No survey.', body: 'No survey.\n\nWhat would settle it: Survey.' }]); assert.equal(calls.length, before, 'nothing queued or written');
+    assert.equal(io.element('review-dialog').open, false, 'the dialog makes way for the form');
+  } finally { delete globalThis.document; }
+});
+
+test('the choice drops answers no longer offered, a late preview of an older choice or lens is ignored, and focus stays on the same box', async () => {
   let map = fixture(), release;
   const routes = [];
-  const io = fakeDialog({ map: () => map, act: async () => true, explored: [],
+  const io = fakeDialog({ map: () => map, act: async () => true,
     api: route => { routes.push(route); return new Promise(resolve => { release = () => resolve({ records: [{ kind: 'idea' }, { kind: 'answer', question: 'Q', answer: 'A' }], mapRevision: map.revision }); }); } });
   try {
-    await io.element('challenge-open').fire('click');
+    await io.element('review-open').fire('click');
     await io.tick('root', 'q-1');
-    const asked = io.click({ challengePreview: '' });
+    let asked = io.click({ reviewPreview: '' });
     await io.tick('root', 'q-2'); // Changed while the preview was on its way.
     release(); await asked;
-    assert.doesNotMatch(io.body.innerHTML, /data-challenge-send/, 'that preview is not of this choice');
+    assert.doesNotMatch(io.body.innerHTML, /data-review-send/, 'that preview is not of this choice');
+    asked = io.click({ reviewPreview: '' });
+    await io.choose(CHALLENGE); release(); await asked;
+    assert.doesNotMatch(io.body.innerHTML, /data-review-send/, 'nor of this lens');
     // A redraw while the second answer's box has focus brings focus back to that box.
-    globalThis.document.activeElement = { id: '', dataset: { challengeNode: 'root', challengeQuestion: 'q-2' } }; io.body.contains = element => !!element;
+    globalThis.document.activeElement = { id: '', dataset: { reviewNode: 'root', reviewQuestion: 'q-2' } }; io.body.contains = element => !!element;
     map = { ...map, revision: 5, nodes: [{ ...map.nodes[0], title: 'Root renamed' }] }; io.dialog.mapChanged();
-    assert.equal(io.focused.at(-1), '[data-challenge-node="root"][data-challenge-question="q-2"]');
+    assert.equal(io.focused.at(-1), '[data-review-node="root"][data-review-question="q-2"]');
     globalThis.document.activeElement = null; io.body.contains = () => false;
     // The first answer is set aside elsewhere: it leaves the choice.
     map = { ...map, revision: 6, nodes: [{ ...map.nodes[0], questions: [{ ...map.nodes[0].questions[0], supersededAt: '2026-11-28T00:00:00.000Z' }, map.nodes[0].questions[1]] }] }; io.dialog.mapChanged();
-    const sent = io.click({ challengePreview: '' }); release(); await sent;
-    assert.equal(routes.at(-1), `/maps/map-1/job-preview?type=challenge&selection=${encodeURIComponent(JSON.stringify([{ nodeId: 'root', questionId: 'q-2' }]))}`);
+    const sent = io.click({ reviewPreview: '' }); release(); await sent;
+    assert.equal(routes.at(-1), previewRoute(CHALLENGE, [{ nodeId: 'root', questionId: 'q-2' }]));
+  } finally { delete globalThis.document; }
+});
+
+test('Keep moves focus to the new direction, and an earlier kept point can be explored', async () => {
+  let map = fixture();
+  map.proposals.push({ id: 'proposal-2', type: CHALLENGE, items: [{ id: 'item-9', category: 'alternative', explanation: 'Newest.', resolution: 'R.', refs: [{ nodeId: 'root', questionId: 'q-2' }], review: 'unreviewed' }] });
+  map.proposals.unshift({ id: 'proposal-0', type: CHALLENGE, items: [{ id: 'item-0', category: 'alternative', explanation: 'Oldest kept.', resolution: 'R.', refs: [{ nodeId: 'root', questionId: 'q-1' }], review: 'accepted' }] });
+  const explored = [];
+  const act = async (_, type, input) => { if (type === 'review-proposal') { map = structuredClone(map); map.proposals.find(p => p.id === input.proposalId).items.find(i => i.id === input.itemId).review = input.decision; } return true; };
+  const io = fakeDialog({ map: () => map, act, explored, api: async () => ({ records: [{ kind: 'idea' }], mapRevision: map.revision }) });
+  try {
+    await io.element('review-open').fire('click');
+    await io.click({ reviewItem: 'item-9', proposal: 'proposal-2', decision: 'accepted' });
+    assert.equal(io.focused.at(-1), '[data-review-direction="item-9"]', 'focus moves to what Keep offers next');
+    await io.click({ reviewDirection: 'item-0', proposal: 'proposal-0' });
+    assert.deepEqual(explored, [{ nodeId: 'root', title: 'Overlooked alternative: Oldest kept.', body: 'Oldest kept.\n\nWhat would settle it: R.' }]);
   } finally { delete globalThis.document; }
 });
 
@@ -322,23 +378,3 @@ test('revising the idea of a challenged answer outdates the challenge; a whole-m
   assert.equal(proposalOutdated(old, { included: [{ nodeId: 'n', questionId: 'q', contentRevision: 2 }] }), false);
 });
 
-test('a changed choice drops its preview, ticks survive a redraw, Keep moves focus to the new direction, and an earlier kept point can be explored', async () => {
-  let map = fixture();
-  map.proposals.push({ id: 'proposal-2', type: CHALLENGE, items: [{ id: 'item-9', category: 'alternative', explanation: 'Newest.', resolution: 'R.', refs: [{ nodeId: 'root', questionId: 'q-2' }], review: 'unreviewed' }] });
-  map.proposals.unshift({ id: 'proposal-0', type: CHALLENGE, items: [{ id: 'item-0', category: 'alternative', explanation: 'Oldest kept.', resolution: 'R.', refs: [{ nodeId: 'root', questionId: 'q-1' }], review: 'accepted' }] });
-  assert.deepEqual(challengesOf(map).earlier.map(proposal => proposal.id), ['proposal-1', 'proposal-0'], 'earlier challenges newest first');
-  const explored = [];
-  const act = async (_, type, input) => { if (type === 'review-proposal') { map = structuredClone(map); map.proposals.find(p => p.id === input.proposalId).items.find(i => i.id === input.itemId).review = input.decision; } return true; };
-  const io = fakeDialog({ map: () => map, act, explored, api: async () => ({ records: [{ kind: 'idea' }, { kind: 'answer', question: 'Q', answer: 'A' }], mapRevision: map.revision }) });
-  try {
-    await io.element('challenge-open').fire('click');
-    await io.tick('root', 'q-1'); await io.click({ challengePreview: '' });
-    assert.match(io.body.innerHTML, /data-challenge-question="q-1" checked>/, 'a ticked answer stays ticked through the redraw');
-    await io.tick('root', 'q-2');
-    assert.doesNotMatch(io.body.innerHTML, /data-challenge-send/, 'a changed choice needs a new preview');
-    await io.click({ reviewItem: 'item-9', proposal: 'proposal-2', decision: 'accepted' });
-    assert.equal(io.focused.at(-1), '[data-challenge-direction="item-9"]', 'focus moves to what Keep offers next');
-    await io.click({ challengeDirection: 'item-0', proposal: 'proposal-0' });
-    assert.deepEqual(explored, [{ nodeId: 'root', title: 'Overlooked alternative: Oldest kept.', body: 'Oldest kept.\n\nWhat would settle it: R.' }]);
-  } finally { delete globalThis.document; }
-});
