@@ -10,7 +10,7 @@ const removed = new Set(['Tidy my wording', 'Explain this question', 'Compare wi
 
 // Every event type the Store records, by feature. A test keeps this complete: a new event without a feature fails it.
 export const eventFeatures = {
-  'activated': 'Explore a direction', 'suggested': 'Add a direction', 'example-created': 'Example map',
+  'activated': 'Explore a direction', 'suggested': 'Add a direction', 'renamed': 'Rename an idea', 'example-created': 'Example map',
   'answered': 'Answer questions', 'answer-changed': 'Change an answer', 'answer-reworded': 'Save without re-running',
   'answer-state-set': 'How sure an answer is', 'answer-deferred': 'Answer later',
   'accepted': 'Review findings', 'reaffirmed': 'Review findings', 'cleared': 'Review findings',

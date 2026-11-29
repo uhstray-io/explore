@@ -91,7 +91,12 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
     if (userRequest.getStore()) runner?.userSaved(); // Only the user's own change resumes a paused runner (#358).
   } });
   const contributor = gitContributor(workspace), version = await packageVersion();
-  const bridgeStatus = () => ({ ...listeners.status(), worker, ...(runner ? { runner: runner.status() } : {}) });
+  const listenWindow = () => store.getSettings().then(settings => settings.listenMinutes, () => defaultListenMinutes);
+  // Each listener's minutes left (#165). The settings file is read only while an agent is listening, not on every poll.
+  const bridgeStatus = async () => {
+    const windowMinutes = listeners.status().listening ? await listenWindow() : null;
+    return { ...listeners.status(Date.now(), windowMinutes), worker, ...(runner ? { runner: runner.status() } : {}) };
+  };
   if (!direct) try { await store.recover(); } catch (error) { await releaseOwnLock(); throw error; }
   // Every answer names the Explore version, so a tab left open across an update knows to reload (UX-6).
   const send = (res, status, data) => {
@@ -138,7 +143,7 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
       // Archived maps leave the default list, except one with work waiting, which is never hidden (I1).
       const archived = query.get('archived') || 'exclude';
       if (!['exclude', 'include', 'only'].includes(archived)) throw new Problem('Use archived=exclude, include or only.');
-      return { maps: listedMaps(await store.list(), archived), bridge: bridgeStatus() };
+      return { maps: listedMaps(await store.list(), archived), bridge: await bridgeStatus() };
     }],
     ['GET', '/api/search', ({ query: q }) => searchMaps(store, { query: q.get('query'), offset: q.get('offset') ?? 0, limit: q.get('limit') ?? undefined, revision: q.get('revision') ?? undefined })],
     ['GET', '/api/settings', () => store.getSettings()],
@@ -177,7 +182,7 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
       // Claiming a job saves the map, which restarts this listener's window like any other saved change.
       // Read on every poll, so a change in the browser applies at the next one. An unreadable settings file
       // falls back to the default rather than failing the poll.
-      const windowMinutes = await store.getSettings().then(settings => settings.listenMinutes, () => defaultListenMinutes);
+      const windowMinutes = await listenWindow();
       const listener = listeners.seen(mapId, workerName, windowMinutes);
       const endPoll = listeners.polling(listener);
       try {
@@ -223,7 +228,9 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
   const server = http.createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    // No inline style (SEC-15, #192): markup a map value slipped into the page could not draw over it. The app sets
+    // positions and sizes through each element's style after insertion, which the policy allows.
+    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
     try {
       if (req.headers.host !== new URL(address).host) throw new Problem('Unexpected host.', 403);
       if (req.headers.origin && req.headers.origin !== address) throw new Problem('Cross-origin requests are not allowed.', 403);

@@ -1,6 +1,6 @@
 import { treeOrder, branchComplete, branchIds } from './graph.js';
 import { isBlocking, importanceLabel, highestImportance, canResearch, questionJobs, RESEARCH, answerStateLabels, effectiveAnswerState, certaintyText, hasCurrentAnswer, isOpen, isSavedForLater, importanceLevels, importanceName } from './questions.js';
-import { escapeHtml as esc } from './html.js';
+import { escapeHtml as esc, sourceLinkHtml } from './html.js';
 import { isInvestigationJob } from './jobs.js';
 import { topicProfileLabel } from './topic-profiles.js';
 import { withAlso, peopleRemovedWords } from './versions-view.js';
@@ -121,7 +121,8 @@ export function importanceHtml(question) {
   const label = importanceLabel(question.importance) ? `<span>${importanceLabel(question.importance)}</span>` : '';
   if (!question.why && !question.gloss) return label ? `<p class="question-importance">${label}</p>` : '';
   const why = question.why ? `<p>${esc(question.why)}</p>` : '', gloss = question.gloss ? `<p class="question-gloss">${esc(question.gloss)}</p>` : '';
-  return `<details class="question-importance question-why"><summary>${label ? `${label} · ` : ''}<span class="why-link">Why?</span></summary>${why}${gloss}</details>`;
+  // data-editor: a poll keeps it open or closed as the user left it (#153).
+  return `<details class="question-importance question-why" data-editor="why-${esc(question.id)}"><summary>${label ? `${label} · ` : ''}<span class="why-link">Why?</span></summary>${why}${gloss}</details>`;
 }
 
 // Options the agent compared (C1), as compact cards. Only the recommended one is labelled, and the
@@ -180,7 +181,8 @@ export function questionMenuHtml(question, { nodeId, kind, completed = false, la
     + `<button type="button" class="text-button" data-q-rate="" data-question-id="${id}" data-node-id="${node}">Undo</button></p>` : '';
   return menuHtml(id, 'More for this question', items)
     + `<div class="question-reason" data-reason-for="${id}" hidden><label class="visually-hidden" for="reason-${id}">What was wrong? (optional)</label>`
-    + `<input id="reason-${id}" maxlength="600" placeholder="What was wrong? (optional)"><button type="button" class="secondary" data-send-reason="${id}" data-node-id="${node}">Send</button></div>${rated}`;
+    + `<input id="reason-${id}" maxlength="600" data-draft="reason-${id}" placeholder="What was wrong? (optional)">`
+    + `<button type="button" class="secondary" data-send-reason="${id}" data-node-id="${node}">Send</button></div>${rated}`;
 }
 // A result's quiet footer (Z4): asking from the menu again opens a current result while nothing it read has changed;
 // Ask again always queues new work, for earlier research too.
@@ -216,7 +218,7 @@ export function questionResearchHtml({ question, jobs, listening, seen }) {
   const { summary, sources = [] } = job.result;
   const copy = option => option.suggestedAnswer ? `<button type="button" class="text-button" data-copy-answer="${esc(option.id)}" data-research-job="${esc(job.id)}" data-question-id="${esc(question.id)}"${
     job.stale ? ' disabled title="The question or its context changed since this research."' : ''}>Copy to my answer</button>` : '';
-  const cited = sources.length ? `<ul class="research-sources">${sources.map(s => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a> · ${esc(s.note)}</li>`).join('')}</ul>` : '';
+  const cited = sources.length ? `<ul class="research-sources">${sources.map(s => `<li>${sourceLinkHtml(s.url, esc(s.title))} · ${esc(s.note)}</li>`).join('')}</ul>` : '';
   return `<details class="question-help question-research" data-help="${esc(job.id)}" data-editor="help-${esc(job.id)}"${seen.has(job.id) ? '' : ' open'}>`
     + `<summary>${job.stale ? 'Earlier research' : 'Research from your agent, not your answer'}${esc(dated(job))}</summary>`
     + `${job.stale ? '<p class="form-note">The question or its context changed since. Ask again for current research.</p>' : ''}${summary ? `<p class="question-help-text">${esc(summary)}</p>` : ''}`
@@ -314,16 +316,17 @@ export function reviewStepHtml({ map, nodeId, index, total }) {
   if (!node) return '';
   const title = id => map.nodes.find(n => n.id === id)?.title ?? 'A removed idea';
   const source = id => `<button type="button" class="text-button" data-select="${esc(id)}">${esc(title(id))}</button>`;
-  const more = (before, after) => before || after ? `<details class="review-more"><summary>Show what changed</summary>${before ? `<p><strong>Before:</strong> ${esc(before)}</p>` : ''}${after ? `<p><strong>Now:</strong> ${esc(after)}</p>` : ''}</details>` : '';
-  const cause = c => {
+  // Each Show what changed keeps its open state across redraws (#153), keyed by the cause's position.
+  const more = (before, after, i) => before || after ? `<details class="review-more" data-editor="review-more-${i}"><summary>Show what changed</summary>${before ? `<p><strong>Before:</strong> ${esc(before)}</p>` : ''}${after ? `<p><strong>Now:</strong> ${esc(after)}</p>` : ''}</details>` : '';
+  const cause = (c, i) => {
     const from = map.nodes.find(n => n.id === c.sourceId);
-    if (c.kind === 'premise-revised') return `${source(c.sourceId)}: its premise was revised${c.at ? ` on ${esc(shortDate(c.at))}` : ''}.${more(map.history?.filter(e => e.type === 'previous-premise' && e.nodeId === c.sourceId).at(-1)?.detail, from?.prompt)}`;
-    if (c.kind === 'premise-forked') return `${source(c.sourceId)} was explored with a changed premise${c.at ? ` on ${esc(shortDate(c.at))}` : ''}.${more(from?.prompt, map.nodes.filter(n => n.revises === c.sourceId).at(-1)?.prompt)}`;
-    if (c.kind === 'answer-changed') { const q = from?.questions.filter(x => x.previousAnswers?.length).at(-1); return `An answer on ${source(c.sourceId)} changed${c.at ? ` on ${esc(shortDate(c.at))}` : ''}.${more(q?.previousAnswers.at(-1)?.answer, q?.answer)}`; }
+    if (c.kind === 'premise-revised') return `${source(c.sourceId)}: its premise was revised${c.at ? ` on ${esc(shortDate(c.at))}` : ''}.${more(map.history?.filter(e => e.type === 'previous-premise' && e.nodeId === c.sourceId).at(-1)?.detail, from?.prompt, i)}`;
+    if (c.kind === 'premise-forked') return `${source(c.sourceId)} was explored with a changed premise${c.at ? ` on ${esc(shortDate(c.at))}` : ''}.${more(from?.prompt, map.nodes.filter(n => n.revises === c.sourceId).at(-1)?.prompt, i)}`;
+    if (c.kind === 'answer-changed') { const q = from?.questions.filter(x => x.previousAnswers?.length).at(-1); return `An answer on ${source(c.sourceId)} changed${c.at ? ` on ${esc(shortDate(c.at))}` : ''}.${more(q?.previousAnswers.at(-1)?.answer, q?.answer, i)}`; }
     if (c.kind === 'branch-restarted') {
       const q = from?.questions.filter(x => x.previousAnswers?.some(p => p.restart)).at(-1);
       return `${source(c.sourceId)} was restarted from a changed answer${c.at ? ` on ${esc(shortDate(c.at))}` : ''}; the ideas below it were removed and are kept in a checkpoint version.${
-        more(q?.previousAnswers.filter(p => p.restart).at(-1)?.answer, q?.answer)}`;
+        more(q?.previousAnswers.filter(p => p.restart).at(-1)?.answer, q?.answer, i)}`;
     }
     if (c.kind === 'branch-restored') return `${source(c.sourceId)} was restored from an earlier version${c.at ? ` on ${esc(shortDate(c.at))}` : ''}.`;
     if (c.kind === 'restored-context-changed') return `This idea was restored from an earlier version, and ${source(c.sourceId)}, which it relied on, has changed since${c.at ? ` (${esc(shortDate(c.at))})` : ''}.`;
@@ -331,7 +334,8 @@ export function reviewStepHtml({ map, nodeId, index, total }) {
     if (c.kind === 'result-during-change') return `A result arrived while this idea's premise was changing${c.at ? ` (${esc(shortDate(c.at))})` : ''}. It is kept in history, not applied.`;
     return `${source(c.sourceId)} changed.`;
   };
-  const causes = node.reviewCauses?.length ? `<ul class="review-causes">${node.reviewCauses.map(c => `<li>${cause(c)}</li>`).join('')}</ul>${node.earlierCauses ? '<p class="form-note">Earlier causes are not shown.</p>' : ''}` : '<p class="form-note">Flagged before causes were recorded.</p>';
+  const causes = node.reviewCauses?.length ? `<ul class="review-causes">${node.reviewCauses.map((c, i) => `<li>${cause(c, i)}</li>`).join('')}</ul>${node.earlierCauses ? '<p class="form-note">Earlier causes are not shown.</p>' : ''}`
+    : '<p class="form-note">Flagged before causes were recorded.</p>';
   const id = esc(node.id);
   return `<section class="review-step" aria-label="Review flagged findings"><div class="review-step-head"><strong aria-live="polite">Item ${index + 1} of ${total}</strong><span class="review-nav">`
     + `<button type="button" class="text-button" data-review-prev${index === 0 ? ' disabled' : ''}>Previous</button>`
@@ -341,7 +345,8 @@ export function reviewStepHtml({ map, nodeId, index, total }) {
     + `<button type="button" class="secondary" data-resolve="reexplore" data-node-id="${id}">Re-explore</button>`
     + `<button type="button" class="text-button" data-resolve="clear" data-node-id="${id}">No longer relevant</button></div>`
     + `<div class="review-reexplore" data-reexplore-for="${id}" hidden><label for="reexplore-${id}">The premise to explore (edit it if you like)</label>`
-    + `<textarea id="reexplore-${id}" rows="3" maxlength="16000">${esc(node.prompt || node.body)}</textarea><button type="button" class="primary" data-reexplore-confirm="${id}">Re-explore</button></div></section>`;
+    + `<textarea id="reexplore-${id}" rows="3" maxlength="16000" data-draft="reexplore-${id}">${esc(node.prompt || node.body)}</textarea>`
+    + `<button type="button" class="primary" data-reexplore-confirm="${id}">Re-explore</button></div></section>`;
 }
 
 // Restart preview (Z2): what restarting a finished branch deletes, sets aside and flags, the checkpoint

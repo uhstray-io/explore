@@ -1,7 +1,7 @@
 import { isEarlierResult } from './jobs.js';
 import { questionJobs, RESEARCH } from './questions.js';
 import { stanceWords, stanceOf } from './stance.js';
-import { escapeHtml as esc } from './html.js';
+import { escapeHtml as esc, sourceLinkHtml } from './html.js';
 import { plural as count } from './text.js';
 
 // The map-wide source library (K10): every source cited on the map, grouped by page, with the ideas that cite it and
@@ -91,7 +91,7 @@ export function sourcesHtml(entries, { query = '', flaggedOnly = false, note = '
       return `<li><button type="button" class="relationship" data-focus-node="${esc(citation.nodeId)}">${esc(label)}<strong>${esc(citation.title)}</strong></button>`
         + `${citation.question ? `<p class="source-claim">Question: ${esc(citation.question)}</p>` : ''}${citation.note ? `<p>${esc(citation.note)}</p>` : ''}${citation.claims.map(claim => `<p class="source-claim">Claim: ${esc(claim)}</p>`).join('')}</li>`;
     }).join('');
-    return `<article class="source-entry"><h3><a href="${esc(entry.href)}" target="_blank" rel="noopener noreferrer">${esc(entry.titles[0] ?? entry.url)} <span aria-hidden="true">↗</span></a></h3>`
+    return `<article class="source-entry"><h3>${sourceLinkHtml(entry.href, `${esc(entry.titles[0] ?? entry.url)} <span aria-hidden="true">↗</span>`)}</h3>`
       + `<p class="source-meta">${esc(meta.filter(Boolean).join(' · '))}</p>${flags}${entry.forAndAgainst ? '<p class="source-note">Cited both for and against</p>' : ''}<ul class="source-citations">${citations}</ul></article>`;
   };
   return head + shown.map(item).join('');

@@ -135,6 +135,19 @@ export function historyPanel({ $, state, api, act, toast, redraw, busy, savedMap
       await load({ again: true }); render();
     } catch (error) { toast(error.message); }
   }
+  // Ctrl+Z or ⌘Z and the ↶ button (#164): History opens on the preview of undoing your last change, with Undo focused,
+  // so one more key confirms. The preview says what the undo changes and which finished branches it reopens, as every
+  // restore's does; nothing is undone without it.
+  async function undoLast() {
+    if (!state.map || busy() || !savedMap()) return;
+    if (isOpen) await load({ again: true }); else await open({ then: () => {} });
+    if (!isOpen) return;
+    const undo = undoTarget(versions?.versions || [], state.contributor);
+    if (!undo) { render(); toast('Nothing of yours to undo on this map.'); return; }
+    const at = steps().findIndex(step => step.version?.id === undo.target.id); if (at >= 0) stepAt = at;
+    timers.clear(timer); await preview(undo.target.id, undo);
+    panel.querySelector('[data-version-restore]')?.focus();
+  }
   // Previews a version from outside the panel (a branch restore that was refused), opening History on it.
   const reopen = id => open({ then: list => { const at = list.findIndex(step => step.version?.id === id); stepAt = at < 0 ? null : at; preview(id); } });
 
@@ -155,7 +168,7 @@ export function historyPanel({ $, state, api, act, toast, redraw, busy, savedMap
     else if ('versionUnname' in target.dataset) name(null);
   });
   return {
-    render, close, reopen, reset,
+    render, close, reopen, reset, undoLast,
     isOpen: () => isOpen,
     // The map changed: redraw, and list the versions again when a save added one while no version is previewed.
     mapChanged() { render(); if (isOpen && versions && !state.versionChoice && versions.revision !== state.map?.revision) load().then(render); },

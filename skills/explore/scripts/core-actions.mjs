@@ -170,4 +170,19 @@ export const coreActions = {
     need(Number.isFinite(input.x) && Number.isFinite(input.y) && Math.abs(input.x) < 100000 && Math.abs(input.y) < 100000, 'Invalid position.');
     map.view.positions[n.id] = { x: input.x, y: input.y };
   } },
+  // Rename in place (#164, owner decision): only a suggested idea nobody has explored. An explored idea keeps its title;
+  // a changed meaning is Explore a changed premise. The event makes it a version, so History and Undo cover it.
+  rename: { target: 'node', apply: ({ map, node: n, input }) => {
+    need(n.status === 'suggested' && !hasFindings(map, n), 'Only a suggested idea nobody has explored can be renamed. To change what an explored idea means, explore a changed premise.', 409);
+    const title = text(input.title, 'Title', 100);
+    need(title !== n.title, 'The title is unchanged.');
+    n.title = title; event(map, 'renamed', n.id);
+  } },
+  // Reset layout (#164, owner decision): forget every saved position, so the automatic layout applies for everyone who
+  // pulls. Like moving an idea it records no version; a later restore fills in a version's positions for ideas left
+  // without one (restore-version above).
+  'reset-layout': { target: 'map', apply: ({ map }) => {
+    need(Object.keys(map.view?.positions ?? {}).length > 0, 'No idea has been moved, so the layout is already automatic.', 409);
+    map.view = { ...map.view, positions: {} };
+  } },
 };

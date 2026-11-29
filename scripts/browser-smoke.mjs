@@ -34,6 +34,13 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   const check = async (name, run) => { await run(); passed.push(name); console.log(`PASS ${name}`); };
+  // page.waitForFunction evaluates a string, which the app's policy refuses (no 'unsafe-eval'); this polls instead.
+  const until = async (predicate, arg, { timeout = 5000 } = {}) => {
+    for (const end = Date.now() + timeout; !(await page.evaluate(predicate, arg));) {
+      if (Date.now() > end) throw new Error(`Timed out waiting for ${predicate}`);
+      await page.waitForTimeout(50);
+    }
+  };
   const current = () => app.store.get(map.id);
   const waitRevision = revision => page.waitForResponse(response => response.url().endsWith(`/api/maps/${map.id}`) && response.request().method() === 'GET').then(async response => {
     assert.ok((await response.json()).revision >= revision); await page.waitForTimeout(50);
@@ -46,7 +53,7 @@ try {
     await page.goto(`${app.address}/#${map.id}`);
     await page.locator('#connection-banner').filter({ hasText: 'Open the link Explore printed' }).waitFor();
     assert.deepEqual(apiCalls, []);
-    await page.goto(app.link);
+    await page.goto('about:blank'); await page.goto(app.link); // Only a new document reads the launch link's code.
     await page.locator('#bridge-status span').filter({ hasText: 'Connect your agent' }).waitFor();
     assert.doesNotMatch(page.url(), /k=/);
     assert.equal(await page.locator('#connection-banner').isVisible(), false);
@@ -138,7 +145,7 @@ try {
     } finally { await pending.remove(); }
   });
   await check('polling preserves keyboard focus on form buttons and disclosures', async () => {
-    for (const selector of ['#suggest-form button', 'details[data-editor="revise"] summary']) {
+    for (const selector of ['#suggest-form button', 'details[data-editor="suggest"] summary']) {
       await page.locator(selector).focus();
       const before = await current(), updated = await app.store.action(map.id, { type: 'position', nodeId: childId, x: before.view.positions[childId].x + 1, y: 90, expectedRevision: before.revision });
       await waitRevision(updated.revision);
@@ -184,7 +191,7 @@ try {
     assert.ok(saved.x > before.x && saved.y < before.y);
     assert.notEqual(await page.locator('#edges').innerHTML(), edges);
     await node.focus(); await node.press('Alt+ArrowRight');
-    await page.waitForFunction(({ id, x }) => parseFloat(document.querySelector(`[data-node="${id}"]`).style.left) === x, { id: rootId, x: saved.x + 24 });
+    await until(({ id, x }) => parseFloat(document.querySelector(`[data-node="${id}"]`).style.left) === x, { id: rootId, x: saved.x + 24 });
     await page.reload(); await page.locator('#nodes .node').first().waitFor();
     assert.equal(await node.evaluate(element => parseFloat(element.style.left)), saved.x + 24);
   });
@@ -198,11 +205,11 @@ try {
     assert.equal(await page.locator('#saved-state').textContent(), 'Not connected');
     assert.equal(await page.locator('#queued-bar').isVisible(), false);
     app = await startServer({ workspace, port });
-    await page.waitForFunction(() => ['Connect your agent', 'Agent is listening'].includes(document.querySelector('#bridge-status span').textContent), null, { timeout: 2500 + 1000 });
+    await until(() => ['Connect your agent', 'Agent is listening'].includes(document.querySelector('#bridge-status span').textContent), null, { timeout: 2500 + 1000 });
     assert.equal(await page.locator('#connection-banner').isVisible(), false);
     const node = page.locator(`[data-node="${rootId}"]`), x = await node.evaluate(element => parseFloat(element.style.left));
     await node.focus(); await node.press('Alt+ArrowRight');
-    await page.waitForFunction(({ id, x }) => parseFloat(document.querySelector(`[data-node="${id}"]`).style.left) === x, { id: rootId, x: x + 24 });
+    await until(({ id, x }) => parseFloat(document.querySelector(`[data-node="${id}"]`).style.left) === x, { id: rootId, x: x + 24 });
     assert.equal((await current()).view.positions[rootId].x, x + 24, 'an action after the restart is saved');
     // The browser logs each poll made while the server was down.
     errors.splice(seen, Infinity, ...errors.slice(seen).filter(message => !/Failed to load resource|ERR_CONNECTION_REFUSED/.test(message)));
@@ -215,7 +222,7 @@ try {
     assert.equal(await page.locator('#detail [data-explore]').count(), 0);
     await page.locator(`#detail [data-accept="${rootId}"]`).click();
     await page.locator('#detail .status-label').filter({ hasText: 'accepted' }).waitFor();
-    await page.locator('details[data-editor="revise"] summary').click();
+    await page.locator("#detail .detail-kind [data-menu]").click(); await page.locator("#detail [data-open-editor=\"revise\"]").click(); // Revise is in the idea's ⋯ menu (#352).
     await page.locator('#revised-body').fill('What if field observations must be shared with a second team?');
     await page.locator('#revise-form button[type="submit"]').click();
     await page.locator('#detail .state-note.warning').waitFor();
@@ -299,8 +306,8 @@ try {
     await page.locator('[data-example="decision"]').click();
     assert.ok((await page.locator('#idea').inputValue()).length > 30);
     await page.locator('#create-form button[type="submit"]').click();
-    await page.waitForFunction(id => location.hash !== `#${id}`, map.id);
-    await page.waitForFunction(() => document.querySelectorAll('#nodes .node').length === 1); // The new map replaces the old one's nodes.
+    await until(id => location.hash !== `#${id}`, map.id);
+    await until(() => document.querySelectorAll('#nodes .node').length === 1); // The new map replaces the old one's nodes.
     assert.equal(await page.locator('#nodes .node').count(), 1);
     const created = await app.store.get(new URL(page.url()).hash.slice(1).split('/')[0]); // The address is map/node.
     assert.equal(created.jobs.filter(job => job.status === 'queued').length, 1);
@@ -337,7 +344,7 @@ try {
       await page.locator('#idea').fill('Preserve this different draft; it has not been submitted.');
       const response = page.waitForResponse(response => response.url().endsWith('/api/maps') && response.request().method() === 'POST');
       release(); await response;
-      await page.waitForFunction(() => !document.querySelector('#create-form button[type="submit"]').disabled);
+      await until(() => !document.querySelector('#create-form button[type="submit"]').disabled);
       assert.equal(await page.locator('#create-dialog').evaluate(element => element.open), true);
       assert.equal(await page.locator('#title').inputValue(), 'New draft still being considered');
       assert.equal(await page.locator('#idea').inputValue(), 'Preserve this different draft; it has not been submitted.');

@@ -7,7 +7,8 @@ body{margin:0}
 button,input,textarea{font:inherit}
 button,a,input,textarea{-webkit-tap-highlight-color:transparent}
 button{cursor:pointer}
-button:disabled{cursor:wait;opacity:.65}
+/* Disabled means unavailable, not waiting (#156). */
+button:disabled{cursor:not-allowed;opacity:.65}
 button{color:inherit}
 button:focus-visible,a:focus-visible{outline:3px solid var(--focus);outline-offset:4px}
 input:focus,textarea:focus{outline:2px solid var(--focus);outline-offset:1px}
@@ -77,6 +78,14 @@ main{min-width:0;flex:1;display:flex;flex-direction:column}
 .canvas-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--line)}
 .legend{display:flex;font-size:var(--text-xs)}
 .legend span{display:flex;align-items:center;gap:6px}
+/* Symbols (#155): what each kind's symbol and each corner mark mean, opened over the canvas from the legend. */
+.symbols{position:relative}
+.symbols summary{cursor:pointer;text-decoration:underline dotted}
+.symbols-popover{position:absolute;bottom:calc(100% + 8px);left:0;z-index:12;display:flex;gap:20px;width:max-content;padding:10px 14px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);box-shadow:0 8px 30px var(--shadow)}
+.symbols-list{margin:0;padding:0;list-style:none}
+.symbols-list li{display:flex;align-items:center;gap:8px;white-space:nowrap;line-height:1.9}
+.symbol-mark{width:18px;text-align:center;font:var(--text-md)/1 Georgia,serif;color:var(--teal)}
+.symbol-badge{font:600 var(--text-xs)/1 'Segoe UI',sans-serif;color:var(--orange)}
 .legend i{height:6px;width:6px;border-radius:50%}
 .suggested-dot{border:1px solid var(--border)}
 .question-dot{background:var(--orange)}
@@ -259,7 +268,7 @@ textarea{resize:vertical}
 }
 body{background:var(--surface)}
 .app-shell{background:var(--surface);min-height:580px}
-.topbar{height:76px;background:var(--paper);border-color:var(--line);padding:0 30px;gap:20px}
+.topbar{height:62px;background:var(--paper);border-color:var(--line);padding:0 30px;gap:20px}
 .breadcrumb{flex:1;color:var(--muted);font-size:var(--text-sm);letter-spacing:.3px}
 .breadcrumb strong{color:var(--ink)}
 .topbar-actions{display:flex;gap:16px;align-items:center}
@@ -268,7 +277,12 @@ body{background:var(--surface)}
 .bridge.connected{color:var(--teal)}
 .bridge i{background:var(--orange)}
 .bridge.connected i{background:var(--teal)}
-.rail{display:none;position:absolute;z-index:8;top:88px;bottom:18px;left:18px;width:250px;padding:24px 20px;background:var(--paper);border:1px solid var(--line);border-radius:12px;box-shadow:0 16px 70px var(--shadow)}
+/* What the agent is researching now (#165): one line, cut short, beside the connection label; it shows that idea. */
+.running-work{max-width:min(280px,30vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:700px){
+  .running-work{display:none}
+}
+.rail{display:none;position:absolute;z-index:8;top:74px;bottom:18px;left:18px;width:250px;padding:24px 20px;background:var(--paper);border:1px solid var(--line);border-radius:12px;box-shadow:0 16px 70px var(--shadow)}
 .rail-open .rail{display:flex}
 .brand{color:var(--ink)}
 .brand svg{stroke:var(--teal);fill:var(--paper)}
@@ -282,7 +296,7 @@ body{background:var(--surface)}
 .canvas-heading p{font-size:var(--text-sm);color:var(--muted)}
 .canvas{background-image:radial-gradient(var(--edge) .6px,transparent .9px);background-size:43px 47px}
 .canvas-toolbar{background:none;border:0;padding:6px 22px;height:auto;min-height:45px;flex-wrap:wrap}
-.canvas-instruction{font-size:var(--text-xs);color:var(--muted);padding:0 22px 6px}
+.canvas-instruction{font-size:var(--text-xs);color:var(--muted)}
 .legend{color:var(--muted);gap:13px;flex-wrap:wrap}
 .legend .queued-dot{border:1px dashed var(--orange)}
 .legend .suggested-dot{border-color:var(--border)}
@@ -291,6 +305,10 @@ body{background:var(--surface)}
 .zoom-controls{background:var(--paper);border-color:var(--border)}
 .zoom-controls button:hover{background:var(--soft)}
 .zoom-controls span{color:var(--muted)}
+/* Each branch's accent, as a class: the page's policy refuses style attributes (SEC-15, #192). */
+.accent-0{--accent:var(--teal)}
+.accent-1{--accent:var(--blue)}
+.accent-2{--accent:var(--orange)}
 .edge{stroke:var(--edge);fill:none}
 .edge.semantic{stroke:var(--blue);opacity:.65}
 .edge.lit{stroke:var(--accent)}
@@ -354,6 +372,9 @@ body{background:var(--surface)}
 .node:hover .node-tooltip,.node:focus-visible .node-tooltip{opacity:1}
 #world:not([data-detail=far]) .node:not(.caption-cut):not(.caption-clash) .node-tooltip{display:none}
 #world[data-detail=far] .node.root:not(.caption-cut) .node-tooltip{display:none}
+/* Labels: only the selected idea (#155), a shared setting: the others name themselves on hover or focus. */
+#world[data-labels=selected] .node:not(.selected):not(.root) .node-caption{display:none}
+#world[data-labels=selected] .node:not(.selected):not(.root) .node-tooltip{display:block}
 .canvas.dragging,.canvas.dragging .node{cursor:grabbing}
 .canvas.dragging .node-tooltip{opacity:0}
 .detail{width:340px;background:linear-gradient(140deg,var(--paper),var(--soft));border:1px solid var(--line);border-top:2px solid var(--teal);padding:25px 26px;box-shadow:0 10px 40px var(--shadow);scrollbar-width:thin}
@@ -427,7 +448,6 @@ dialog::backdrop{background:#09121c66}
   .workspace{padding:0;display:block}
   .canvas-heading{padding:23px 20px 14px}
   .canvas-toolbar{padding:7px 16px;min-height:45px}
-  .canvas-instruction{padding:0 16px 10px;font-size:var(--text-xs)}
   .detail{width:auto;margin:12px 14px 24px;padding:25px;overflow:visible}
   .detail h2{font-size:1.8125rem}
   .welcome{min-height:75dvh}
@@ -445,7 +465,11 @@ dialog::backdrop{background:#09121c66}
 .node-results button:hover,.node-results button:focus-visible{background:var(--soft);outline:2px solid var(--teal)}
 .node-results strong,.node-results small{display:block;overflow-wrap:anywhere}
 .node-results small{color:var(--muted);font-size:var(--text-xs);margin-top:3px}
-.focus-selected{margin-left:auto;font-size:var(--text-xs);padding:6px 10px}
+/* One bar under the canvas (#156): the legend over the keys on the left, Focus selected with the zoom on the right. */
+.canvas-key{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1 1 18rem}
+@media(min-width:1101px){
+  .canvas-instruction{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
 .edge{stroke-width:calc(1px / var(--graph-scale,1))}
 .edge.lit{stroke-width:calc(1.5px / var(--graph-scale,1))}
 .edge.semantic{stroke-width:calc(1px / var(--graph-scale,1));stroke-dasharray:calc(4px / var(--graph-scale,1)) calc(6px / var(--graph-scale,1))}
@@ -460,7 +484,7 @@ dialog::backdrop{background:#09121c66}
 .workspace-tools{display:flex;align-items:center;gap:8px;flex:1 1 380px;min-width:0}
 .workspace-tools .node-finder{flex:1;min-width:140px;max-width:none;margin:0}
 .workspace-tools .node-finder input{padding:8px 11px;font-size:var(--text-sm);min-height:37px}
-.workspace-tools>.secondary{flex-shrink:0;padding:8px 11px;font-size:var(--text-xs);min-height:37px}
+.workspace-tools>.secondary{flex-shrink:0;padding:8px 11px;font-size:var(--text-xs);min-height:37px;white-space:nowrap}
 .node-results{z-index:9}
 .workspace-tools:focus-within{position:relative;z-index:9}
 .map-overview{position:relative;z-index:6;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:0 22px 8px;flex-shrink:0}
@@ -554,7 +578,6 @@ dialog::backdrop{background:#09121c66}
   .canvas-heading h1{font-size:1.75rem}
   .canvas-column{height:auto;min-height:0}
   .canvas{flex:none;height:min(60dvh,440px);min-height:240px}
-  .canvas-instruction{padding-bottom:6px}
   .brief-dialog{padding:26px 21px;max-height:calc(100dvh - 24px)}
   .brief-content{max-height:48dvh;padding-right:3px}
   .brief-content h3{font-size:1.25rem}
@@ -562,7 +585,7 @@ dialog::backdrop{background:#09121c66}
   .welcome .welcome-guidance{max-width:300px}
 }
 .map-link.unreadable small{color:var(--orange)}
-.map-link.unreadable .map-icon{color:var(--gray)}
+.map-link.unreadable .map-icon{color:var(--border)}
 .answered-by,.accepted-by{display:block;font-size:var(--text-xs);color:var(--muted);margin-top:6px}
 .version-undo{margin-top:6px}
 .version-summary,.version-note{font-size:var(--text-sm);line-height:1.6;color:var(--muted);margin:6px 0}
@@ -703,7 +726,9 @@ dialog::backdrop{background:#09121c66}
   color:var(--ink);
   text-align:left;
 }
-.saved-state-wrap:hover .saved-state-detail,.saved-state:focus-visible+.saved-state-detail{display:block}
+.saved-state-wrap:hover .saved-state-detail,.saved-state:focus-visible+.saved-state-detail,.saved-state-wrap.tooltip-open .saved-state-detail{display:block}
+/* Escape hides it where the pointer or focus still is (WCAG 1.4.13, #158); a tap shows it (tooltip-open). */
+.saved-state-wrap.tooltip-dismissed .saved-state-detail{display:none}
 .saved-state:disabled+.saved-state-detail,.saved-state-detail:empty{display:none!important}
 .question-research .option-card{background:var(--paper)}
 .question-research .option-card .text-button{padding:6px 0 0}
@@ -831,7 +856,8 @@ dialog::backdrop{background:#09121c66}
 .next-question>strong{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .command-dialog{width:min(560px,calc(100vw - 32px));padding:0;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);box-shadow:0 18px 50px var(--shadow)}
 .command-dialog::backdrop{background:rgba(10,20,30,.35)}
-#command-input{display:block;width:100%;padding:14px 16px;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-size:var(--text-md)}
+.command-dialog .close-dialog{top:7px;right:8px}
+#command-input{display:block;width:100%;padding:14px 52px 14px 16px;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-size:var(--text-md)}
 #command-input:focus{outline:none;box-shadow:inset 0 -2px var(--teal)}
 #command-list{max-height:min(420px,60dvh);overflow:auto;padding:6px}
 .command-group{margin:8px 10px 4px;font-size:var(--text-xs);font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
@@ -865,7 +891,8 @@ dialog::backdrop{background:#09121c66}
 #world[data-detail=far] .node:not(.root) .node-caption{display:none}
 .node:not(.root) .node-caption{top:calc(100% + 8px / var(--graph-scale,1));max-width:calc(110px / var(--graph-scale,1));font-size:calc(.75rem / var(--graph-scale,1))}
 .node.caption-clash .node-caption{visibility:hidden}
-.node:not(.root) .caption-title{background:color-mix(in srgb,var(--paper) 88%,transparent);border-radius:calc(3px / var(--graph-scale,1));padding:0 calc(3px / var(--graph-scale,1))}
+/* Every caption, the starting idea's too, sits on a backdrop so edges behind it do not cross the words (#155). */
+.caption-title{background:color-mix(in srgb,var(--paper) 88%,transparent);border-radius:calc(3px / var(--graph-scale,1));padding:0 calc(3px / var(--graph-scale,1))}
 [data-detail=close] .caption-state{display:block}
 [data-detail=far] .node-symbol{visibility:hidden}
 [data-detail=far] .node-badge{color:transparent}
@@ -873,7 +900,7 @@ dialog::backdrop{background:#09121c66}
 .minimap{position:absolute;right:12px;bottom:12px;z-index:5;width:180px;height:120px;background:var(--paper);border:1px solid var(--line);border-radius:7px;box-shadow:0 6px 20px var(--shadow);cursor:crosshair;touch-action:none;overflow:hidden}
 .minimap:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .minimap svg{display:block;width:100%;height:100%}
-.minimap circle{fill:var(--paper);stroke:var(--gray);stroke-width:1}
+.minimap circle{fill:var(--paper);stroke:var(--border);stroke-width:1}
 .minimap circle.lit{fill:var(--teal);stroke:var(--teal)}
 .minimap circle.queued,.minimap circle.stale{stroke:var(--orange)}
 .minimap circle.awaiting-answer{fill:var(--orange);stroke:var(--orange)}
@@ -888,11 +915,13 @@ dialog::backdrop{background:#09121c66}
 .canvas-heading>div:first-child{flex:1 1 15rem}
 .canvas-heading>.heading-actions{display:flex;flex:none;align-items:center;gap:12px;justify-content:flex-end;min-width:auto}
 .heading-actions .saved-state-wrap{max-width:180px}
+.heading-actions .undo-last{font-size:1.125rem}
 @media(min-width:1101px){
   .canvas-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:20px;padding-top:10px;padding-bottom:10px}
   .canvas-heading>div:first-child{display:contents}
-  .canvas-heading h1{grid-column:1;grid-row:1;margin-bottom:2px}
-  #canvas-subtitle{grid-column:1;grid-row:2}
+  /* A title on two lines sits beside the actions and Jot a direction, not above them (#156). */
+  .canvas-heading h1{grid-column:1;grid-row:1 / span 2;margin-bottom:2px}
+  #canvas-subtitle{grid-column:1;grid-row:3}
   .canvas-heading>.heading-actions{grid-column:2;grid-row:1}
   .canvas-heading .jot-form{grid-column:2;grid-row:2 / span 2;width:300px;margin-top:4px}
 }
@@ -905,13 +934,15 @@ dialog::backdrop{background:#09121c66}
 .outline-mode .canvas-toolbar:not(:has(>.queued-bar:not([hidden]))){display:none}
 .outline[hidden]{display:none}
 .outline{flex:1;min-height:220px;overflow:auto;margin:0 22px 12px;padding:6px;border:1px solid var(--line);border-radius:8px;background:color-mix(in srgb,var(--paper) 80%,transparent)}
-.outline-row{display:flex;align-items:baseline;gap:8px;padding:6px 10px 6px calc(10px + var(--indent) * 18px);border-radius:6px;color:var(--ink);font-size:var(--text-md);line-height:1.4;cursor:pointer}
+.outline-row{--indent:0;display:flex;align-items:baseline;gap:8px;padding:6px 10px 6px calc(10px + var(--indent) * 18px);border-radius:6px;color:var(--ink);font-size:var(--text-md);line-height:1.4;cursor:pointer}
+.outline-row.indent-1{--indent:1}.outline-row.indent-2{--indent:2}.outline-row.indent-3{--indent:3}.outline-row.indent-4{--indent:4}
+.outline-row.indent-5{--indent:5}.outline-row.indent-6{--indent:6}.outline-row.indent-7{--indent:7}.outline-row.indent-8{--indent:8}
 .outline-row:hover{background:var(--soft)}
 .outline-row[aria-selected=true]{background:var(--soft);box-shadow:inset 3px 0 0 var(--teal)}
 .outline-row:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
 .outline-row.filter-muted{opacity:.4}
 .outline-row.filter-muted:focus-visible{opacity:1}
-.outline-glyph{flex:none;width:16px;text-align:center;font:var(--text-md)/1 Georgia,serif;color:var(--gray)}
+.outline-glyph{flex:none;width:16px;text-align:center;font:var(--text-md)/1 Georgia,serif;color:var(--border)}
 .outline-row.lit .outline-glyph{color:var(--teal)}
 .outline-row.queued .outline-glyph,.outline-row.awaiting-answer .outline-glyph,.outline-row.stale .outline-glyph{color:var(--orange)}
 .outline-row.running .outline-glyph{color:var(--blue)}
@@ -1053,9 +1084,10 @@ dialog::backdrop{background:#09121c66}
 .discussion-text{margin:2px 0 0;font-size:var(--text-md);white-space:pre-wrap;overflow-wrap:anywhere}
 .discussion-reply{margin-top:8px}
 .discussion-resolved summary{cursor:pointer;font-size:var(--text-sm);color:var(--muted)}
-.brief-items{margin:8px 0;padding:0;list-style:none}
-.brief-item{margin:6px 0;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
-.brief-item p{margin:0;overflow-wrap:anywhere}
+/* Project brief's items: .pb-, so the Map brief's .brief-item keeps its own look (#156). */
+.pb-items{margin:8px 0;padding:0;list-style:none}
+.pb-item{margin:6px 0;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
+.pb-item p{margin:0;overflow-wrap:anywhere}
 .brief-meta{font-size:var(--text-xs);color:var(--muted)}
 .brief-label{font-weight:600;letter-spacing:.04em;text-transform:uppercase}
 .brief-quote{margin:4px 0 0;font-size:var(--text-sm)}

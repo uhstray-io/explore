@@ -9,7 +9,7 @@ function element() {
   return { textContent: '', title: '', hidden: true, attributes, classList: { toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)), contains: name => classes.has(name) }, setAttribute: (name, value) => { attributes[name] = value; } };
 }
 function page({ stale = '', map = null } = {}) {
-  const elements = { '#bridge-status': element(), '#bridge-status span': element(), '#queued-bar': element(), '#connection-banner': element() };
+  const elements = { '#bridge-status': element(), '#bridge-status span': element(), '#queued-bar': element(), '#connection-banner': element(), '#running-work': element() };
   const client = { stale, session: { skillPath: '/s/explore/SKILL.md', workspacePath: '/w' } };
   const state = { map, bridge: { listening: false }, historyStep: null }, cuts = [];
   const show = createConnectionView({ $: selector => elements[selector], client, state, listening: () => false, onCut: cut => cuts.push(cut), port: () => '4317' });
@@ -44,7 +44,7 @@ test('a stopped server shows the restart banner once as an alert, hides the queu
 });
 
 test('queued work shows a status line in the canvas toolbar only while no agent listens, live and connected (UX-24)', async () => {
-  const listening = { value: false }, elements = { '#bridge-status': element(), '#bridge-status span': element(), '#queued-bar': element(), '#connection-banner': element() };
+  const listening = { value: false }, elements = { '#bridge-status': element(), '#bridge-status span': element(), '#queued-bar': element(), '#connection-banner': element(), '#running-work': element() };
   const state = { map: queued, bridge: { listening: false }, historyStep: null };
   const show = createConnectionView({ $: selector => elements[selector], client: { stale: '' }, state, listening: () => listening.value });
   show(); assert.equal(elements['#queued-bar'].hidden, false);
@@ -57,7 +57,7 @@ test('queued work shows a status line in the canvas toolbar only while no agent 
   assert.doesNotMatch(canvas, /queued|canvas-hint/, 'nothing about the queue overlays the canvas');
   assert.match(page, /<div id="queued-bar" class="queued-bar" role="status" hidden>.*<button type="button" id="queued-connect" class="secondary">Connect your agent<\/button><\/div>/);
   // #234: it sits in the canvas toolbar, after the legend, so it takes no height from the canvas.
-  assert.match(page, /<div class="canvas-toolbar"><div class="legend">.*?<\/div><div id="queued-bar"/);
+  assert.match(page, /<div class="canvas-toolbar"><div class="canvas-key"><div class="legend">.*?<\/div><div id="canvas-instruction"[^>]*>[^<]*<\/div><\/div><div id="queued-bar"/); // In one bar with the keys (#156).
   const app = await readFile(new URL('../skills/explore/assets/app.js', import.meta.url), 'utf8');
   assert.match(app, /\$\('#queued-connect'\)\.addEventListener\('click', showAgent\)/, 'it opens the same dialog as the agent button');
 });

@@ -4,7 +4,7 @@ import { answerChooserHtml, reviewItemHtml } from './review-items.js';
 import { plural } from './text.js';
 import { waitingWords } from './workspace-view.js';
 import { CHALLENGE, answerReviewWords, directionFrom } from './challenge.js';
-import { escapeHtml as esc } from './html.js';
+import { escapeHtml as esc, sourceLinkHtml, safeHttpUrl } from './html.js';
 
 export const CHECK_ANSWERS = 'check-answers';
 // The lenses, default first: the job type each queues, its label, its results' heading and what an empty one says.
@@ -37,7 +37,7 @@ export function answerReviewHtml({ map, listening, live, lens = CHECK_ANSWERS, c
     : pending.length ? `<div id="review-status" tabindex="-1" role="status">${pending.map(job => `<p class="question-help-status">${waitingWords(job, listening, 'reviewing your answers')} ${stop(job)}</p>`).join('')}</div>`
     : failed ? `<p class="state-note warning" id="review-status" tabindex="-1">Your agent could not review these answers. ${esc(failed.error ?? 'It stopped before it finished.')}</p>` : '';
   // Only http(s) sources become links: a map pulled from Git is not checked on the way in.
-  const link = source => (/^https?:\/\//i.test(source.url) ? `<a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.title)}</a>` : esc(source.title));
+  const link = source => (safeHttpUrl(source.url) ? sourceLinkHtml(source.url, esc(source.title)) : esc(source.title));
   const item = proposal => entry => reviewItemHtml(map, entry, { proposalId: proposal.id, words: answerReviewWords, live,
     extra: entry.sources?.length ? `<ul class="research-sources">${entry.sources.map(source => `<li>${link(source)} · ${esc(source.note)}</li>`).join('')}</ul>` : proposal.type === CHALLENGE ? '<p class="form-note">Reasoning, not research.</p>' : '',
     kept: directionFrom(map, entry) ? `<button type="button" class="text-button" data-review-direction="${esc(entry.id)}" data-proposal="${esc(proposal.id)}">Explore this as a direction</button>` : '' });

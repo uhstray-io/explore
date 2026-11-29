@@ -1,6 +1,8 @@
 import { canvasLayout, connectionPath, presentation, kindOf, workStateOf, overviewView, focusedView, openingView, detailLevel, branchComplete, captionText } from './graph.js';
 import { cssQuote } from './dialog-focus.js';
-import { connectionsOf, redrawConnections, hideClashingCaptions, captionPasses, canvasKeyTarget, canvasTabStop } from './canvas.js';
+import { connectionsOf, redrawConnections, hideClashingCaptions, captionPasses, canvasKeyTarget, canvasTabStop, accentClass, placeCards } from './canvas.js';
+import { wheelGesture, pinchTracker } from './canvas-gestures.js';
+import { closeOnBackdrop, dismissibleTooltip } from './dismiss.js';
 import { mapAtGrowthStep, readOnlyNote, growthTimeline } from './history.js';
 import { exampleView, exampleBar } from './example-map.js';
 import { historyPanel } from './history-panel.js';
@@ -19,10 +21,12 @@ import { pinsOf, pinnedAnswersHtml, pinMenuItem, pinnedLabel, pinClicks } from '
 import { doneWhenSection, doneWhenClicks, doneWhenKey, doneWhenMenuItem, canExplore } from './done-when.js';
 import { renderElsewhereBar, inspectorElsewhere, runHereClicks } from './queued-elsewhere.js';
 import { discussionHtml, discussionRequest, discussionClicks, discussionFocus, openDiscussionsFilter } from './discussions.js';
-import { ideaEditorItems, editorShown, reviseEditorHtml, closeSavedEditor, ideaEditorClicks } from './idea-editors.js';
+import { ideaEditorItems, editorShown, reviseEditorHtml, renameEditorHtml, canRename, closeSavedEditor, ideaEditorClicks } from './idea-editors.js';
+import { canvasCommands } from './canvas-commands.js';
+import { labelsControl, symbolsHtml } from './canvas-labels.js';
 import { branchRestorePanel } from './branch-restore.js';
 import { mapToolsLauncher } from './map-tools.js';
-import { backToTools, dialogRegistry, onFirstUse } from './dialogs.js';
+import { backToTools, dialogRegistry, onFirstUse, writeHtml } from './dialogs.js';
 import { createClickRegistry } from './clicks.js';
 import { createAlerts, pollDelay, liveRegion } from './alerts.js';
 import { createApi, launchCode } from './api.js';
@@ -56,7 +60,7 @@ import { starterIdeas } from './starter-ideas.js';
 import { nodeReference, parseNodeReference, nodeAddress, parseAddress, missingMapMessage, missingIdeaMessage } from './addresses.js';
 import { gitStatusLabel, gitStatusDetail, gitCheckDelay } from './git-status.js';
 import { isInvestigationJob } from './jobs.js';
-import { escapeHtml as esc } from './html.js';
+import { escapeHtml as esc, sourceLinkHtml } from './html.js';
 const $ = selector => document.querySelector(selector);
 document.documentElement.dataset.started = 'true'; // The module loaded and runs; startup-check.js (#228) reads it.
 const state = { map: null, visibleMap: null, maps: [], selected: null, bridge: {}, scale: 1, x: 0, y: 0, positions: {}, drafts: {}, prefilled: {}, editors: {}, refreshing: null, heldToasts: null, filter: null, historyStep: null, historySource: null, doneWhenEditing: null, whatIf: null, mutations: 0, outsideSeen: {}, helpSeen: readSeenHelp() };
@@ -72,7 +76,6 @@ const nodeCard = id => $(`[data-node="${cssQuote(id)}"]`);
 // feature that reads or writes the server's copy (Git status, the address, History, Map brief, Map tools) asks this.
 const savedMap = () => (state.example ? null : state.map);
 let toastTimer, gesture, suppressClick = false, openVersion = 0, actionTail = Promise.resolve();
-const accents = ['var(--teal)', 'var(--blue)', 'var(--orange)'];
 const drawer = railDrawer({ $ }), navigation = open => drawer.set(open); // ☷ Maps; Escape keeps focus (UX-5).
 document.addEventListener('keydown', event => {
   if (drawer.escape(event)) closeOverview();
@@ -124,7 +127,9 @@ async function refreshOnce() {
   const version = openVersion;
   const previouslyListening = agentListening();
   try {
-    const data = await api('/maps?archived=include'); state.maps = data.maps; state.mapsLoaded = true; state.bridge = data.bridge; renderRail(); connectionView();
+    const data = await api('/maps?archived=include'); state.maps = data.maps;
+    if (!state.mapsLoaded) sinceVisit.prune(data.maps.map(map => map.id)); // Once a session: forget removed maps (#153).
+    state.mapsLoaded = true; state.bridge = data.bridge; renderRail(); connectionView();
     if (!state.map && home.shown()) home.show(state.maps); // Loading ends, or the cards follow the list (UX-13, UX-14).
     // A list requested before another map opened says nothing about the map open now.
     const current = version === openVersion ? savedMap() : null;
@@ -166,7 +171,7 @@ function renderEdges() {
   $('#edges').innerHTML = state.visibleMap.edges.filter(e => state.view.shown.has(e.from) && state.view.shown.has(e.to)).map(e => {
     const a = state.positions[e.from], b = state.positions[e.to]; if (!a || !b) return '';
     const target = nodes.get(e.to);
-    return `<path class="edge ${e.type === 'contains' ? '' : 'semantic'} ${presentation(target).lit ? 'lit' : ''}" data-from="${esc(e.from)}" data-to="${esc(e.to)}" style="--accent:${accents[state.domains[e.to] % accents.length]}" d="${connectionPath(a, b)}"><title>${esc(e.type.replaceAll('_', ' '))}</title></path>`;
+    return `<path class="edge ${accentClass(state.domains, e.to)} ${e.type === 'contains' ? '' : 'semantic'} ${presentation(target).lit ? 'lit' : ''}" data-from="${esc(e.from)}" data-to="${esc(e.to)}" d="${connectionPath(a, b)}"><title>${esc(e.type.replaceAll('_', ' '))}</title></path>`;
   }).join('');
 }
 function renderMap(fit = false, preserveView = false) {
@@ -185,18 +190,20 @@ function renderMap(fit = false, preserveView = false) {
   $('#workspace').classList.toggle('history-mode', historic);
   // A named group (UX-32, #262); what to do is its description, the line under the canvas and the keys (#246).
   $('#canvas').setAttribute('aria-label', historic ? (state.example ? 'An example map, read-only' : state.versionPreview ? 'A saved version, read-only' : 'Map growth history, read-only') : 'Map canvas');
-  $('#canvas-instruction').textContent = state.example ? 'Example · read-only · nothing here is saved' : historic ? (state.versionPreview ? 'Read-only · pan or zoom to inspect · choose an idea to see its findings as they were' : 'Read-only history · pan or zoom to inspect · choose an idea to see today’s findings') : 'Arrow keys move between ideas · Alt + arrow keys moves an idea · drag to arrange · / finds an idea';
+  $('#canvas-instruction').textContent = state.example ? 'Example · read-only · nothing here is saved' : historic ? (state.versionPreview ? 'Read-only · pan or zoom to inspect · choose an idea to see its findings as they were' : 'Read-only history · pan or zoom to inspect · choose an idea to see today’s findings') : 'Arrow keys move between ideas · Alt + arrows move one · drag to arrange · scroll pans, Ctrl + scroll zooms · / finds an idea';
+  $('#canvas-instruction').title = $('#canvas-instruction').textContent; // Cut to one line on wide screens (#156).
   $('#focus-selected').disabled = !state.selected; $('#show-brief').disabled = $('#show-tools').disabled = !savedMap();
+  $('#undo-last').disabled = historic || !savedMap(); $('#reset-layout').disabled = historic || !savedMap() || !Object.keys(state.map.view?.positions ?? {}).length; // #164
   layout();
   state.view = folds.render(); // Which ideas are shown (Z6); a selection a fold hid moves to the folded idea.
   renderElsewhereBar($('#elsewhere-bar'), state.map, { live: !historic }); // SEC-5: work queued in another copy, with Run here.
   const focusedNode = document.activeElement?.dataset.node, tabStop = canvasTabStop(state.visibleMap, state.view.shown, state.selected);
   $('#nodes').innerHTML = state.visibleMap.nodes.filter(n => state.view.shown.has(n.id)).map(n => {
-    const pos = state.positions[n.id], hidden = state.view.hiddenBelow.get(n.id);
+    const hidden = state.view.hiddenBelow.get(n.id);
     const root = n.id === state.map.rootId, status = presentation(n), major = root || n.parentId === state.map.rootId, caption = captionText(n.title);
-    return `<button class="node ${kindOf(n)} ${workStateOf(n)} ${root ? 'root' : ''} ${major ? 'major' : ''} ${status.lit ? 'lit' : ''} ${n.stale ? 'stale' : ''} ${n.reviewState === 'accepted' ? 'accepted' : ''} ${n.id === state.selected ? 'selected' : ''} ${caption === n.title ? '' : 'caption-cut'}" data-node="${esc(n.id)}" tabindex="${n.id === tabStop ? 0 : -1}" style="left:${pos.x}px;top:${pos.y}px;--accent:${accents[state.domains[n.id] % accents.length]}" aria-label="${esc(n.title)}, ${esc(status.label)}${outcomeLabel(n)}${hidden ? `, ${hiddenLabel(hidden)}` : ''}"${n.id === state.selected ? ' aria-current="true"' : ''}><span class="node-symbol" aria-hidden="true">${glyphs[kindOf(n)]}</span>${outcomeMarkHtml(n)}<span class="node-badge" aria-hidden="true">${n.stale ? '!' : n.status === 'awaiting-answer' ? '?' : n.reviewState === 'accepted' ? '✓' : ''}</span>${hidden ? `<span class="node-hidden" aria-hidden="true">+${hidden.total}</span>` : ''}<span class="node-tooltip">${esc(n.title)} · ${esc(status.label)}</span><span class="node-caption"><span class="caption-title">${esc(caption)}</span><span class="caption-state">${esc(status.label)}</span></span></button>`;
+    return `<button class="node ${accentClass(state.domains, n.id)} ${kindOf(n)} ${workStateOf(n)} ${root ? 'root' : ''} ${major ? 'major' : ''} ${status.lit ? 'lit' : ''} ${n.stale ? 'stale' : ''} ${n.reviewState === 'accepted' ? 'accepted' : ''} ${n.id === state.selected ? 'selected' : ''} ${caption === n.title ? '' : 'caption-cut'}" data-node="${esc(n.id)}" tabindex="${n.id === tabStop ? 0 : -1}" aria-label="${esc(n.title)}, ${esc(status.label)}${outcomeLabel(n)}${hidden ? `, ${hiddenLabel(hidden)}` : ''}"${n.id === state.selected ? ' aria-current="true"' : ''}><span class="node-symbol" aria-hidden="true">${glyphs[kindOf(n)]}</span>${outcomeMarkHtml(n)}<span class="node-badge" aria-hidden="true">${n.stale ? '!' : n.status === 'awaiting-answer' ? '?' : n.reviewState === 'accepted' ? '✓' : ''}</span>${hidden ? `<span class="node-hidden" aria-hidden="true">+${hidden.total}</span>` : ''}<span class="node-tooltip">${esc(n.title)} · ${esc(status.label)}</span><span class="node-caption"><span class="caption-title">${esc(caption)}</span><span class="caption-state">${esc(status.label)}</span></span></button>`;
   }).join('');
-  renderEdges(); minimap.render();
+  placeCards($('#nodes').children, state.positions); renderEdges(); minimap.render();
   renderDetail(); renderOverview(); outline.render();
   if (focusedNode) nodeCard(focusedNode)?.focus({ preventScroll: true });
   if (!$('#node-results').hidden) searchNodes();
@@ -210,7 +217,7 @@ function transform() { $('#world').style.transform = `translate(${state.x}px, ${
 // and at most once a frame while zooming. Panning moves captions and ideas together, so it changes nothing.
 let captionFrame = 0;
 const captions = captionPasses(() => hideClashingCaptions($('#nodes').children, { selected: state.selected, positions: state.positions, far: state.detail === 'far' }));
-const captionKey = () => `${state.scale}|${state.selected}|${state.detail}`;
+const captionKey = () => `${state.scale}|${state.selected}|${state.detail}|${$('#world').dataset.labels}`;
 function placeCaptions() {
   if (gesture || !state.map) return;
   captions.run(captionKey(), $('#canvas').clientWidth > 0);
@@ -281,7 +288,7 @@ async function openMap(id, { nodeId = null, push = true } = {}) {
     $('#find-node').value = ''; $('#node-results').hidden = true;
     writePreference('explore-map', id); showAddress({ push });
     // A link to an idea centres on it.
-    sinceVisit.open(map); renderMap(nodeId && nodeId !== map.rootId ? true : 'open'); renderRail(); checkGitStatus({ force: true });
+    sinceVisit.open(map); renderMap(nodeId && nodeId !== map.rootId ? true : 'open'); renderRail(); checkGitStatus({ force: true }); labels.load(); // A pull may have changed the shared label setting (#155).
   } catch (error) { toast(error.message); }
 }
 // Address routing (H2). The address bar always names the open map and the selected idea, so it can be copied as
@@ -345,11 +352,14 @@ function searchNodes() {
   const focusedIdea = $('#node-results').contains(document.activeElement) ? document.activeElement.dataset.focusNode : null;
   const reference = parseNodeReference($('#find-node').value);
   if (reference) {
-    $('#node-results').innerHTML = `<p role="status">A link to an idea</p><button type="button" data-open-reference="${esc(`${reference.mapId}/${reference.nodeId}`)}"><strong>Open referenced idea</strong></button>`;
-    $('#node-results').hidden = false; return;
+    $('#node-results').innerHTML = `<p>A link to an idea</p><button type="button" data-open-reference="${esc(`${reference.mapId}/${reference.nodeId}`)}"><strong>Open referenced idea</strong></button>`;
+    $('#find-status').textContent = 'A link to an idea'; $('#node-results').hidden = false; return;
   }
   const matches = ideaSearch(state.visibleMap.nodes, $('#find-node').value); // Title first; other fields say which matched (UX-12).
-  $('#node-results').innerHTML = `<p role="status">${matches.length ? `${matches.length} ${matches.length === 1 ? 'idea' : 'ideas'}${matches.length > 12 ? ' · showing 12, type more to narrow' : ''}` : 'No matching ideas'}</p>` + matches.slice(0, 12).map(({ node, field }) => `<button type="button" data-focus-node="${esc(node.id)}"><strong>${esc(node.title)}</strong><small>${esc(presentation(node).label)}${field === 'title' ? '' : ` · ${esc(field)}`}${state.view.shown.has(node.id) ? '' : ' · In a hidden branch'}</small></button>`).join('');
+  // Announced by #find-status, a live region that stays on the page; a new role=status node may go unread (#158).
+  const count = matches.length ? `${matches.length} ${matches.length === 1 ? 'idea' : 'ideas'}${matches.length > 12 ? ' · showing 12, type more to narrow' : ''}` : 'No matching ideas';
+  $('#find-status').textContent = count;
+  $('#node-results').innerHTML = `<p>${count}</p>` + matches.slice(0, 12).map(({ node, field }) => `<button type="button" data-focus-node="${esc(node.id)}"><strong>${esc(node.title)}</strong><small>${esc(presentation(node).label)}${field === 'title' ? '' : ` · ${esc(field)}`}${state.view.shown.has(node.id) ? '' : ' · In a hidden branch'}</small></button>`).join('');
   $('#node-results').hidden = false;
   if (focusedIdea) ([...$('#node-results').querySelectorAll('[data-focus-node]')].find(button => button.dataset.focusNode === focusedIdea) || $('#find-node')).focus({ preventScroll: true });
 }
@@ -376,8 +386,8 @@ function renderOverview() {
   const overview = mapOverview(state.visibleMap, { filters: [...(state.historyStep === null ? [impactFilter(state.visibleMap)] : []), openDiscussionsFilter(state.visibleMap, { me: state.contributor })] }), focusedFilter = document.activeElement?.dataset.filter;
   const focusedIdea = $('#overview-list').contains(document.activeElement) ? document.activeElement.dataset.focusNode : null;
   const html = progressChips(overview.groups, state.filter).map(group => `<button type="button" data-filter="${group.id}" data-command="filter" data-command-label="Show: ${group.label}" aria-expanded="${state.filter === group.id}" aria-controls="overview-panel"><span>${group.label}</span><strong>${group.nodes.length}</strong></button>`).join('');
-  if ($('#overview-filters').innerHTML !== html) $('#overview-filters').innerHTML = html;
-  if (focusedFilter) $(`[data-filter="${focusedFilter}"]`)?.focus({ preventScroll: true });
+  writeHtml($('#overview-filters'), html); // Compared with what was written, not innerHTML read back (#153).
+  if (focusedFilter) $(`[data-filter="${cssQuote(focusedFilter)}"]`)?.focus({ preventScroll: true });
   moreFilters.render(overview.groups.filter(group => group.kind !== 'progress'), state.filter);
   const group = overview.groups.find(item => item.id === state.filter);
   $('#overview-panel').hidden = !group;
@@ -395,7 +405,7 @@ function renderOverview() {
   if (focusedIdea) ([...$('#overview-list').querySelectorAll('[data-focus-node]')].find(button => button.dataset.focusNode === focusedIdea) || filterControl(state.filter))?.focus({ preventScroll: true });
 }
 // The control that opened a filter: its progress button, or More filters.
-const filterControl = filter => $(`#overview-filters [data-filter="${filter}"]`) ?? $('#more-filters'); // A progress button, or More filters.
+const filterControl = filter => $(`#overview-filters [data-filter="${cssQuote(filter ?? '')}"]`) ?? $('#more-filters'); // A progress button, or More filters.
 function openFilter(filter) { state.filter = filter; $('#node-results').hidden = true; renderOverview(); }
 // Since you were last here (K2): a card above the overview when a map opens or the tab is shown again.
 const nextQuestion = nextQuestionPanel({ focusNode, rerender: () => { renderOverview(); $('#overview-list button')?.focus(); } });
@@ -422,6 +432,18 @@ $('#overview-panel').addEventListener('keydown', event => {
 
 // History (#361): one panel over the saved versions, with the growth steps from before the first one; see history-panel.js.
 const historyView = dialogs.register(historyPanel({ $, state, api, act, toast, redraw: () => renderMap(false, true), busy: () => Boolean(gesture || state.mutating), savedMap }));
+// The canvas's keys, ↶ Undo and ⟲ Reset layout (#164); see canvas-commands.js. Undo and rename act on the live map only.
+const editable = () => state.historyStep === null && !!savedMap(), when = (can, run) => () => { if (!can()) return false; run(); return true; };
+const shortcuts = { 'zoom-in': when(() => true, () => zoom(1.2)), 'zoom-out': when(() => true, () => zoom(1 / 1.2)), 'fit-map': when(() => true, fitMap), 'focus-selected': when(() => !!state.selected, () => focusNode(state.selected)),
+  undo: when(editable, () => historyView.undoLast()), rename: when(() => editable() && canRename(state.map.nodes.find(node => node.id === state.selected)), () => openEditor('rename')) };
+canvasCommands({ live: () => !!state.map, run: name => shortcuts[name]?.() === true, button: $('#reset-layout'),
+  // Only a reset that was saved lays the map out afresh; a refused one keeps every idea where it was.
+  reset: async () => {
+    const mapId = state.map?.id; if (!await act(null, 'reset-layout') || state.map?.id !== mapId) return;
+    state.liveLayout = null; state.graphKey = null; renderMap(); fitMap(); toast('Layout reset. Everyone who opens this map now gets the automatic layout.');
+  } });
+$('#undo-last').addEventListener('click', () => historyView.undoLast());
+const labels = labelsControl({ button: $('#labels-toggle'), world: $('#world'), api, toast, changed: () => placeCaptions() }); $('#symbols-list').innerHTML = symbolsHtml(); // #155
 // Loads the restart preview, or its next page of ideas to delete. If the branch changed meanwhile, the
 // preview starts again from the first page so it always matches what would be deleted.
 async function loadRestartPreview({ nodeId, questionId }, offset = 0) {
@@ -453,12 +475,16 @@ function openMenu(toggle) {
   menu.querySelector('[role="menuitem"]:not([hidden])')?.focus();
 }
 function closeMenus(returnFocus = false) {
+  let inInspector = false;
   for (const menu of document.querySelectorAll('.item-menu:not([hidden])')) {
-    menu.hidden = true;
+    menu.hidden = true; inInspector ||= !!menu.closest('#detail');
     const toggle = document.querySelector(`[aria-controls="${cssQuote(menu.id)}"]`);
     toggle?.setAttribute('aria-expanded', 'false');
     if (returnFocus) toggle?.focus();
   }
+  // What arrived while an inspector menu was open shows now, once this click or key has been handled: a redraw
+  // during it would detach the control it is acting on (#153).
+  if (inInspector) setTimeout(() => { if (state.detailDeferred && state.visibleMap) renderDetail(); });
 }
 document.addEventListener('keydown', event => {
   const menu = event.target.closest?.('.item-menu');
@@ -503,7 +529,8 @@ function renderDetail(force = false) {
   const historic = state.historyStep !== null;
   const active = detail.contains(document.activeElement) ? document.activeElement : null;
   // Keep the DOM control itself: copying its value/caret loses native undo and IME composition.
-  if (!force && previousNode === state.selected && detail.dataset.history === String(historic) && active?.dataset.draft) {
+  // A poll waits while the user types in a draft or has a ⋯ menu open (#153), as the rail does.
+  if (!force && previousNode === state.selected && detail.dataset.history === String(historic) && (active?.dataset.draft || detail.querySelector?.('.item-menu:not([hidden])'))) {
     state.detailDeferred = true;
     return;
   }
@@ -559,8 +586,8 @@ function renderDetail(force = false) {
     : listHtml
       + (sequence?.current && sequence.total > 1 ? '<button type="button" class="text-button show-questions" data-show-one-question>Show one at a time</button>' : '')
       + (sequence && !sequence.current && sequence.total > 1 && ['queued', 'running'].includes(n.status) ? `<p class="state-note">That’s all for now. ${continueText(n.status === 'running' || agentListening())}</p>` : ''))
-    + (waiting.length ? `<details class="saved-for-later"><summary>Saved for later (${waiting.length})</summary>${waiting.map(q => questionForm(q, true)).join('')}</details>` : '')
-    + (dismissed.length ? `<details class="saved-for-later dismissed-questions"><summary>Dismissed (${dismissed.length})</summary>${dismissed.map(q => `<div class="answer"><strong>${esc(q.text)}</strong>${q.ratingReason ? `<small class="certainty-label">${esc(q.ratingReason)}</small>` : ''}${q.replacedBy ? '<small class="certainty-label">Replaced by a new question.</small>' : ''}${canRestore(q) ? `<button type="button" class="text-button" data-q-restore data-question-id="${esc(q.id)}" data-node-id="${esc(n.id)}">Bring back</button>` : ''}</div>`).join('')}</details>` : '');
+    + (waiting.length ? `<details class="saved-for-later" data-editor="saved-for-later"><summary>Saved for later (${waiting.length})</summary>${waiting.map(q => questionForm(q, true)).join('')}</details>` : '')
+    + (dismissed.length ? `<details class="saved-for-later dismissed-questions" data-editor="dismissed-questions"><summary>Dismissed (${dismissed.length})</summary>${dismissed.map(q => `<div class="answer"><strong>${esc(q.text)}</strong>${q.ratingReason ? `<small class="certainty-label">${esc(q.ratingReason)}</small>` : ''}${q.replacedBy ? '<small class="certainty-label">Replaced by a new question.</small>' : ''}${canRestore(q) ? `<button type="button" class="text-button" data-q-restore data-question-id="${esc(q.id)}" data-node-id="${esc(n.id)}">Bring back</button>` : ''}</div>`).join('')}</details>` : '');
   // Reviewing flagged findings: one step at a time, at the top of the inspector.
   let reviewHtml = '';
   if (state.reviewing && !historic) {
@@ -573,7 +600,7 @@ function renderDetail(force = false) {
   const read = `<p class="detail-summary">${esc(n.summary)}</p>${scenarioHtml(state.visibleMap, n, { live: !historic })}${basisHtml(n)}${n.acceptedBy?.name ? `<p class="accepted-by">Accepted by ${esc(n.acceptedBy.name)}</p>` : ''}
     ${n.body && n.body !== n.summary ? `<h3 class="section-label">${n.status === 'suggested' ? 'What to explore' : 'Notes & findings'}</h3><div class="prose">${prose(n.body)}</div>` : ''}
     ${job?.stale && job.result ? `<h3 class="section-label">Result from the earlier premise</h3><div class="prose">${prose(job.result.body)}</div>` : ''}
-    ${claimsHtml(n)}${n.sources.length ? `<h3 class="section-label">Sources & evidence</h3>${n.sources.map(s => `<a class="evidence-link" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)} <span aria-hidden="true">↗</span><small>${esc(s.note)}</small></a>`).join('')}` : ''}
+    ${claimsHtml(n)}${n.sources.length ? `<h3 class="section-label">Sources & evidence</h3>${n.sources.map(s => sourceLinkHtml(s.url, `${esc(s.title)} <span aria-hidden="true">↗</span><small>${esc(s.note)}</small>`, { className: 'evidence-link' })).join('')}` : ''}
     ${optionsHtml(n, option => optionLimitationNotes(n, option), reconsideredHtml(state.visibleMap, n))}${limitationsHtml(n, { live: !historic, map: state.visibleMap })}
     ${hypothesisHtml(n)}${notesHtml(n)}${n.id === state.map?.rootId ? goalSectionHtml(state.visibleMap) : ''}`;
   const actions = `${historic ? `<p class="state-note history-detail-note">${esc(readOnlyNote(state))}</p>` : ''}
@@ -595,7 +622,7 @@ function renderDetail(force = false) {
     ${connectionsHtml(n, state.visibleMap, { live: !historic })}${!historic ? linkEditorHtml(n, state.visibleMap, { drafts: state.drafts, shown: state.editors[`${n.id}:link`] === true }) : ''}
     ${!historic ? impactHtml(state.visibleMap, n) : ''}
     ${discussionHtml(state.visibleMap, n, { live: !historic, drafts: state.drafts, starting: editorShown(state.editors, n.id, 'discussion'), me: state.contributor })}`;
-  $('#detail').innerHTML = `${reviewHtml}<div class="detail-kind"><span class="kind-tag"><b aria-hidden="true">${glyphs[kind]}</b>${kind.charAt(0).toUpperCase() + kind.slice(1)}</span><span class="status-label ${pending ? 'pending' : ''}">${esc(presentation(n).label)}</span>${nodeMenuHtml(n, { live: !historic, items: [doneWhenMenuItem(n, { completed, live: !historic }), ...ideaEditorItems(n, { live: !historic, completed }), foldMenuItems(n, { map: state.visibleMap, view: state.view, live: !historic })] })}</div>${state.linkFallbackFor === n.id && state.map ? `<div class="copy-fallback"><label for="link-fallback">Copy this link</label><input id="link-fallback" readonly value="${esc(nodeReference(state.map.id, n))}"></div>` : ''}<h2>${esc(n.title)}</h2>${read}
+  $('#detail').innerHTML = `${reviewHtml}<div class="detail-kind"><span class="kind-tag"><b aria-hidden="true">${glyphs[kind]}</b>${kind.charAt(0).toUpperCase() + kind.slice(1)}</span><span class="status-label ${pending ? 'pending' : ''}">${esc(presentation(n).label)}</span>${nodeMenuHtml(n, { live: !historic, items: [doneWhenMenuItem(n, { completed, live: !historic }), ...ideaEditorItems(n, { live: !historic, completed }), foldMenuItems(n, { map: state.visibleMap, view: state.view, live: !historic })] })}</div>${state.linkFallbackFor === n.id && state.map ? `<div class="copy-fallback"><label for="link-fallback">Copy this link</label><input id="link-fallback" readonly value="${esc(nodeReference(state.map.id, n))}"></div>` : ''}<h2>${esc(n.title)}</h2>${renameEditorHtml(n, { drafts: state.drafts, shown: !historic && editorShown(state.editors, n.id, 'rename') })}${read}
     ${actions}
     ${context}
     ${runNoteHtml(job, state.visibleMap)}`;
@@ -606,7 +633,7 @@ function renderDetail(force = false) {
   if (focus && previousNode === n.id) {
     const control = focus.key ? [...detail.querySelectorAll('[data-draft]')].find(item => item.dataset.draft === focus.key && (item.type !== 'radio' || item.checked))
       : [...detail.querySelectorAll('button, a[href], summary')].find(item => !item.disabled && detailFocusKey(item) === focus.control);
-    if (control) { control.focus({ preventScroll: true }); if (focus.key && focus.start !== null) control.setSelectionRange(focus.start, focus.end); }
+    if (control) { control.focus({ preventScroll: true }); if (typeof focus.start === 'number' && typeof control.setSelectionRange === 'function') control.setSelectionRange(focus.start, focus.end); } // A select has no caret (#153).
     else { detail.tabIndex = -1; detail.focus({ preventScroll: true }); }
   }
   detail.scrollTop = scroll;
@@ -652,6 +679,7 @@ $('.brand').addEventListener('click', event => { event.preventDefault(); showWel
 $('#create-guidance-fields').innerHTML = goalFieldsHtml({ prefix: 'create' });
 $('#new-map').addEventListener('click', showCreate); $('#start-exploration').addEventListener('click', showCreate); $('#home-new').addEventListener('click', showCreate);
 for (const button of document.querySelectorAll('.close-dialog')) button.addEventListener('click', () => button.closest('dialog').close());
+closeOnBackdrop(); dismissibleTooltip($('.saved-state-wrap')); // A backdrop click closes a dialog; Escape hides the Git detail (#158).
 function showCompare(a, b) { $('#compare-body').innerHTML = compareHtml(compareAlternatives(state.visibleMap, a, b)); $('#compare-dialog').showModal(); $('#compare-title').focus(); } // E3: saved data only.
 // Alerts when a result arrives (K12): a count in the tab title while hidden, and opt-in notifications.
 const alerts = createAlerts({ open: ({ mapId, nodeId }) => openReference({ mapId, nodeId }), announce: liveRegion($('#announcer')) }); // Shown tab: announced (UX-8).
@@ -705,7 +733,7 @@ const rail = railPanel({ maps: () => state.maps, currentId: () => state.map?.id,
     await refresh(); return true;
   } });
 const showAgent = agentDialog({ api, toast, alerts, session: () => client.session || {}, map: () => state.map, offline: () => Boolean(state.offline),
-  runner: () => state.bridge.runner, onRunnerStopped: () => { refresh(); } });
+  runner: () => state.bridge.runner, onRunnerStopped: () => { refresh(); }, bridge: () => state.bridge });
 $('#bridge-status').addEventListener('click', showAgent); $('#queued-connect').addEventListener('click', showAgent); // The queued line opens it too (UX-24).
 $('#usage-open').addEventListener('click', usageDialog({ api }));
 $('#create-form').addEventListener('submit', async event => {
@@ -817,7 +845,8 @@ $('#detail').addEventListener('input', event => { if (event.target.dataset.draft
 $('#detail').addEventListener('submit', async event => {
   event.preventDefault(); if (state.historyStep !== null) return;
   const submittedMapId = state.map?.id;
-  const form = event.target; const button = event.submitter; button.disabled = true;
+  const form = event.target, button = event.submitter || form.querySelector('button[type="submit"]'); // requestSubmit() has none (#153).
+  if (button) button.disabled = true;
   const data = Object.fromEntries(new FormData(form)); const node = form.dataset.nodeId;
   const fields = [...form.querySelectorAll('[data-draft]')].filter(field => field.type !== 'radio' || field.checked);
   const submittedDrafts = new Map(fields.map(field => [field.dataset.draft, field.value]));
@@ -845,6 +874,7 @@ $('#detail').addEventListener('submit', async event => {
       success = await act(node, 'set-guidance', edits);
     }
     if (form.id === 'link-form') success = await act(node, 'link', { to: data.to, relation: data.relation, ...(data.note.trim() ? { note: data.note.trim() } : {}) });
+    if (form.id === 'rename-form') success = await act(node, 'rename', { title: data.title }); // #164
     if (form.id === 'revise-form') success = await act(node, form.dataset.completed === 'true' ? 'fork-revision' : 'revise', form.dataset.completed === 'true' ? { ...data, start: true } : data);
     if (success) {
       let newerDrafts = false; closeSavedEditor(form, state); // A form opened from the idea's ⋯ menu closes (#352).
@@ -861,7 +891,7 @@ $('#detail').addEventListener('submit', async event => {
     }
   } finally {
     for (const [field, readOnly] of answerFields) field.readOnly = readOnly;
-    button.disabled = false;
+    if (button) button.disabled = false;
   }
 });
 // After Save, focus goes to the next open question or, when none is left, to the saved answer, so what is read next is
@@ -871,15 +901,29 @@ function focusAfterAnswer(questionId) {
   if (next) next.focus(); else [...$('#detail').querySelectorAll('[data-answer-for]')].find(item => item.dataset.answerFor === questionId)?.focus();
 }
 $('#zoom-in').addEventListener('click', () => zoom(1.2)); $('#zoom-out').addEventListener('click', () => zoom(1 / 1.2)); $('#fit-map').addEventListener('click', fitMap);
-$('#canvas').addEventListener('wheel', event => { event.preventDefault(); if (gesture) return; const rect = $('#canvas').getBoundingClientRect(); zoom(event.deltaY < 0 ? 1.08 : 1 / 1.08, event.clientX - rect.left, event.clientY - rect.top); }, { passive: false });
+// Scroll pans; Ctrl or ⌘ with the wheel, a trackpad pinch and two fingers zoom at the pointer (#158).
+const panBy = (dx, dy) => { state.overview = false; state.x += dx; state.y += dy; transform(); };
+const atCanvas = (x, y) => { const rect = $('#canvas').getBoundingClientRect(); return [x - rect.left, y - rect.top]; };
+$('#canvas').addEventListener('wheel', event => {
+  event.preventDefault(); if (gesture || !state.map) return;
+  const step = wheelGesture(event); if (step.zoom) zoom(step.zoom, ...atCanvas(event.clientX, event.clientY)); else panBy(step.pan.dx, step.pan.dy);
+}, { passive: false });
+const pinch = pinchTracker();
 $('#canvas').addEventListener('pointerdown', event => {
-  if (event.button !== 0 || !event.isPrimary || gesture || state.mutating || !state.map) return;
+  if (event.pointerType === 'touch') {
+    pinch.down(event);
+    // A second finger turns a drag into a pinch: an idea being moved goes back, and nothing is saved.
+    if (pinch.pinching() && gesture) { const ended = gesture; gesture = null; $('#canvas').classList.remove('dragging'); suppressClick = true; setTimeout(() => { suppressClick = false; }, 100); if ($('#canvas').hasPointerCapture(ended.pointer)) $('#canvas').releasePointerCapture(ended.pointer); if (ended.nodeId) renderMap(false, true); }
+  }
+  if (event.button !== 0 || !event.isPrimary || gesture || pinch.pinching() || state.mutating || !state.map) return;
   const node = event.target.closest('.node');
   if (node && state.historyStep !== null) return;
   gesture = { pointer: event.pointerId, clientX: event.clientX, clientY: event.clientY, x: state.x, y: state.y, scale: state.scale, nodeId: node?.dataset.node, position: node ? { ...state.positions[node.dataset.node] } : null, paths: node ? connectionsOf($('#edges').children, node.dataset.node) : [], moved: false };
   $('#canvas').setPointerCapture(event.pointerId);
 });
 $('#canvas').addEventListener('pointermove', event => {
+  const step = event.pointerType === 'touch' ? pinch.move(event) : null;
+  if (step) { zoom(step.factor, ...atCanvas(step.x, step.y)); panBy(step.dx, step.dy); return; }
   if (!gesture || event.pointerId !== gesture.pointer) return;
   const dx = event.clientX - gesture.clientX, dy = event.clientY - gesture.clientY;
   if (!gesture.moved && Math.hypot(dx, dy) < 4) return;
@@ -908,6 +952,7 @@ async function finishGesture(event) {
   }
 }
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) $('#canvas').addEventListener(type, finishGesture);
+for (const type of ['pointerup', 'pointercancel']) $('#canvas').addEventListener(type, event => { if (event.pointerType === 'touch') pinch.up(event); });
 $('#nodes').addEventListener('keydown', async event => {
   const target = canvasKeyTarget(event, state.visibleMap, state.view.shown); // Arrows, Home, Enter and Space (#246).
   if (target !== undefined) { event.preventDefault(); if (target && !gesture) focusNode(target); return; }

@@ -95,6 +95,7 @@ import { projectBriefJobTypes, projectBriefActions } from './project-brief.mjs';
 import { alternativeActions } from './alternatives.mjs';
 import { assumptionActions } from './assumptions.mjs';
 import { listenSetting } from '../assets/listening.js';
+import { labelSetting } from '../assets/canvas-labels.js';
 import { jobTypeWidth } from './guidance.mjs';
 import { retiredJobTypes as retiredByReading } from './retired-work.mjs';
 import { INVESTIGATE } from './map-rules.mjs';
@@ -108,8 +109,9 @@ import { retiredSettings } from './settings.mjs';
 export const retiredJobTypes = new Set([...retiredByReading, 'reconsider', 'sort-thoughts']);
 
 const builtInJobTypes = { [INVESTIGATE]: { label: 'Branch investigation', target: 'node' } };
-// How long an agent keeps listening for work (K1): the server reads it, so every registry has it.
-const builtInSettings = { listenMinutes: listenSetting };
+// How long an agent keeps listening for work (K1): the server reads it, so every registry has it. How many ideas the
+// canvas labels (#155) is shared the same way.
+const builtInSettings = { listenMinutes: listenSetting, labelDensity: labelSetting };
 // What every registry has: the investigation, the listening window and the core actions (core-actions.mjs).
 const core = { jobTypes: builtInJobTypes, actions: coreActions, settings: builtInSettings };
 const targets = new Set(['node', 'map']);

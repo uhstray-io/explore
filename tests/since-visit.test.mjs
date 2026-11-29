@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sinceLastVisit, visitCursor, sinceVisitHtml } from '../skills/explore/assets/since-visit.js';
+import { sinceLastVisit, visitCursor, sinceVisitHtml, sinceVisitPanel } from '../skills/explore/assets/since-visit.js';
 
 // Since you were last here (K2, #50). Illustrative maps only.
 const at = minutes => new Date(Date.UTC(2026, 10, 27, 10, minutes)).toISOString();
@@ -102,4 +102,19 @@ test('an event without a readable time never breaks the summary', () => {
     assert.doesNotThrow(() => sinceLastVisit(map, cursor));
     assert.deepEqual(sinceLastVisit(map, cursor).newFindings.items.map(n => n.id), ['sync']);
   }
+});
+
+// #153: a map removed from the workspace leaves no cursor behind in this browser; other preferences stay.
+test('pruning forgets the cursors of maps no longer listed, and survives refused storage', () => {
+  const saved = { localStorage: globalThis.localStorage, document: globalThis.document };
+  const values = new Map([['explore-seen:map-a', '{}'], ['explore-seen:map-gone', '{}'], ['explore-theme', 'dark']]);
+  globalThis.localStorage = { get length() { return values.size; }, key: index => [...values.keys()][index] ?? null, getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) };
+  globalThis.document = { hidden: false, addEventListener() {}, querySelector: () => ({ addEventListener() {} }) };
+  try {
+    const panel = sinceVisitPanel({ openFilter() {}, focusAfterDismiss() {} });
+    panel.prune(['map-a', 'map-b']);
+    assert.deepEqual([...values.keys()], ['explore-seen:map-a', 'explore-theme']);
+    globalThis.localStorage = { get length() { throw new Error('refused'); } };
+    assert.doesNotThrow(() => panel.prune([]));
+  } finally { Object.assign(globalThis, saved); }
 });

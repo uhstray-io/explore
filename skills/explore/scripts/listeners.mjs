@@ -29,11 +29,13 @@ export function createListeners() {
     },
     // A saved change to `mapId` restarts the window of every listener covering it.
     noteActivity(mapId, now = Date.now()) { for (const record of records.values()) if (!record.mapId || record.mapId === mapId) record.lastActivity = now; },
-    // Who is listening now.
-    status(now = Date.now()) {
+    // Who is listening now. Given the listening window, each also says how many minutes of it are left (#165), which
+    // Connect your agent shows; it only says how long the agent keeps asking, never that work will run.
+    status(now = Date.now(), windowMinutes = null) {
       forget(now);
       const live = [...records.values()].filter(record => record.polls || now - record.lastSeen < presenceMs);
-      return { listening: live.length > 0, scopes: live.map(({ mapId, worker }) => ({ mapId, worker, listening: true })) };
+      const left = record => Math.max(0, Math.ceil((windowMinutes * 60000 - (now - record.lastActivity)) / 60000));
+      return { listening: live.length > 0, scopes: live.map(record => ({ mapId: record.mapId, worker: record.worker, listening: true, ...(windowMinutes ? { minutesLeft: left(record) } : {}) })) };
     },
     listen: (record, windowMinutes, now = Date.now()) => listenStatus({ windowMinutes, lastActivity: record.lastActivity, now }),
   };

@@ -1,11 +1,12 @@
 import { escapeHtml as esc } from './html.js';
+import { cssQuote } from './dialog-focus.js';
 // The More filters panel (Z9): its markup and controller. The filters themselves are in workspace-view.js, and the
 // impact filter (D4) in impact.js.
 
 const headings = { state: 'How settled answers are', importance: 'Importance of open questions', impact: 'Impact' };
 export function moreFiltersHtml(groups, { active } = {}) {
   const section = (kind, heading) => `<div class="more-filters-group" role="group" aria-label="${heading}"><h3>${heading}</h3>${groups.filter(group => group.kind === kind)
-    .map(group => `<button type="button" data-more-filter="${group.id}" aria-pressed="${group.id === active}"><span>${esc(group.short)}</span><strong>${group.nodes.length}</strong></button>`).join('')}</div>`;
+    .map(group => `<button type="button" data-more-filter="${esc(group.id)}" aria-pressed="${group.id === active}"><span>${esc(group.short)}</span><strong>${group.nodes.length}</strong></button>`).join('')}</div>`;
   return Object.entries(headings).filter(([kind]) => groups.some(group => group.kind === kind)).map(([kind, heading]) => section(kind, heading)).join('');
 }
 
@@ -21,7 +22,7 @@ export function moreFiltersPanel({ openFilter, focusList }) {
     const html = moreFiltersHtml(groups, { active }); if (html === written) return;
     const focused = panel.contains(document.activeElement) ? document.activeElement.dataset.moreFilter : null;
     panel.innerHTML = html; written = html;
-    if (focused) panel.querySelector(`[data-more-filter="${focused}"]`)?.focus();
+    if (focused) panel.querySelector(`[data-more-filter="${cssQuote(focused)}"]`)?.focus();
   };
   const close = (focus = false) => { panel.hidden = true; button.setAttribute('aria-expanded', 'false'); if (focus) button.focus(); };
   button.addEventListener('click', () => {

@@ -21,6 +21,18 @@ export function canvasTabStop(map, shown, selected) {
   return map.nodes.find(node => shown.has(node.id))?.id ?? null;
 }
 
+// The branch accent a card or connection takes, as a class (app.css).
+const accents = ['accent-0', 'accent-1', 'accent-2'];
+export const accentClass = (domains, id) => accents[(domains?.[id] ?? 0) % accents.length] ?? accents[0];
+// Moves each idea card to its position. The cards are written without a style attribute, which the page's policy
+// refuses (SEC-15, #192); setting the position through the element's style after insertion is allowed.
+export function placeCards(cards, positions) {
+  for (const card of cards) {
+    const at = positions[card.dataset.node]; if (!at) continue;
+    card.style.left = `${at.x}px`; card.style.top = `${at.y}px`;
+  }
+}
+
 // The connections drawn to or from an idea, among the canvas's paths (#231). Read once when a drag starts.
 export const connectionsOf = (paths, nodeId) => [...paths].filter(path => path.dataset.from === nodeId || path.dataset.to === nodeId);
 // Moves those connections' ends to the ideas' current positions, and nothing else: during a drag only the dragged
@@ -44,8 +56,8 @@ export function captionPasses(place) {
 }
 
 // Marks the idea cards whose caption would overlap another caption or idea (#233) with `caption-clash`, measured as
-// laid out on screen. The selected idea keeps its caption first, then the ideas nearest to it in the map. Far out only
-// the root's caption shows, and it always shows.
+// laid out on screen. The selected idea always keeps its caption, drawn above its neighbours (#155); then the ideas
+// nearest to it keep theirs. Far out only the root's caption shows, and it always shows.
 export function hideClashingCaptions(cards, { selected, positions, far }) {
   cards = [...cards];
   if (far) { for (const card of cards) card.classList.remove('caption-clash'); return; }
@@ -56,7 +68,7 @@ export function hideClashingCaptions(cards, { selected, positions, far }) {
     const at = positions[id] ?? origin;
     return { id, card, circle: { x: ring.left + ring.width / 2, y: ring.top + ring.height / 2, r: ring.width / 2 },
       caption: box && box.width ? { left: box.left, top: box.top, right: box.right, bottom: box.bottom } : null,
-      rank: id === selected ? -1 : Math.hypot(at.x - origin.x, at.y - origin.y) + index * 1e-9 };
+      rank: id === selected ? -1 : Math.hypot(at.x - origin.x, at.y - origin.y) + index * 1e-9, raised: id === selected };
   });
   const hidden = captionClashes(items);
   for (const item of items) item.card.classList.toggle('caption-clash', hidden.has(item.id));

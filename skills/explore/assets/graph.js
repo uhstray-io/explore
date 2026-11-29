@@ -329,7 +329,8 @@ export function captionText(title) {
 // Which captions to hide so that no two visible captions overlap and no caption covers another idea's circle. Saved
 // positions are shared map content, so this hides captions and never moves ideas. `items` are
 // [{ id, circle: { x, y, r }, caption: { left, top, right, bottom } or null when it is not shown, rank }], all in one
-// coordinate space; a lower rank keeps its caption first (the selection, then ideas nearest to it). Returns a Set of
+// coordinate space; a lower rank keeps its caption first (the selection, then ideas nearest to it). A `raised` item (the
+// selected idea, drawn above its neighbours) always keeps its caption, even over another idea (#155). Returns a Set of
 // ids. Shapes that only touch do not overlap. A grid of cells as large as the largest shape keeps it linear.
 export function captionClashes(items) {
   const hidden = new Set();
@@ -353,7 +354,7 @@ export function captionClashes(items) {
   for (const item of [...items].sort((a, b) => a.rank - b.rank)) {
     const box = item.caption;
     if (!box) continue;
-    const clash = [...near(circles, box)].some(other => other !== item && coversCircle(box, other.circle)) || [...near(kept, box)].some(other => overlaps(box, other));
+    const clash = !item.raised && ([...near(circles, box)].some(other => other !== item && coversCircle(box, other.circle)) || [...near(kept, box)].some(other => overlaps(box, other)));
     if (clash) hidden.add(item.id); else add(kept, box, box);
   }
   return hidden;

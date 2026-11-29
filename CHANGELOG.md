@@ -13,6 +13,8 @@ Security and safety
 - Versions are read, and an installed copy compared, without following links; `install.mjs` refuses a destination inside the source reached through a link or other letter case; a project-brief file swapped for a link or a named pipe since it was found is refused (#452).
 - Generated views say at the top that their map text is data, not instructions; a claim's source link follows the same web-only, encoded rule as other source links; the CLI refuses a `--map` that is not a map ID; and the server answers a request body that is not a JSON object with 400 instead of an internal error (#451).
 - The read-only Git helper's environment filtering is fixed and hardened (#425, #385).
+- The app's page no longer allows inline styles, so markup a map value slipped in could not draw over the page (#466).
+- Source links in the inspector, key claims, conflicts, the source library and question research open only web addresses, and always without handing the new tab this page; any other address shows as text (#466).
 - Every field the views and the app read is validated, so a damaged map is refused with a reason instead of breaking a view (#429).
 - A one-time launch link carries the browser token, and the offline state clears properly (#431); the browser reconnects automatically after the server restarts (#418).
 - The server refuses your actions (accepting, answering, activating, restoring, linking, settings and so on) when they come with the agent's token, with `403 user-only-action`, so they work only from the browser (one exception: while no tab has used the server for 90 seconds, a launch link the agent asks for can be traded for a browser token, #447); `answers import --apply` is gone, and you save an answers file in the browser's **Answer in a file** dialog (#449).
@@ -30,6 +32,7 @@ Removed or simplified
 - **Or look around an example** no longer saves a map into `ideas/`: the example opens read-only in your browser with a "nothing here is saved" banner, **Start your own**, and three pointers through answering, exploring and accepting. Example maps saved before still open (#463).
 
 Working with your agent
+- While your agent researches an idea on the open map, the top bar says "Researching: <idea>" with how many more are queued, and choosing it shows that idea. Agent settings in Connect your agent names each listening agent, about how many minutes are left in its listening window, and the server's address and Explore version (#466).
 - Opt-in runner: start the server with `--runner .explore/runner.json` and queued work starts your agent's command when no agent is listening; the top bar shows Runner working, idle, paused or failed, and the agent dialog has **Stop runner**, which pauses it until you next change a map (#465).
 - With no server running, `create`, `next --wait 0`, `result`, `fail`, `read`, `brief`, `maps`, `act`, `export`, `import` and `answers` run directly, holding the server lock for that one command and printing `"mode": "direct"`, so a host that cannot keep a process running can still explore; you open the app later to answer (#457).
 - `server.mjs --detach` starts the server in the background and returns once it is ready, `cli.mjs stop` stops it cleanly, and `doctor` offers the start command only when starting is the next step (#443).
@@ -74,6 +77,11 @@ Small fixes around the map
 - The home screen shows **Continue exploring** with up to six of your maps (pinned first, then the most recently changed), each with its ideas, answers waiting and last change; the "Give an idea room to grow" hero is for an empty workspace. While maps load, the page says "Opening your workspace…" instead of showing the hero (#455).
 
 Canvas and appearance
+- **Aa** in the zoom bar switches the canvas between labelling every idea and only the selected one; it is a shared setting in `ideas/settings.json`, so everyone who opens the repo sees the same. **Symbols** beside the legend says what each kind's symbol and each corner mark mean, the selected idea's caption always shows above its neighbours, and the starting idea's caption has a backdrop like the others (#466).
+- The canvas is taller: the top bar is slimmer, a two-line map title sits beside Jot a direction, and the legend, the keys and the zoom with Focus selected (◎) share one bar under the canvas. Disabled buttons show a not-allowed cursor instead of a busy one, and Project brief items no longer restyle the Map brief (#466).
+- Workspace tool buttons keep their label on one line at tablet widths (#466).
+- Canvas keys outside text fields: **+**, **−**, **0** and **F** zoom, fit the map and focus the selected idea, and the command palette lists them. **Ctrl+Z** or **⌘Z**, or ↶ beside the save status, opens the undo of your last change with Undo ready. **F2** or **Rename…** renames a suggested idea (an explored one keeps its title), and ⟲ **Reset layout** returns every idea to its automatic place for everyone, after asking (#466).
+- Scrolling or a two-finger trackpad swipe pans the canvas; Ctrl or ⌘ with the wheel, a trackpad pinch and two fingers on a touch screen zoom at that point. A click on a dialog's backdrop closes it unless it holds text you typed, the command palette has a Close button, Escape hides the Git status detail and a tap shows it, and outline glyphs and minimap dots are drawn in a darker grey that reads on every background (#466).
 - Large maps lay out about ten times faster: 2,000 ideas take under 200 ms instead of over 2 seconds, so the page no longer freezes when a result arrives (#459).
 - Ideas already on the canvas stay where they are when a result adds new ones; only the new ideas are placed. Reopening a map can show a different arrangement once (#459).
 - The app loads one stylesheet, `app.css`, instead of two that overrode each other; nothing looks different (#459).
@@ -89,6 +97,7 @@ Canvas and appearance
 - Hovering or focusing an idea whose whole title already shows under it no longer covers its neighbours with a tooltip repeating that title (#461).
 
 Fixes
+- A background update no longer closes an open ⋯ menu in the inspector, collapses Saved for later, Dismissed, Why? or Show what changed, or wipes a Bad question reason or a re-explore premise you are typing; saving a form without a submit click and refocusing a connection's select no longer throw; maps removed from the workspace no longer leave their Since you were last here marker in the browser (#466).
 - Restoring or undoing to a version with a different map title or original idea now says so in its preview ("renames the map", "changes the original idea"); before, it could say it changed nothing (#458).
 - An internal error in the server answers with "Something went wrong in Explore. See the server log." and code `internal` instead of a JavaScript message, and refusals of an answer carry a code such as `completed` or `answered` (#458).
 - A review or handoff accepted when you ask for it can no longer fail when the agent takes it because the map's title or the work's reason left too little room in the packet (#458).

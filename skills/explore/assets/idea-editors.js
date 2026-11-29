@@ -7,7 +7,7 @@ import { escapeHtml as esc } from './html.js';
 import { clickMap } from './clicks.js';
 
 // The forms opened from the menu, by their `data-editor` name.
-export const menuEditors = new Set(['discussion', 'revise']);
+export const menuEditors = new Set(['discussion', 'revise', 'rename']);
 // What closes once saved: those, and a discussion's Pass on (`pass:<thread>`, #365).
 const closesOnSave = name => menuEditors.has(name) || /^pass:/.test(name ?? '');
 export const editorShown = (editors, nodeId, name) => editors[`${nodeId}:${name}`] === true;
@@ -17,7 +17,17 @@ const editorMenuItem =(name, label) => `<button type="button" role="menuitem" ta
 // The idea ⋯ menu's items for these forms, live map only.
 export function ideaEditorItems(node, { live, completed }) {
   if (!live) return [];
-  return [editorMenuItem('discussion', 'Start a discussion…'), editorMenuItem('revise', completed ? 'Explore a changed premise…' : 'Revise this premise…')];
+  return [...(canRename(node) ? [editorMenuItem('rename', 'Rename…')] : []), editorMenuItem('discussion', 'Start a discussion…'), editorMenuItem('revise', completed ? 'Explore a changed premise…' : 'Revise this premise…')];
+}
+// Rename in place (#164, owner decision): only a suggested idea nobody has explored; the Store's rename action says the same.
+export const canRename = node => node?.status === 'suggested' && !node.hasFindings;
+// The rename form, under the idea's title, while `shown`. F2 opens it too.
+export function renameEditorHtml(node, { drafts = {}, shown = false }) {
+  if (!shown || !canRename(node)) return '';
+  const key = `${node.id}-rename`;
+  return `<details data-editor="rename" open><summary>Rename this idea</summary><form id="rename-form" data-node-id="${esc(node.id)}"><label for="rename-title">New title</label>`
+    + `<input id="rename-title" name="title" maxlength="100" required data-draft="${esc(key)}" value="${esc(drafts[key] ?? node.title)}">`
+    + `<p class="form-note">Only a suggested idea can be renamed. Nothing runs, and History can undo it.</p><div class="detail-actions"><button type="submit" class="secondary">Rename</button>${cancelEditorHtml('rename')}</div></form></details>`;
 }
 // Cancel, inside a form opened from the menu.
 export const cancelEditorHtml = name => `<button type="button" class="text-button" data-close-editor="${name}">Cancel</button>`;
@@ -39,6 +49,10 @@ export function closeSavedEditor(form, state) {
   const editor = form.closest?.('details[data-editor]'), name = editor?.dataset.editor;
   if (!closesOnSave(name)) return;
   editor.open = false; state.editors[`${form.dataset.nodeId}:${name}`] = false;
+  // The save's own redraw may already have replaced the form, so the editor on the page now closes too.
+  for (const shown of globalThis.document?.querySelectorAll?.(`#detail details[data-editor="${cssQuote(name)}"]`) ?? []) shown.open = false;
+  // Focus goes back to the idea's ⋯ button, as Cancel does, rather than to the page once the form is gone.
+  globalThis.document?.querySelector?.(`#detail [data-menu="${cssQuote(form.dataset.nodeId)}"]`)?.focus();
 }
 
 // A menu item opens its form (`openEditor` focuses its first field); Cancel closes it, keeps the drafts and returns

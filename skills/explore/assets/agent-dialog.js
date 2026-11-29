@@ -25,7 +25,18 @@ export function agentPrompt(session, map, { offline = false, port = '' } = {}) {
 // long that agent keeps listening for work (K1), a setting shared by everyone who opens the repo, and notifications. Nothing here runs or wakes an agent; the window only
 // applies while the agent's session stays open. With this machine's runner on (#358, `runner()` is the server's
 // runner status), the dialog says so, and Stop ends the agents it started.
-export function agentDialog({ api, toast, alerts, session, map, offline = () => false, runner = () => null, onRunnerStopped = () => {} }) {
+// Agent settings' status line (#165): which agents listen for this map, how much of each one's listening window is
+// left, and this server's address and Explore version. It says how long an agent keeps asking for work, never that
+// work will run.
+export function agentStatusText({ bridge, mapId = null, address, version = '' }) {
+  const scopes = (bridge?.scopes || []).filter(scope => scope.listening && (scope.mapId === null || !mapId || scope.mapId === mapId));
+  const left = minutes => (Number.isFinite(minutes) ? `, about ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} left in its listening window` : '');
+  const who = scopes.length ? scopes.map(scope => `${scope.worker || 'An agent'} is listening${scope.mapId === null ? ' for every map' : ''}${left(scope.minutesLeft)}.`).join(' ')
+    : `No agent is listening for ${mapId ? 'this map' : 'work'} now.`;
+  return `${who} Server: ${address}${version ? ` · Explore ${version}` : ''}.`;
+}
+
+export function agentDialog({ api, toast, alerts, session, map, offline = () => false, runner = () => null, onRunnerStopped = () => {}, bridge = () => ({}) }) {
   const $ = selector => document.querySelector(selector), select = $('#listen-minutes'), status = $('#agent-copy-status');
   const runnerRow = $('#runner-row'), runnerStop = $('#runner-stop');
   const showRunner = () => {
@@ -74,6 +85,7 @@ export function agentDialog({ api, toast, alerts, session, map, offline = () => 
   return function show() {
     describeNotify(); showRunner();
     const down = offline();
+    $('#agent-status').textContent = down ? '' : agentStatusText({ bridge: bridge(), mapId: map()?.id, address: location.origin, version: session().version });
     $('#help-title').textContent = down ? 'Restart Explore.' : 'Think with your agent.';
     $('#agent-prompt').value = agentPrompt(session(), map(), { offline: down, port: location.port });
     status.textContent = '';

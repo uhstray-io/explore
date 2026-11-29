@@ -69,9 +69,11 @@ test('indentation stops at eight levels, and deeper rows say their level', () =>
   for (let level = 1; level < 12; level++) nodes.push(idea(`n${level}`, `n${level - 1}`));
   const html = outlineHtml(outlineRows({ rootId: 'n0', nodes, edges: [] }), { glyphs });
   const rowOf = id => html.match(new RegExp(`<div role="treeitem"[^>]*data-outline-node="${id}"[^>]*>[\\s\\S]*?</div>`))[0];
-  assert.match(rowOf('n8'), /aria-level="9"[^>]*--indent:8/); assert.doesNotMatch(rowOf('n8'), /level 9/, 'the deepest indented level needs no number');
-  assert.match(rowOf('n9'), /aria-level="10"[^>]*--indent:8[\s\S]*<span class="outline-depth" aria-hidden="true">level 10<\/span>/);
-  assert.match(rowOf('n11'), /aria-level="12"[^>]*--indent:8[\s\S]*level 12/);
+  // The indent is a class, not a style attribute, which the app's policy refuses (SEC-15, #192).
+  assert.match(rowOf('n8'), /indent-8[^>]*aria-level="9"/); assert.doesNotMatch(rowOf('n8'), /level 9/, 'the deepest indented level needs no number');
+  assert.match(rowOf('n9'), /indent-8[^>]*aria-level="10"[\s\S]*<span class="outline-depth" aria-hidden="true">level 10<\/span>/);
+  assert.match(rowOf('n11'), /indent-8[^>]*aria-level="12"[\s\S]*level 12/);
+  assert.doesNotMatch(html, /style=/);
 });
 
 // A fake page: the outline box (its rows parsed from what was written), the view buttons and #workspace.

@@ -1,5 +1,5 @@
 import { clipLine, comparableText, sourceTitle } from './text.js';
-import { escapeHtml as esc } from './html.js';
+import { escapeHtml as esc, sourceLinkHtml } from './html.js';
 import { clickMap } from './clicks.js';
 
 // Conflicts and evidence gaps (C3): records a result keeps when sources disagree or evidence could not be found.
@@ -24,7 +24,7 @@ const elementId = (nodeId, recordId) => `limitation-${nodeId}-${recordId}`;
 export function limitationsHtml(node, { live, map } = {}) {
   if (!node.limitations?.length) return '';
   const records = node.limitations.map(record => {
-    const sources = record.sources?.length ? `<p class="limitation-sources">${record.sources.map(url => `<a href="${esc(url)}" target="_blank" rel="noreferrer">${esc(sourceTitle(node, url))}</a>`).join('')}</p>` : '';
+    const sources = record.sources?.length ? `<p class="limitation-sources">${record.sources.map(url => sourceLinkHtml(url, esc(sourceTitle(node, url)))).join('')}</p>` : '';
     const action = !live ? '' : added(map, node, record) ? '<p class="form-note">Added as a direction.</p>'
       : `<button type="button" class="secondary" data-limitation-direction="${esc(record.id)}" data-node-id="${esc(node.id)}">Add as a direction</button>`;
     return `<article class="limitation" id="${esc(elementId(node.id, record.id))}" tabindex="-1"><p class="limitation-kind">${esc(limitationLabel(record.kind))}${record.blocksRecommendation ? ' · <strong>Blocks a recommendation</strong>' : ''}</p>`
