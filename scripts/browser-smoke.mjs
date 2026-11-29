@@ -410,7 +410,6 @@ try {
       await page.locator('#create-dialog .close-dialog').click();
     } finally { release(); await page.unroute('**/api/maps', handler); }
   });
-  assert.fail('THROWAWAY: prove the failed-run artifact upload');
   assert.deepEqual(errors, [], 'browser console and page errors');
   const report = { at: new Date().toISOString(), browser: await browser.version(), executable: option('--browser-executable'), passed, errors, workspace, mode: 'headless; illustrative fixtures; no model invoked' };
   await writeFile(path.join(workspace, 'report.json'), JSON.stringify(report, null, 2));
