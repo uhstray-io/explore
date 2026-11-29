@@ -67,3 +67,37 @@ jobs:
           include-hidden-files: true
           retention-days: 5
           if-no-files-found: warn
+  # The real-browser smoke test (#310). Playwright and Chromium are development tools installed only here, into a
+  # throwaway folder outside the repository: never in package.json or skills/explore/, never on the Windows jobs.
+  # Both versions move together: Chromium is whichever build this exact Playwright release pins.
+  browser:
+    name: Browser smoke test
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PLAYWRIGHT_VERSION: 1.65.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Install Playwright and Chromium outside the repository
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pw" --no-save --no-audit --no-fund "playwright@${PLAYWRIGHT_VERSION}"
+          node "$RUNNER_TEMP/pw/node_modules/playwright/cli.js" install --with-deps chromium
+      - name: Browser smoke test
+        run: |
+          playwright="$RUNNER_TEMP/pw/node_modules/playwright/index.mjs"
+          chromium="$(node --input-type=module -e "import { chromium } from '$playwright'; console.log(chromium.executablePath())")"
+          node scripts/browser-smoke.mjs --playwright "$playwright" --browser-executable "$chromium"
+      - name: Keep the screenshots of a failed run
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-smoke-output
+          path: .test-output/browser-*
+          retention-days: 5
+          if-no-files-found: warn
