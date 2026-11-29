@@ -40,26 +40,27 @@ export function highestImportance(questions) { return importanceLevels[Math.min(
 // A rank always comes with its reason. A gloss explains, in plain words, a term the user may not know (#364).
 // `fail(message)` must throw, as in normalizeComparison.
 export const glossMax = 300;
+// `fail(message, field)` also names the field that broke, for callers that report it (AGENT-4).
 export function normalizeQuestion(value, fail) {
   const asked = typeof value === 'string' ? { text: value } : value;
   if (!asked || typeof asked !== 'object' || Array.isArray(asked)) fail('A question must be text or { text, importance, why, gloss }.');
   const text = typeof asked.text === 'string' ? asked.text.trim() : '';
-  if (!text) fail('A question needs its text.');
-  if (text.length > 1600) fail('A question must be at most 1,600 characters.');
+  if (!text) fail('A question needs its text.', 'text');
+  if (text.length > 1600) fail('A question must be at most 1,600 characters.', 'text');
   const question = { text };
   if (asked.why != null) {
-    if (typeof asked.why !== 'string' || !asked.why.trim()) fail("A question's why must be text.");
-    if (asked.why.trim().length > 600) fail("A question's why must be at most 600 characters.");
+    if (typeof asked.why !== 'string' || !asked.why.trim()) fail("A question's why must be text.", 'why');
+    if (asked.why.trim().length > 600) fail("A question's why must be at most 600 characters.", 'why');
     question.why = asked.why.trim();
   }
   if (asked.importance != null) {
-    if (!importanceLevels.includes(asked.importance)) fail('Importance must be low, medium or high.');
-    if (!question.why) fail('Importance needs a reason: add why, saying what the answer would change.');
+    if (!importanceLevels.includes(asked.importance)) fail('Importance must be low, medium or high.', 'importance');
+    if (!question.why) fail('Importance needs a reason: add why, saying what the answer would change.', 'why');
     question.importance = asked.importance;
   }
   if (asked.gloss != null) {
-    if (typeof asked.gloss !== 'string' || !asked.gloss.trim()) fail("A question's gloss must be text.");
-    if (asked.gloss.trim().length > glossMax) fail(`A question's gloss must be at most ${glossMax} characters: define the unfamiliar term and give one short example.`);
+    if (typeof asked.gloss !== 'string' || !asked.gloss.trim()) fail("A question's gloss must be text.", 'gloss');
+    if (asked.gloss.trim().length > glossMax) fail(`A question's gloss must be at most ${glossMax} characters: define the unfamiliar term and give one short example.`, 'gloss');
     question.gloss = asked.gloss.trim();
   }
   return question;

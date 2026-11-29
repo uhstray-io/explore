@@ -13,6 +13,7 @@ Security and safety
 - The read-only Git helper's environment filtering is fixed and hardened (#425, #385).
 - Every field the views and the app read is validated, so a damaged map is refused with a reason instead of breaking a view (#429).
 - A one-time launch link carries the browser token, and the offline state clears properly (#431); the browser reconnects automatically after the server restarts (#418).
+- The server refuses your actions (accepting, answering, activating, restoring, linking, settings and so on) when they come with the agent's token, with `403 user-only-action`, so they work only from the browser (one exception: while no tab has used the server for 90 seconds, a launch link the agent asks for can be traded for a browser token, #447); `answers import --apply` is gone, and you save an answers file in the browser's **Answer in a file** dialog (#449).
 
 Removed or simplified
 - **Merge from a branch** is removed; `git merge` and **Resolve the Git conflict** remain (#432).
@@ -30,6 +31,8 @@ Working with your agent
 - CLI errors are JSON with a code and one recovery step; a stopped server, an invalid claim and a mistyped option each say what happened (#443).
 - `next` waits up to 300 seconds and 25 by default; `act` and `result` print the IDs they created; claim files are removed once their job is delivered (#443).
 - Research an agent finished while the server restarted can still be delivered when nothing it read changed (#443).
+- `next --until-work` keeps waiting silently until work arrives or your listening window closes, so a host that wakes on a finished background command (Claude Code) listens without idle turns. It exits with the idle reply after 25 minutes at most, under Claude Code's 30-minute limit for a background command, and needs `--wait` of at least 1 (#449).
+- `cli.mjs act` sends only the agent's own actions (suggest, fork-revision, cancel, cancel-job, position); anything else, such as accept, answer or activate, is refused with `user-only-action` and left to you in the browser (#449).
 - `install.mjs --target DIR` installs into any skills folder, including user-level ones (#443).
 
 Map tools and history
@@ -54,6 +57,17 @@ Fixes
 
 Added
 - `install.mjs --host claude --stop-hook` adds an opt-in Claude Code Stop hook that keeps a session working while Explore has newly queued jobs (within your listening window); it never blocks when the server is down (#444).
+
+Agent guidance and output
+- `usage` counts failed CLI calls by error code beside the output sizes, and the guidance benchmark reports which host ran each case, the guidance and CLI output sizes and failed calls, as information beside its scores (#445).
+- `result --check` lists every structural problem in a result at once, each with its field (`questions[0].why`, `sources[0].stance`), instead of stopping at the first one, and delivery refuses with the same list (#445).
+- `pending` lists work queued here and waiting for an agent without claiming it or needing the server; your agent runs it before ending its turn, and a Claude Code prompt hook can run `pending --quiet` to remind it at your next message (#445).
+- `brief` prints empty sections once, by id, instead of in full (`--all-sections` prints them all), and `maps` and `status` leave out each map's fingerprint (#445).
+- An investigation's instruction carries only the clauses that apply to the branch, so a new map's first one is under 600 characters instead of about 1,800 (#445).
+- The skill's description leads with "Persistent mind map" and names a pasted map or idea reference, so hosts load it for your maps rather than for "explore this repo" (#445).
+- The skill's instructions are shorter: sentences that never changed what the agent does are gone, the example worker name is `<your-host-name>` rather than `codex`, and an idle poll says "No work is waiting" (#445).
+- Investigation packets no longer carry each idea's absolute file path, so more of the map's context fits in what your agent is sent (#445).
+- The brief's hand-off line now tells the agent to ask you the pending questions and record only your words, instead of "answer pending questions" (#445).
 
 Project
 - The server serves, and `doctor` checks, exactly the browser files the page loads, found from `index.html` and its imports instead of two hand-kept lists; `doctor` now also checks the favicon (#PRNUM).

@@ -8,6 +8,7 @@ import { Store } from '../skills/explore/scripts/store.mjs';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { cleanName } from '../skills/explore/scripts/contributor.mjs';
 import { testRoot } from './helpers/temp.mjs';
+import { browserToken } from './helpers/browser.mjs';
 
 const exec = promisify(execFile);
 const result = { summary: 'A finding.', body: 'What was found.', questions: ['Who decides?'] };
@@ -65,7 +66,7 @@ test('the server attributes edits to the Git name and keeps it out of packets, b
   const dir = await workspace('Ana Example');
   const app = await startServer({ workspace: dir, port: 0 });
   try {
-    const { token } = app, session = await (await fetch(app.address + '/api/workspace', { headers: { Authorization: `Bearer ${token}` } })).json();
+    const token = await browserToken(app), session = await (await fetch(app.address + '/api/workspace', { headers: { Authorization: `Bearer ${token}` } })).json();
     assert.doesNotMatch(JSON.stringify(session), /Ana Example/);
     const call = (route, body) => fetch(app.address + '/api' + route, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) }).then(r => r.json());
     assert.deepEqual(await call('/contributor'), { name: 'Ana Example', source: 'git' });
@@ -85,7 +86,7 @@ test('with no Git name the server records nothing and says so', async () => {
   const dir = await workspace('');
   const app = await startServer({ workspace: dir, port: 0 });
   try {
-    const { token } = app;
+    const token = await browserToken(app);
     const call = (route, body) => fetch(app.address + '/api' + route, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) }).then(r => r.json());
     assert.deepEqual(await call('/contributor'), { name: null });
     let map = await explored(app.store);

@@ -165,7 +165,7 @@ test('one set of fields serves the create dialog and the editor: No mode is a ch
   assert.deepEqual(goalEdits({ ...map, objective: 'x'.repeat(3000) }, { mode: 'design', objective: 'x'.repeat(3000), successCriteria: 'A choice.' }), { mode: 'design' }, 'a long pulled text is not sent back');
 });
 
-test('the CLI creates a map with a goal, changes it with act, and read and brief return it', async () => {
+test('the CLI creates a map with a goal, refuses to change it with act, and read and brief return the user\'s change', async () => {
   const root = testRoot; await mkdir(root, { recursive: true });
   const workspaceDir = await mkdtemp(path.join(root, 'guidance-cli-'));
   const app = await startServer({ workspace: workspaceDir, port: 0 });
@@ -178,7 +178,9 @@ test('the CLI creates a map with a goal, changes it with act, and read and brief
     assert.deepEqual(read.goal, goal);
     const action = path.join(workspaceDir, 'action.json');
     await writeFile(action, JSON.stringify({ expectedRevision: read.revision, type: 'set-guidance', mode: 'challenge', successCriteria: null }));
-    await cli(['act', '--map', created.mapId, '--file', action]);
+    // Guidance is the user's: the CLI refuses it (#357), and the browser sets it.
+    await assert.rejects(cli(['act', '--map', created.mapId, '--file', action]), error => JSON.parse(error.stderr).code === 'user-only-action');
+    await app.store.action(created.mapId, JSON.parse(await readFile(action, 'utf8')));
     read = await cli(['read', '--map', created.mapId]);
     assert.deepEqual(read.goal, { mode: 'challenge', objective: goal.objective });
     assert.deepEqual((await cli(['brief', '--map', created.mapId])).goal, { mode: 'challenge', objective: goal.objective });

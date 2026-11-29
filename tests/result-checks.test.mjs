@@ -93,8 +93,9 @@ test('a result with an unknown top-level field is rejected, naming the field and
   const before = await store.get(mapId);
   await assert.rejects(store.complete(mapId, job.jobId, job.claimKey, { summary: 'Done.', body: 'b', suggestion: [{ title: 'Typo field', body: 'Would be lost.' }] }),
     error => error.status === 400 && /`suggestion`/.test(error.message) && /did you mean `suggestions`\?/.test(error.message) && /Nothing was saved/.test(error.message));
-  await assert.rejects(store.checkResult(mapId, job.jobId, job.claimKey, { summary: 'x', body: 'b', question: ['Lost?'], source: [], notes: 'x' }),
-    error => error.status === 400 && /Unknown fields `question` \(did you mean `questions`\?\), `source` \(did you mean `sources`\?\), `notes`\./.test(error.message),
+  const unknown = await store.checkResult(mapId, job.jobId, job.claimKey, { summary: 'x', body: 'b', question: ['Lost?'], source: [], notes: 'x' });
+  assert.equal(unknown.ok, false); assert.deepEqual(unknown.errors.map(e => [e.code, e.field]), [['invalid-field', 'result']]);
+  assert.match(unknown.errors[0].message, /Unknown fields `question` \(did you mean `questions`\?\), `source` \(did you mean `sources`\?\), `notes`\./,
     'every unknown field is named; one with no close match gets no guess');
   const after = await store.get(mapId);
   assert.equal(after.revision, before.revision); assert.equal(after.jobs.find(j => j.id === job.jobId).status, 'running', 'the claim stays valid');
@@ -118,7 +119,9 @@ test('checking a result reports errors and warnings without saving or touching t
   const { store, mapId, job } = await running();
   const before = await store.get(mapId);
   assert.deepEqual(codes((await store.checkResult(mapId, job.jobId, job.claimKey, { summary: 'x', body: 'b', questions: ['Who edits the notes?'] })).errors), ['answered-question questions[0]']);
-  await assert.rejects(store.checkResult(mapId, job.jobId, job.claimKey, { body: 'No summary.' }), error => error.status === 400 && /Summary is required/.test(error.message), 'malformed fails as on delivery');
+  const malformed = await store.checkResult(mapId, job.jobId, job.claimKey, { body: 'No summary.' });
+  assert.equal(malformed.ok, false, 'malformed is listed, not thrown (AGENT-4)'); assert.deepEqual(malformed.errors.map(e => e.field), ['summary']); assert.match(malformed.errors[0].message, /Summary is required/);
+  await assert.rejects(store.complete(mapId, job.jobId, job.claimKey, { body: 'No summary.' }), error => error.status === 400 && /Summary is required/.test(error.message), 'and refused on delivery');
   const fine = await store.checkResult(mapId, job.jobId, job.claimKey, { summary: 'x', body: 'b' });
   assert.deepEqual(fine, { ok: true, errors: [], warnings: [] });
   const four = await store.checkResult(mapId, job.jobId, job.claimKey, { summary: 'x', body: 'b', questions: ['Which phones?', 'Who pays for the radios?', 'Where do trips start?', 'When is the first trip?'] });
@@ -132,8 +135,10 @@ test('a question may carry a gloss of at most 300 characters, kept on the questi
   const { store, mapId, job } = await running();
   const ask = gloss => ({ summary: 'x', body: 'b', questions: [{ text: 'Do you need CRDT merging?', gloss }] });
   assert.deepEqual(await store.checkResult(mapId, job.jobId, job.claimKey, ask('g'.repeat(300))), { ok: true, errors: [], warnings: [] });
-  await assert.rejects(store.checkResult(mapId, job.jobId, job.claimKey, ask('g'.repeat(301))), error => error.status === 400 && /gloss must be at most 300 characters/.test(error.message));
-  await assert.rejects(store.checkResult(mapId, job.jobId, job.claimKey, ask('  ')), error => error.status === 400 && /gloss must be text/.test(error.message));
+  for (const [gloss, message] of [['g'.repeat(301), /gloss must be at most 300 characters/], ['  ', /gloss must be text/]]) {
+    const { ok, errors } = await store.checkResult(mapId, job.jobId, job.claimKey, ask(gloss));
+    assert.equal(ok, false); assert.equal(errors[0].field, 'questions[0].gloss'); assert.match(errors[0].message, message);
+  }
   const gloss = 'A CRDT lets two phones edit the same note offline and merge later without conflicts, like two people typing in one shared document.';
   const saved = await store.complete(mapId, job.jobId, job.claimKey, ask(`  ${gloss} `));
   assert.equal(saved.nodes[0].questions.at(-1).gloss, gloss);
@@ -157,7 +162,19 @@ test('the CLI checks with --check, prints warnings on delivery and exits non-zer
     job = await cli(['next', '--worker', 'test']);
     await writeFile(file, JSON.stringify({ summary: 'Done.', body: 'b', suggestion: [{ title: 'Typo field', body: 'Would be lost.' }] }));
     const unknownField = await run(['result', '--job', job.jobId, '--file', file, '--check']).then(() => null, error => error);
-    assert.equal(unknownField?.code, 1, 'an unknown field fails the check'); assert.match(unknownField.stderr, /`suggestion` \(did you mean `suggestions`\?\)/);
+    assert.equal(unknownField?.code, 1, 'an unknown field fails the check');
+    const listed = JSON.parse(unknownField.stdout); assert.equal(listed.ok, false); assert.match(listed.errors[0].message, /`suggestion` \(did you mean `suggestions`\?\)/);
+    // Every structural problem at once, each with its field (AGENT-4), on stdout as { ok, errors, warnings }.
+    await writeFile(file, JSON.stringify({ summary: 'x', body: 'y', questions: [{ text: 'Budget?', importance: 'high' }], sources: [{ title: 'Guide', url: 'https://example.org/guide', note: 'The guide says budgets are fixed.', stance: 'agrees' }], topicProfile: 'cooking' }));
+    const three = await run(['result', '--job', job.jobId, '--file', file, '--check']).then(() => null, error => error);
+    assert.equal(three?.code, 1); const all = JSON.parse(three.stdout);
+    assert.deepEqual([all.ok, all.errors.map(e => [e.code, e.field]), all.warnings], [false, [['invalid-field', 'questions[0].why'], ['invalid-field', 'sources[0].stance'], ['invalid-field', 'topicProfile']], []]);
+    const refused = await run(['result', '--job', job.jobId, '--file', file]).then(() => null, error => error);
+    assert.equal(refused?.code, 1, 'delivery refuses the same three');
+    const reply = JSON.parse(refused.stderr); // One JSON error object, with main's errors list passed through (AGENT-5).
+    assert.equal(reply.code, 'invalid-result'); assert.match(reply.next, /Fix the listed fields/);
+    assert.deepEqual(reply.errors.map(e => [e.code, e.field]), [['invalid-field', 'questions[0].why'], ['invalid-field', 'sources[0].stance'], ['invalid-field', 'topicProfile']]);
+    assert.equal((await app.store.get(created.mapId)).jobs.find(j => j.id === job.jobId).status, 'running', 'nothing saved; the claim stays valid');
     await writeFile(file, JSON.stringify({ summary: 'Again.', body: 'b', questions: ['Who edits the notes?'] }));
     const failedCheck = await run(['result', '--job', job.jobId, '--file', file, '--check']).then(() => null, error => error);
     assert.ok(failedCheck, 'a failed check exits non-zero'); const checked = JSON.parse(failedCheck.stdout);

@@ -9,6 +9,7 @@ import { runDoctor } from '../skills/explore/scripts/doctor.mjs';
 import { recoverHtml } from '../skills/explore/assets/recover-dialog.js';
 import { versionLabel } from '../skills/explore/assets/workspace-view.js';
 import { testRoot } from './helpers/temp.mjs';
+import { browserToken } from './helpers/browser.mjs';
 
 // Recovery tools (J2, #44). Illustrative maps under .test-output, never ideas/.
 async function workspace() {
@@ -19,7 +20,7 @@ async function workspace() {
 }
 // Authenticated API calls to a running server.
 async function client(app) {
-  const { token } = app;
+  const token = await browserToken(app); // Copying a version out is the user's (#145).
   const call = async (route, body) => {
     const response = await fetch(`${app.address}/api${route}`, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
     return { status: response.status, body: await response.json() };

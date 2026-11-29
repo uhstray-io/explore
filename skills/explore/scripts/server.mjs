@@ -23,10 +23,14 @@ import { briefWithStatus, BriefProblem } from './project-brief.mjs';
 import { createBrowserAccess, sameSecret, launchCodeMinutes, connectedSeconds } from './browser-access.mjs';
 import { previewMerge, applyMerge } from './merge-flow.mjs';
 import { servedAssets } from './asset-graph.mjs';
+import { isAgentAction, userOnlyMessage } from './job-types.mjs';
 
 const assets = fileURLToPath(new URL('../assets/', import.meta.url));
 // Only the files the app loads are served, found once at start from the page and its imports (#224).
 const served = new Set(servedAssets(assets));
+// The writes the agent bridge makes with its token (#145): create and import a map, a launch link, stop, deliver or fail
+// claimed work, and an action, which must then be one of the agent's own (isAgentAction).
+const agentWrites = /^\/api\/(?:maps|import|launch|shutdown|maps\/[a-z0-9-]+\/(?:action|result|fail))$/;
 // `onStopped` runs once a shutdown request has closed the server, with the error if closing failed.
 export async function startServer({ workspace = process.cwd(), port = 4317, dataDirectory, registry, onStopped = () => {} } = {}) {
   workspace = path.resolve(workspace);
@@ -85,6 +89,8 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
         const bearer = req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];
         const agent = sameSecret(bearer, token);
         if (!agent && !access.accepts(bearer)) throw new Problem('Open the workspace again to reconnect.', 401);
+        // #145: the agent's token changes only what the agent bridge changes. Every other write is the user's, in the browser.
+        if (agent && req.method === 'POST' && !agentWrites.test(url.pathname)) throw new Problem(userOnlyMessage, 403, 'user-only-action');
         if (req.method === 'GET' && url.pathname === '/api/workspace') return send(res, 200, workspaceInfo());
         // A fresh launch link for the agent to give the user (`cli.mjs status`), only while no browser is connected.
         if (req.method === 'POST' && url.pathname === '/api/launch') {
@@ -172,7 +178,7 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
             if (Date.now() >= deadline) break;
             await new Promise(resolve => setTimeout(resolve, 500));
           } while (!closing);
-          return send(res, 200, { idle: true, message: 'No activated branches. Do not analyze the map again while waiting.', listen: listeners.listen(listener, windowMinutes),
+          return send(res, 200, { idle: true, message: 'No work is waiting. Poll again without re-reading the map.', listen: listeners.listen(listener, windowMinutes),
             waitedSeconds: Math.round((Date.now() - started) / 1000), ...(requested > wait ? { clamped: true, wait } : {}) });
         }
         if (req.method !== 'POST') throw new Problem('Route not found.', 404);
@@ -187,7 +193,9 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
         if (mergeRoute?.[2] === 'preview') return send(res, 200, await previewMerge(store, mergeRoute[1], body));
         if (mergeRoute?.[2] === 'apply') return send(res, 200, await applyMerge(store, mergeRoute[1], body, { actor: await contributor() }));
         if (url.pathname === '/api/import') return send(res, 200, await store.importMap(body.data, { asCopy: body.asCopy === true }));
-        if (match?.[2] === 'action') { const { map, created } = await store.actionWithCreated(match[1], body, { actor: await contributor() }); return send(res, 200, { ...store.view(map), created }); }
+        if (match?.[2] === 'action') {
+          if (agent && !isAgentAction(body)) throw new Problem(userOnlyMessage, 403, 'user-only-action'); // Only the agent's own actions (#357).
+          const { map, created } = await store.actionWithCreated(match[1], body, { actor: await contributor() }); return send(res, 200, { ...store.view(map), created }); }
         if (match?.[2] === 'result') {
           if (body.check === true) return send(res, 200, await store.checkResult(match[1], body.jobId, body.claimKey, body.result));
           const { map, warnings, repeat, created } = await store.deliver(match[1], body.jobId, body.claimKey, body.result);
