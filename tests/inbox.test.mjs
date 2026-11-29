@@ -264,7 +264,7 @@ test('a thought edited since it was sorted cannot be placed; branch packets carr
 test('notes give way before questions when a branch packet is full, and their Markdown is escaped', async () => {
   const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(root, 'inbox-')), 'ideas'));
-  const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.', mode: 'decide', objective: 'o'.repeat(2000), successCriteria: 's'.repeat(2000) });
+  const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.', mode: 'decide', objective: 'o'.repeat(2000), successCriteria: 's'.repeat(500) }); // Shorter criteria leave room for the notice naming map text (SEC-7).
   const first = await store.claim('agent', map.id); await store.fail(map.id, first.jobId, first.claimKey, 'Stopped for the test.');
   const raw = JSON.parse(await readFile(store.file(map.id), 'utf8')), node = raw.nodes[0];
   Object.assign(node, { prompt: 'p'.repeat(2400), body: 'b'.repeat(4000), summary: 'S.', questions: Array.from({ length: 8 }, (_, i) => ({ id: `q-${i}`, text: 'q'.repeat(600), answer: 'a'.repeat(1000) })),

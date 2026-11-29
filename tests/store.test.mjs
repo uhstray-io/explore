@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, readdir, writeFile, unlink, access } from 'node:fs/promises';
 import path from 'node:path';
 import { Store, searchPrivacy } from '../skills/explore/scripts/store.mjs';
+import { untrustedUse } from '../skills/explore/scripts/packet-trust.mjs';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { validId } from '../skills/explore/scripts/map-validation.mjs';
 import { growthTimeline, mapAtGrowthStep } from '../skills/explore/assets/history.js';
@@ -155,7 +156,7 @@ test('typed work carries the same sentence, and a type that keeps the usual 800 
   // Fills its budget up to the 800-character reserve, the way the real types trim their context.
   const filling = { label: 'Probe', packet: ({ budget }) => { const packet = { instruction: 'Do the probe.', filler: '' }; packet.filler = 'x'.repeat(budget - 800 - JSON.stringify(packet).length); return packet; } };
   const packet = await store.typedPacket(saved, job, filling, saved.nodes[0], { claimKey: 'k'.repeat(48) });
-  assert.equal(packet.instruction, `Do the probe. ${searchPrivacy}`);
+  assert.equal(packet.instruction, `Do the probe. ${searchPrivacy} ${untrustedUse}`);
   assert.match(packet.instruction, privacy);
   assert.ok(packet.contextCharacters <= 15500);
 });
