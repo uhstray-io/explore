@@ -10,7 +10,7 @@ import { mapBrief } from './brief.mjs';
 import { exportMap } from './transfer.mjs';
 import { reusableResult } from './reuse.mjs';
 import { createListeners } from './listeners.mjs';
-import { defaultListenMinutes } from '../assets/listening.js';
+import { defaultListenMinutes, maxWaitSeconds } from '../assets/listening.js';
 import { previewRestart } from './restart.mjs';
 import { featureUse } from './stats.mjs';
 import { viewerFile } from './viewer.mjs';
@@ -24,7 +24,8 @@ import { createBrowserAccess, sameSecret, launchCodeMinutes, connectedSeconds } 
 import { previewMerge, applyMerge } from './merge-flow.mjs';
 
 const assets = fileURLToPath(new URL('../assets/', import.meta.url));
-export async function startServer({ workspace = process.cwd(), port = 4317, dataDirectory, registry } = {}) {
+// `onStopped` runs once a shutdown request has closed the server, with the error if closing failed.
+export async function startServer({ workspace = process.cwd(), port = 4317, dataDirectory, registry, onStopped = () => {} } = {}) {
   workspace = path.resolve(workspace);
   const runtime = await ensureRuntime(workspace);
   const lockPath = path.join(runtime, 'server.lock');
@@ -88,6 +89,13 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
           if (access.connected()) throw new Problem(`A browser tab is already using this workspace. Ask the user to use that tab; a new link is available ${connectedSeconds} seconds after it closes.`, 409, 'browser-connected');
           return send(res, 200, { link: launchLink() });
         }
+        // `cli.mjs stop` (AGENT-19): a clean shutdown that removes connection.json and the lock, which killing the
+        // process skips on Windows. The reply goes out first.
+        if (req.method === 'POST' && url.pathname === '/api/shutdown') {
+          if (!agent) throw new Problem('Only the agent bridge stops the server.', 403);
+          res.once('finish', () => { close().then(onStopped, error => onStopped(error)); });
+          return send(res, 200, { stopping: true });
+        }
         if (req.method === 'GET' && url.pathname === '/api/maps') {
           // Archived maps leave the default list, except one with work waiting, which is never hidden (I1).
           const archived = url.searchParams.get('archived') || 'exclude';
@@ -145,8 +153,9 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
         if (req.method === 'GET' && url.pathname === '/api/next') {
           const workerName = (url.searchParams.get('worker') || 'agent').slice(0, 100);
           const mapId = url.searchParams.get('map') || null;
-          const wait = Math.max(0, Math.min(25, Number(url.searchParams.get('wait')) || 0));
-          const deadline = Date.now() + wait * 1000;
+          // Up to five minutes (AGENT-12), so a host whose shell allows long commands spends fewer turns polling.
+          const requested = Math.max(0, Number(url.searchParams.get('wait')) || 0), wait = Math.min(maxWaitSeconds, requested);
+          const started = Date.now(), deadline = started + wait * 1000;
           // Claiming a job saves the map, which restarts this listener's window like any other saved change.
           // Read on every poll, so a change in the browser applies at the next one. An unreadable settings file
           // falls back to the default rather than failing the poll.
@@ -160,7 +169,8 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
             if (Date.now() >= deadline) break;
             await new Promise(resolve => setTimeout(resolve, 500));
           } while (!closing);
-          return send(res, 200, { idle: true, message: 'No activated branches. Do not analyze the map again while waiting.', listen: listeners.listen(listener, windowMinutes) });
+          return send(res, 200, { idle: true, message: 'No activated branches. Do not analyze the map again while waiting.', listen: listeners.listen(listener, windowMinutes),
+            waitedSeconds: Math.round((Date.now() - started) / 1000), ...(requested > wait ? { clamped: true, wait } : {}) });
         }
         if (req.method !== 'POST') throw new Problem('Route not found.', 404);
         // A whole map may be imported; every other request stays small.
@@ -174,18 +184,18 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
         if (mergeRoute?.[2] === 'preview') return send(res, 200, await previewMerge(store, mergeRoute[1], body));
         if (mergeRoute?.[2] === 'apply') return send(res, 200, await applyMerge(store, mergeRoute[1], body, { actor: await contributor() }));
         if (url.pathname === '/api/import') return send(res, 200, await store.importMap(body.data, { asCopy: body.asCopy === true }));
-        if (match?.[2] === 'action') return send(res, 200, store.view(await store.action(match[1], body, { actor: await contributor() })));
+        if (match?.[2] === 'action') { const { map, created } = await store.actionWithCreated(match[1], body, { actor: await contributor() }); return send(res, 200, { ...store.view(map), created }); }
         if (match?.[2] === 'result') {
           if (body.check === true) return send(res, 200, await store.checkResult(match[1], body.jobId, body.claimKey, body.result));
-          const { map, warnings, repeat } = await store.deliver(match[1], body.jobId, body.claimKey, body.result);
-          return send(res, 200, { ...store.view(map), warnings, repeat });
+          const { map, warnings, repeat, created } = await store.deliver(match[1], body.jobId, body.claimKey, body.result);
+          return send(res, 200, { ...store.view(map), warnings, repeat, created });
         }
         // A read-only viewer file of chosen ideas (I4), built from the saved map.
         if (match?.[2] === 'viewer') return send(res, 200, viewerFile(await store.get(match[1]), body));
         if (match?.[2] === 'fail') return send(res, 200, store.view(await store.fail(match[1], body.jobId, body.claimKey, body.reason)));
         throw new Problem('Route not found.', 404);
       }
-      const names = {'/': 'index.html', '/app.js': 'app.js', '/graph.js': 'graph.js', '/history.js': 'history.js', '/workspace-view.js': 'workspace-view.js', '/questions.js': 'questions.js', '/glossary-dialog.js': 'glossary-dialog.js', '/glossary.js': 'glossary.js', '/challenge.js': 'challenge.js', '/review-dialog.js': 'review-dialog.js', '/answer-review.js': 'answer-review.js', '/handoff.js': 'handoff.js', '/handoff-dialog.js': 'handoff-dialog.js', '/record-drafts.js': 'record-drafts.js', '/record-draft-dialog.js': 'record-draft-dialog.js', '/assignments.js': 'assignments.js', '/discussions.js': 'discussions.js', '/project-brief.js': 'project-brief.js', '/project-brief-dialog.js': 'project-brief-dialog.js', '/alternatives.js': 'alternatives.js', '/change-answer.js': 'change-answer.js', '/merge-dialog.js': 'merge-dialog.js', '/runtime-folders.js': 'runtime-folders.js','/dialog-focus.js': 'dialog-focus.js', '/criteria.js': 'criteria.js', '/hypothesis.js': 'hypothesis.js', '/answer-file.js': 'answer-file.js', '/answers-dialog.js': 'answers-dialog.js', '/assumptions.js': 'assumptions.js', '/assumptions-dialog.js': 'assumptions-dialog.js', '/sources.js': 'sources.js', '/stance.js': 'stance.js', '/sources-dialog.js': 'sources-dialog.js', '/brief-dialog.js': 'brief-dialog.js', '/import-dialog.js': 'import-dialog.js', '/done-when.js': 'done-when.js', '/limitations.js': 'limitations.js', '/claims.js': 'claims.js', '/pinned-answers.js': 'pinned-answers.js', '/branch-restore.js': 'branch-restore.js', '/export-formats.js': 'export-formats.js', '/export-dialog.js': 'export-dialog.js', '/viewer-picker.js': 'viewer-picker.js', '/rail.js': 'rail.js', '/recover-dialog.js': 'recover-dialog.js', '/usage-dialog.js': 'usage-dialog.js', '/alerts.js': 'alerts.js', '/api.js': 'api.js', '/preferences.js': 'preferences.js', '/since-visit.js': 'since-visit.js', '/more-filters.js': 'more-filters.js', '/next-question.js': 'next-question.js', '/question-clicks.js': 'question-clicks.js', '/listening.js': 'listening.js', '/queued-elsewhere.js': 'queued-elsewhere.js', '/agent-dialog.js': 'agent-dialog.js', '/style.css': 'style.css', '/constellation.css': 'constellation.css', '/favicon.svg': 'favicon.svg', '/command-palette.js': 'command-palette.js', '/impact.js': 'impact.js', '/minimap.js': 'minimap.js', '/outline.js': 'outline.js', '/folds.js': 'folds.js', '/guidance.js': 'guidance.js', '/connection-view.js': 'connection-view.js', '/jot.js': 'jot.js', '/map-tools.js': 'map-tools.js', '/dialogs.js': 'dialogs.js', '/history-panel.js': 'history-panel.js'};
+      const names = {'/': 'index.html', '/app.js': 'app.js', '/graph.js': 'graph.js', '/history.js': 'history.js', '/workspace-view.js': 'workspace-view.js', '/questions.js': 'questions.js', '/glossary-dialog.js': 'glossary-dialog.js', '/glossary.js': 'glossary.js', '/challenge.js': 'challenge.js', '/review-dialog.js': 'review-dialog.js', '/answer-review.js': 'answer-review.js', '/handoff.js': 'handoff.js', '/handoff-dialog.js': 'handoff-dialog.js', '/record-drafts.js': 'record-drafts.js', '/record-draft-dialog.js': 'record-draft-dialog.js', '/former-requests.js': 'former-requests.js', '/discussions.js': 'discussions.js', '/idea-editors.js': 'idea-editors.js','/project-brief.js': 'project-brief.js', '/project-brief-dialog.js': 'project-brief-dialog.js', '/alternatives.js': 'alternatives.js', '/change-answer.js': 'change-answer.js', '/merge-dialog.js': 'merge-dialog.js', '/runtime-folders.js': 'runtime-folders.js','/dialog-focus.js': 'dialog-focus.js', '/criteria.js': 'criteria.js', '/hypothesis.js': 'hypothesis.js', '/answer-file.js': 'answer-file.js', '/answers-dialog.js': 'answers-dialog.js', '/assumptions.js': 'assumptions.js', '/assumptions-dialog.js': 'assumptions-dialog.js', '/sources.js': 'sources.js', '/stance.js': 'stance.js', '/sources-dialog.js': 'sources-dialog.js', '/brief-dialog.js': 'brief-dialog.js', '/import-dialog.js': 'import-dialog.js', '/done-when.js': 'done-when.js', '/limitations.js': 'limitations.js', '/claims.js': 'claims.js', '/pinned-answers.js': 'pinned-answers.js', '/branch-restore.js': 'branch-restore.js', '/export-formats.js': 'export-formats.js', '/export-dialog.js': 'export-dialog.js', '/viewer-picker.js': 'viewer-picker.js', '/rail.js': 'rail.js', '/recover-dialog.js': 'recover-dialog.js', '/usage-dialog.js': 'usage-dialog.js', '/alerts.js': 'alerts.js', '/api.js': 'api.js', '/preferences.js': 'preferences.js', '/since-visit.js': 'since-visit.js', '/more-filters.js': 'more-filters.js', '/next-question.js': 'next-question.js', '/question-clicks.js': 'question-clicks.js', '/listening.js': 'listening.js', '/queued-elsewhere.js': 'queued-elsewhere.js', '/agent-dialog.js': 'agent-dialog.js', '/style.css': 'style.css', '/constellation.css': 'constellation.css', '/favicon.svg': 'favicon.svg', '/command-palette.js': 'command-palette.js', '/impact.js': 'impact.js', '/minimap.js': 'minimap.js', '/outline.js': 'outline.js', '/folds.js': 'folds.js', '/guidance.js': 'guidance.js', '/connection-view.js': 'connection-view.js', '/jot.js': 'jot.js', '/map-tools.js': 'map-tools.js', '/dialogs.js': 'dialogs.js', '/history-panel.js': 'history-panel.js'};
       if (req.method !== 'GET' || !names[url.pathname]) throw new Problem('Page not found.', 404);
       const file = names[url.pathname];
       const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml' };
@@ -198,12 +208,16 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
     address = `http://127.0.0.1:${server.address().port}`;
     await atomicJson(connectionPath, { address, token, pid: process.pid, workspace, dataDirectory: store.directory, version }, { mode: privateFileMode });
   } catch (error) { server.close(); await unlink(lockPath); throw error; }
-  async function close() {
-    if (closing) return; closing = true;
-    server.closeAllConnections();
-    await new Promise(resolve => server.close(resolve));
-    await store.tail;
-    await unlink(connectionPath); await unlink(lockPath);
+  // Every caller (a signal, a shutdown request, a test) waits for the same close.
+  let closed;
+  function close() {
+    return closed ??= (async () => {
+      closing = true;
+      server.closeAllConnections();
+      await new Promise(resolve => server.close(resolve));
+      await store.tail;
+      await unlink(connectionPath); await unlink(lockPath);
+    })();
   }
   // `link` is the first launch link, printed at start; `launch()` makes a new one. `token` is the agent
   // bridge's, the one in connection.json.
@@ -214,12 +228,39 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const args = process.argv.slice(2);
   const option = (name, fallback) => { const i = args.indexOf(name); return i < 0 ? fallback : args[i + 1]; };
   if (args.includes('--help')) {
-    console.log('node server.mjs [--workspace PATH] [--port 4317]\nStarts a local workspace. Keep this process running.');
+    console.log('node server.mjs [--workspace PATH] [--port 4317] [--detach]\nStarts a local workspace. Keep this process running, or add --detach to start it in the background:\nit prints {"started": true, "address", "pid"} once the server is ready and returns.');
+  } else if (args.includes('--detach')) {
+    // The background server runs in the workspace, so it holds no handle on the caller's folder; the workspace is
+    // passed as an absolute path so it means the same there.
+    const workspace = path.resolve(option('--workspace', process.cwd()));
+    process.exitCode = await detach(['--workspace', workspace, '--port', option('--port', '4317')], workspace);
   } else {
+    // A detached start (--detach) is told over IPC whether this server started; nothing else uses the channel.
+    const report = message => { if (process.connected) process.send(message, () => process.disconnect()); };
     try {
-      const app = await startServer({ workspace: option('--workspace', process.cwd()), port: Number(option('--port', 4317)) });
+      const app = await startServer({ workspace: option('--workspace', process.cwd()), port: Number(option('--port', 4317)),
+        onStopped: error => { if (error) console.error(error.message); process.exit(error ? 1 : 0); } });
       console.log(`Explore is ready at ${app.address}\nOpen ${app.link}\nThe link works once, within ${launchCodeMinutes} minutes; cli.mjs status gives a new one.\nSaved maps: ${app.store.directory}\nAgent bridge: waiting for the invoking agent. No model runs automatically.`);
       for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => app.close().then(() => process.exit(0)).catch(error => { console.error(error.message); process.exit(1); }));
-    } catch (error) { console.error(error.message); process.exitCode = 1; }
+      report({ started: true, address: app.address, pid: process.pid });
+    } catch (error) { console.error(error.message); report({ error: error.message }); process.exitCode = 1; }
   }
+}
+
+// AGENT-18: one portable start. Runs this script again as a detached process with no window and no inherited output,
+// waits until it reports that it is ready (at most 10 seconds), prints one JSON line and returns the exit code.
+async function detach(serverArgs, workspace) {
+  const { spawn } = await import('node:child_process');
+  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), ...serverArgs], { cwd: workspace, detached: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'], windowsHide: true });
+  const outcome = await new Promise(resolve => {
+    const timer = setTimeout(() => resolve({ error: 'The server did not report that it was ready within 10 seconds. Run doctor to see whether it started.' }), 10000);
+    child.once('message', message => { clearTimeout(timer); resolve(message); });
+    child.once('exit', code => { clearTimeout(timer); resolve({ error: `The server stopped before it was ready (exit code ${code}). Run server.mjs without --detach to see why.` }); });
+    child.once('error', error => { clearTimeout(timer); resolve({ error: error.message }); });
+  });
+  if (child.connected) child.disconnect();
+  child.unref();
+  if (!outcome?.started) { console.error(outcome?.error ?? 'The server did not start.'); return 1; }
+  console.log(JSON.stringify({ started: true, address: outcome.address, pid: outcome.pid }));
+  return 0;
 }

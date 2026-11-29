@@ -27,10 +27,32 @@ test('doctor and usage work in a fresh path with spaces without creating runtime
   const result = JSON.parse((await run(workspace)).stdout);
   assert.equal(result.state, 'not-started'); assert.equal(result.ready, false);
   assert.equal(result.workspace, workspace); assert.equal(result.savedMaps, 0);
+  assert.equal(result.checks.find(check => check.name === 'connection').message, 'No server is running for this workspace.');
+  const cli = await run(workspace, ['status']).then(() => null, error => JSON.parse(error.stderr));
+  assert.equal(cli.code, 'missing'); assert.match(cli.error, /Run doctor/, 'the CLI still points to doctor');
   assert.ok(result.checks.every(check => check.status !== 'error'));
-  assert.deepEqual(result.start.args.slice(-4), ['--workspace', workspace, '--port', '0']);
+  assert.deepEqual(result.start.args.slice(-5), ['--workspace', workspace, '--port', '0', '--detach']);
+  assert.ok(result.start.command.posix.includes(`'${workspace}'`)); assert.ok(result.start.command.powershell.startsWith('& '));
   assert.equal(JSON.parse((await run(workspace, ['usage'])).stdout).commands, 0);
   assert.deepEqual(await readdir(workspace), []);
+});
+
+test('doctor\'s start command starts the server detached, returns once it is ready, and a second start is refused (AGENT-18)', async () => {
+  const workspace = await temporary("detach it's-");
+  const { start } = JSON.parse((await run(workspace)).stdout);
+  let started;
+  try {
+    // POSIX runs the quoted command line through a shell; Windows runs the argument array.
+    const out = process.platform === 'win32' ? await exec(start.executable, start.args, { timeout: 20000 }) : await exec('sh', ['-c', start.command.posix], { timeout: 20000 });
+    started = JSON.parse(out.stdout);
+    assert.equal(started.started, true); assert.match(started.address, /^http:\/\/127\.0\.0\.1:\d+$/); assert.equal(typeof started.pid, 'number');
+    const diagnosis = JSON.parse((await run(workspace)).stdout);
+    assert.equal(diagnosis.state, 'ready'); assert.equal(diagnosis.address, started.address);
+    const again = await exec(start.executable, start.args, { timeout: 20000 }).then(() => null, error => error);
+    assert.equal(again?.code, 1); assert.match(again.stderr, /already owns this workspace/);
+    assert.equal(JSON.parse((await run(workspace)).stdout).address, started.address, 'the first server still serves');
+  } finally { if (started) await run(workspace, ['stop']); }
+  assert.equal(JSON.parse((await run(workspace)).stdout).state, 'not-started');
 });
 
 test('doctor reconnects to a live bridge and diagnoses a stopped bridge without exposing secrets', async () => {
@@ -42,6 +64,7 @@ test('doctor reconnects to a live bridge and diagnoses a stopped bridge without 
     const response = await run(workspace);
     const result = JSON.parse(response.stdout);
     assert.equal(result.ready, true); assert.equal(result.state, 'ready'); assert.equal(result.bridge.listening, false);
+    assert.equal(result.start, undefined, 'no start command beside a ready server (AGENT-30)');
     assert.ok(!response.stdout.includes(connection.token)); assert.ok(!response.stdout.includes('"token"'));
     assert.deepEqual((await readdir(path.join(workspace, '.explore'))).sort(), ['.gitignore', 'connection.json', 'server.lock']);
     assert.equal(await readFile(path.join(workspace, '.explore/.gitignore'), 'utf8'), '*\n', 'the runtime folder ignores itself in Git');
@@ -50,7 +73,27 @@ test('doctor reconnects to a live bridge and diagnoses a stopped bridge without 
   const result = JSON.parse((await run(workspace)).stdout);
   assert.equal(result.ready, false); assert.equal(result.state, 'unreachable');
   assert.ok((await readFile(path.join(workspace, '.explore/connection.json'), 'utf8')).includes(connection.token));
+  // AGENT-30: a stopped server whose process is gone gets the start command and says so; a live process holding the
+  // lock gets no start command and the cautious step.
+  const gone = await exec(process.execPath, ['-e', 'console.log(process.pid)']).then(({ stdout }) => Number(stdout));
+  await writeFile(path.join(workspace, '.explore/server.lock'), JSON.stringify({ pid: gone }));
+  const stopped = JSON.parse((await run(workspace)).stdout);
+  assert.equal(stopped.state, 'unreachable'); assert.equal(stopped.lock.state, 'process-absent');
+  assert.ok(stopped.start); assert.match(stopped.nextStep, /^The server for this workspace has stopped\. Start it with the start command; saved maps are safe\.$/);
+  await writeFile(path.join(workspace, '.explore/server.lock'), JSON.stringify({ pid: process.pid }));
+  const held = JSON.parse((await run(workspace)).stdout);
+  assert.equal(held.state, 'unreachable'); assert.equal(held.lock.state, 'process-present');
+  assert.equal(held.start, undefined); assert.match(held.nextStep, /^Check the owning server process/);
+  await writeFile(path.join(workspace, '.explore/server.lock'), JSON.stringify({ pid: gone }));
   assert.equal(JSON.parse((await run(workspace, ['usage'])).stdout).commands, 0);
+  // The CLI says the server is not answering, where, and to run doctor, instead of "fetch failed" (AGENT-6).
+  for (const args of [['status'], ['next', '--wait', '1', '--worker', 't']]) {
+    const failed = await run(workspace, args).then(() => null, error => error);
+    assert.equal(failed?.code, 1);
+    const reply = JSON.parse(failed.stderr);
+    assert.equal(reply.code, 'server-unreachable'); assert.match(reply.error, /not answering/); assert.match(reply.error, /doctor/); assert.match(reply.next, /doctor/);
+    assert.ok(reply.error.includes(connection.address)); assert.ok(!failed.stderr.includes(connection.token));
+  }
 });
 
 test('doctor and CLI reject copied or remote connection settings before authenticating', async () => {

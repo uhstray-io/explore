@@ -55,6 +55,30 @@ test('expired listener scopes stop advertising coverage', async t => {
   } finally { await app.close(); }
 });
 
+// AGENT-12: a poll may wait up to 300 seconds, says how long it waited, and keeps presence live throughout.
+// The clock is moved forward rather than waited for; the poll loop still sleeps 500 ms between checks.
+test('a long poll waits as asked, up to 300 seconds, and presence stays live while it waits', async t => {
+  const { app, get } = await fixture();
+  const realNow = Date.now; let offset = 0;
+  t.mock.method(Date, 'now', () => realNow() + offset);
+  const settle = () => new Promise(resolve => setTimeout(resolve, 700)); // Longer than one turn of the poll loop.
+  try {
+    const long = get('/next?worker=long-poll&wait=40');
+    await settle();
+    offset = 30000; await settle();
+    offset = 45000; await settle(); // Past the 40-second presence expiry since the poll began.
+    assert.equal((await get('/maps')).bridge.listening, true, 'presence stays live during a 40-second poll');
+    const idle = await long;
+    assert.equal(idle.idle, true); assert.ok(idle.waitedSeconds >= 40 && idle.waitedSeconds <= 47, `waited ${idle.waitedSeconds}`);
+    assert.equal(idle.clamped, undefined);
+    const clamped = get('/next?worker=long-poll&wait=400');
+    await settle(); offset += 301000;
+    const reply = await clamped;
+    assert.equal(reply.clamped, true); assert.equal(reply.wait, 300); assert.ok(reply.waitedSeconds >= 300);
+    assert.equal((await get('/next?worker=long-poll&wait=0')).waitedSeconds, 0);
+  } finally { await app.close(); }
+});
+
 test('concurrent map waits keep their own worker identity', async () => {
   const { app, get } = await fixture();
   try {

@@ -153,8 +153,9 @@ const versionWords = {
   preserved: 'Kept before a pull', 'repeat-stopped': 'Repeat stopped', 'example-created': 'Example created',
   'answer-changed': 'Answer changed', 'outcome-recorded': 'Outcome recorded', 'disprove-if-set': 'Assumption note changed', 'thought-added': 'Thought added to the inbox', 'thought-edited': 'Thought edited', 'thought-discarded': 'Thought discarded', 'thought-placed': 'Thought placed', 'answer-reworded': 'Answer reworded', reaffirmed: 'Finding still holds', cleared: 'Finding no longer relevant',
   'branch-restarted': 'Branch restarted', 'before-restart': 'Before a restart', 'map-imported': 'Map imported', 'glossary-added': 'Glossary term added', 'guidance-changed': 'Goal and mode changed', 'glossary-edited': 'Glossary term edited', 'glossary-removed': 'Glossary term removed', 'glossary-accepted': 'Glossary term accepted', 'glossary-dismissed': 'Proposed term dismissed', 'done-when-set': 'Stopping point set', 'map-recovered': 'Recovered from a version',
+  // Requests to look at a branch, from before #365 folded them into discussions: older versions still name them.
   'assignment-requested': 'Someone asked to look at a branch', 'assignment-taken': 'Request taken', 'assignment-passed': 'Request passed on', 'assignment-done': 'Request marked done',
-  'proposal-reviewed': 'Agent work reviewed', 'adr-saved': 'Decision record saved', 'alternative-suggested': 'What-if alternative added', 'alternative-preferred': 'Current direction chosen', commented: 'Comment added', 'project-brief-edited': 'Project brief edited', 'project-brief-approved': 'Project brief approved', 'project-brief-discarded': 'Project brief draft discarded', 'project-brief-cleared': 'Project brief cleared', 'discussion-resolved': 'Discussion resolved', 'discussion-reopened': 'Discussion reopened',
+  'proposal-reviewed': 'Agent work reviewed', 'adr-saved': 'Decision record saved', 'alternative-suggested': 'What-if alternative added', 'alternative-preferred': 'Current direction chosen', commented: 'Comment added', 'project-brief-edited': 'Project brief edited', 'project-brief-approved': 'Project brief approved', 'project-brief-discarded': 'Project brief draft discarded', 'project-brief-cleared': 'Project brief cleared', 'discussion-resolved': 'Discussion resolved', 'discussion-reopened': 'Discussion reopened', 'discussion-passed': 'Discussion passed on',
 };
 export function versionLabel(version) {
   if (version.name) return version.name;
@@ -207,10 +208,9 @@ const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 // Words in a list: "a", "a and b", "a, b and c"; `withAlso` leads with ", with" when there are any.
 const listWords = parts => (parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0] ?? '');
 export const withAlso = parts => { const shown = parts.filter(Boolean); return shown.length ? `, with ${listWords(shown)}` : ''; };
-// What a restart or a branch restore removes beside the ideas themselves: every request to look at them and every
-// discussion on them, saying how many are still open. Both previews use these words.
+// What a restart or a branch restore removes beside the ideas themselves: every discussion on them (a request saved
+// before #365 counts as one), saying how many are still open. Both previews use these words.
 export const peopleRemovedWords = removed => [
-  removed?.requests && `${count(removed.requests, 'request')} to look at them${removed.openRequests && removed.openRequests < removed.requests ? ` (${removed.openRequests} still open)` : ''}`,
   removed?.discussions && `${count(removed.discussions, 'discussion')}${removed.openDiscussions && removed.openDiscussions < removed.discussions ? ` (${removed.openDiscussions} still open)` : ''}`];
 // Importance on an open question (B2): a text label, and a Why? disclosure with the agent's reason and, when the
 // question uses a term the user may not know, its plain-words gloss written when it was asked (#364).
@@ -231,8 +231,7 @@ export function restoreSummary({ counts, reopened, queuedCancelled = 0 }, { undo
     counts.linksAdded && `brings back ${count(counts.linksAdded, 'connection')}`,
     counts.termsChanged && `changes the glossary`,
     counts.thoughtsChanged && 'changes the earlier thoughts',
-    counts.assignmentsChanged && 'changes who is asked to look at branches',
-    counts.discussionsChanged && 'changes discussions',
+    (counts.discussionsChanged || counts.assignmentsChanged) && 'changes discussions', // Including requests saved before #365.
     counts.briefChanged && 'changes the project brief',
     counts.reviewsChanged && 'changes agents\' suggestions or your reviews of them',
     counts.guidanceChanged && 'changes the goal and mode',
