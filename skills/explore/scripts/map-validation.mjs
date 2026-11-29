@@ -97,7 +97,8 @@ const messages = {
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isText = value => typeof value === 'string';
 export const isObjectId = value => isText(value) && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(value);
-// One commit a merge from a branch took in (H4): its object ID and when. The merge reads only entries that pass this.
+// One commit the removed Merge from a branch took in (H4, removed by #356): its object ID and when. Old maps still carry
+// `merged`, so it is still checked when present, but nothing reads or writes it any more.
 export const isMergedEntry = entry => isRecord(entry) && isObjectId(entry.commit) && isText(entry.at);
 export const httpUrl = value => { try { return ['http:', 'https:'].includes(new URL(value).protocol); } catch { return false; } };
 // The project brief (G2): what the README reads must be text, so a malformed one makes the map unreadable.

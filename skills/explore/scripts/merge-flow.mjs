@@ -1,13 +1,14 @@
-// Preview and apply a map merge (H4). Both work out the same plan: the source (checked again from the name or the index),
-// the three versions, the merged map with the user's choices settled into it, its work and review made consistent by
-// the Store's own rules, and any rule of a valid map the merge itself would break. Once a first preview has pinned the
+// Preview and apply the merge that resolves a Git conflict on a map (H4). Both work out the same plan: the conflict's
+// three versions (read again from the index), the merged map with the user's choices settled into it, its work and
+// review made consistent by the Store's own rules, and any rule of a valid map the merge itself would break. Once a
+// first preview has pinned the
 // file and the objects read, every later preview and the apply must find exactly those, or they are refused. Preview
 // writes nothing; apply also requires a side for every conflict and no broken rule, and saves through the Store, which
 // regenerates the Markdown views.
 import path from 'node:path';
 import { access } from 'node:fs/promises';
 import { mergeMaps, sameMap, isRecord, listOf, canonical } from './merge.mjs';
-import { branchSource, conflictSource, readVersions, need, takenIn, mergedLimit } from './merge-sources.mjs';
+import { conflictSource, readVersions, need } from './merge-sources.mjs';
 import { validateMap, isOpenJob, openJobKey, mapFolderPattern } from './map-validation.mjs';
 import { isInvestigation } from './job-types.mjs';
 import { fingerprintOf } from './store.mjs';
@@ -53,56 +54,52 @@ export function settleMerged(store, map, { base, local, incoming }) {
   return { cancelled, flagged };
 }
 
-// What pins a source: its mode and every object it read.
-const pinOf = source => (source?.mode === 'branch' ? ['branch', source.commit, source.split, source.base] : ['conflict', source?.stages?.base, source?.stages?.local, source?.stages?.incoming, source?.base]);
+// What pins a source: every object it read.
+const pinOf = source => ['conflict', source?.stages?.base, source?.stages?.local, source?.stages?.incoming];
 // The merge as preview and apply both see it. `request.pinned` ({ source, fingerprint }) is what the first preview read.
+// Only a Git conflict is merged: `{ conflict: true }`.
 async function plan(store, mapId, request) {
-  need(isRecord(request), 'Say what to merge.', 400, 'bad-request');
+  need(isRecord(request) && request.conflict === true, 'Only a Git conflict on a map can be merged here: send { conflict: true }.', 400, 'bad-request');
   need(typeof mapId === 'string' && mapFolderPattern.test(mapId), 'Map not found.', 404, 'no-map');
   const folder = path.dirname(store.file(mapId));
   need(await access(path.join(folder, 'map.json')).then(() => true, () => false), 'Map not found.', 404, 'no-map');
-  const asked = request.conflict === true ? await conflictSource(folder) : await branchSource(folder, request.ref);
-  const { base, local, incoming, bytes, source, bothWays } = await readVersions(folder, mapId, asked);
+  const { base, local, incoming, bytes, source } = await readVersions(folder, mapId, await conflictSource(folder));
   const fingerprint = fingerprintOf(bytes);
   if (request.pinned !== undefined) {
     need(isRecord(request.pinned) && request.pinned.fingerprint === fingerprint, 'This map changed since the merge preview. Preview the merge again.', 409, 'changed');
     need(canonical(pinOf(request.pinned.source)) === canonical(pinOf(source)), 'What you are merging from changed since the preview. Preview the merge again.', 409, 'changed');
   }
   need(sameMap(base, local, incoming), 'These are not versions of one map: their ID, first idea or creation time differ.', 409, 'different-maps');
-  // Like restoring a version, a merge from a branch waits for this side's running work: it is the user's own agent.
-  need(source.mode === 'conflict' || !listOf(local.jobs).some(job => job.status === 'running'), 'Your agent is working on this map. Wait for it to finish, or stop it, before merging from a branch.', 409, 'running');
   const result = mergeMaps(base, local, incoming, { choices: isRecord(request.choices) ? request.choices : {} });
   const { cancelled, flagged } = settleMerged(store, result.map, { base, local, incoming });
   // Only what the merge itself breaks stops it: a problem either side already had, on the same record, is not new.
   const known = new Set([local, incoming].flatMap(version => validateMap(version, { folderId: mapId }).errors.map(problem => problem.key)));
   const problems = validateMap(result.map, { folderId: mapId }).errors.filter(problem => !known.has(problem.key));
-  return { source, fingerprint, local, result, cancelled, flagged, problems, bothWays };
+  return { source, fingerprint, result, cancelled, flagged, problems };
 }
-// What the merge would do with the choices made so far, exactly as apply would: what it compares with, whether the
-// other side has also taken in this side's work (`bothWays`), changes from each side, conflicts (each with both whole versions and any choice), ideas flagged for review, links dropped, work
-// cancelled, and any rule it would break. Writes nothing.
+// What the merge would do with the choices made so far, exactly as apply would: changes from each side, conflicts (each
+// with both whole versions and any choice), ideas flagged for review, links dropped, work cancelled, and any rule it
+// would break. Writes nothing.
 export async function previewMerge(store, mapId, request = {}) {
-  const { source, fingerprint, result, cancelled, flagged, problems, bothWays } = await plan(store, mapId, request);
-  return { mapId, source, fingerprint, bothWays, counts: result.counts,
+  const { source, fingerprint, result, cancelled, flagged, problems } = await plan(store, mapId, request);
+  return { mapId, source, fingerprint, counts: result.counts,
     conflicts: result.conflicts.map(({ key, kind, label, local, incoming, reason, choice }) => ({ key, kind, label, local, incoming, ...(reason ? { reason } : {}), ...(choice ? { choice } : {}) })),
     flagged: flagged.map(id => ({ id, title: title(result.map, id) })), dropped: result.dropped, cancelled, problems: problems.map(({ code, at, message }) => ({ code, at, message })) };
 }
-// Applies a previewed merge with the user's choices. Refused with 409 when the map, the branch or the conflict changed
-// since the first preview, when a conflict has no side chosen, or when the merge would break a rule of a valid map.
+// Applies a previewed merge with the user's choices. Refused with 409 when the map or the conflict changed since the
+// first preview, when a conflict has no side chosen, or when the merge would break a rule of a valid map. An old map's
+// `merged` record is neither read nor written: it stays as this side had it.
 export function applyMerge(store, mapId, input, { actor = null } = {}) {
   return store.serial(async () => {
     need(isRecord(input) && isRecord(input.source) && typeof input.expectedFingerprint === 'string' && isRecord(input.choices ?? {}), 'Send the previewed merge and your choices.', 400, 'bad-request');
-    const asked = input.source.mode === 'conflict' ? { conflict: true } : { ref: input.source.ref };
-    const { source, fingerprint, local, result, flagged, cancelled, problems } = await plan(store, mapId, { ...asked, choices: input.choices, pinned: { source: input.source, fingerprint: input.expectedFingerprint } });
+    const { fingerprint, result, flagged, cancelled, problems } = await plan(store, mapId, { conflict: true, choices: input.choices, pinned: { source: input.source, fingerprint: input.expectedFingerprint } });
     const open = result.conflicts.filter(conflict => !conflict.choice);
     need(!open.length, `Choose a side for every conflict: ${open.length} left.`, 409, 'unchosen');
     need(!problems.length, `The merged map would not be valid, so nothing was saved: ${problems[0]?.message} (${problems[0]?.at}).`, 409, 'invalid');
     const { map } = result;
-    // This side's own record of the commits it took in, so a later merge measures changes from the newest it can.
-    if (source.mode === 'branch') map.merged = [...takenIn(local).filter(entry => entry.commit !== source.commit), { commit: source.commit, at: new Date().toISOString() }].slice(-mergedLimit);
-    store.event(map, 'map-merged', map.rootId, source.mode === 'branch' ? `Merged ${source.ref} (${source.commit.slice(0, 12)}).` : 'Resolved a Git conflict.');
+    store.event(map, 'map-merged', map.rootId, 'Resolved a Git conflict.');
     store.track(map, fingerprint); // Saved only over the very file the preview read.
     await store.save(map, { actor, labels: ['map-merged'] });
-    return { map: store.view(map), flagged, dropped: result.dropped, cancelled, conflictMode: source.mode === 'conflict' };
+    return { map: store.view(map), flagged, dropped: result.dropped, cancelled };
   });
 }
