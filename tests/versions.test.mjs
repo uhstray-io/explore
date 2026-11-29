@@ -44,7 +44,8 @@ test('a version holds the map exactly as it was, without claim data', async () =
   assert.equal(snapshot.revision, completed.revision);
   assert.equal(snapshot.nodes[0].summary, 'Found.');
   const raw = await readFile(path.join(store.directory, map.id, 'versions', `${latest.id}.json`), 'utf8');
-  assert.doesNotMatch(raw, /claimKey|claimHash|inputSignature/);
+  assert.doesNotMatch(raw, /claimKey|claimHash|inputSignature|resultSha256/);
+  assert.match(await readFile(store.file(map.id), 'utf8'), /resultSha256/, 'map.json keeps the result hash');
 });
 
 test('versions from two people merge as separate files and list in time order', async () => {
@@ -234,14 +235,14 @@ test('the browser lists versions, previews one without writing, and restores it'
     const before = await readFile(path.join(workspace, 'ideas', map.id, 'map.json'), 'utf8');
     const preview = await (await call(`/maps/${map.id}/versions/${target.id}`)).json();
     assert.equal(preview.map.nodes.length, 1); assert.equal(preview.counts.nodesRemoved, 1);
-    assert.doesNotMatch(JSON.stringify(preview), /claimKey|claimHash|inputSignature/);
+    assert.doesNotMatch(JSON.stringify(preview), /claimKey|claimHash|inputSignature|resultSha256/);
     assert.equal(await readFile(path.join(workspace, 'ideas', map.id, 'map.json'), 'utf8'), before);
     assert.equal((await call(`/maps/${map.id}/versions/nope`)).status, 404);
     assert.equal((await call(`/maps/map-00000000/versions`)).status, 404);
     const restored = await (await call(`/maps/${map.id}/action`, { expectedRevision: map.revision, expectedFingerprint: map.fingerprint, type: 'restore-version', version: target.id })).json();
     assert.equal(restored.nodes.length, 1);
     for (const name of await readdir(path.join(workspace, 'ideas', map.id, 'versions'))) {
-      assert.doesNotMatch(await readFile(path.join(workspace, 'ideas', map.id, 'versions', name), 'utf8'), /claimKey|claimHash|inputSignature/);
+      assert.doesNotMatch(await readFile(path.join(workspace, 'ideas', map.id, 'versions', name), 'utf8'), /claimKey|claimHash|inputSignature|resultSha256/);
     }
   } finally { await app.close(); }
 });
@@ -338,4 +339,54 @@ test('a contributor who saved once long ago does not stop history being trimmed'
   const { versions } = await store.versions.list(map.id);
   assert.ok(versions.some(v => v.author === 'A') && versions.some(v => v.author === 'B'), 'both contributors are recorded, and the Undo of A still has its version');
   assert.ok(versions.length <= 14, `${versions.length} versions kept`);
+});
+
+test('the header cache keeps headers only, reuses them, and lets go of files no longer on disk', async () => {
+  const { store, map } = await fixture();
+  await suggest(store, map, 'Second'); await suggest(store, map, 'Third');
+  const { versions } = store, folder = path.join(store.directory, map.id, 'versions');
+  const cached = () => versions.headers.get(folder) ?? new Map();
+  const listed = (await versions.list(map.id)).versions;
+  assert.equal(listed.length, 3);
+  assert.equal(cached().size, 3);
+  for (const entry of cached().values()) {
+    assert.deepEqual(Object.keys(entry).sort(), ['header', 'mtimeMs', 'size'], 'only the header and what it is checked by');
+    assert.equal(entry.record, undefined, 'no parsed version record is cached');
+  }
+  // A second scan of unchanged files reads none of them again: every entry is the one already cached.
+  const first = new Map(cached());
+  await versions.list(map.id);
+  for (const [file, entry] of cached()) assert.equal(entry, first.get(file), `${path.basename(file)} was not read again`);
+  // A file removed outside Explore (a checkout, a clean, by hand) is let go on the next scan.
+  await rm(path.join(folder, `${listed.at(-1).id}.json`));
+  assert.equal((await versions.list(map.id)).versions.length, 2);
+  assert.deepEqual([...cached().keys()].sort(), listed.slice(0, 2).map(version => path.join(folder, `${version.id}.json`)).sort());
+  // So is the whole folder when it goes.
+  await rm(folder, { recursive: true });
+  assert.deepEqual((await versions.list(map.id)).versions, []);
+  assert.equal(versions.headers.has(folder), false);
+});
+
+test('the header cache keeps the most recently scanned history folders within its cap', async () => {
+  const { store, map } = await fixture();
+  const second = await store.create({ title: 'Second map', idea: 'Another idea.' });
+  const third = await store.create({ title: 'Third map', idea: 'A third idea.' });
+  const { versions } = store, folderOf = mapId => path.join(store.directory, mapId, 'versions');
+  versions.folderCap = 2;
+  for (const id of [map.id, second.id, third.id]) await versions.list(id);
+  assert.deepEqual([...versions.headers.keys()], [second.id, third.id].map(folderOf), 'the least recently scanned folder goes');
+  await versions.list(second.id);
+  await versions.list(map.id);
+  assert.deepEqual([...versions.headers.keys()], [second.id, map.id].map(folderOf));
+  assert.equal((await versions.list(third.id)).versions.length, 1, 'a folder no longer cached is read again');
+});
+
+test('a version file no version can be read from is cached with its problem and no header', async () => {
+  const { store, map } = await fixture();
+  const folder = path.join(store.directory, map.id, 'versions'), file = path.join(folder, '20200101T000000000Z-dead00.json');
+  await writeFile(file, '{ not json');
+  assert.equal((await store.versions.list(map.id)).unusable.length, 1);
+  const entry = store.versions.headers.get(folder).get(file);
+  assert.equal(entry.header, null); assert.ok(entry.problem);
+  assert.deepEqual(Object.keys(entry).sort(), ['header', 'mtimeMs', 'problem', 'size']);
 });

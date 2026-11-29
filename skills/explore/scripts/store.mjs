@@ -6,6 +6,7 @@ import { applyDoneWhen } from './done-when.mjs';
 import { normalizeDoneWhen, doneWhenMax } from '../assets/done-when.js';
 import { atomicWrite, atomicJson, removeInterruptedWrites } from './files.mjs';
 import { renderViews } from './views.mjs';
+import { canonical } from './merge.mjs';
 import { projectForPacket, projectForClaim, projectInstruction, promptedBy } from './project-brief.mjs';
 import { hasContent, mapGitStatus } from './git.mjs';
 import { topicProfiles, topicProfileLabel } from '../assets/workspace-view.js';
@@ -70,6 +71,12 @@ export const fingerprintOf = bytes => createHash('sha256').update(bytes).digest(
 // Maps saved before that keep `claimKey` until their next save converts it.
 const claimHashOf = key => createHash('sha256').update(key).digest('hex');
 const holdsClaim = (job, key) => typeof key === 'string' && key !== '' && (job.claimHash ? job.claimHash === claimHashOf(key) : job.claimKey === key);
+// A delivered result as received, with keys sorted, so a retry of the same result matches whatever its key order.
+const resultHashOf = result => fingerprintOf(canonical(result ?? null));
+// Why a different result for a completed job was refused. True whatever the branch's state, so it names no action
+// that state could refuse.
+const alreadyCompleted = 'This job was already completed with a different result; this one was not saved.';
+const keepsSavedResult = ' The saved result stays; for new scope, propose a child.';
 // Reading follows the validator's rules (H1): only the problems it marks unreadable stop a map from opening,
 // so listing, recovery and the views can rely on what they get. Explanations never quote the file.
 function parseMap(mapId, bytes) {
@@ -761,15 +768,21 @@ export class Store {
       const map = await this.get(mapId);
       const job = map.jobs.find(j => j.id === jobId);
       need(job && holdsClaim(job, claimKey), 'The job claim is not valid.', 409);
-      // A retried delivery must not create duplicate branches or re-run checks; it repeats the saved warning codes.
-      if (job.status === 'completed') return { map, warnings: job.resultWarnings ?? [] };
+      // A retry of the same result must not create duplicate branches or re-run checks: it repeats the saved warning
+      // codes. A different result is refused, so an agent never takes revised findings for saved ones. A job
+      // completed before results were hashed cannot tell the two apart and keeps the old reply.
+      const resultSha256 = resultHashOf(result);
+      if (job.status === 'completed') {
+        need(!job.resultSha256 || job.resultSha256 === resultSha256, alreadyCompleted + (isInvestigation(job) ? keepsSavedResult : ''), 409, 'already-completed');
+        return { map, warnings: job.resultWarnings ?? [], ...(job.resultSha256 ? { repeat: true } : {}) };
+      }
       const { definition, node: n, normalized, execution, errors, warnings } = await this.prepareDelivery(map, job, result);
       if (errors.length) throw new Problem('This result breaks the exploration rules. Fix the listed items and send it again with the same claim.', 400, 'result-checks', errors);
       if (!isInvestigation(job)) {
         // The result stays on the job record: only investigations change an idea.
         // Like an investigation, work whose idea changed while it ran is kept but marked stale.
         const stale = definition.isStale ? !!definition.isStale({ map, job, node: n }) : !!(job.inputSignature && n && !signatureMatches(map, n, job.inputSignature));
-        Object.assign(job, { status: 'completed', finishedAt: now(), result: normalized, stale });
+        Object.assign(job, { status: 'completed', finishedAt: now(), result: normalized, resultSha256, stale });
         // A type may record its result for the user to review (map jobs add a proposal); it never changes ideas.
         if (definition.store) definition.store({ map, job, result: job.result, stale, makeId: id, at: now() });
         this.event(map, 'job-result', job.nodeId, `${definition.label}; ${job.id}`);
@@ -777,7 +790,7 @@ export class Store {
       }
       const stale = !signatureMatches(map, n, job.inputSignature);
       // How the agent says it ran the work is kept beside the worker, not with the findings.
-      Object.assign(job, { status: 'completed', finishedAt: now(), result: normalized, stale }, execution ? { execution } : {}, warnings.length ? { resultWarnings: warnings.map(({ code, field }) => ({ code, field })) } : {});
+      Object.assign(job, { status: 'completed', finishedAt: now(), result: normalized, resultSha256, stale }, execution ? { execution } : {}, warnings.length ? { resultWarnings: warnings.map(({ code, field }) => ({ code, field })) } : {});
       if (stale) {
         this.flagForReview(n, { sourceId: n.id, kind: 'result-during-change' }); n.status = 'interrupted';
         this.event(map, 'stale-result', n.id, 'Result retained in job history. A premise changed during research.');
@@ -1016,7 +1029,7 @@ export class Store {
 export function publicMap(map, { resultIsStale = () => false, jobType = type => defaultRegistry.jobTypes[type], jobTypes = Object.values(defaultRegistry.jobTypes) } = {}) {
   const clone = structuredClone(map);
   for (const node of clone.nodes) Object.assign(node, { completed: isCompleted(map, node), hasFindings: hasFindings(map, node) });
-  for (const job of clone.jobs) { if (resultIsStale(job)) job.stale = true; delete job.claimKey; delete job.claimHash; delete job.inputSignature; delete job.reuseKey; }
+  for (const job of clone.jobs) { if (resultIsStale(job)) job.stale = true; delete job.claimKey; delete job.claimHash; delete job.inputSignature; delete job.reuseKey; delete job.resultSha256; }
   for (const proposal of clone.proposals || []) { // Each type names the records it read that changed since (F4).
     const changed = jobType(proposal.type ?? 'check-answers')?.outdatedRecords?.(map, proposal);
     proposal.stale = !!proposal.stale || changed?.length > 0;

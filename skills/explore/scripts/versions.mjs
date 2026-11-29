@@ -34,7 +34,7 @@ export function presentationOnly(before, after) {
 export function snapshotOf(map) {
   const copy = structuredClone(map);
   // A transient job's texts (a draft being tidied) stay in map.json only: never in versions or exports.
-  for (const job of copy.jobs || []) { delete job.claimKey; delete job.claimHash; delete job.inputSignature; delete job.reuseKey; if (job.transient) { delete job.input; delete job.result; } }
+  for (const job of copy.jobs || []) { delete job.claimKey; delete job.claimHash; delete job.inputSignature; delete job.reuseKey; delete job.resultSha256; if (job.transient) { delete job.input; delete job.result; } }
   return copy;
 }
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -73,7 +73,12 @@ export function removable(versions, { keepNewest }) {
 }
 
 export class Versions {
-  constructor(directory, limits = {}) { this.directory = directory; this.limits = { ...versionLimits, ...limits }; this.headers = new Map(); }
+  // `headers` caches, per history folder, each version file's header (never its map) by path. A scan replaces its
+  // folder's entry with exactly the files it found, so files removed outside Explore are let go. At most
+  // `folderCap` folders are kept, least recently scanned first. The storage inventory scans every map in turn, so
+  // a cap below a workspace's map count would make every scan miss: it is set far above any realistic workspace
+  // and only bounds a server left running across very many maps.
+  constructor(directory, limits = {}) { this.directory = directory; this.limits = { ...versionLimits, ...limits }; this.headers = new Map(); this.folderCap = 1000; }
   folder(mapId) { return path.join(this.directory, mapId, 'versions'); }
   file(mapId, id) { need(typeof id === 'string' && idPattern.test(id), 'Version not found.', 404); return path.join(this.folder(mapId), `${id}.json`); }
   // Newest first. Files are immutable except for their name, so headers are cached by size and time.
@@ -83,22 +88,29 @@ export class Versions {
   // why. A history folder that is a link is never read, so nothing behind it is listed or removed.
   async scanAll(mapId) {
     let names = [];
-    if (!await this.ownFolder(mapId)) return { versions: [], rejected: [] };
-    try { names = (await readdir(this.folder(mapId))).filter(isVersionFile); }
+    const directory = this.folder(mapId);
+    // A missing folder, or one that is a link, has no versions; its cached headers are let go.
+    if (!await this.ownFolder(mapId)) { this.headers.delete(directory); return { versions: [], rejected: [] }; }
+    try { names = (await readdir(directory)).filter(isVersionFile); }
     catch (error) { if (error.code !== 'ENOENT') throw error; }
-    const versions = [], rejected = [];
+    const versions = [], rejected = [], previous = this.headers.get(directory), fresh = new Map();
     for (const name of names) {
-      const file = path.join(this.folder(mapId), name), id = name.slice(0, -5);
+      const file = path.join(directory, name), id = name.slice(0, -5);
       let info;
       try { info = await lstat(file); } catch { continue; }
       if (!info.isFile()) continue; // A link or folder is never a version.
-      let cached = this.headers.get(file);
+      let cached = previous?.get(file);
       if (!cached || cached.mtimeMs !== info.mtimeMs || cached.size !== info.size) {
-        cached = { mtimeMs: info.mtimeMs, size: info.size, ...readHeader(id, mapId, await readFile(file).catch(() => null), info.size) };
-        this.headers.set(file, cached);
+        // Only the header is kept: the parsed map it came from can be many megabytes and is read again when needed.
+        const { header, problem } = readHeader(id, mapId, await readFile(file).catch(() => null), info.size);
+        cached = { mtimeMs: info.mtimeMs, size: info.size, header, ...(problem ? { problem } : {}) };
       }
+      fresh.set(file, cached);
       if (cached.header) versions.push(cached.header); else rejected.push({ id, problem: cached.problem });
     }
+    this.headers.delete(directory); // Re-inserted last: the most recently scanned folder.
+    if (fresh.size) this.headers.set(directory, fresh);
+    for (const oldest of this.headers.keys()) { if (this.headers.size <= this.folderCap) break; this.headers.delete(oldest); }
     return { versions: versions.sort((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id)), rejected: rejected.sort((a, b) => b.id.localeCompare(a.id)) };
   }
   // Whether the history folder exists as a real folder: one that is a link is never read, so nothing behind it
@@ -149,7 +161,7 @@ export class Versions {
       if ((kept > this.limits.count || bytes > this.limits.bytes) && allowed.has(version.id)) await this.unlinkVersion(mapId, version.id).catch(() => {});
     }
   }
-  async unlinkVersion(mapId, id) { const file = this.file(mapId, id); await unlink(file); this.headers.delete(file); }
+  async unlinkVersion(mapId, id) { const file = this.file(mapId, id); await unlink(file); this.headers.get(this.folder(mapId))?.delete(file); }
   // Removes one version the shared rule allows: the storage cleanup's only way to delete history (J5).
   async remove(mapId, id, { keepNewest }) {
     need(removable(await this.scan(mapId), { keepNewest }).some(version => version.id === id), 'This version is kept: it is named, imported, among the newest, or needed by Undo.', 409);
