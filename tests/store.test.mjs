@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, readdir, writeFile, unlink, access } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, readdir, writeFile, unlink, access, rename, rm, symlink, link, lstat } from 'node:fs/promises';
 import path from 'node:path';
 import { Store, searchPrivacy } from '../skills/explore/scripts/store.mjs';
 import { untrustedUse } from '../skills/explore/scripts/packet-trust.mjs';
@@ -557,4 +557,79 @@ test('an investigation packet never points at a file outside nodes/', async () =
   collect([first, second]);
   assert.ok(files.length > 0);
   for (const file of files) assert.equal(path.dirname(path.resolve(file)), nodes);
+});
+
+// SEC-2: Git checks a committed symbolic link out as a real link, so a collaborator can make a map's nodes/ or
+// README.md point anywhere the user can write. Explore's views must never be written through one. A directory
+// junction needs no rights on Windows; a file link may, and its test skips where it cannot be made.
+async function linkedOutside(t, link, kind) {
+  const outside = path.join(path.dirname(path.dirname(path.dirname(link))), `outside-${path.basename(link)}`);
+  if (kind === 'junction') { await mkdir(outside); await writeFile(path.join(outside, 'victim.txt'), 'untouched\n'); await rm(link, { recursive: true, force: true }); }
+  else { await writeFile(outside, 'untouched\n'); await rm(link, { force: true }); }
+  try { await symlink(outside, link, kind); } catch (error) { t.skip(`links cannot be made here (${error.code})`); return null; }
+  return outside;
+}
+
+test('a nodes folder that is a link is never written through, and the map says so', async t => {
+  const { store, map } = await fixture();
+  const outside = await linkedOutside(t, path.join(store.directory, map.id, 'nodes'), 'junction');
+  if (!outside) return;
+  const restarted = new Store(store.directory);
+  await restarted.recover();
+  assert.deepEqual(await readdir(outside), ['victim.txt'], 'nothing was written behind the link');
+  assert.equal(await readFile(path.join(outside, 'victim.txt'), 'utf8'), 'untouched\n');
+  const listed = (await restarted.list()).find(item => item.id === map.id);
+  assert.equal(listed.viewsFailed, true);
+  assert.match(listed.viewProblem, /^the nodes folder is a link/);
+  assert.doesNotMatch(listed.viewProblem, /outside|[\\/]/, 'the reason never names where the link points');
+  // A change saves the map and reports that its views were not written.
+  const saved = await restarted.get(map.id);
+  await assert.rejects(restarted.action(map.id, { type: 'suggest', nodeId: map.rootId, title: 'Still saved', body: 'About it.', expectedRevision: saved.revision }),
+    error => error.code === 'saved' && /the nodes folder is a link/.test(error.message));
+  assert.deepEqual(await readdir(outside), ['victim.txt']);
+});
+
+test('a nodes folder that is a file is reported, not replaced', async () => {
+  const { store, map } = await fixture();
+  const nodes = path.join(store.directory, map.id, 'nodes');
+  await rm(nodes, { recursive: true }); await writeFile(nodes, 'kept\n');
+  const restarted = new Store(store.directory);
+  await restarted.recover();
+  assert.equal(await readFile(nodes, 'utf8'), 'kept\n');
+  assert.match((await restarted.list()).find(item => item.id === map.id).viewProblem, /^the nodes folder is not a folder/);
+});
+
+test('a map folder that is a link gets no views written through it', async t => {
+  const { store, map } = await fixture();
+  const folder = path.join(store.directory, map.id), moved = path.join(path.dirname(store.directory), 'moved-map');
+  await rename(folder, moved);
+  try { await symlink(moved, folder, 'junction'); } catch (error) { t.skip(`links cannot be made here (${error.code})`); return; }
+  await rm(path.join(moved, 'README.md')); await rm(path.join(moved, 'nodes'), { recursive: true });
+  assert.match(await store.writeViews(await store.get(map.id)), /^the map folder is a link/);
+  assert.deepEqual((await readdir(moved)).filter(name => !name.startsWith('versions')).sort(), ['map.json'], 'no view was written behind the link');
+});
+
+test('a README.md or node view that is a link is replaced, and the file it pointed to is left alone', async t => {
+  const { store, map } = await fixture();
+  const folder = path.join(store.directory, map.id), readme = path.join(folder, 'README.md'), view = path.join(folder, 'nodes', `${map.rootId}.md`);
+  const outsideReadme = await linkedOutside(t, readme, 'file');
+  if (!outsideReadme) return;
+  const outsideView = await linkedOutside(t, view, 'file');
+  if (!outsideView) return;
+  await new Store(store.directory).recover();
+  for (const outside of [outsideReadme, outsideView]) assert.equal(await readFile(outside, 'utf8'), 'untouched\n', 'the linked file kept its bytes');
+  for (const file of [readme, view]) {
+    assert.ok((await lstat(file)).isFile(), `${path.basename(file)} is a regular file again`);
+    assert.match(await readFile(file, 'utf8'), /Field notebook/);
+  }
+});
+
+test('a view that shares its file with another name is replaced, not written into', async () => {
+  // A hard link needs no rights anywhere, so this runs where a file link cannot be made.
+  const { store, map } = await fixture();
+  const readme = path.join(store.directory, map.id, 'README.md'), other = path.join(path.dirname(store.directory), 'shared.md');
+  await writeFile(other, 'untouched\n'); await rm(readme); await link(other, readme);
+  await new Store(store.directory).recover();
+  assert.equal(await readFile(other, 'utf8'), 'untouched\n');
+  assert.match(await readFile(readme, 'utf8'), /Field notebook/);
 });

@@ -1,7 +1,7 @@
 import { readFile, readdir, lstat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { randomBytes, createHash } from 'node:crypto';
-import { atomicJson, removeInterruptedWrites } from './files.mjs';
+import { atomicJson, folderRefusal, refusalText, removeInterruptedWrites } from './files.mjs';
 import { undoDependencies } from '../assets/workspace-view.js';
 import { decodeMap, readProblem } from './map-validation.mjs';
 
@@ -42,7 +42,7 @@ const hash = value => createHash('sha256').update(JSON.stringify(value)).digest(
 export function contentHash(map) { const { revision, updatedAt, ...content } = snapshotOf(map); return hash(content); }
 // What a restore replaces. The event log and growth history only grow, and today's layout is kept. A map saved
 // before the glossary has an empty one.
-const restorableFields = ['title', 'originalIdea', 'mode', 'objective', 'successCriteria', 'rootId', 'nodes', 'edges', 'jobs', 'glossary', 'inbox', 'proposals', 'assignments', 'discussions', 'projectBrief', 'adr', 'merged'];
+const restorableFields = ['title', 'originalIdea', 'mode', 'objective', 'successCriteria', 'rootId', 'nodes', 'edges', 'jobs', 'glossary', 'inbox', 'proposals', 'assignments', 'discussions', 'projectBrief', 'adr'];
 const listFields = new Set(['glossary', 'inbox', 'proposals']); // Absent in older maps: restored as empty.
 export const restorableContent = map => Object.fromEntries(restorableFields.map(key => [key, listFields.has(key) ? map[key] ?? [] : map[key]]));
 export function restorableHash(map) { return hash(restorableContent(snapshotOf(map))); }
@@ -113,9 +113,9 @@ export class Versions {
     for (const oldest of this.headers.keys()) { if (this.headers.size <= this.folderCap) break; this.headers.delete(oldest); }
     return { versions: versions.sort((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id)), rejected: rejected.sort((a, b) => b.id.localeCompare(a.id)) };
   }
-  // Whether the history folder exists as a real folder: one that is a link is never read, so nothing behind it
+  // Whether the history folder is a real folder or not there yet: one that is a link is never read, so nothing behind it
   // is listed or removed.
-  async ownFolder(mapId) { return !!(await lstat(this.folder(mapId)).catch(() => null))?.isDirectory(); }
+  async ownFolder(mapId) { return (await folderRefusal(this.folder(mapId)).catch(() => 'unreadable')) === null; }
   // Temporary files from version writes that never finished. Only at startup, when no write is in flight.
   async removeInterruptedSaves(mapId) {
     if (await this.ownFolder(mapId)) await removeInterruptedWrites(this.folder(mapId), isVersionFile);
@@ -142,11 +142,11 @@ export class Versions {
   async record(map, { labels, author, at = new Date().toISOString(), kept = false, name, checkpoint = false } = {}) {
     const content = contentHash(map), versions = await this.scan(map.id), newest = versions[0];
     if (newest?.contentHash === content && !(name && newest.name)) {
-      if (name) { const file = this.file(map.id, newest.id); await atomicJson(file, { ...JSON.parse(await readFile(file, 'utf8')), name, ...(checkpoint ? { checkpoint: true } : {}) }); }
+      if (name) { const file = this.file(map.id, newest.id); await this.write(map.id, newest.id, { ...JSON.parse(await readFile(file, 'utf8')), name, ...(checkpoint ? { checkpoint: true } : {}) }); }
       return newest.id;
     }
     const id = `${at.replace(/[-:.]/g, '')}-${randomBytes(3).toString('hex')}`;
-    await atomicJson(this.file(map.id, id), { format: 'explore-version', version: 1, mapId: map.id, revision: map.revision, at,
+    await this.write(map.id, id, { format: 'explore-version', version: 1, mapId: map.id, revision: map.revision, at,
       ...(author ? { author } : {}), ...(kept ? { kept: true } : {}), ...(name ? { name } : {}), ...(checkpoint ? { checkpoint: true } : {}), labels, contentHash: content, map: snapshotOf(map) });
     await this.prune(map.id);
     return id;
@@ -160,6 +160,16 @@ export class Versions {
       kept += 1; bytes += version.bytes;
       if ((kept > this.limits.count || bytes > this.limits.bytes) && allowed.has(version.id)) await this.unlinkVersion(mapId, version.id).catch(() => {});
     }
+  }
+  // Every version file is written here. The map's folder and its versions folder must be real folders (versions/
+  // may not exist yet): one that is a link, which a collaborator can commit, is never written through, so no
+  // history lands wherever it points (SEC-2). The file itself is replaced by a rename, never followed.
+  async write(mapId, id, record) {
+    for (const [folder, name] of [[path.dirname(this.folder(mapId)), 'map folder'], [this.folder(mapId), 'versions folder']]) {
+      const refused = await folderRefusal(folder);
+      if (refused) throw Object.assign(new VersionProblem(`this map's ${name} is ${refusalText(refused)}, so Explore writes no versions into it`, 409), { refused });
+    }
+    await atomicJson(this.file(mapId, id), record);
   }
   async unlinkVersion(mapId, id) { const file = this.file(mapId, id); await unlink(file); this.headers.get(this.folder(mapId))?.delete(file); }
   async name(mapId, id, name) {
@@ -175,7 +185,7 @@ export class Versions {
       record.name = name;
     }
     delete record.checkpoint; // Once the user names or unnames it, it is theirs.
-    await atomicJson(file, record);
+    await this.write(mapId, id, record);
   }
 }
 

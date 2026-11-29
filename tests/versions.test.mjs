@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, readdir, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, readdir, writeFile, rm, rename, symlink } from 'node:fs/promises';
 import path from 'node:path';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { removable } from '../skills/explore/scripts/versions.mjs';
@@ -288,6 +288,21 @@ test('a failure to record a version leaves the map saved and says so', async () 
   store.versions.record = async () => { throw new Error('disk full'); };
   await assert.rejects(suggest(store, map, 'Still saved'), error => error.status === 500 && /Map saved, but this version could not be recorded/.test(error.message));
   assert.equal(JSON.parse(await readFile(store.file(map.id), 'utf8')).nodes.at(-1).title, 'Still saved');
+});
+
+// SEC-2: a versions folder committed as a link (a junction here, which needs no rights on Windows) is never
+// written through: the change is saved, no version lands behind the link, and the save says why.
+test('a versions folder that is a link gets no version written through it', async t => {
+  const { dir, store, map } = await fixture();
+  const versions = path.join(store.directory, map.id, 'versions'), outside = path.join(dir, 'outside');
+  await rename(versions, outside);
+  try { await symlink(outside, versions, 'junction'); } catch (error) { t.skip(`links cannot be made here (${error.code})`); return; }
+  const before = (await readdir(outside)).sort();
+  await assert.rejects(suggest(store, map, 'Still saved'), error => error.status === 500 && error.code === 'saved'
+    && /this version could not be recorded: this map's versions folder is a link/.test(error.message) && !error.message.includes(outside));
+  assert.equal(JSON.parse(await readFile(store.file(map.id), 'utf8')).nodes.at(-1).title, 'Still saved');
+  await assert.rejects(store.versions.record(await store.get(map.id), { labels: ['before-restart'], name: 'Checkpoint', checkpoint: true }), /versions folder is a link/);
+  assert.deepEqual((await readdir(outside)).sort(), before, 'nothing was written behind the link');
 });
 
 test('a damaged or newer version file is refused instead of restored', async () => {
