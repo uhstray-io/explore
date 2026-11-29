@@ -1,8 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import path from 'node:path';
-import { Store } from '../skills/explore/scripts/store.mjs';
 import { presentationOnly } from '../skills/explore/scripts/versions.mjs';
 import { validateMap } from '../skills/explore/scripts/map-validation.mjs';
 import { tidyFolds } from '../skills/explore/scripts/folds.mjs';

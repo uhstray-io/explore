@@ -4,7 +4,6 @@ import { writeFile, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { Store } from '../skills/explore/scripts/store.mjs';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { answerFileMarkdown, parseAnswerFile, answerPreview, applyAnswers, openQuestionsForFile } from '../skills/explore/assets/answer-file.js';
 import { answersDialog, answerPreviewHtml, answerFilename } from '../skills/explore/assets/answers-dialog.js';

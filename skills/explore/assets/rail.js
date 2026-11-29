@@ -26,6 +26,26 @@ export function searchResultsHtml(result, { esc }) {
     + (result.nextOffset !== null ? '<p class="empty-list">More maps match. Search with more words to narrow it down.</p>' : '');
 }
 
+// Opening and closing the rail with ☷ Maps. A closed rail is inert, so when Escape closes it with focus inside, focus
+// goes back to ☷ Maps first (UX-5). Escape in a rail ⋯ menu, or one a control already handled, is left to that
+// control: the menu closes and the rail stays open.
+export function railDrawer({ $, doc = document }) {
+  const rail = $('#map-navigation'), toggle = $('#maps-toggle');
+  const isOpen = () => doc.body.classList.contains('rail-open');
+  function set(open, { refocus = false } = {}) {
+    if (!open && refocus && rail.contains(doc.activeElement)) toggle.focus();
+    doc.body.classList.toggle('rail-open', open); rail.inert = !open; toggle.setAttribute('aria-expanded', String(open));
+  }
+  toggle.addEventListener('click', () => set(!isOpen()));
+  // Resolves whether this Escape is the page's own, outside any dialog or ⋯ menu; it closes an open rail.
+  function escape(event) {
+    if (event.key !== 'Escape' || event.defaultPrevented || event.target.closest?.('dialog, .item-menu')) return false;
+    if (isOpen()) set(false, { refocus: true });
+    return true;
+  }
+  return { set, isOpen, escape };
+}
+
 // The rail in the page: list, Archived toggle, Pin and Archive, and search. `act(mapId, input)` runs an action on any
 // map through the app's own queue and resolves true when it saved.
 export function railPanel({ esc, maps, currentId, unreadableLabel, act, api, openReference, recover }) {

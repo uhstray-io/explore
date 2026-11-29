@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resultEvents, alertText, badgeTitle, pollDelay, createAlerts } from '../skills/explore/assets/alerts.js';
+import { resultEvents, alertText, badgeTitle, pollDelay, createAlerts, liveRegion } from '../skills/explore/assets/alerts.js';
 
 // Alert when a result arrives (K12, #58). Illustrative maps and a fake page only.
 const at = minutes => new Date(Date.UTC(2026, 10, 27, 10, minutes)).toISOString();
@@ -37,8 +37,9 @@ function page({ hidden = true, permission = 'granted', wanted = 'on', notificati
   FakeNotification.permission = permission;
   const win = { focus() {}, ...(notifications ? { Notification: FakeNotification } : {}) };
   const storage = { getItem: key => stored[key] ?? null, setItem: (key, value) => { stored[key] = value; } };
-  const alerts = createAlerts({ open: event => opened.push(event), doc, win, storage, groupMs: 0 });
-  return { alerts, doc, shown, opened, stored, asked, show: () => { doc.hidden = false; listeners.visibilitychange(); } };
+  const announced = [];
+  const alerts = createAlerts({ open: event => opened.push(event), announce: text => announced.push(text), doc, win, storage, groupMs: 0 });
+  return { alerts, doc, shown, opened, stored, asked, announced, show: () => { doc.hidden = false; listeners.visibilitychange(); }, hide: () => { doc.hidden = true; listeners.visibilitychange(); } };
 }
 const tick = () => new Promise(resolve => setTimeout(resolve, 5));
 
@@ -68,6 +69,38 @@ test('notifications need the user\'s choice and the browser\'s permission; witho
   }
   assert.equal(page({ permission: 'denied' }).alerts.available(), false);
   assert.equal(page({ notifications: false }).alerts.available(), false);
+});
+
+test('while the tab is shown, results grouped together are announced once, by idea title only (UX-8)', async () => {
+  const p = page({ hidden: false });
+  const firstOnly = snapshot([...base, { at: at(1), type: 'result', nodeId: 'n1', detail: 'j1' }]);
+  p.alerts.notice(before, firstOnly); await tick();
+  assert.deepEqual(p.announced, ['Sync finished']);
+  p.alerts.notice(before, firstOnly); p.alerts.notice(firstOnly, after); await tick();
+  assert.deepEqual(p.announced, ['Sync finished', '2 ideas updated, 1 with a question for you'], 'results within the group time make one message');
+  assert.equal(p.shown.length, 0, 'no notification'); assert.equal(p.doc.title, 'Explore', 'no badge');
+  const own = snapshot([...base, { at: at(1), type: 'activated', nodeId: 'n1' }, { at: at(2), type: 'answered', nodeId: 'n2' }]);
+  p.alerts.notice(before, own); await tick();
+  assert.equal(p.announced.length, 2, 'the user\'s own changes are never announced');
+  const hidden = page();
+  hidden.alerts.notice(before, after); await tick();
+  assert.deepEqual(hidden.announced, [], 'a hidden tab gets the badge and notification instead');
+});
+
+test('results still waiting to be announced when the tab is hidden go to the count and the notification (#455)', async () => {
+  const p = page({ hidden: false });
+  p.alerts.notice(before, after); p.hide(); await tick();
+  assert.deepEqual(p.announced, [], 'nothing is announced to a hidden page');
+  assert.equal(p.doc.title, '(2) Explore');
+  assert.equal(p.shown.length, 1); assert.equal(p.shown[0].title, 'Field notebook'); assert.equal(p.shown[0].options.body, '2 ideas updated, 1 with a question for you');
+  p.show(); assert.equal(p.doc.title, 'Explore');
+});
+
+test('the live region is emptied before each message, so the same words are announced again', () => {
+  const element = { textContent: 'old' }, waits = [];
+  const say = liveRegion(element, (callback, ms) => waits.push([callback, ms]));
+  say('Sync finished'); assert.equal(element.textContent, '');
+  waits[0][0](); assert.equal(element.textContent, 'Sync finished');
 });
 
 test('only turning notifications on asks the browser', async () => {

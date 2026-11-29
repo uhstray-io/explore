@@ -196,6 +196,13 @@ test('the label and its details say where the map stands, in plain words', () =>
   assert.match(gitStatusDetail({ state: 'unknown' }), /could not be checked/);
 });
 
+test('the Maps rail makes no save claim of its own that could contradict the open map\'s label (UX-31)', async () => {
+  const page = await readFile(new URL('../skills/explore/assets/index.html', import.meta.url), 'utf8');
+  const rail = page.slice(page.indexOf('id="map-navigation"'), page.indexOf('</aside>'));
+  assert.ok(rail.length > 0);
+  assert.doesNotMatch(rail, /Saved in this repo|local-badge/);
+});
+
 test('Git is asked at once when forced or for another map, otherwise at most every 10 seconds', () => {
   const last = { mapId: 'map-a', at: 1000 };
   assert.equal(gitCheckDelay({ last: null, mapId: 'map-a', now: 1000 }), 0);
