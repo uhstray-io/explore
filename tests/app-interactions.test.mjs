@@ -16,15 +16,16 @@ import { notesHtml } from '../skills/explore/assets/inbox.js';
 import { assignmentCardHtml, assignFormHtml, assignmentRequest, assignmentClick } from '../skills/explore/assets/assignments.js';
 import { discussionHtml, discussionRequest, discussionClick, discussionFocus } from '../skills/explore/assets/discussions.js';
 import { promptedByHtml } from '../skills/explore/assets/project-brief.js';
-import { whatIfItem, tryBesideHtml, whatIfEditorHtml, whatIfRequest, scenarioHtml } from '../skills/explore/assets/alternatives.js';
+import { whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml } from '../skills/explore/assets/alternatives.js';
+import { changeEditorHtml } from '../skills/explore/assets/change-answer.js';
 import { criteriaEntryHtml, reconsideredHtml } from '../skills/explore/assets/criteria.js';
 import { hypothesisHtml, directionKindHtml, suggestPayload } from '../skills/explore/assets/hypothesis.js';
 import { readOnlyNote } from '../skills/explore/assets/history.js';
 import { isInvestigationJob } from '../skills/explore/assets/workspace-view.js';
-import { openMapChange, unreadableLabel, outsideChangeNote, versionLabel, undoTarget, restoreSummary, optionsHtml, appendSuggestion, questionMenuHtml, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml, nodeMenuHtml, nodeReference, connectionsHtml, linkEditorHtml, questionHelpHtml, questionResearchHtml, researchSuggestion, questionTidyHtml, tidyArrived, runNoteHtml } from '../skills/explore/assets/workspace-view.js';
+import { openMapChange, unreadableLabel, outsideChangeNote, versionLabel, undoTarget, restoreSummary, optionsHtml, appendSuggestion, questionMenuHtml, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml, nodeMenuHtml, nodeReference, connectionsHtml, linkEditorHtml, earlierExplanationHtml, questionResearchHtml, researchSuggestion, runNoteHtml } from '../skills/explore/assets/workspace-view.js';
 
 const app = await readFile(new URL('../skills/explore/assets/app.js', import.meta.url), 'utf8');
-const viewHelpers = { tidyArrived, openMapChange, unreadableLabel, outsideChangeNote, versionLabel, undoTarget, restoreSummary, optionsHtml, appendSuggestion, ...questionHelpers };
+const viewHelpers = { openMapChange, unreadableLabel, outsideChangeNote, versionLabel, undoTarget, restoreSummary, optionsHtml, appendSuggestion, ...questionHelpers };
 function between(start, end) {
   const from = app.indexOf(start), to = app.indexOf(end, from);
   assert.ok(from >= 0 && to > from, 'The actual UI callback boundaries must remain available.');
@@ -77,7 +78,7 @@ function harness({ question = false, hypothesis = false, formAs = null } = {}) {
   const pending = new Promise(resolve => { complete = resolve; });
   const selectors = [];
   const context = vm.createContext({ state, document, $: selector => { selectors.push(selector); return detail; },
-    glyphs: { research: 'x' }, kindOf, esc: String, prose: String, notesHtml, promptedByHtml, whatIfItem, tryBesideHtml, whatIfEditorHtml, whatIfRequest, scenarioHtml, projectBrief: { status: () => null }, assignmentCardHtml, assignFormHtml, assignmentRequest, discussionHtml, discussionRequest, discussionFocus, criteriaEntryHtml, reconsideredHtml, hypothesisHtml, directionKindHtml, suggestPayload, readOnlyNote, isInvestigationJob, presentation: () => ({ label: 'Unexplored' }), ...questionHelpers, branchComplete, limitationsHtml, optionLimitationNotes, claimsHtml, basisHtml, impactHtml, foldMenuItems, goalSectionHtml, goalEditorHtml, goalEdits, connectionsHtml, linkEditorHtml, questionHelpHtml, questionResearchHtml, researchSuggestion, questionTidyHtml, nodeMenuHtml, runNoteHtml, doneWhenSection, doneWhenMenuItem, canExplore, inspectorElsewhere, pinsOf, pinnedAnswersHtml, pinMenuItem, pinnedLabel, nodeReference, optionsHtml, appendSuggestion, questionMenuHtml, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml,
+    glyphs: { research: 'x' }, kindOf, esc: String, prose: String, notesHtml, promptedByHtml, whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml, changeEditorHtml, projectBrief: { status: () => null }, assignmentCardHtml, assignFormHtml, assignmentRequest, discussionHtml, discussionRequest, discussionFocus, criteriaEntryHtml, reconsideredHtml, hypothesisHtml, directionKindHtml, suggestPayload, readOnlyNote, isInvestigationJob, presentation: () => ({ label: 'Unexplored' }), ...questionHelpers, branchComplete, limitationsHtml, optionLimitationNotes, claimsHtml, basisHtml, impactHtml, foldMenuItems, goalSectionHtml, goalEditorHtml, goalEdits, connectionsHtml, linkEditorHtml, earlierExplanationHtml, questionResearchHtml, researchSuggestion, nodeMenuHtml, runNoteHtml, doneWhenSection, doneWhenMenuItem, canExplore, inspectorElsewhere, pinsOf, pinnedAnswersHtml, pinMenuItem, pinnedLabel, nodeReference, optionsHtml, appendSuggestion, questionMenuHtml, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml,
     act: (...args) => { actCalls.push(args); return pending; }, toast: () => {}, FormData: class {
       constructor(form) { this.entries = form.querySelectorAll().map(field => [field.name, field.value]); }
       [Symbol.iterator]() { return this.entries[Symbol.iterator](); }
@@ -680,7 +681,7 @@ test('every idea has a ⋯ menu with Copy link, and a clipboard failure shows th
   assert.match(h.markup(), /<input id="link-fallback" readonly value="Explore idea map-a\/node-a: "node-a" \(ideas\/map-a\/nodes\/node-a\.md\)">/, 'built from today\'s title');
 });
 
-test('help from the agent shows under the question and never touches the answer or its draft', () => {
+test('an old map’s explanation shows under the question, read-only, and never touches the answer or its draft', () => {
   const h = harness();
   const node = h.state.visibleMap.nodes[0];
   node.status = 'awaiting-answer';
@@ -688,7 +689,8 @@ test('help from the agent shows under the question and never touches the answer 
   h.state.drafts['q-a'] = 'My half-typed answer';
   h.state.visibleMap.jobs = [{ id: 'job-help0001', type: 'question-help', nodeId: 'node-a', subjectId: 'q-a', status: 'completed', stale: false, result: { help: 'It means no signal at all.' } }];
   h.document.activeElement = null; h.render();
-  assert.match(h.markup(), /Help from your agent, not an answer<\/summary><p class="question-help-text">It means no signal at all\.<\/p>/);
+  assert.match(h.markup(), /Help from your agent, not an answer<\/summary><p class="question-help-text">It means no signal at all\.<\/p><\/details>/);
+  assert.doesNotMatch(h.markup(), /Explain this question|data-reuse-again="help"/);
   assert.match(h.markup(), /data-draft="q-a" required>My half-typed answer<\/textarea>/);
   assert.equal(h.state.drafts['q-a'], 'My half-typed answer');
 });

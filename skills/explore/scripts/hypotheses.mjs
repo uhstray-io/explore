@@ -1,7 +1,7 @@
 // Hypothesis ideas (K13) in the Store: the result field, the packet's instruction and the generated views. The agent
 // designs a test and may propose an outcome; the user's outcome is their answer to "What did the test show?" (#369).
 import { textField } from './fields.mjs';
-import { hypothesisOutcomes, outcomeWords, outcomeOf, day, historyOf, hypothesisOf, currentOutcome, outcomeQuestionText, testMax, rationaleMax } from '../assets/hypothesis.js';
+import { hypothesisOutcomes, outcomeWords, outcomeOf, day, historyOf, hypothesisOf, currentOutcome, outcomeNow, earlierOutcomes, outcomeQuestionText, testMax, rationaleMax } from '../assets/hypothesis.js';
 import { markdownText } from '../assets/workspace-view.js';
 
 // Optional text that is only spaces is empty.
@@ -34,15 +34,15 @@ export function applyHypothesisResult(node, result, jobId, at) {
 }
 
 // What the packet adds for a hypothesis, the test shortened like the premise. `outcome` is the user's (see currentOutcome).
-export const hypothesisPacket = (node, clip) => { const record = hypothesisOf(node); return record ? { test: clip(typeof record.test === 'string' ? record.test : '', 600), outcome: currentOutcome(node)?.outcome ?? null, proposed: outcomeOf(record.proposed?.outcome) } : null; };
-export const hypothesisInstruction = `This idea is a hypothesis: its premise is the claim. Design the smallest test that could refute it, then gather evidence for and against, and return hypothesis: { test, outcome, rationale }, with outcome supported, refuted, inconclusive, or null when the test needs something only the user can do. A result without hypothesis clears your earlier proposal, so resend it if it still holds. The user's outcome is their answer to one question: until "${outcomeQuestionText}" has been asked on this idea, end with exactly that question, with options supported, refuted and inconclusive whose suggestedAnswer starts with Supported, Refuted or Inconclusive. They may answer it later, once they have run the test. Never answer it for them.`;
+export const hypothesisPacket = (node, clip) => { const record = hypothesisOf(node); return record ? { test: clip(typeof record.test === 'string' ? record.test : '', 600), outcome: outcomeNow(node), proposed: outcomeOf(record.proposed?.outcome) } : null; };
+export const hypothesisInstruction = `This idea is a hypothesis: its premise is the claim. Design the smallest test that could refute it, then gather evidence for and against, and return hypothesis: { test, outcome, rationale }, with outcome supported, refuted, inconclusive, or null when the test needs something only the user can do. A result without hypothesis clears your earlier proposal, so resend it if it still holds. The user's outcome is their answer to one question: until "${outcomeQuestionText}" has been asked on this idea, end with exactly that question, with options supported, refuted and inconclusive whose suggestedAnswer starts with Supported, Refuted or Inconclusive, and a recommendation with optionId null and missing naming the test, unless the evidence already settles it. They may answer it later, once they have run the test. Never answer it for them.`;
 
 // Node Markdown: the test, the outcome (the user's answer, or one recorded on an older map, with earlier ones), and the
 // agent's proposal apart.
 const recordedLine = item => `${outcomeWords[item.outcome]} (${day(item.at)})${item.by ? ` by ${markdownText(item.by)}` : ''}${item.note ? `. ${markdownText(item.note)}` : '.'}`;
 export function hypothesisLines(node) {
   const record = hypothesisOf(node); if (!record) return [];
-  const current = currentOutcome(node), proposed = outcomeOf(record.proposed?.outcome), history = historyOf(record), earlier = current?.answered ? history : history.slice(0, -1);
+  const current = currentOutcome(node), proposed = outcomeOf(record.proposed?.outcome), history = historyOf(record), earlier = earlierOutcomes(node);
   return ['## Hypothesis test', '', record.test ? markdownText(record.test) : '_Not designed yet._', '', '## Outcome', '',
     !current ? '_Not answered yet._' : current.answered ? `Answered: ${outcomeWords[current.outcome]} (${day(current.at)}), to "${outcomeQuestionText}"` : `Recorded: ${recordedLine({ ...(history.at(-1) ?? {}), outcome: current.outcome, at: record.outcomeAt, note: record.outcomeNote })}`,
     ...(proposed ? ['', `_Proposed by the agent, not the user's answer: ${outcomeWords[proposed]}.${record.proposed.rationale ? ` ${markdownText(record.proposed.rationale)}` : ''}_`] : []),

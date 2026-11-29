@@ -10,7 +10,8 @@ import { scenarioForPacket, alternativeSections } from '../skills/explore/script
 import { versionLabel } from '../skills/explore/assets/workspace-view.js';
 import { downstreamOf } from '../skills/explore/assets/graph.js';
 import { copyQuestion } from '../skills/explore/assets/questions.js';
-import { alternativeOf, scenarioGroup, scenarioOf, scenarioTag, compareAlternatives, whatIfItem, tryBesideHtml, whatIfEditorHtml, whatIfRequest, scenarioHtml, compareHtml, alternativeClick } from '../skills/explore/assets/alternatives.js';
+import { alternativeOf, scenarioGroup, scenarioOf, scenarioTag, compareAlternatives, whatIfItem, tryBesideButton, whatIfEditorHtml, whatIfRequest, scenarioHtml, compareHtml, alternativeClick } from '../skills/explore/assets/alternatives.js';
+import { changeEditorHtml } from '../skills/explore/assets/change-answer.js';
 
 // "What if" alternatives (E3, #22). Illustrative fixtures only, never ideas/.
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
@@ -138,7 +139,7 @@ test('a copied question keeps what the user wrote, and leaves behind what belong
   copy.promptedBy[0].text = 'changed'; assert.equal(question.promptedBy[0].text, 'T', 'a copy, not a shared object');
 });
 
-test('a preference can be set, changed and cleared without changing any answer or finding, and choosing it again is refused', async () => {
+test('a preference can be set, changed and cleared without changing any answer, and choosing it again is refused', async () => {
   const ctx = await setup();
   let map = await whatIf(ctx);
   const alternative = map.nodes.find(node => node.alternativeOf), content = m => JSON.stringify(m.nodes.map(({ scenarioPreference, stale, reviewCauses, ...node }) => node)); // The review flag is #353's, tested below.
@@ -284,8 +285,11 @@ test('maps without these fields load unchanged; the UI offers what if only on an
   const map = { nodes: [origin, alternative] };
   assert.match(whatIfItem(origin, question, { esc })[0], /data-what-if="q-1" data-node-id="node-a">Try a different answer</);
   assert.deepEqual([whatIfItem(alternative, alternative.questions[0], { esc }), whatIfItem(origin, { ...question, supersededAt: 'x' }, { esc }), whatIfItem(origin, question, { esc, completed: true })], [[], [], []], 'on a finished branch, Change answer offers it instead');
-  assert.match(tryBesideHtml(origin, question, { esc }), /data-save-change="fork" data-question-id="q-1" data-node-id="node-a">Try it beside the original<\/button><button type="button" class="text-button" data-restart-preview data-question-id="q-1" data-node-id="node-a">Restart from this answer/);
-  const besideAlternative = tryBesideHtml(alternative, alternative.questions[0], { esc });
+  assert.equal(tryBesideButton(origin, question, { esc }), '<button type="button" class="primary" data-save-change="fork" data-question-id="q-1" data-node-id="node-a">Try it beside the original</button>');
+  assert.equal(tryBesideButton(alternative, alternative.questions[0], { esc }), '', 'an alternative\'s answers are tried on its original');
+  const finished = (node, q) => changeEditorHtml(node, q, { esc, completed: true });
+  assert.match(finished(origin, question), /data-save-change="fork" data-question-id="q-1" data-node-id="node-a">Try it beside the original<\/button><button type="button" class="text-button" data-restart-preview data-question-id="q-1" data-node-id="node-a">Restart from this answer/);
+  const besideAlternative = finished(alternative, alternative.questions[0]);
   assert.doesNotMatch(besideAlternative, /data-save-change/); assert.match(besideAlternative, /class="primary" data-restart-preview[^>]*>Restart from this answer/);
   assert.equal(whatIfEditorHtml(origin, question, { esc, open: false }), '');
   assert.match(whatIfEditorHtml(origin, question, { esc, open: true, drafts: { 'what-if:q-1': 'Hourly <x>' } }), /<form class="what-if" data-what-if-form="q-1" data-node-id="node-a">[\s\S]*data-draft="what-if:q-1">Hourly &lt;x&gt;<\/textarea>[\s\S]*nothing is flagged unless you make the new one your current direction[\s\S]*Try this answer[\s\S]*data-what-if-cancel="q-1"/);

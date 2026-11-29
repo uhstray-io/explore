@@ -1,6 +1,7 @@
 // Shared by the Store, the agent-facing views and the browser: which questions are open, which
 // still block their branch, and how sure a saved answer is. Keep these pure; later features
 // (suggest the next question, assumptions register, filters, usage) build on them.
+import { isOutcomeQuestion } from './hypothesis.js';
 export const answerStates = ['tentative', 'decided', 'assumption'];
 export const answerStateLabels = { tentative: 'Tentative', decided: 'Decided', assumption: 'Assumption' };
 
@@ -13,6 +14,9 @@ export function isSavedForLater(question) { return isOpen(question) && !!questio
 // Blocking: waiting for the user. Only blocking questions pause a branch.
 // A question being regenerated also blocks: the branch waits for its replacement.
 export function isBlocking(question) { return isWaiting(question) || (question.replacedBy === 'pending' && !question.supersededAt); }
+// Whether the branch can continue: nothing blocks it, and a hypothesis's "What did the test show?" is not still open,
+// even saved for later: the user answers it once they have run the test, and that answer continues the branch (#369).
+export function canContinue(node) { return !node.questions.some(question => isBlocking(question) || (isOpen(question) && isOutcomeQuestion(node, question))); }
 // Older answers have no recorded certainty; they count as Tentative and say so.
 export function effectiveAnswerState(question) {
   if (!question.answer) return null;
@@ -32,11 +36,13 @@ export function importanceLabel(level) { return Object.hasOwn(importanceWords, l
 // Unranked sorts last. Sorting by rank is stable, so map order holds within a level.
 export function importanceRank(level) { const index = importanceLevels.indexOf(level); return index < 0 ? importanceLevels.length : index; }
 export function highestImportance(questions) { return importanceLevels[Math.min(importanceLevels.length, ...questions.filter(isOpen).map(q => importanceRank(q.importance)))] ?? null; }
-// A question as an agent sends it: a string, or { text, importance, why } where null means not given.
-// A rank always comes with its reason. `fail(message)` must throw, as in normalizeComparison.
+// A question as an agent sends it: a string, or { text, importance, why, gloss } where null means not given.
+// A rank always comes with its reason. A gloss explains, in plain words, a term the user may not know (#364).
+// `fail(message)` must throw, as in normalizeComparison.
+export const glossMax = 300;
 export function normalizeQuestion(value, fail) {
   const asked = typeof value === 'string' ? { text: value } : value;
-  if (!asked || typeof asked !== 'object' || Array.isArray(asked)) fail('A question must be text or { text, importance, why }.');
+  if (!asked || typeof asked !== 'object' || Array.isArray(asked)) fail('A question must be text or { text, importance, why, gloss }.');
   const text = typeof asked.text === 'string' ? asked.text.trim() : '';
   if (!text) fail('A question needs its text.');
   if (text.length > 1600) fail('A question must be at most 1,600 characters.');
@@ -50,6 +56,11 @@ export function normalizeQuestion(value, fail) {
     if (!importanceLevels.includes(asked.importance)) fail('Importance must be low, medium or high.');
     if (!question.why) fail('Importance needs a reason: add why, saying what the answer would change.');
     question.importance = asked.importance;
+  }
+  if (asked.gloss != null) {
+    if (typeof asked.gloss !== 'string' || !asked.gloss.trim()) fail("A question's gloss must be text.");
+    if (asked.gloss.trim().length > glossMax) fail(`A question's gloss must be at most ${glossMax} characters: define the unfamiliar term and give one short example.`);
+    question.gloss = asked.gloss.trim();
   }
   return question;
 }
@@ -100,12 +111,8 @@ export function copyQuestion(question, extra) {
   return { ...copy, ...extra };
 }
 
-// Work about one question. Its results live on the jobs, never on the question: Explain this question (B4)
-// and Help me answer (B9) never answer.
-export const EXPLAIN = 'question-help';
+// Work about one question. Its results live on the jobs, never on the question: Help me answer (B9) never answers.
 export const RESEARCH = 'question-research';
-// Tidy my wording (Z3): the agent tidies the user's draft; only the user decides whether to use it.
-export const TIDY = 'clean-answer';
 // The question's open job of `type`, and its latest finished one with a result (current or stale).
 export function questionJobs(jobs, type, questionId) {
   const mine = (jobs || []).filter(job => job.type === type && job.subjectId === questionId);

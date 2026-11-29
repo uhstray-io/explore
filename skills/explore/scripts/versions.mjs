@@ -33,8 +33,7 @@ export function presentationOnly(before, after) {
 // The map as saved, minus claim data that only works with one machine's running server.
 export function snapshotOf(map) {
   const copy = structuredClone(map);
-  // A transient job's texts (a draft being tidied) stay in map.json only: never in versions or exports.
-  for (const job of copy.jobs || []) { delete job.claimKey; delete job.claimHash; delete job.inputSignature; delete job.reuseKey; delete job.resultSha256; if (job.transient) { delete job.input; delete job.result; } }
+  for (const job of copy.jobs || []) { delete job.claimKey; delete job.claimHash; delete job.inputSignature; delete job.reuseKey; delete job.resultSha256; }
   return copy;
 }
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');

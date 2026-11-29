@@ -175,6 +175,16 @@ test('the check-answers panel shows what it reads, its progress, and each point 
   assert.match(checkAnswersHtml({ map: { ...map, proposals: [{ ...proposal, stale: false, items: [] }] }, preview, listening: true, esc }), /No tensions found/);
 });
 
+test('a question’s gloss shows under Why?, with or without a reason (#364)', async () => {
+  const { importanceHtml } = await import('../skills/explore/assets/workspace-view.js');
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const gloss = 'A <CRDT> merges offline edits, like a shared document.';
+  assert.equal(importanceHtml({ importance: 'high', why: 'It decides sync.', gloss }, { esc }),
+    '<details class="question-importance question-why"><summary><span>High importance</span> · <span class="why-link">Why?</span></summary><p>It decides sync.</p><p class="question-gloss">A &lt;CRDT&gt; merges offline edits, like a shared document.</p></details>');
+  assert.match(importanceHtml({ gloss }, { esc }), /^<details class="question-importance question-why"><summary><span class="why-link">Why\?<\/span><\/summary><p class="question-gloss">/, 'a gloss alone still sits under Why?');
+  assert.equal(importanceHtml({ importance: 'low' }, { esc }), '<p class="question-importance"><span>Low importance</span></p>', 'nothing changes without one');
+});
+
 test('the question menu lists its items in the agreed order and is labelled for assistive technology', async () => {
   const { questionMenuHtml } = await import('../skills/explore/assets/workspace-view.js');
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -182,8 +192,8 @@ test('the question menu lists its items in the agreed order and is labelled for 
   assert.match(open, /<button[^>]*aria-haspopup="menu"[^>]*aria-expanded="false"[^>]*aria-label="More for this question"/);
   assert.match(open, /role="menu"[^>]*hidden/);
   const labels = [...open.matchAll(/role="menuitem"[^>]*>([^<]+)</g)].map(match => match[1]);
-  assert.deepEqual(labels, ['Help me answer', 'Explain this question', 'Tidy my wording', 'Answer later', 'Regenerate', 'Dismiss', 'Good question', 'Bad question']);
-  assert.match(open, /data-q-tidy data-needs-draft hidden/, 'Tidy my wording waits for a draft');
+  assert.deepEqual(labels, ['Help me answer', 'Answer later', 'Regenerate', 'Dismiss', 'Good question', 'Bad question']);
+  assert.doesNotMatch(open, /role="menuitem"[^>]*hidden/, 'no item waits hidden');
   assert.match(questionMenuHtml({ id: 'q1', answer: null }, { nodeId: 'n1', kind: 'open', lastBlocking: true, esc }), />Dismiss and continue</);
   const answered = questionMenuHtml({ id: 'q2', answer: 'Yes' }, { nodeId: 'n1', kind: 'answered', completed: true, esc });
   assert.deepEqual([...answered.matchAll(/role="menuitem"[^>]*>([^<]+)</g)].map(match => match[1]), ['Change answer', 'Good question', 'Bad question']);
@@ -221,11 +231,10 @@ test('the question sequence follows the newest batch and counts what is handled'
   assert.deepEqual([legacy.current.id, legacy.index, legacy.total], ['l1', 1, 2], 'older maps: all open questions are one batch');
 });
 
-test('the connection label puts a needed reload first, then a reconnect, then a lost server, then the agent', () => {
-  const all = { stale: 'Reload this page to continue.', reconnecting: true, offline: true, connected: true, listening: true };
-  assert.equal(bridgeLabel(all), 'Reload to continue');
-  assert.equal(bridgeLabel({ ...all, stale: '' }), 'Reconnecting…');
-  assert.equal(bridgeLabel({ ...all, stale: '', reconnecting: false }), 'Server disconnected');
+test('the connection label puts a tab that cannot reconnect first, then a lost server, then the agent', () => {
+  const all = { stale: 'Reload this page to continue.', offline: true, connected: true, listening: true };
+  assert.equal(bridgeLabel(all), 'Not connected');
+  assert.equal(bridgeLabel({ ...all, stale: '' }), 'Server disconnected');
   assert.equal(bridgeLabel({ connected: true, listening: true }), 'Agent is listening');
   assert.equal(bridgeLabel({ listening: true }), 'Agent on another map');
   assert.equal(bridgeLabel({}), 'Connect your agent');

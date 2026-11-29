@@ -43,7 +43,7 @@ test('the user can add a hypothesis with an optional test; it stays suggested un
   let saved = await act({ type: 'suggest', nodeId: map.rootId, title: 'Logging is too slow', body: 'Volunteers stop because logging takes over a minute.', kind: 'hypothesis', test: '  Time ten volunteers logging one observation.  ' });
   const added = saved.nodes.at(-1);
   assert.equal(added.kind, 'hypothesis'); assert.equal(added.status, 'suggested');
-  assert.deepEqual(added.hypothesis, { test: 'Time ten volunteers logging one observation.', outcome: null, outcomeNote: '', outcomeAt: null, proposed: null, history: [] });
+  assert.deepEqual(added.hypothesis, { test: 'Time ten volunteers logging one observation.', proposed: null }, 'no recorded-outcome fields (#369)');
   saved = await act({ type: 'suggest', nodeId: map.rootId, title: 'Plain direction', body: 'Look around.' });
   assert.equal(saved.nodes.at(-1).kind, 'research'); assert.equal(Object.hasOwn(saved.nodes.at(-1), 'hypothesis'), false);
   await assert.rejects(act({ type: 'suggest', nodeId: map.rootId, title: 'Risky', body: 'x', kind: 'risk' }), /direction or a hypothesis/);
@@ -87,13 +87,13 @@ test('a hypothesis result sets the test and a proposed outcome, never the outcom
   for (const [bad, message] of [[{ outcome: 'proven', rationale: 'x' }, /supported, refuted, inconclusive or null/], [{ outcome: 'refuted' }, /rationale is required/], ['yes', /must be an object/]]) {
     await assert.rejects(store.complete(map.id, claim.jobId, claim.claimKey, { summary: 'S', body: 'B', hypothesis: bad }), message);
   }
-  await store.complete(map.id, claim.jobId, claim.claimKey, { summary: 'S', body: 'B' });
+  await store.complete(map.id, claim.jobId, claim.claimKey, { summary: 'S', body: 'B', questions: [OUTCOME] });
   const { saved } = await run(hypId, { questions: ['Can you time five volunteers?'], hypothesis: { test: 'Time five volunteers.', outcome: 'refuted', rationale: 'Logs show 20 seconds on average.' } });
   const record = nodeOf(saved, hypId).hypothesis;
-  assert.equal(record.test, 'Time five volunteers.'); assert.equal(record.outcome, null, 'the agent never records it'); assert.equal(currentOutcome(nodeOf(saved, hypId)), null);
+  assert.equal(record.test, 'Time five volunteers.'); assert.equal(Object.hasOwn(record, 'outcome'), false, 'the agent never records it'); assert.equal(currentOutcome(nodeOf(saved, hypId)), null);
   assert.deepEqual(record.proposed, { outcome: 'refuted', rationale: 'Logs show 20 seconds on average.', jobId: saved.jobs.at(-1).id, at: record.proposed.at }); assert.match(record.proposed.at, /^\d{4}-/);
   await act({ type: 'answer', nodeId: hypId, questionId: nodeOf(saved, hypId).questions[0].id, answer: 'Yes, next week.' }); // The branch continues.
-  const later = await run(hypId, { hypothesis: { outcome: null } });
+  const later = await run(hypId, { questions: [OUTCOME], hypothesis: { outcome: null } });
   assert.equal(nodeOf(later.saved, hypId).hypothesis.proposed, null, 'a test that needs the user proposes nothing'); assert.equal(nodeOf(later.saved, hypId).hypothesis.test, 'Time five volunteers.');
 });
 
@@ -115,7 +115,7 @@ test('the proposal lives with the findings: a later result without one clears it
   await act({ type: 'activate', nodeId: hypId });
   const job = await store.claim('agent', map.id);
   await act({ type: 'revise', nodeId: hypId, body: 'Changed while it ran.' });
-  saved = await store.complete(map.id, job.jobId, job.claimKey, { summary: 'S', body: 'B', hypothesis: { outcome: 'refuted', rationale: 'Stale.' } });
+  saved = await store.complete(map.id, job.jobId, job.claimKey, { summary: 'S', body: 'B', questions: [OUTCOME], hypothesis: { outcome: 'refuted', rationale: 'Stale.' } });
   assert.equal(nodeOf(saved, hypId).hypothesis.proposed, null, 'a stale result never sets it');
   assert.equal(saved.jobs.find(item => item.id === job.jobId).result.hypothesis.outcome, 'refuted', 'it stays on its job');
 });
@@ -128,7 +128,7 @@ test('the outcome is the answer to "What did the test show?": packets and nearby
   assert.equal(nearbyBrief(nodeOf(saved, hypId)).outcome, null, 'not answered yet');
   saved = await act({ type: 'answer', nodeId: hypId, questionId: outcomeQuestion(saved, hypId).id, answer: 'Supported: ten volunteers took 70 seconds on average.' });
   assert.deepEqual([nearbyBrief(nodeOf(saved, hypId)).kind, nearbyBrief(nodeOf(saved, hypId)).outcome], ['hypothesis', 'supported']);
-  assert.equal(nodeOf(saved, hypId).hypothesis.outcome, null, 'nothing is recorded beside the answer');
+  assert.equal(Object.hasOwn(nodeOf(saved, hypId).hypothesis, 'outcome'), false, 'nothing is recorded beside the answer');
   assert.equal(Object.hasOwn(nearbyBrief(nodeOf(saved, map.rootId)), 'kind'), false, 'other ideas are unchanged');
   const { packet } = await run(hypId, {}); // The answer continues the branch; this result finishes it.
   assert.equal(packet.selected.hypothesis.outcome, 'supported');
@@ -185,15 +185,37 @@ test('Answer later on the outcome question keeps the hypothesis waiting for the 
   assert.equal(nodeOf(saved, other).status, 'queued');
 });
 
-test('result checks warn when a hypothesis has not asked its outcome question, and never refuse it for another hypothesis\'s answer', async () => {
+test('while the outcome question waits for the test, answering, changing, dismissing or saving another question queues nothing', async () => {
+  const { store, map, act, run } = await setup();
+  await act({ type: 'suggest', nodeId: map.rootId, title: 'Logging is too slow', body: 'It takes over a minute.', kind: 'hypothesis' });
+  const hypId = (await store.get(map.id)).nodes.at(-1).id;
+  let { saved } = await run(hypId, { questions: ['How many volunteers?', 'Which phones?', 'Which week?', OUTCOME] });
+  const [count, phones, week] = nodeOf(saved, hypId).questions, outcome = outcomeQuestion(saved, hypId), jobs = saved.jobs.length;
+  saved = await act({ type: 'answer-later', nodeId: hypId, questionId: outcome.id });
+  saved = await act({ type: 'answer', nodeId: hypId, questionId: count.id, answer: 'Ten.' });
+  saved = await act({ type: 'change-answer', nodeId: hypId, questionId: count.id, answer: 'Twelve.' });
+  saved = await act({ type: 'dismiss-question', nodeId: hypId, questionId: phones.id });
+  saved = await act({ type: 'answer-later', nodeId: hypId, questionId: week.id });
+  assert.equal(saved.jobs.length, jobs, 'nothing is queued while the outcome is open');
+  assert.equal(nodeOf(saved, hypId).status, 'awaiting-answer');
+  await assert.rejects(act({ type: 'activate', nodeId: hypId }), /Answer the pending questions/);
+  saved = await act({ type: 'answer', nodeId: hypId, questionId: outcome.id, answer: 'Refuted.' });
+  assert.equal(saved.jobs.length, jobs + 1, 'the outcome answer continues it'); assert.equal(nodeOf(saved, hypId).status, 'queued');
+});
+
+test('result checks refuse finishing a hypothesis that never asked its outcome question, warn while other questions come first, and never refuse it for another hypothesis\'s answer', async () => {
   const { store, map, act, run } = await setup();
   await act({ type: 'suggest', nodeId: map.rootId, title: 'Logging is too slow', body: 'It takes over a minute.', kind: 'hypothesis' });
   await act({ type: 'suggest', nodeId: map.rootId, title: 'Phones are full', body: 'Storage fills.', kind: 'hypothesis' });
   await act({ type: 'suggest', nodeId: map.rootId, title: 'Plain', body: 'Look around.' });
   const [first, second, plain] = (await store.get(map.id)).nodes.slice(-3).map(node => node.id);
   const codes = saved => (saved.jobs.at(-1).resultWarnings ?? []).map(warning => warning.code);
-  let { saved } = await run(first, {});
-  assert.deepEqual(codes(saved), ['hypothesis-outcome-question'], 'finished without it');
+  await act({ type: 'activate', nodeId: first });
+  const claim = await store.claim('agent', map.id), before = await readFile(store.file(map.id), 'utf8');
+  await assert.rejects(store.complete(map.id, claim.jobId, claim.claimKey, { summary: 'S', body: 'B' }), error => error.errors?.map(item => item.code).join() === 'hypothesis-outcome-question');
+  assert.equal(await readFile(store.file(map.id), 'utf8'), before, 'finishing without it is refused, and nothing is saved');
+  let saved = await store.complete(map.id, claim.jobId, claim.claimKey, { summary: 'S', body: 'B', questions: ['what did the test show'] });
+  assert.deepEqual(codes(saved), [], 'the same claim delivers it, matched without case or punctuation');
   ({ saved } = await run(second, { questions: ['How full?'] }));
   assert.deepEqual(codes(saved), ['hypothesis-outcome-question'], 'not asked yet');
   saved = await act({ type: 'answer', nodeId: second, questionId: nodeOf(saved, second).questions[0].id, answer: 'Nearly.' });

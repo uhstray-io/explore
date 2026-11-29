@@ -70,17 +70,16 @@ export function compareAlternatives(map, aId, bId) {
 
 // Try a different answer (#353), the one way to explore another answer beside the original: on an original idea's
 // current answers only. In a saved answer's ⋯ menu on an unfinished branch (live only, where app.js draws it); on a
-// finished one, Change answer offers it instead (tryBesideHtml), so the menu has one way, not two.
+// finished one, Change answer offers it instead (tryBesideButton), so the menu has one way, not two.
 export function whatIfItem(node, question, { esc, completed = false }) {
   if (completed || alternativeOf(node) || !question.answer || question.supersededAt) return [];
   return [`<button type="button" role="menuitem" tabindex="-1" data-what-if="${esc(question.id)}" data-node-id="${esc(node.id)}">Try a different answer</button>`];
 }
-// Change answer on a finished branch: Try it beside the original sends fork-alternative, and Restart from this answer
-// previews a restart. An alternative's own answers are tried on its original, so it offers Restart only.
-export function tryBesideHtml(node, question, { esc }) {
-  const ids = `data-question-id="${esc(question.id)}" data-node-id="${esc(node.id)}"`, restart = `<button type="button" class="${alternativeOf(node) ? 'primary' : 'text-button'}" data-restart-preview ${ids}>Restart from this answer</button>`;
-  if (alternativeOf(node)) return `<p class="form-note">This branch is finished. This is a what-if alternative, so try other answers on its original. Restarting deletes the ideas below it, after saving a checkpoint.</p><div class="question-actions">${restart}</div>`;
-  return `<p class="form-note">This branch is finished. Trying it beside the original starts a new idea from your answer and keeps this one as it is; making the new one your current direction flags what rested on this answer. Restarting deletes the ideas below it, after saving a checkpoint.</p><div class="question-actions"><button type="button" class="primary" data-save-change="fork" ${ids}>Try it beside the original</button>${restart}</div>`;
+// Change answer on a finished branch (change-answer.js): Try it beside the original sends fork-alternative. None on an
+// alternative, whose own answers are tried on its original.
+export function tryBesideButton(node, question, { esc }) {
+  if (alternativeOf(node)) return '';
+  return `<button type="button" class="primary" data-save-change="fork" data-question-id="${esc(question.id)}" data-node-id="${esc(node.id)}">Try it beside the original</button>`;
 }
 // Its editor, under the answer while open (`open`, from state.whatIf): the other answer, kept as a draft through a redraw.
 export function whatIfEditorHtml(node, question, { esc, drafts = {}, open }) {

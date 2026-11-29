@@ -64,7 +64,7 @@ test('the server attributes edits to the Git name and keeps it out of packets, b
   const dir = await workspace('Ana Example');
   const app = await startServer({ workspace: dir, port: 0 });
   try {
-    const { token, ...session } = await (await fetch(app.address + '/api/session')).json();
+    const { token } = app, session = await (await fetch(app.address + '/api/workspace', { headers: { Authorization: `Bearer ${token}` } })).json();
     assert.doesNotMatch(JSON.stringify(session), /Ana Example/);
     const call = (route, body) => fetch(app.address + '/api' + route, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) }).then(r => r.json());
     assert.deepEqual(await call('/contributor'), { name: 'Ana Example', source: 'git' });
@@ -84,7 +84,7 @@ test('with no Git name the server records nothing and says so', async () => {
   const dir = await workspace('');
   const app = await startServer({ workspace: dir, port: 0 });
   try {
-    const { token } = await (await fetch(app.address + '/api/session')).json();
+    const { token } = app;
     const call = (route, body) => fetch(app.address + '/api' + route, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) }).then(r => r.json());
     assert.deepEqual(await call('/contributor'), { name: null });
     let map = await explored(app.store);

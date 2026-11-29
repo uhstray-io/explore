@@ -6,7 +6,7 @@
 export const hypothesisOutcomes = ['supported', 'refuted', 'inconclusive'];
 export const outcomeWords = { supported: 'Supported', refuted: 'Refuted', inconclusive: 'Inconclusive' };
 export const testMax = 2000, rationaleMax = 1500;
-export const newHypothesis = (test = '') => ({ test, outcome: null, outcomeNote: '', outcomeAt: null, proposed: null, history: [] });
+export const newHypothesis = (test = '') => ({ test, proposed: null });
 // A hypothesis idea's record, or null for any other idea or a record that is not one (a hand edit the validator reports).
 export const hypothesisOf = node => (node?.kind === 'hypothesis' && node.hypothesis && typeof node.hypothesis === 'object' && !Array.isArray(node.hypothesis) ? node.hypothesis : null);
 // A recorded or proposed outcome, or null for anything else.
@@ -15,10 +15,12 @@ export const day = at => String(at ?? '').slice(0, 10);
 // Every outcome recorded on an older map, oldest first, readable records only.
 export const historyOf = record => (Array.isArray(record?.history) ? record.history.filter(item => outcomeOf(item?.outcome)) : []);
 
-// The question a hypothesis's exploration ends with; its answer is the outcome.
+// The question a hypothesis's exploration ends with; its answer is the outcome. Matched without case, spacing or
+// trailing punctuation, so "What did the test show" and "what did the test show?!" are the same question.
 export const outcomeQuestionText = 'What did the test show?';
 const plain = text => String(text ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
-export const isOutcomeQuestion = (node, question) => !!hypothesisOf(node) && plain(question?.text) === plain(outcomeQuestionText);
+const questionKey = text => plain(text).replace(/[\s?.!:;]+$/, '');
+export const isOutcomeQuestion = (node, question) => !!hypothesisOf(node) && questionKey(question?.text) === questionKey(outcomeQuestionText);
 // The hypothesis's outcome: the user's current answer to the outcome question, read by its first word (Supported,
 // Refuted or Inconclusive, as the options' suggested answers begin); otherwise one recorded on an older map. Null
 // when there is neither. `answered` says which.
@@ -30,16 +32,24 @@ export function currentOutcome(node) {
   const recorded = outcomeOf(record.outcome);
   return recorded ? { outcome: recorded, at: record.outcomeAt ?? null, answered: false } : null;
 }
+// Just the outcome word (`supported`, `refuted`, `inconclusive`), or null.
+export const outcomeNow = node => currentOutcome(node)?.outcome ?? null;
+// Outcomes recorded on an older map before the one shown, oldest first: all of them once the user has answered, else
+// all but the last, which is the outcome shown.
+export function earlierOutcomes(node) {
+  const history = historyOf(hypothesisOf(node));
+  return currentOutcome(node)?.answered ? history : history.slice(0, -1);
+}
 
 // The canvas: a small mark for the outcome, in the top-left corner, clear of the status badge and the hidden-directions
 // count, and the words for the idea's label.
 const marks = { supported: '+', refuted: '×', inconclusive: '~' };
 export function outcomeMarkHtml(node) {
-  const outcome = currentOutcome(node)?.outcome;
+  const outcome = outcomeNow(node);
   return outcome ? `<span class="node-outcome ${outcome}" aria-hidden="true">${marks[outcome]}</span>` : '';
 }
 export function outcomeLabel(node) {
-  const outcome = currentOutcome(node)?.outcome;
+  const outcome = outcomeNow(node);
   return outcome ? `, outcome: ${outcomeWords[outcome]}` : '';
 }
 
@@ -61,8 +71,7 @@ export function hypothesisHtml(node, { esc }) {
   const record = hypothesisOf(node); if (!record) return '';
   const field = (label, text, extra = '') => `<p class="hypothesis-field${extra}"><small>${label}</small>${text}</p>`;
   const recordText = item => `${outcomeWords[item.outcome]} · ${esc(day(item.at))}.${item.note ? ` ${esc(item.note)}` : ''}`;
-  const current = currentOutcome(node), proposed = outcomeOf(record.proposed?.outcome), id = esc(node.id);
-  const earlier = historyOf(record).slice(0, current?.answered ? undefined : -1).reverse(); // An answer leaves every recorded outcome earlier.
+  const current = currentOutcome(node), proposed = outcomeOf(record.proposed?.outcome), id = esc(node.id), earlier = earlierOutcomes(node).reverse();
   const outcomeText = !current ? `Not answered yet. Your agent asks “${outcomeQuestionText}” when it has explored this; you can answer later, once you have run the test.`
     : current.answered ? `${outcomeWords[current.outcome]} · ${esc(day(current.at))}. Your answer to “${outcomeQuestionText}”.` : recordText({ outcome: current.outcome, at: record.outcomeAt, note: record.outcomeNote });
   return `<h3 class="section-label">Hypothesis</h3>${field('How to test it', record.test ? esc(record.test) : 'Not designed yet. Your agent proposes a test when it explores this.')}`

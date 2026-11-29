@@ -27,10 +27,9 @@ const weakNote = source => normal(source.note) === normal(source.title) || sourc
 // { code, field, message }; `field` names the item, such as `questions[1]`.
 export function checkAgainstMap(result, map, node) {
   const errors = [], warnings = [], earlier = map.nodes.flatMap(n => n.questions);
-  const answered = keys(earlier.filter(q => q.answer && !q.supersededAt && !isOutcomeQuestion(map.nodes.find(n => n.questions.includes(q)), q)).map(q => q.text));
   // Every hypothesis asks "What did the test show?" once (#369): another hypothesis's answer to it is no answer here.
+  const answered = keys(map.nodes.flatMap(n => n.questions.filter(q => q.answer && !q.supersededAt && (n.id === node.id || !isOutcomeQuestion(n, q)))).map(q => q.text));
   const outcomeAsked = node.questions.some(q => isOutcomeQuestion(node, q) && !q.supersededAt && !q.dismissedAt);
-  if (outcomeAsked && node.questions.some(q => isOutcomeQuestion(node, q) && q.answer && !q.supersededAt)) answered.add(normal(outcomeQuestionText));
   // A dismissal means "not useful here": the agent sees this idea's dismissals, not every branch's.
   const dismissedHere = keys(node.questions.filter(q => q.dismissedAt && !q.supersededAt).map(q => q.text));
   const dismissedElsewhere = keys(map.nodes.filter(n => n.id !== node.id).flatMap(n => n.questions).filter(q => q.dismissedAt && !q.supersededAt).map(q => q.text));
@@ -46,10 +45,13 @@ export function checkAgainstMap(result, map, node) {
     if (compound(question.text)) warnings.push({ code: 'compound-question', field, message: `${quote(question.text)} may ask two things. Ask one thing per question.` });
     seenQuestions.add(key);
   });
+  // A hypothesis that has not asked its outcome question: finishing it now (no questions) would leave the user no
+  // answer to record the outcome with, so that is refused; asking other questions first is only a reminder.
+  if (hypothesisOf(node) && !outcomeAsked && !result.questions.some(question => isOutcomeQuestion(node, question))) {
+    const finding = { code: 'hypothesis-outcome-question', field: 'questions', message: `This hypothesis has not asked ${quote(outcomeQuestionText)}. End with that one question, with the options supported, refuted and inconclusive, so the user's answer records the outcome.` };
+    (result.questions.length ? warnings : errors).push(finding);
+  }
   // The first question past the guidance's number is the item named; the user answers them one at a time.
-  // A hypothesis finished without its outcome question leaves the user no answer to record the outcome with.
-  if (hypothesisOf(node) && !outcomeAsked && !result.questions.some(question => isOutcomeQuestion(node, question)))
-    warnings.push({ code: 'hypothesis-outcome-question', field: 'questions', message: `This hypothesis has not asked ${quote(outcomeQuestionText)}. End with that one question, with the options supported, refuted and inconclusive, so the user's answer records the outcome.` });
   if (result.questions.length > QUESTIONS_PER_RESULT) warnings.push({ code: 'many-questions', field: `questions[${QUESTIONS_PER_RESULT}]`, message: `This result asks ${result.questions.length} questions. Ask at most ${QUESTIONS_PER_RESULT} questions in one result; the user answers them one at a time.` });
   result.suggestions.forEach((suggestion, i) => {
     const field = `suggestions[${i}]`, key = normal(suggestion.title);

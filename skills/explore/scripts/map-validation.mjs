@@ -34,7 +34,7 @@ export const unreadableMessages = {
   'invalid-map': 'This map file is missing required parts or belongs to another folder. Restore it from Git or a preserved copy.',
   'too-large': 'This map file is larger than 64 MiB. Restore it from Git or a preserved copy.',
 };
-// The same problems as a clause, for a map file that is not the one open (E4 reads committed maps).
+// The same problems as a clause, for a map file that is not the one open, such as a saved version.
 export const unreadableReasons = {
   'invalid-utf8': 'is not valid UTF-8 text',
   'conflict-markers': 'has unresolved Git conflict markers',
@@ -172,7 +172,8 @@ const shapes = {
   message: { id: anId(), at: text(), by: rule(value => isRecord(value) && isText(value.name), { optional: true, unreadable: true }), text: text({ unreadable: true }) },
   assignmentEvent: { at: text(), type: text(), by: rule(value => isRecord(value) && isText(value.name), { optional: true, unreadable: true }), to: text({ optional: true }), note: text({ optional: true }) },
   note: { text: text() },
-  hypothesis: { test: text(), outcome: oneOf(new Set(hypothesisOutcomes), { nullable: true }), history: list() },
+  // `outcome` and `history` are only on maps from before #369, when Record outcome wrote them.
+  hypothesis: { test: text(), outcome: oneOf(new Set(hypothesisOutcomes), { nullable: true, optional: true }), history: list({ optional: true }) },
   question: { id: anId(), text: text(), answer: text({ optional: true, nullable: true }), previousAnswers: list({ optional: true, nullable: true, unreadable: true }), disproveIf: text({ optional: true }), promptedBy: rule(isPromptedBy, { optional: true, unreadable: true }), copiedFrom: rule(value => isRecord(value) && isText(value.nodeId) && isText(value.questionId), { optional: true }) },
   assumption: { statement: text(), wouldChangeIf: text() },
   // Each earlier answer is shown with the day it was replaced, cut from its date.
