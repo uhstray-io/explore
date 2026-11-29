@@ -75,6 +75,8 @@ node skills/explore/scripts/install.mjs --host claude --project /path/to/project
 node skills/explore/scripts/install.mjs --host copilot --project /path/to/project
 ```
 
+The author's earlier [Copilot Explore](https://github.com/AndrewGodlewsky/Copilot-Explore) plugin also ships a skill named `explore`. Installing both in Copilot would clash on that name; Claude Code alone is unaffected.
+
 Choose the host you use. These copy to `.agents/skills`, `.claude/skills`, or `.github/skills` respectively and refuse to overwrite an existing installation.
 
 For Claude Code you can add `--stop-hook`. It adds a Stop hook to the project's `.claude/settings.json`, beside any hooks already there, so a Claude Code session keeps working while Explore has queued jobs instead of ending its turn with branches waiting. The hook blocks only when this workspace's server is running and has work the agent can claim on a map changed within your listening window, as a listening agent would still be waiting for it; work left queued longer than that no longer keeps sessions going. It never blocks when the server is down, and `--update` keeps an installed hook pointing at the new copy. Without the flag, nothing in your settings changes. `.claude/settings.json` is usually committed, so teammates get the hook too; it stays silent for anyone without a running Explore server in their copy. To keep it to yourself, move the entry to `.claude/settings.local.json`.
