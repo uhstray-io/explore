@@ -37,6 +37,14 @@ export const unreadableMessages = {
   'invalid-map': 'This map file is missing required parts or belongs to another folder. Restore it from Git or a preserved copy.',
   'too-large': 'This map file is larger than 64 MiB. Restore it from Git or a preserved copy.',
 };
+// A map read from its bytes, refused with a Problem when it cannot be opened. Reading follows the validator's rules
+// (H1): only the problems it marks unreadable stop a map from opening, so listing, recovery and the views can rely on
+// what they get. Explanations never quote the file.
+export function parseMap(mapId, bytes) {
+  const { map, problem } = readMapFile(bytes, mapId);
+  if (problem) throw new Problem(unreadableMessages[problem], 409, problem);
+  return map;
+}
 // A map file the server cannot open, as opposed to one that is missing or a request that is wrong.
 export const isUnreadable = error => error instanceof Problem && Object.hasOwn(unreadableMessages, error.code);
 // The same problems as a clause, for a map file that is not the one open, such as a saved version.
