@@ -19,11 +19,27 @@ const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 // Why a path the user typed cannot be read, before touching the disk, or null. Only relative paths inside the
 // workspace, with no drive or stream; never Explore's runtime (credentials, under either name it has had) or Git's
 // folder, and never a name that looks like a secret. No list of names is complete, so a file's text is checked too.
-const secretName = /^\.env|(^|\.)env(\.[a-z]+)*$|\.(pem|key|p12|pfx|jks|keystore|kdbx|ovpn|tfvars)$|\.tfstate(\.backup)?$|^id_(rsa|dsa|ecdsa|ed25519)|^\.(npmrc|netrc|pypirc|pgpass|htpasswd|ssh|aws|gnupg|docker|kube|dev\.vars)$|^local\.settings\.json$|kubeconfig|secret|credential|password|(^|[^a-z])tokens?([^a-z]|$)/i; // A token file, never a tokenizer.
-// Text that holds a secret whatever its file is called: a private key, a cloud, chat or API token, credentials in a URL,
-// or a password or key given a value. A file with any of them is never read, and a brief's quote with one is refused.
-export const secretPatterns = [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, /AKIA[0-9A-Z]{16}/, /AccountKey=/, /xox[abprs]-/, /gh[pousr]_[A-Za-z0-9]{36}/, /sk-[A-Za-z0-9_-]{20,}/,
-  /:\/\/[^/\s:@]+:[^/@\s]+@/, /(password|passwd|secret|api[_-]?key)\s*[:=]\s*\S{6,}/i];
+// Each pattern is tested against one part of the path, ignoring case.
+const secretNames = [
+  /^\.env|(^|\.)env(\.[a-z]+)*$/i, // .env, .env.local, app.env.local, config.env; also env.ts, accepted as the price of a short rule.
+  /\.(pem|key|p12|pfx|jks|keystore)$|^id_(rsa|dsa|ecdsa|ed25519)/i, // Keys and certificates.
+  /^\.(npmrc|netrc|pypirc|pgpass|htpasswd|ssh|aws|gnupg|docker|kube|dev\.vars)$|^local\.settings\.json$|kubeconfig/i, // Tool credentials and their folders.
+  /\.tfstate(\.backup)?$|\.tfvars$/i, // Terraform state and variables.
+  /\.(kdbx|ovpn)$/i, // Password vaults and VPN profiles.
+  /secret|credential|password|(^|[^a-z])tokens?([^a-z]|$)/i, // Named for what they hold; a token file, never a tokenizer.
+];
+// Text that holds a secret whatever its file is called. A file with any of these is never read, and a brief's quote
+// with one is refused. Exported, so the tests cover each one.
+export const secretPatterns = [
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----/, // A private key.
+  /AKIA[0-9A-Z]{16}/, // An AWS access key.
+  /AccountKey=/, // An Azure storage connection string.
+  /xox[abprs]-/, // A Slack token.
+  /gh[pousr]_[A-Za-z0-9]{36}/, // A GitHub token.
+  /(?<![A-Za-z0-9_-])sk-[A-Za-z0-9_-]{20,}/, // An API key; never the end of a slug such as task-questions-… or #ask-your-….
+  /:\/\/[^/\s:@]*:[^/@\s]+@/, // Credentials in a URL, with or without a user name.
+  /(password|passwd|secret|api[_-]?key)\s*[:=]\s*\S{6,}/i, // A password or key given a value; also matches code such as `password = req.body.password`.
+];
 export const looksLikeSecret = text => secretPatterns.some(pattern => pattern.test(text));
 const neverRead = new Set([...runtimeFolders, '.git']);
 export function pathProblem(value) {
@@ -35,7 +51,7 @@ export function pathProblem(value) {
   if (!parts.length) return 'Give a path.';
   if (parts.includes('..')) return 'A path cannot leave the workspace.';
   if (parts.some(part => neverRead.has(part.toLowerCase().replace(/[. ]+$/, '')))) return 'Explore never reads its own runtime or Git\'s folder.';
-  if (parts.some(part => secretName.test(part))) return 'This looks like a secret or credentials file, so it is never read.';
+  if (parts.some(part => secretNames.some(pattern => pattern.test(part)))) return 'This looks like a secret or credentials file, so it is never read.';
   return null;
 }
 // The brief's words for each refusal, and how it throws: a plain error naming the problem, marked when a file only grew

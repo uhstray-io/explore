@@ -96,8 +96,8 @@ test('a path that is outside, Explore\'s own, secret-looking, too large, binary 
   }
   assert.equal((await ctx.store.get(ctx.map.id)).jobs.length, jobs, 'nothing queued');
   await assert.rejects(ctx.ask([]), /Choose 1 to 8 files/); await assert.rejects(ctx.ask(Array.from({ length: 9 }, () => 'README.md')), /Choose 1 to 8 files/);
-  for (const name of ['terraform.tfstate', 'infra/terraform.tfstate.backup', 'prod.tfvars', 'app.env.local', 'config/local.settings.json', '.dev.vars', 'kubeconfig', 'ops/kubeconfig.yaml', 'vault.kdbx', 'office.ovpn', 'config.env'])
-    assert.match(pathProblem(name) ?? '', /secret or credentials/, name);
+  for (const name of ['terraform.tfstate', 'infra/terraform.tfstate.backup', 'prod.tfvars', 'app.env.local', 'config/local.settings.json', '.dev.vars', 'kubeconfig', 'ops/kubeconfig.yaml', 'vault.kdbx', 'office.ovpn', 'config.env', 'src/env.ts'])
+    assert.match(pathProblem(name) ?? '', /secret or credentials/, name); // src/env.ts too: the env rule's accepted price (#184).
   for (const name of ['tokenizer.json', 'src/environment.ts', 'docs/settings.json', 'envoy.yaml']) assert.equal(pathProblem(name), null, name);
   assert.equal(pathProblem('docs/./guide.md'), null); assert.equal(pathProblem('src/tokenizer.js'), null, 'a tokenizer is code, not a token'); assert.match(pathProblem('a/../../b'), /leave/); assert.match(pathProblem('notes\\..\\..\\x'), /leave/); assert.match(pathProblem('.explore. /x'), /own runtime/);
   assert.deepEqual((await checkFiles(ctx.workspace, ['./README.md', 'edge.txt'])).map(file => [file.path, file.bytes]), [['README.md', readme.length], ['edge.txt', briefLimits.fileBytes]], 'a file of exactly the limit is fine');
@@ -109,12 +109,13 @@ test('a path that is outside, Explore\'s own, secret-looking, too large, binary 
 
 // One fake per secret pattern, assembled here so nothing token-shaped sits in the repository as written.
 const fakeSecrets = ['-----BEGIN ' + 'RSA PRIVATE KEY-----', 'AK' + 'IA' + 'Q'.repeat(16), 'DefaultEndpointsProtocol=https;AccountKey=FAKE', 'xo' + 'xb-1234', 'gh' + 'p_' + 'a'.repeat(36),
-  's' + 'k-' + 'b'.repeat(24), 'postgres://u:p' + '@host/db', 'api_' + 'key = fake-value-123'];
+  's' + 'k-' + 'b'.repeat(24), 'postgres://u:p' + '@host/db', 'redis://:hunter2' + '@cache:6379', 'api_' + 'key = fake-value-123'];
 test('a file whose text looks like a secret is refused whatever its name, and nothing is queued', async () => {
   const ctx = await setup();
   assert.ok(secretPatterns.every(pattern => fakeSecrets.some(text => pattern.test(text))), 'every pattern has a fake here');
   assert.ok(fakeSecrets.every(looksLikeSecret));
-  for (const text of ['Set the database password in your vault.', 'Install from http://localhost:3000/@scope/pkg', 'Clone git@github.com:org/repo.git', 'The tokenizer splits words; sk-short is not a key.'])
+  for (const text of ['Set the database password in your vault.', 'Install from http://localhost:3000/@scope/pkg', 'Clone git@github.com:org/repo.git', 'The tokenizer splits words; sk-short is not a key.',
+    'See [the guide](#ask-your-agent-for-a-project-brief).', 'task-questions-worth-interrupting-for'])
     assert.equal(looksLikeSecret(text), false, text);
   await writeFile(path.join(ctx.workspace, 'settings.json'), '{ "storage": "DefaultEndpointsProtocol=https;AccountKey=FAKE" }\n');
   await writeFile(path.join(ctx.workspace, 'deploy.txt'), `Notes\r\n-----BEGIN ${'PRIVATE'} KEY-----\r\nMIIE\r\n`);
@@ -123,8 +124,7 @@ test('a file whose text looks like a secret is refused whatever its name, and no
   assert.equal(error?.status, 400);
   assert.deepEqual(error.errors, [{ path: 'settings.json', message }, { path: 'deploy.txt', message }]);
   await Promise.all(fakeSecrets.map((text, i) => writeFile(path.join(ctx.workspace, `plain-${i}.md`), `# Notes\n\nSee ${text} here.\n`)));
-  const each = await checkFiles(ctx.workspace, fakeSecrets.map((_, i) => `plain-${i}.md`)).then(() => null, caught => caught);
-  assert.deepEqual(each?.errors.map(entry => entry.message), fakeSecrets.map(() => message), 'each pattern refuses a file on its own');
+  for (const [i, text] of fakeSecrets.entries()) await assert.rejects(checkFiles(ctx.workspace, [`plain-${i}.md`]), error => error.errors?.[0]?.message === message, text);
   assert.equal((await ctx.store.get(ctx.map.id)).jobs.length, jobs, 'nothing queued');
 });
 
@@ -137,6 +137,17 @@ test('a quote that looks like a secret is refused, and the map is unchanged; a f
   await writeFile(path.join(ctx.workspace, 'README.md'), `${readme}Database: postgres://u:p@host/notes\n`);
   await assert.rejects(ctx.store.complete(ctx.map.id, packet.jobId, packet.claimKey, good()), /README\.md can no longer be read: This file looks like it holds a secret/);
   assert.equal(await readFile(ctx.store.file(ctx.map.id), 'utf8'), before, 'the map is unchanged');
+});
+
+test('a brief job whose file gained a secret before it was claimed fails when claimed, before the agent sees it', async () => {
+  const ctx = await setup();
+  await ctx.ask(['README.md']);
+  await writeFile(path.join(ctx.workspace, 'README.md'), `${readme}Key: AccountKey=FAKE\n`); // As a pull might change it.
+  const store = new Store(ctx.store.directory);
+  assert.ok(!(await store.claim('agent', ctx.map.id)), 'nothing reaches the agent');
+  const job = (await store.get(ctx.map.id)).jobs.at(-1);
+  assert.equal(job.status, 'failed');
+  assert.match(job.error, /README\.md: This file looks like it holds a secret, so it is never read\./);
 });
 
 test('the files\' state is found the way a read finds them: what Explore never reads is missing, never hashed', async () => {
