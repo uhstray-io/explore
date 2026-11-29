@@ -242,12 +242,18 @@ test('a crafted ID never reaches the output', async () => {
   assert.doesNotMatch(result.stdout + result.stderr, /::error|::stop-commands|private plan/);
 });
 
-test('an out-of-date node view is a warning too', async () => {
+// Node views carry no revision (CORE-2): the README's revision stands for the set, and a node view only has to exist.
+test('a missing node view is a warning; a node view from an older Explore with another revision is not', async () => {
   const { dir, store } = await workspace();
   const map = await fullMap(store), view = path.join(store.directory, map.id, 'nodes', `${map.rootId}.md`);
-  await writeFile(view, (await readFile(view, 'utf8')).replace(`map revision ${map.revision}.`, 'map revision 1.'));
+  const text = await readFile(view, 'utf8');
+  assert.doesNotMatch(text, /map revision/); assert.match(text, /Generated from map\.json\. Edit through Explore\./);
+  await writeFile(view, text.replace('Generated from map.json.', 'Generated from map revision 1.'));
+  assert.equal((await run(['--workspace', dir, '--strict'], dir)).code, 0);
+  await rm(view);
   const result = await run(['--workspace', dir, '--strict'], dir);
-  assert.equal(result.code, 1); assert.match(result.stdout, /warning stale-view at nodes[\/]node-[a-f0-9]{8}\.md: 1 generated view is from another revision/);
+  assert.equal(result.code, 1); assert.match(result.stdout, /warning missing-view at nodes[\/]node-[a-f0-9]{8}\.md: 1 generated view is missing/);
+  assert.doesNotMatch(result.stdout, /stale-view/);
 });
 
 test('a missing workspace or option value is a usage error; -h shows help; ideas/ means every map', async () => {

@@ -2,11 +2,13 @@
 // drafts with their readiness, gap questions and Save, the recorded ADRs with their status, sources and updates, the
 // folder and template, and a new draft's choices. In history, read-only.
 import { draftsOf, draftStatusHtml, draftReviewHtml, draftAskHtml, readsWords } from './record-drafts.js';
+import { escapeHtml } from './workspace-view.js';
 import { ADR_DRAFT, maxAdrRecords, adrTitleMax, adrName, adrPath } from './adr.js';
 import { ADR_QUESTIONS, ADR_UPDATE, adrSettingsOf, adrRecordsOf, adrReadiness, savedRecord, draftSections, readinessSettings, updateUsed, updateRetired, pendingSuccessor } from './adr-process.js';
 
-const four = value => String(value).padStart(4, '0');
-const statusWord = status => status[0].toUpperCase() + status.slice(1);
+// A record's number and status come from map.json, which anyone sharing the repo can edit: both are escaped here.
+const four = value => escapeHtml(String(value).padStart(4, '0'));
+const statusWord = status => escapeHtml(status[0].toUpperCase() + status.slice(1));
 const sameSource = (a, b) => a.nodeId === b.nodeId && (a.questionId ?? null) === (b.questionId ?? null);
 // What a source is, in the user's words: the question it answered, or the idea whose findings it is.
 function sourceLabel(map, source) {
@@ -126,7 +128,7 @@ export function adrDialogHtml({ map, esc, listening, live = true, chosen = [], p
     const { item } = entry, earlier = item.supersedes ? records.find(record => record.id === item.supersedes) : null, { saved, readiness, body } = saveable(entry, `Save to ${esc(directory)}/`);
     const rival = !saved && earlier ? pendingSuccessor(map, earlier) : null, closed = !saved && earlier && earlier.status !== 'accepted';
     const end = rival ? `<p class="form-note">${four(rival.number)} already supersedes ${four(earlier.number)} and is still Proposed, so this draft is not saved as its successor.</p>`
-      : closed ? `<p class="form-note">${four(earlier.number)} is ${earlier.status} now, so this draft is not saved as its successor.</p>` : body;
+      : closed ? `<p class="form-note">${four(earlier.number)} is ${escapeHtml(earlier.status)} now, so this draft is not saved as its successor.</p>` : body;
     return `<li class="adr-item" id="adr-item-${esc(item.id)}"><p class="adr-title"><strong>${esc(item.title)}</strong>${earlier ? ` · supersedes ${four(earlier.number)}` : ''}</p>${readiness.html}${saved ? '' : gapsHtml(entry, { esc, live, gapAnswers, asking: !!gaps.pending })}${end}</li>`;
   }).join('');
   // Accepted updates not yet used: in place for a Proposed record (after a preview), or saved as its successor. One older
@@ -145,7 +147,7 @@ export function adrDialogHtml({ map, esc, listening, live = true, chosen = [], p
       const readiness = readinessHtml(map, entry, { esc, live, acknowledged, verb: 'apply it' });
       body = readiness.html + (open ? rewriteHtml(rewrite, { esc, verb: 'Apply update', note: `The update replaces <code>${esc(record.path)}</code>, a Proposed record.` }) : live ? `<div class="brief-actions"><button type="button" class="secondary" data-adr-save="${esc(item.id)}" data-proposal="${esc(proposal.id)}"${readiness.ready ? '' : ' disabled'}>Preview the update</button></div>` : '');
     }
-    else if (record) body = `<p class="form-note">The record is ${record.status} now, so this update is not applied.</p>`;
+    else if (record) body = `<p class="form-note">The record is ${escapeHtml(record.status)} now, so this update is not applied.</p>`;
     return `<li class="adr-item" id="adr-item-${esc(item.id)}"><p class="adr-title"><strong>Update to ${record ? `${four(record.number)} ` : ''}${esc(item.title)}</strong></p>${body}</li>`;
   }).join('');
   const successor = supersedes ? records.find(record => record.id === supersedes) : null;
