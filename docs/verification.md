@@ -1,14 +1,26 @@
-# MVP verification
+# Verification
 
-Latest review-branch evidence: [29 October 2026 iteration record](iterations/2026-10-29.md) — 64 automated tests passed, independent technical/nontechnical exploration and fresh resumption, with explicit browser/host limits. The earlier dated records below describe previous versions.
+## Automated checks (current)
+
+Run these from the repository root; [AGENTS.md "Layout and checks"](../AGENTS.md) is the canonical list.
+
+- `node scripts/test.mjs` runs every test file in `tests/` with Node's built-in runner (queue authorization, claims, results, restarts, HTTP and CLI round trips, the browser app's pure helpers, packaging for the three discovery paths). HTTP tests need local loopback connections.
+- `node scripts/check.mjs` syntax-checks every `.js` and `.mjs` file under `scripts/`, `tests/` and `skills/explore/`, checks the `SKILL.md` frontmatter against the Agent Skills specification (name, description and compatibility limits, allowed keys, at most 500 lines), checks that `package.json` and `skills/explore/version.json` agree, and resolves the relative links in `SKILL.md`, `references/` and every other Markdown file.
+- `node scripts/verify-prototypes.mjs` checks the two saved prototype snapshots against their recorded size and SHA-256 and statically checks their scripts.
+
+The `Checks` workflow (`.github/workflows/checks.yml`) runs all three, plus `validate.mjs --strict` on the committed maps, on Linux and Windows with Node 20, 22, 24 and 26 for every pull request and every push to `main`. These checks do not establish live compatibility with any agent host; the host table in [the README](../README.md) records that.
+
+Dated evidence of trials and reviews lives in [`docs/iterations/`](iterations/) and in the records below. Test counts in those records are the counts on their dates, not the current number.
+
+## History (dated records)
+
+The sections below are dated records of earlier versions and are kept as written, except where a later correction is noted.
 
 The first MVP was checked locally with Node.js 24.15.0 on Windows. No provider SDK or package installation was needed for the application.
 
-## Automated checks
+### Automated checks, first MVP
 
-Run `node --test tests/store.test.mjs tests/server.test.mjs tests/cli.test.mjs tests/graph.test.mjs`.
-
-Checks exercise observable behavior: explicit branch activation, one claim per job, continuation after questions, idempotent result delivery, preservation of original ideas and changed premises, independent concurrent results, cancellation, invalid result rejection, restart recovery, bounded context with hundreds of unrelated nodes, unsupported format rejection, HTTP/CLI round trips, and full package copying to the three discovery paths.
+On that date the run was `node --test tests/store.test.mjs tests/server.test.mjs tests/cli.test.mjs tests/graph.test.mjs`. Checks exercised observable behavior: explicit branch activation, one claim per job, continuation after questions, idempotent result delivery, preservation of original ideas and changed premises, independent concurrent results, cancellation, invalid result rejection, restart recovery, bounded context with hundreds of unrelated nodes, unsupported format rejection, HTTP/CLI round trips, and full package copying to the three discovery paths.
 
 Interrupted temporary snapshots are ignored; large selected-node context is shortened with explicit omission counts. These checks are narrower than a power-loss durability certification.
 
@@ -25,7 +37,7 @@ The first real context packet was 1,922 characters. Later implementation removes
 
 ## Skill validation
 
-JavaScript syntax checks passed. The bundled Python `quick_validate.py` could not run because its environment lacks `yaml` (PyYAML). A dependency-free check instead validated this skill's two plain-text metadata fields, name, description length, lack of unfinished scaffolding, and referenced resources. Installation tests compare the installed skill with its source and verify bundled runtime assets.
+JavaScript syntax checks passed. The bundled Python `quick_validate.py` could not run because its environment lacks `yaml` (PyYAML). A dependency-free check instead validated this skill's two plain-text metadata fields and referenced resources (that day's check; the current `check.mjs` is described above). Installation tests compare the installed skill with its source and verify bundled runtime assets.
 
 ## Remaining trial limits
 
