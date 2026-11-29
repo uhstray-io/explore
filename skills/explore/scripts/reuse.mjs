@@ -1,3 +1,4 @@
+// @ts-check
 // Reuse earlier research answers (Z4): when the user asks for the same help again and nothing it read has changed, the
 // browser opens the earlier result instead of queueing new work. A job type opts in with `reusable: true`. The check
 // runs only when the user asks (GET /api/maps/ID/reusable), never when a map is viewed, so large maps cost nothing.

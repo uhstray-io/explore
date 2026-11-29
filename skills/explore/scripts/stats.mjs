@@ -1,3 +1,4 @@
+// @ts-check
 // Feature use across saved maps (#350, replacing J1's structure and activity counts): which features each map has
 // used, read from the events the Store already records in `map.history` and the type of each job in `map.jobs` (the
 // `job-queued` event records the job's label, not its type). It reads and never writes, queues work or calls a model,

@@ -1,3 +1,4 @@
+// @ts-check
 // Writing a map's generated views (views.mjs renders them) into its folder: README.md and one file per idea in nodes/
 // (CORE-7, #198). The Store decides when; this decides how, and why a write failed.
 import { mkdir, readFile, readdir, rm, lstat } from 'node:fs/promises';

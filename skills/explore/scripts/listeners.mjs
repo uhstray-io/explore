@@ -1,3 +1,4 @@
+// @ts-check
 import { listenStatus } from '../assets/listening.js';
 
 // The agents polling `next` for work, by map (null for every map) and worker. Presence (who is listening now)

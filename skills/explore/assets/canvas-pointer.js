@@ -1,3 +1,4 @@
+// @ts-check
 import { connectionsOf, redrawConnections, canvasKeyTarget } from './canvas.js';
 import { wheelGesture, pinchTracker } from './canvas-gestures.js';
 

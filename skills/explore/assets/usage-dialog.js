@@ -1,3 +1,4 @@
+// @ts-check
 import { plural } from './text.js';
 import { escapeHtml as esc } from './html.js';
 

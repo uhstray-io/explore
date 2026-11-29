@@ -1,3 +1,4 @@
+// @ts-check
 import { comparableText } from './text.js';
 
 // Map glossary (K9): the one reading of map.glossary, shared by the Store and the dialog. Entries that are not

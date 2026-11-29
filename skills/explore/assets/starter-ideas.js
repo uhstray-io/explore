@@ -1,3 +1,4 @@
+// @ts-check
 // The create dialog's starter prompts.
 export const starterIdeas = {
   architecture: {

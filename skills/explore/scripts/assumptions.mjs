@@ -1,3 +1,4 @@
+// @ts-check
 // The assumptions register (K6) in the Store: the agent's interpretations on a result, what a finding rests on without
 // proof, each with what would change it; and the user's note on what would disprove one of their own assumptions.
 import { textField } from './fields.mjs';

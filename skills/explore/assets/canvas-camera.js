@@ -1,3 +1,4 @@
+// @ts-check
 import { overviewView, focusedView, openingView, detailLevel } from './graph.js';
 import { hideClashingCaptions, captionPasses } from './canvas.js';
 

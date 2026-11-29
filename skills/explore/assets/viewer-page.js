@@ -1,3 +1,4 @@
+// @ts-check
 // The read-only viewer's own script (I4). It is inlined into the exported file and allowed there by its hash.
 // Map text reaches the page only through textContent; nothing is fetched. viewerModel is pure, for tests.
 (function () {

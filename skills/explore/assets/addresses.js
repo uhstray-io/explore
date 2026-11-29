@@ -1,3 +1,4 @@
+// @ts-check
 import { markdownText } from './text.js';
 
 // Links to a map and an idea (H2): the copied reference, the address bar, and what is said when either is missing.

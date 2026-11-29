@@ -1,3 +1,4 @@
+// @ts-check
 // Preview and apply the merge that resolves a Git conflict on a map (H4). Both work out the same plan: the conflict's
 // three versions (read again from the index), the merged map with the user's choices settled into it, its work and
 // review made consistent by the Store's own rules, and any rule of a valid map the merge itself would break. Once a

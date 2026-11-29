@@ -1,3 +1,4 @@
+// @ts-check
 // Kinds of work an earlier Explore could queue and this one no longer offers. Maps from then still open (format 1 is
 // preserved): nothing will ever run their open requests of these kinds, so those are cancelled, and private texts a
 // removed kind kept on its jobs (`drop`) are dropped. Anything else stays: finished results remain readable.

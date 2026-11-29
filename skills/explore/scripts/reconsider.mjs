@@ -1,3 +1,4 @@
+// @ts-check
 // Old maps only: "Compare with my criteria" (C9) was removed by #370. A map from before then keeps its criteria and an
 // adopted reconsideration, which the views below still show beside the original comparison. Nothing here changes a map.
 import { recommendationLines } from './options.mjs';

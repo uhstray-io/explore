@@ -1,3 +1,4 @@
+// @ts-check
 // Helpers for the constellation canvas: an idea's connections during a drag, and which captions show. No DOM lookups
 // of their own: callers pass the elements, so tests can use plain objects.
 import { canvasStep, captionClashes, connectionPath } from './graph.js';

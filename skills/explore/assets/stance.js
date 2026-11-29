@@ -1,3 +1,4 @@
+// @ts-check
 // A source's stance (K10): whether it supports the finding, challenges it or gives context. The one list, used by the
 // result checks, the map validator, node Markdown, the context reader and the source library. It imports nothing.
 export const stanceWords = { supports: 'Supports', challenges: 'Challenges', context: 'Context' };

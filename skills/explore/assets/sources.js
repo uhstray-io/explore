@@ -1,3 +1,4 @@
+// @ts-check
 import { isEarlierResult } from './jobs.js';
 import { questionJobs, RESEARCH } from './questions.js';
 import { stanceWords, stanceOf } from './stance.js';

@@ -1,3 +1,4 @@
+// @ts-check
 // Implementation handoff (F4): from answers and findings the user chose, the agent writes a brief, specification, plan,
 // prompt, task list or architecture decision record for whoever implements the work. The user edits and accepts it,
 // then copies or downloads it with a footer Explore adds. Nothing is executed, sent or created anywhere: Explore writes

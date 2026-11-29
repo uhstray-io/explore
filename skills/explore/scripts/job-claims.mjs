@@ -1,3 +1,4 @@
+// @ts-check
 import { createHash } from 'node:crypto';
 import { isInvestigation } from './map-rules.mjs';
 import { isCompleted } from './completion.mjs';

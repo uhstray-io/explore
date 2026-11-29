@@ -1,3 +1,4 @@
+// @ts-check
 // How the canvas reads a wheel and two fingers (#158). Pure: the app applies what these return.
 
 // Lines and pages, which some mice report, in pixels.

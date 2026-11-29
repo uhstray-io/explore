@@ -1,3 +1,4 @@
+// @ts-check
 import { isOpen, canContinue, normalizeQuestion, canResearch, RESEARCH } from '../assets/questions.js';
 import { normalizeComparison } from './options.mjs';
 import { researchResultFormat, regenerateResultFormat, resultLimits } from './result-format.mjs';

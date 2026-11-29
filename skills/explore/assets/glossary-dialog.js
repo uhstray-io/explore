@@ -1,3 +1,4 @@
+// @ts-check
 // The glossary dialog (K9), opened from Map tools: agreed terms with Edit and Remove, an Add form, and the agent's
 // proposed terms with Accept, Edit and accept, and Dismiss. A proposal that would replace a term shows both.
 import { agreedTerms, proposedTerms, replacedTerm } from './glossary.js';

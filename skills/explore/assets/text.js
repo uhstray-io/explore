@@ -1,3 +1,4 @@
+// @ts-check
 // Text helpers shared by the browser and the server (UICODE-19): Markdown escaping, comparing text, plurals and file names.
 export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 // Text of at most `limit` characters, ending in an ellipsis when it was cut (UICODE-19, #173).

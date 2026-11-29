@@ -1,3 +1,4 @@
+// @ts-check
 import { canvasTabStop } from './canvas.js';
 import { visibleSelection } from './workspace-view.js';
 

@@ -1,3 +1,4 @@
+// @ts-check
 // Field checks shared by the validators of agent results, and the small helpers every script shares (shortId, clip,
 // isRecord, canonical, edgeKey, now). Each check takes `fail(message)`, which throws the caller's own refusal, so the
 // Store, options and job types report problems the same way.

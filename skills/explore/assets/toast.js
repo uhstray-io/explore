@@ -1,3 +1,4 @@
+// @ts-check
 // Where a message shows (UICODE-7, #217): a modal dialog sits in the browser's top layer, above everything else on the
 // page and behind its own blurred backdrop, so a message shown while one is open goes inside the topmost one. With none
 // open it goes back to the page. `modals` are the open modal dialogs, the most recently opened last.

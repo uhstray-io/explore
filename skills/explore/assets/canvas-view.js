@@ -1,3 +1,4 @@
+// @ts-check
 import { connectionPath, presentation, kindOf, workStateOf, captionText } from './graph.js';
 import { accentClass } from './canvas.js';
 import { outcomeLabel, outcomeMarkHtml } from './hypothesis.js';

@@ -1,3 +1,4 @@
+// @ts-check
 import { readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { mapFolderPattern, readMapFile, maxMapBytes } from './map-validation.mjs';

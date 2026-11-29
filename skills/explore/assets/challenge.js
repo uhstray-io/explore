@@ -1,3 +1,4 @@
+// @ts-check
 // Challenge decisions (F2), the "Argue against them" lens of Review my answers: the agent argues in good faith against
 // saved answers, returning hypotheses to consider: hidden assumptions, counter-arguments, overlooked alternatives and
 // evidence gaps. The user keeps or dismisses each; answers never change. Shared by the Store and the app.

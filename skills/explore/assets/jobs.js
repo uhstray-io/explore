@@ -1,3 +1,4 @@
+// @ts-check
 // Which of a map's jobs are branch investigations, earlier results of an idea, or proposals of one kind.
 // A branch investigation (not a question or map-wide job), and one of an idea's results that is no longer its current
 // finding: stale, or replaced since (the idea's summary or body differ). Node Markdown and the source library (K10)

@@ -1,3 +1,4 @@
+// @ts-check
 // Keeping focus on the same control when a dialog redraws its markup.
 export const cssQuote = value => (globalThis.CSS?.escape ? CSS.escape(value) : String(value).replace(/["\\]/g, '\\$&'));
 // A control as a selector to find it again after a redraw: its id, or all of its data attributes together, so two

@@ -1,3 +1,4 @@
+// @ts-check
 // Challenge decisions (F2) in the Store: the "Argue against them" lens of Review my answers, an answer review (F1's
 // shared job) that argues against up to 40 answers the user chose, or every saved answer when none are chosen. The
 // agent reads only those answers and the original idea; its hypotheses become one unreviewed proposal, each kept or

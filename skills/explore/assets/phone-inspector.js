@@ -1,3 +1,4 @@
+// @ts-check
 // On a phone (700 px wide or less) the inspector is stacked below the canvas, out of sight (UX-20, #247). Choosing
 // an idea by tapping it or from a list brings the inspector's top into view and focuses its heading; Back to map, or
 // Escape inside the inspector, returns to that idea on the canvas. Wider screens show both, so nothing happens there,

@@ -1,3 +1,4 @@
+// @ts-check
 import { listedMaps } from './rail.js';
 import { escapeHtml as esc } from './html.js';
 import { plural } from './text.js';

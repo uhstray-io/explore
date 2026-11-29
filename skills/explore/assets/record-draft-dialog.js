@@ -1,3 +1,4 @@
+// @ts-check
 // The one dialog controller for drafts written from records the user chose (F4 implementation handoff, whose formats
 // include the architecture decision record), in the browser only. Each draft type plugs in what is its own: its words,
 // its extra fields (a format) and what an accepted draft offers (Copy, Download).

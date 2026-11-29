@@ -1,3 +1,4 @@
+// @ts-check
 import { hypothesisOf, outcomeNow } from '../assets/hypothesis.js';
 import { createHash } from 'node:crypto';
 import { effectiveAnswerState, isAssumption } from '../assets/questions.js';

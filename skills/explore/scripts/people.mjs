@@ -1,3 +1,4 @@
+// @ts-check
 // What people keep beside the ideas: discussions (H6), including threads for someone (#365), and requests to look at a
 // branch saved before #365 folded them in (read-only). Neither is part of an idea's work, so work packets and briefs
 // never carry them; an idea's Markdown view shows both; and both go with an idea a restart or a branch restore removes,

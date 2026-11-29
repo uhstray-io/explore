@@ -1,3 +1,4 @@
+// @ts-check
 // How long the agent keeps listening for work (K1). Shared by the server, which reports it in every idle
 // response, and the browser, where the user chooses it. An agent waits only while its session stays open.
 export const listenChoices = [2, 10, 30, 60];

@@ -1,3 +1,4 @@
+// @ts-check
 // Comment threads (H6) in the Store: comment (start a thread, perhaps for someone, or reply), pass on, resolve and
 // reopen. Each changes only the discussions and adds a history event: never an idea's work or review state, its
 // questions, answers or revision, its jobs or its growth. A comment is never an answer. A thread `for` someone is a

@@ -1,3 +1,4 @@
+// @ts-check
 import { presentation, fitView, toScreen, toWorld, viewRect, centredView } from './graph.js';
 import { readPreference, writePreference } from './preferences.js';
 import { escapeHtml as esc } from './html.js';

@@ -1,3 +1,4 @@
+// @ts-check
 // Find an idea and the command palette (UX-12): ideas matched by title first, then by their other text.
 // Find an idea's rule, which the command palette shares (UX-12): the text, ignoring case, in an idea's title, summary,
 // premise, findings, questions, answers or sources, the fields Search all maps reads. Title matches come first, then

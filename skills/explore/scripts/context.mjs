@@ -1,3 +1,4 @@
+// @ts-check
 import { Problem } from './problem.mjs';
 import { isCompleted, hasFindings } from './completion.mjs';
 import { normalizeDoneWhen } from '../assets/done-when.js';

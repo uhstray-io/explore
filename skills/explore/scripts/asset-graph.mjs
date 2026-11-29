@@ -1,3 +1,4 @@
+// @ts-check
 // The browser files the app loads, found by following the page and its imports (#224). The server serves only these,
 // and the doctor checks them, so a new module needs no list kept by hand, and a file the app never loads (a prototype,
 // the viewer's template) is not served.

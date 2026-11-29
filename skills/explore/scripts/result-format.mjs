@@ -1,3 +1,4 @@
+// @ts-check
 // The result shapes packets describe in `resultFormat` (AGENT-10, #275), built from the limits the validators use, so
 // a packet and its validator cannot drift. An agent given only the packet, such as a delegated subagent, can then
 // write a valid result; `cli.mjs help result` prints the investigation's too (AGENT-35).

@@ -1,3 +1,4 @@
+// @ts-check
 import { preferences } from './preferences.js';
 
 // Light or dark (UX-21, UX-22). The page follows the operating system until the user presses Dark mode; only that

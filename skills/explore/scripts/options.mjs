@@ -1,3 +1,4 @@
+// @ts-check
 // Options and a conditional recommendation (C1). When a branch is really a choice, a result can
 // compare 1–4 options and give one conditional recommendation, or say what is still missing.
 // This is the agent's judgement, never a decision: only the user answers or accepts.

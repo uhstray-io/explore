@@ -1,3 +1,4 @@
+// @ts-check
 import { presentation, reviewWord, branchIds, constellationLayout, minimumSpacing } from './graph.js';
 import { isWaiting, hasCurrentAnswer, certaintyText } from './questions.js';
 import { markdownText, downloadName } from './text.js';

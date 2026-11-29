@@ -1,3 +1,4 @@
+// @ts-check
 // The page's state (UICODE-10, #218): every field, its default and the module that writes it. The object is sealed, so
 // assigning a field that is not declared here throws (modules run in strict mode) instead of quietly adding one.
 // Nested maps (drafts, editors, positions, outsideSeen, prefilled) stay open.

@@ -1,3 +1,4 @@
+// @ts-check
 // An opt-in Claude Code Stop hook (#366): while Explore has queued work, it keeps the agent's turn going, so branches
 // the user chose run without them coming back to the chat. `install.mjs --host claude --stop-hook` registers it.
 //

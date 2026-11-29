@@ -1,3 +1,4 @@
+// @ts-check
 // The Project brief dialog (G2), opened from Map tools: choose files, ask the agent, review the draft
 // (remove, rewrite a fact as your own statement, add one), approve it, and see when its files change. It also keeps
 // the files' last known state for the questions a fact prompted.

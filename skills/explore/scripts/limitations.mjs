@@ -1,3 +1,4 @@
+// @ts-check
 // Conflicts and evidence gaps (C3). A result may record where sources disagree or evidence was not found, each
 // with what it affects and a next step. They are the agent's account, kept apart from the findings text.
 import { textField, recordId, citedSource } from './fields.mjs';

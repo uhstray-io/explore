@@ -1,3 +1,4 @@
+// @ts-check
 // One route for the page's clicks (UICODE-22). Each feature registers the `data-` attributes its controls carry, with
 // a handler for each; a click goes to the nearest element, from the click's target up, that carries a registered
 // attribute. Two features can never claim the same attribute: registering one twice throws, naming both owners.

@@ -1,3 +1,4 @@
+// @ts-check
 import { escapeHtml as esc } from './html.js';
 // Requests to look at a branch (H7) from before #365 folded them into discussions: a map saved then may still carry
 // `assignments`. They are read and never changed, so each is closed history whatever its status: a read-only entry

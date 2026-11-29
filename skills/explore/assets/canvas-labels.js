@@ -1,3 +1,4 @@
+// @ts-check
 // What the canvas labels (#155): how many captions show, a shared setting, and what the symbols mean.
 import { glyphs, badges } from './glyphs.js';
 import { escapeHtml as esc } from './html.js';

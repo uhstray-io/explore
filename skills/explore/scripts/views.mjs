@@ -1,3 +1,4 @@
+// @ts-check
 // The readable views of a map, as text: README.md, and one Markdown file per idea, committed with the map so anyone can
 // read it without Explore. Generated from map.json, never edited by hand. Pure, so a map whose views cannot be generated
 // is refused before anything is written (an import), not after.

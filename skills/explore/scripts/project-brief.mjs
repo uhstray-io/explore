@@ -1,3 +1,4 @@
+// @ts-check
 // Reviewed project brief (G2): the user picks a few files in the workspace and asks the agent for a short brief of the
 // project. The agent separates facts (each tied to a file and a short quote that must really be there) from its own
 // inferences and from what it could not tell. The user corrects and approves it; only then do investigations receive

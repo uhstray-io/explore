@@ -1,3 +1,4 @@
+// @ts-check
 import { downstreamOf, branchIds, branchComplete } from './graph.js';
 import { isBlocking, importanceRank, importanceLabel } from './questions.js';
 import { questionSequence, overviewFilters } from './workspace-view.js';

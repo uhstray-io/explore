@@ -1,3 +1,4 @@
+// @ts-check
 // Drafts written from records the user chose (F4 implementation handoff, in any of its formats): 1–40 saved answers and
 // explored ideas' findings, sent with their review state and staleness and shortened together to share the room. The
 // result cites the records it used, and becomes one proposal with one editable item the user accepts or dismisses, once.

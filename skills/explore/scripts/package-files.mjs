@@ -1,3 +1,4 @@
+// @ts-check
 // The files a copy of the skill holds (#174). The doctor reports any that are missing, the install copies only these,
 // and the repository check refuses any other file under skills/explore/, so nothing stray ships. The browser files are
 // the ones the page loads (#224), found from the copy's own page and imports; the rest are listed here by hand.

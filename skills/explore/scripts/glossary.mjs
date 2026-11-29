@@ -1,3 +1,4 @@
+// @ts-check
 import { textField, shortId, now } from './fields.mjs';
 import { need } from './problem.mjs';
 import { event } from './map-rules.mjs';

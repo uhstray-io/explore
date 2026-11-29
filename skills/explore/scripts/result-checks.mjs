@@ -1,3 +1,4 @@
+// @ts-check
 // Result checks (K3): the skill's own exploration rules, applied to an investigation result before it is
 // saved. Errors are certain breaches (re-asking what the user already answered, or dismissed on this idea, or
 // repeating something in one result): the result is rejected and the agent fixes and resends it with the same claim.

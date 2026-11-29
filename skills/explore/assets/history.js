@@ -1,3 +1,4 @@
+// @ts-check
 const edgeKey = edge => JSON.stringify([edge.from, edge.to, edge.type]);
 
 function timestamp(value) {

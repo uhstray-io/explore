@@ -1,3 +1,4 @@
+// @ts-check
 import { handoffDialogHtml, handoffFileText, handoffFilename, HANDOFF } from './handoff.js';
 import { recordDraftDialog } from './record-draft-dialog.js';
 import { cssQuote as quote } from './dialog-focus.js';

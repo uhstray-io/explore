@@ -1,3 +1,4 @@
+// @ts-check
 // Old maps only: "Compare with my criteria" (C9) was removed by #370, and the agent now asks a priorities question
 // instead. A map from before then can still carry an idea's `criteria` and `reconsider` jobs; a reconsideration the
 // user adopted is shown read-only beside the original comparison, while the idea is as it was when it was asked.

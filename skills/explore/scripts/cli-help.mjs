@@ -1,3 +1,4 @@
+// @ts-check
 // Per-command help for cli.mjs (AGENT-35, #299): `help <command>` or `<command> --help` prints one command's options
 // with defaults and ranges, what it prints and the error codes it can give, in a few hundred characters, so an agent
 // looks up one command instead of loading the reference. `result` prints the investigation's result format and `act`

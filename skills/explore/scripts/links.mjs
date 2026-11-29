@@ -1,3 +1,4 @@
+// @ts-check
 import { semanticRelations } from './map-validation.mjs';
 import { textField } from './fields.mjs';
 import { need } from './problem.mjs';

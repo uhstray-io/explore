@@ -1,3 +1,4 @@
+// @ts-check
 import { canSetDoneWhen, normalizeDoneWhen, doneWhenMax } from '../assets/done-when.js';
 import { need } from './problem.mjs';
 import { isCompleted } from './completion.mjs';

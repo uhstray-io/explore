@@ -1,3 +1,4 @@
+// @ts-check
 import { downloadName } from './text.js';
 import { escapeHtml } from './html.js';
 import { presentation } from './graph.js';

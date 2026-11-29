@@ -1,3 +1,4 @@
+// @ts-check
 // Collapse branches (Z6): which ideas' directions are hidden, kept with the map in view.collapsed like positions, so
 // everyone who opens the map sees the same arrangement. Folding changes no idea, edge or history event: no version is
 // recorded and a teammate's fold is not an outside change. Branch focus is the browser's own and never saved.

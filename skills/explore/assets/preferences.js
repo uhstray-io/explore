@@ -1,3 +1,4 @@
+// @ts-check
 // This browser's preferences: the theme, the last map, the canvas view, help already seen and the like. They are
 // conveniences only; everything about an exploration lives in the repo. Every access to `localStorage` goes through
 // here, because a browser that refuses site storage throws on any touch of it, even reading the property, and an

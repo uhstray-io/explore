@@ -1,3 +1,4 @@
+// @ts-check
 import { pinsOf, samePin, isPinned, canAddPin, maxPins } from '../assets/pinned-answers.js';
 import { need } from './problem.mjs';
 

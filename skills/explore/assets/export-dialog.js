@@ -1,3 +1,4 @@
+// @ts-check
 import { exportAs } from './export-formats.js';
 import { downloadName } from './text.js';
 import { viewerPicker } from './viewer-picker.js';

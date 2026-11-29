@@ -1,3 +1,4 @@
+// @ts-check
 import { escapeHtml as esc } from './html.js';
 import { plural } from './text.js';
 // Resolve a Git conflict left in a map (H4): see what merges by itself, settle each conflict by keeping one side's whole

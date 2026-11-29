@@ -1,3 +1,4 @@
+// @ts-check
 import { changeLinks, changeWalk, treeOrder } from './graph.js';
 import { escapeHtml as esc } from './html.js';
 import { plural as count } from './text.js';

@@ -1,3 +1,4 @@
+// @ts-check
 // Shared settings (#172): `ideas/settings.json` lives in the repo beside the maps, so everyone who opens it gets the
 // same experience. The registry names each field, its default and its check (job-types.mjs). Fields saved by a newer
 // Explore version are kept when this version saves; retired fields are ignored on read and dropped on the next save.

@@ -1,3 +1,4 @@
+// @ts-check
 // What the app says when the open map changes underneath it: removed, unreadable, or changed by a pull (H9, I1).
 // How the open map differs from the copy the browser shows. Content counts, not the revision
 // number alone: a pull can bring the same revision with different content, or an older one.

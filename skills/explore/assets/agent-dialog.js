@@ -1,3 +1,4 @@
+// @ts-check
 import { listenChoices } from './listening.js';
 import { plural } from './text.js';
 

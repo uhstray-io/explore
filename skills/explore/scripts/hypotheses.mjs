@@ -1,3 +1,4 @@
+// @ts-check
 // Hypothesis ideas (K13) in the Store: the result field, the packet's instruction and the generated views. The agent
 // designs a test and may propose an outcome; the user's outcome is their answer to "What did the test show?" (#369).
 import { textField } from './fields.mjs';

@@ -1,3 +1,4 @@
+// @ts-check
 // Which parts of a work packet Explore wrote and which are map text (SEC-7, AGENT-25). Map text comes from map.json,
 // which a collaborator's commit can change, so a packet names those fields instead of leaving them beside Explore's
 // own instructions with nothing to tell them apart. Explore's own fields lead the packet; the data follows.

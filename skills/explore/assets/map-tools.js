@@ -1,3 +1,4 @@
+// @ts-check
 // Map tools (#351): a launcher of one-line rows in three groups (Review, Write up, Share), each row opening its own
 // dialog. A tool that cannot apply to the map is hidden, with a one-line note in its place: the answer reviews and the
 // handoff until an answer is saved, Sources until an idea cites one, and Assumptions while the register is empty.

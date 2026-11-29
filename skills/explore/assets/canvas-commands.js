@@ -1,3 +1,4 @@
+// @ts-check
 // The canvas's keys and its Reset layout (#164). The keys work outside text fields and dialogs; each also has a control
 // on the page (the zoom pill, the ↶ button, the idea's ⋯ menu), which the command palette lists with its key.
 

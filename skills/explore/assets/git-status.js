@@ -1,3 +1,4 @@
+// @ts-check
 // The open map's Git status in the top bar (H9): its label, its detail and when to check again.
 // Git status for the open map (H9), in plain words. A check that failed says so (UX-7); before the first check
 // the plain saved label shows.

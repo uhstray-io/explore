@@ -1,3 +1,4 @@
+// @ts-check
 import { plural } from './text.js';
 
 // How saved versions are named, what an undo would undo, and what a restore would change (E1, E2).

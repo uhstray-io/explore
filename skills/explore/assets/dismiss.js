@@ -1,3 +1,4 @@
+// @ts-check
 // Ways to put something away (#158): a click on a dialog's backdrop, and Escape or a click elsewhere for a tooltip.
 
 const inside = (box, event) => event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;

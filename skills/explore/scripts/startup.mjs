@@ -1,3 +1,4 @@
+// @ts-check
 // What the server does to the saved maps when it starts (CORE-7, #198): sweep interrupted writes, turn copies kept
 // before version history into versions, and settle work a stopped server left running. Called only at startup, under
 // the server lock, through the Store's queue, so no save can be in flight.

@@ -1,3 +1,4 @@
+// @ts-check
 // The example map (PRODUCT-24): illustrative content the app shows read-only in browser memory. It is never sent to
 // the server or written under ideas/, so looking around leaves nothing in the repository. It shows each moment of the
 // core loop once: a question waiting for an answer, a suggested idea, a finding waiting to be accepted with its

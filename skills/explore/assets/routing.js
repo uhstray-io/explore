@@ -1,3 +1,4 @@
+// @ts-check
 import { nodeAddress, parseAddress, missingMapMessage, missingIdeaMessage } from './addresses.js';
 
 // Address routing (H2, UICODE-9). The address bar always names the open map and the selected idea, so it can be copied
