@@ -36,7 +36,7 @@ export function createAlerts({ open, doc = document, win = window, storage = pre
   const base = doc.title, key = 'explore-notify';
   let unseen = [], timer = null;
   const permission = () => typeof win.Notification === 'function' ? win.Notification.permission : 'unavailable';
-  const wanted = () => { try { return storage.getItem(key) === 'on'; } catch { return false; } };
+  const wanted = () => storage.getItem(key) === 'on';
   doc.addEventListener('visibilitychange', () => { if (!doc.hidden) { unseen = []; doc.title = base; } });
   const enabled = () => wanted() && permission() === 'granted';
   function send(mapTitle) {
@@ -60,7 +60,7 @@ export function createAlerts({ open, doc = document, win = window, storage = pre
     async setEnabled(on) {
       if (on && permission() === 'default') await win.Notification.requestPermission();
       const result = on && permission() === 'granted';
-      try { storage.setItem(key, result ? 'on' : 'off'); } catch {}
+      storage.setItem(key, result ? 'on' : 'off');
       return result;
     },
   };
