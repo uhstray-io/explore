@@ -29,6 +29,7 @@ import { answerSavedText, continueText } from './listening.js';
 import { themeControl } from './theme.js';
 import { glyphs } from './glyphs.js';
 import { skipLinks } from './skip-links.js';
+import { homeView } from './home.js';
 import { recoverDialog } from './recover-dialog.js';
 import { questionClick } from './question-clicks.js';
 import { limitationsHtml, optionLimitationNotes, limitationClick } from './limitations.js';
@@ -52,6 +53,7 @@ const state = { map: null, visibleMap: null, maps: [], selected: null, bridge: {
 // browser only, as a convenience.
 function readSeenHelp() { try { return new Set(JSON.parse(readPreference('explore-help-seen', '[]'))); } catch { return new Set(); } }
 function rememberHelp(id) { if (state.helpSeen.has(id)) return; state.helpSeen.add(id); writePreference('explore-help-seen', JSON.stringify([...state.helpSeen].slice(-200))); }
+const home = homeView({ $, esc }); // Loading, Continue exploring or the hero (UX-13, UX-14).
 const dialogs = dialogRegistry(); // The parts that follow the open map: Map tools and its dialogs (#223).
 // A canvas node by idea ID. IDs come from map.json, which anyone sharing the repo can edit, so they are quoted.
 const nodeCard = id => $(`[data-node="${cssQuote(id)}"]`);
@@ -108,7 +110,8 @@ async function refreshOnce() {
   const version = openVersion;
   const previouslyListening = agentListening();
   try {
-    const data = await api('/maps?archived=include'); state.maps = data.maps; state.bridge = data.bridge; renderRail(); connectionView();
+    const data = await api('/maps?archived=include'); state.maps = data.maps; state.mapsLoaded = true; state.bridge = data.bridge; renderRail(); connectionView();
+    if (!state.map && home.shown()) home.show(state.maps); // Loading ends, or the cards follow the list (UX-13, UX-14).
     // A list requested before another map opened says nothing about the map open now.
     const current = version === openVersion ? state.map : null;
     const listed = current && data.maps.find(m => m.id === current.id), change = openMapChange(listed, current);
@@ -158,7 +161,7 @@ function renderMap(fit = false, preserveView = false) {
   state.selected = visibleSelection(state.visibleMap, state.selected); dialogs.mapChanged(); jot.render(); // Map tools, its dialogs and History follow the map.
   const topologyChanged = state.layoutMap !== state.map.id || state.layoutCount !== state.map.nodes.length;
   state.layoutMap = state.map.id; state.layoutCount = state.map.nodes.length;
-  $('#welcome').classList.add('hidden'); $('#workspace').classList.remove('hidden');
+  home.hide(); $('#workspace').classList.remove('hidden');
   $('#map-title').textContent = state.map.title; $('#canvas-title').textContent = state.map.title;
   const overview = mapOverview(state.visibleMap);
   $('#canvas-subtitle').textContent = `${state.map.library?.archived ? 'Archived · ' : ''}${modeLabel(state.visibleMap) ? `${modeLabel(state.visibleMap)} · ` : ''}${overview.total} ${overview.total === 1 ? 'idea' : 'ideas'} · ${overview.explored} explored · ${overview.accepted} accepted${overview.running ? ` · ${overview.running} researching` : ''}${state.map.demo ? ' · Example map' : ''}`;
@@ -597,11 +600,11 @@ function showCreate() {
 }
 function showWelcome() {
   openVersion++; state.map = null; state.visibleMap = null; state.selected = null; historyView.reset(); state.filter = null; state.reviewing = null; state.restartPreview = null; removePreference('explore-map'); navigation(false);
-  $('#welcome').classList.remove('hidden'); $('#workspace').classList.add('hidden'); $('#map-title').textContent = 'A place to think'; renderRail(); tools.render(); historyView.render();
+  home.show(state.mapsLoaded ? state.maps : null); $('#workspace').classList.add('hidden'); $('#map-title').textContent = 'A place to think'; renderRail(); tools.render(); historyView.render();
 }
 $('.brand').addEventListener('click', event => { event.preventDefault(); showWelcome(); location.hash = ''; });
 $('#create-guidance-fields').innerHTML = goalFieldsHtml({ esc, prefix: 'create' });
-$('#new-map').addEventListener('click', showCreate); $('#start-exploration').addEventListener('click', showCreate);
+$('#new-map').addEventListener('click', showCreate); $('#start-exploration').addEventListener('click', showCreate); $('#home-new').addEventListener('click', showCreate);
 for (const button of document.querySelectorAll('.close-dialog')) button.addEventListener('click', () => button.closest('dialog').close());
 function showCompare(a, b) { $('#compare-body').innerHTML = compareHtml(compareAlternatives(state.visibleMap, a, b), { esc }); $('#compare-dialog').showModal(); $('#compare-title').focus(); } // E3: saved data only.
 // Alerts when a result arrives (K12): a count in the tab title while hidden, and opt-in notifications.
@@ -872,5 +875,6 @@ connectWhenReachable({ connect: () => client.connect(launch.code), show: connect
   await refresh();
   const saved = readPreference('explore-map');
   if (!(await followAddress()) && saved && state.maps.some(m => m.id === saved)) await openMap(saved, { push: false });
+  if (!state.map) home.show(state.mapsLoaded ? state.maps : null); // Still loading if the list failed; the next poll decides.
   schedulePoll();
 } });

@@ -8,6 +8,7 @@ import { Store } from '../skills/explore/scripts/store.mjs';
 import { searchMaps } from '../skills/explore/scripts/search.mjs';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { railHtml, railPanel, railDrawer } from '../skills/explore/assets/rail.js';
+import { homeCards, homeHtml, homeView, homeLimit } from '../skills/explore/assets/home.js';
 import { testRoot } from './helpers/temp.mjs';
 
 // Pin, archive and search all maps (I1, #39). Illustrative fixtures under .test-output, never ideas/.
@@ -254,4 +255,52 @@ test('Escape closes the rail and returns focus to ☷ Maps; Escape in a rail ⋯
   assert.equal(toggle.focusedWhileRailInert, undefined, 'focus outside the rail is not moved');
   listeners.click(); drawer.set(false);
   assert.equal(toggle.focusedWhileRailInert, undefined, 'opening a map closes the rail without moving focus');
+});
+
+test('the home screen lists up to six maps, pinned first, with their ideas, waiting answers and last change (UX-13)', async () => {
+  const { store, settled, act } = await workspace();
+  const asked = await settled('Field notebook', 'Notes that work offline.', { summary: 'Explored.', body: 'Findings.', questions: [{ text: 'Which phones?' }] });
+  const pinned = await settled('Garden plan', 'A shared allotment.');
+  await act(pinned, { type: 'pin', pinned: true });
+  const archived = await settled('Old idea', 'Shelved.');
+  await act(archived, { type: 'archive', archived: true });
+  const listed = await store.list();
+  assert.equal(listed.find(map => map.id === asked.id).needsAnswer, 1, 'the list counts ideas that need an answer');
+  const cards = homeCards(listed);
+  assert.deepEqual(cards.map(card => card.title), ['Garden plan', 'Field notebook'], 'pinned first, archived left out');
+  assert.deepEqual({ ...cards[1], changedAt: typeof cards[1].changedAt }, { id: asked.id, title: 'Field notebook', ideas: 1, needAnswer: 1, changedAt: 'string', pinned: false, demo: false });
+  const html = homeHtml(cards, { esc: String });
+  assert.match(html, new RegExp(`<li><button type="button" class="home-card" data-map="${asked.id}"><strong>Field notebook</strong><small>1 idea · 1 needs your answer · Updated `));
+  assert.match(html, /★ <\/span>Garden plan<\/strong>.*, pinned<\/span>/);
+  const many = Array.from({ length: 9 }, (_, i) => ({ id: `map-${i}`, title: `Map ${i}`, count: 2 }));
+  assert.equal(homeCards([...many, { id: 'map-x', unreadable: true }]).length, homeLimit);
+  assert.deepEqual(homeCards([{ id: 'map-a', title: 'Shelved', archived: true }]), [], 'an archived-only workspace shows the hero');
+});
+
+test('home shows a busy placeholder until the list is known, then the cards or, with no maps, the hero (UX-14)', () => {
+  const element = () => { const classes = new Set(); return { innerHTML: '', attributes: {}, writes: 0, classList: { toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)), add: name => classes.add(name), contains: name => classes.has(name) }, setAttribute(name, value) { this.attributes[name] = value; } }; };
+  const elements = { '#loading': element(), '#welcome': element(), '#home': element(), '#home-maps': element() };
+  let writes = 0; const list = elements['#home-maps'];
+  Object.defineProperty(list, 'innerHTML', { set(value) { writes++; this.html = value; }, get() { return this.html; } });
+  const home = homeView({ $: selector => elements[selector], esc: String });
+  const hidden = id => elements[id].classList.contains('hidden');
+  home.show(null);
+  assert.deepEqual([hidden('#loading'), hidden('#welcome'), hidden('#home')], [false, true, true], 'loading: no hero yet');
+  assert.equal(elements['#loading'].attributes['aria-busy'], 'true');
+  const maps = [{ id: 'map-a', title: 'Garden plan', count: 2 }];
+  home.show(maps);
+  assert.deepEqual([hidden('#loading'), hidden('#welcome'), hidden('#home')], [true, true, false]);
+  assert.equal(elements['#loading'].attributes['aria-busy'], 'false'); assert.match(list.html, /data-map="map-a"/);
+  home.show(maps); assert.equal(writes, 1, 'an unchanged list is not rewritten');
+  home.show([]);
+  assert.deepEqual([hidden('#loading'), hidden('#welcome'), hidden('#home')], [true, false, true], 'no maps: the hero');
+  home.hide(); assert.equal(home.shown(), false);
+  assert.deepEqual([hidden('#loading'), hidden('#welcome'), hidden('#home')], [true, true, true]);
+});
+
+test('the page starts busy, with neither the hero nor a map showing', async () => {
+  const page = await readFile(new URL('../skills/explore/assets/index.html', import.meta.url), 'utf8');
+  assert.match(page, /<section id="loading" class="home-loading" aria-busy="true">/);
+  assert.match(page, /<section id="welcome" class="welcome hidden">/); assert.match(page, /<section id="home" class="home hidden"/);
+  assert.match(page, /<section id="workspace" class="workspace hidden"/);
 });

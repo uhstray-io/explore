@@ -247,7 +247,7 @@ export class Store {
         throw error;
       }
       readable.push({ id: m.id, title: m.title, revision: m.revision, updatedAt: m.updatedAt, fingerprint: this.basis.get(m),
-        count: m.nodes.length, demo: !!m.demo, pending: this.runnableQueued(m).length,
+        count: m.nodes.length, needsAnswer: m.nodes.filter(node => node.status === 'awaiting-answer').length, demo: !!m.demo, pending: this.runnableQueued(m).length,
         pinned: !!m.library?.pinned, archived: !!m.library?.archived, busy: m.jobs.some(j => j.status === 'queued' || j.status === 'running'),
         changedAt: m.history.at(-1)?.at ?? m.updatedAt, ...(this.viewProblems.has(m.id) ? { viewsFailed: true, viewProblem: this.viewProblems.get(m.id) } : {}) });
     }
