@@ -10,6 +10,7 @@ import { assumptionRegister, assumptionsHtml, dependentsHtml, interpretationsOf 
 import { contextExcerpt } from '../skills/explore/scripts/context.mjs';
 import { assumptionsDialog } from '../skills/explore/assets/assumptions-dialog.js';
 import { testRoot } from './helpers/temp.mjs';
+import { fakeDom, clickOn } from './helpers/fake-dom.mjs';
 
 // The assumptions register (K6, #53). Illustrative fixtures only, never ideas/.
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
@@ -133,26 +134,13 @@ test('the dialog groups the entries, says what would change each one, and offers
   assert.match(empty, /No answers are marked Assumption\./); assert.match(empty, /None recorded\. Your agent records its interpretations in results saved from now on\./);
 });
 
-// A small fake DOM for the dialog: elements by ID, with listeners, a modal state and focus.
+// The shared fake DOM for the dialog: elements by ID, with listeners, a modal state and focus.
 function fakeDialog({ map, note = () => '', reply = true }) {
-  const elements = new Map(), calls = [], toasts = [], chosen = [], focused = [];
-  const element = id => {
-    if (!elements.has(id)) {
-      const handlers = {};
-      let html = '';
-      elements.set(id, { id, textContent: '', value: '', open: false, writes: 0,
-        get innerHTML() { return html; }, set innerHTML(value) { html = value; this.writes++; },
-        addEventListener(type, fn) { (handlers[type] ??= []).push(fn); }, fire(type, event = {}) { return Promise.all((handlers[type] || []).map(fn => fn(event))); },
-        showModal() { this.open = true; }, close() { this.open = false; }, focus() { focused.push(id); },
-        querySelector(selector) { return { focus() { focused.push(selector); } }; } });
-    }
-    return elements.get(id);
-  };
-  globalThis.document = { querySelector: selector => element(selector.replace(/^#/, '')) };
+  const dom = fakeDom(), calls = [], toasts = [], chosen = [];
   const state = { reply };
   const dialog = assumptionsDialog({ act: async (...args) => { calls.push(args); return state.reply; }, map, note, esc, toast: message => toasts.push(message), focusNode: id => chosen.push(id) });
-  const click = dataset => element('assumptions-body').fire('click', { target: { closest: () => ({ dataset }) } });
-  return { element, calls, toasts, chosen, focused, dialog, click, state };
+  const click = dataset => clickOn(dom.element('assumptions-body'), dataset);
+  return { element: dom.element, calls, toasts, chosen, focused: dom.focused, dialog, click, state };
 }
 
 test('the dialog opens from Map tools, saves and removes a note, keeps an open editor and the page across map changes, and focuses an idea', async () => {

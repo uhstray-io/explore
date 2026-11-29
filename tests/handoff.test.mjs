@@ -8,6 +8,7 @@ import { handoffDialogHtml, handoffFileText, handoffFooter, handoffFilename, HAN
 import { handoffDialog } from '../skills/explore/assets/handoff-dialog.js';
 import { localDay, draftStatusHtml, oneLineText } from '../skills/explore/assets/record-drafts.js';
 import { testRoot } from './helpers/temp.mjs';
+import { fakeDom, clickOn } from './helpers/fake-dom.mjs';
 
 // Implementation handoff (F4, #26). Illustrative fixtures only, never ideas/.
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
@@ -152,26 +153,10 @@ test('the dialog keeps Copy and Download disabled until the handoff is accepted,
 });
 
 function fakeDialog({ map, act, api, downloads, live = () => true }) {
-  const elements = new Map(), focused = [], toasts = [];
-  const element = id => {
-    if (!elements.has(id)) {
-      const handlers = {}, found = new Map();
-      elements.set(id, { id, innerHTML: '', open: false, addEventListener(type, fn) { (handlers[type] ??= []).push(fn); }, fire(type, event = {}) { return Promise.all((handlers[type] || []).map(fn => fn(event))); },
-        showModal() { this.open = true; }, close() { this.open = false; }, focus() { focused.push(`#${id}`); }, contains: () => false,
-        querySelector(selector) {
-          const has = (tag, part) => (part.includes('=') ? tag.includes(part) : new RegExp(`\\s${part}[\\s=>]`).test(tag));
-          const present = selector.startsWith('#') ? this.innerHTML.includes(`id="${selector.slice(1).split(' ')[0]}"`) : (this.innerHTML.match(/<[^>]+>/g) ?? []).some(tag => selector.match(/\[[^\]]+\]/g).every(part => has(tag, part.slice(1, -1))));
-          if (!present) return null;
-          if (!found.has(selector)) found.set(selector, { disabled: false, focus() { focused.push(selector); } });
-          return found.get(selector);
-        } });
-    }
-    return elements.get(id);
-  };
-  globalThis.document = { querySelector: selector => element(selector.replace(/^#/, '')), activeElement: null };
+  const { element, focused } = fakeDom(), toasts = [];
   const dialog = handoffDialog({ map, act, api, esc, toast: message => toasts.push(message), live, listening: () => false, download: (...args) => downloads.push(args) });
   const body = element('handoff-body');
-  const click = dataset => body.fire('click', { target: { closest: () => ({ dataset, disabled: false }) } });
+  const click = dataset => clickOn(body, dataset);
   return { element, body, dialog, click, focused, toasts };
 }
 

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { writeHtml, forgetHtml, mapToolDialog, dialogRegistry, onFirstUse } from '../skills/explore/assets/dialogs.js';
+import { fakeDom } from './helpers/fake-dom.mjs';
 import { glossaryDialog } from '../skills/explore/assets/glossary-dialog.js';
 
 // The scaffolding the Map tools dialogs share (#223).
@@ -18,21 +19,7 @@ test('writeHtml writes only what differs from the last string written there, and
 });
 
 // A fake page: elements by ID, with listeners and a modal state.
-function fakePage() {
-  const elements = new Map();
-  const element = id => {
-    if (!elements.has(id)) {
-      const handlers = {};
-      let html = '';
-      elements.set(id, { id, open: false, value: '', writes: 0, get innerHTML() { return html; }, set innerHTML(value) { html = value; this.writes++; },
-        addEventListener(type, fn) { (handlers[type] ??= []).push(fn); }, fire(type, event = {}) { return Promise.all((handlers[type] || []).map(fn => fn(event))); },
-        showModal() { this.open = true; }, close() { this.open = false; }, focus() {}, querySelector: () => null, reset() {} });
-    }
-    return elements.get(id);
-  };
-  globalThis.document = { querySelector: selector => element(selector.replace(/^#/, '')) };
-  return element;
-}
+const fakePage = () => fakeDom().element;
 
 test('a map tool dialog opens from its row in place of Map tools, and redraws on a map change only while open and not busy', async () => {
   const element = fakePage(), calls = [];

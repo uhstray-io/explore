@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -9,13 +9,11 @@ import { searchMaps } from '../skills/explore/scripts/search.mjs';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { railHtml, railPanel, railDrawer } from '../skills/explore/assets/rail.js';
 import { homeCards, homeHtml, homeView, homeLimit } from '../skills/explore/assets/home.js';
-import { testRoot } from './helpers/temp.mjs';
+import { newStore } from './helpers/maps.mjs';
 
 // Pin, archive and search all maps (I1, #39). Illustrative fixtures under .test-output, never ideas/.
 async function workspace() {
-  const root = testRoot; await mkdir(root, { recursive: true });
-  const dir = await mkdtemp(path.join(root, 'library-'));
-  const store = new Store(path.join(dir, 'ideas'));
+  const { dir, store } = await newStore('library-');
   const settled = async (title, idea, result) => {
     const map = await store.create({ title, idea });
     const job = await store.claim('setup', map.id);

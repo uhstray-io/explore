@@ -1,26 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { briefDialog, briefFilename, briefPreview } from '../skills/explore/assets/brief-dialog.js';
+import { fakeDom } from './helpers/fake-dom.mjs';
 
 // The brief dialog, moved out of app.js. A small fake DOM; no server.
-function fakeDocument() {
-  const elements = new Map();
-  const element = id => {
-    if (!elements.has(id)) {
-      const handlers = {};
-      elements.set(id, { id, textContent: '', innerHTML: '', value: '', hidden: false, disabled: false, open: false,
-        addEventListener(type, fn) { (handlers[type] ??= []).push(fn); }, fire(type, event = {}) { return Promise.all((handlers[type] || []).map(fn => fn(event))); },
-        showModal() { this.open = true; }, close() { this.open = false; }, focus() {}, select() {} });
-    }
-    return elements.get(id);
-  };
-  return { querySelector: selector => element(selector.replace(/^#/, '')), element };
-}
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 const brief = (title, revision) => ({ title, revision, markdown: `# ${title}`, sections: [], counts: {} });
 
 test('only the latest request shows, whether an older one succeeds or fails late', async () => {
-  const doc = fakeDocument(); globalThis.document = doc;
+  const doc = fakeDom();
   const pending = [];
   try {
     const show = briefDialog({ api: route => new Promise((resolve, reject) => pending.push({ route, resolve, reject })), map: () => ({ id: 'map-1' }), download() {} });
@@ -34,11 +22,11 @@ test('only the latest request shows, whether an older one succeeds or fails late
     pending[3].resolve(brief('Branch', 5)); await settle();
     pending[2].reject(new Error('offline')); await settle();
     assert.match(doc.element('brief-status').textContent, /^Saved revision 5\./, 'an older failure is ignored too');
-  } finally { delete globalThis.document; }
+  } finally { doc.remove(); }
 });
 
 test('Retry asks again for the same branch, and copying falls back to selected text', async () => {
-  const doc = fakeDocument(); globalThis.document = doc;
+  const doc = fakeDom();
   const routes = []; let fail = true;
   try {
     const show = briefDialog({ api: async route => { routes.push(route); if (fail) throw new Error('offline'); return brief('Branch', 4); }, map: () => ({ id: 'map-1' }), download() {} });
@@ -54,7 +42,7 @@ test('Retry asks again for the same branch, and copying falls back to selected t
       await doc.element('copy-brief').fire('click');
       assert.equal(doc.element('brief-copy-fallback').value, '# Branch'); assert.equal(doc.element('brief-copy-fallback').hidden, false);
     } finally { if (clipboard) Object.defineProperty(globalThis.navigator, 'clipboard', clipboard); else delete globalThis.navigator.clipboard; }
-  } finally { delete globalThis.document; }
+  } finally { doc.remove(); }
 });
 test('brief filenames remain usable for titles containing platform path characters', () => {
   assert.equal(briefFilename('Pricing / launch: Q4?'), 'Pricing - launch- Q4--brief.md');
@@ -83,7 +71,7 @@ test('each item title opens its idea and closes the brief; no record ID is visib
   const html = briefPreview(brief);
   assert.match(html, /<button type="button" class="text-button brief-item-link" data-focus-node="node-f5d27177" title="node-f5d27177 · q-d99c72b7"><strong>Offline sync<\/strong><\/button>/);
   assert.doesNotMatch(html.replace(/<[^>]*>/g, ''), /node-|q-d99/, 'no ID in the visible text');
-  const doc = fakeDocument(); globalThis.document = doc;
+  const doc = fakeDom();
   try {
     const show = briefDialog({ api: async () => brief, map: () => ({ id: 'map-1' }), download() {} });
     await show();
@@ -91,5 +79,5 @@ test('each item title opens its idea and closes the brief; no record ID is visib
     await doc.element('brief-content').fire('click', { target: { closest: selector => (selector === '[data-focus-node]' ? {} : null) } });
     assert.equal(doc.element('brief-dialog').open, false, 'the page then chooses the idea through its data-focus-node handler');
     await doc.element('brief-content').fire('click', { target: { closest: () => null } });
-  } finally { delete globalThis.document; }
+  } finally { doc.remove(); }
 });
