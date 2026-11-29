@@ -32,15 +32,15 @@ Fixes
 - Committed maps no longer hold plaintext claim keys, and the demo maps are gone from `ideas/` (#411, #404).
 
 Agent guidance and output
-- `usage` counts failed CLI calls by error code beside the output sizes, and the guidance benchmark reports which host ran each case, the guidance and CLI output sizes and failed calls, as information beside its scores (#TBD).
-- `result --check` lists every structural problem in a result at once, each with its field (`questions[0].why`, `sources[0].stance`), instead of stopping at the first one, and delivery refuses with the same list (#TBD).
-- `pending` lists work queued here and waiting for an agent without claiming it or needing the server; your agent runs it before ending its turn, and a Claude Code prompt hook can run `pending --quiet` to remind it at your next message (#TBD).
-- `brief` prints empty sections once, by id, instead of in full (`--all-sections` prints them all), and `maps` and `status` leave out each map's fingerprint (#TBD).
-- An investigation's instruction carries only the clauses that apply to the branch, so a new map's first one is under 600 characters instead of about 1,800 (#TBD).
-- The skill's description leads with "Persistent mind map" and names a pasted map or idea reference, so hosts load it for your maps rather than for "explore this repo" (#TBD).
-- The skill's instructions are shorter: sentences that never changed what the agent does are gone, the example worker name is `<your-host-name>` rather than `codex`, and an idle poll says "No work is waiting" (#TBD).
-- Investigation packets no longer carry each idea's absolute file path, so more of the map's context fits in what your agent is sent (#TBD).
-- The brief's hand-off line now tells the agent to ask you the pending questions and record only your words, instead of "answer pending questions" (#TBD).
+- `usage` counts failed CLI calls by error code beside the output sizes, and the guidance benchmark reports which host ran each case, the guidance and CLI output sizes and failed calls, as information beside its scores (#445).
+- `result --check` lists every structural problem in a result at once, each with its field (`questions[0].why`, `sources[0].stance`), instead of stopping at the first one, and delivery refuses with the same list (#445).
+- `pending` lists work queued here and waiting for an agent without claiming it or needing the server; your agent runs it before ending its turn, and a Claude Code prompt hook can run `pending --quiet` to remind it at your next message (#445).
+- `brief` prints empty sections once, by id, instead of in full (`--all-sections` prints them all), and `maps` and `status` leave out each map's fingerprint (#445).
+- An investigation's instruction carries only the clauses that apply to the branch, so a new map's first one is under 600 characters instead of about 1,800 (#445).
+- The skill's description leads with "Persistent mind map" and names a pasted map or idea reference, so hosts load it for your maps rather than for "explore this repo" (#445).
+- The skill's instructions are shorter: sentences that never changed what the agent does are gone, the example worker name is `<your-host-name>` rather than `codex`, and an idle poll says "No work is waiting" (#445).
+- Investigation packets no longer carry each idea's absolute file path, so more of the map's context fits in what your agent is sent (#445).
+- The brief's hand-off line now tells the agent to ask you the pending questions and record only your words, instead of "answer pending questions" (#445).
 
 Project
 - The repository is licensed under MIT, with a copy of the license in the skill package (#440).
