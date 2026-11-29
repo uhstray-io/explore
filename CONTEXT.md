@@ -6,6 +6,30 @@ Explore helps a person think an idea through with their agent: a map of ideas, t
 
 Each term is the word the app shows, with a one-line definition. *Retired* lists words that meant the same thing before and must not come back in what a person reads (`scripts/check.mjs` fails on the retired words it can find). Internal identifiers and JSON fields keep their names: an idea is still a `node`, a suggested idea has `status: "suggested"`, Explore this branch is the `activate` action, Project context is the `project-brief` job and the Stress-test mode is stored as `challenge`.
 
+### In the code
+
+What each word is called in the code and in `map.json`. Field shapes are in [format.md](skills/explore/references/format.md).
+
+| The app says | The code has |
+| --- | --- |
+| Map | `ideas/map-<id>/map.json`; the Store's `map` |
+| Idea | a node, in `map.nodes[]` |
+| Branch | a node and everything below it through `contains` edges |
+| Premise / Notes & findings | a node's `prompt` / its `summary` and `body` |
+| Unexplored, Queued, Researching, Needs your answer, Explored, Ready to retry | node `status`: `suggested`, `queued`, `running`, `awaiting-answer`, `explored`, `interrupted` (`workLabels` in `assets/graph.js`) |
+| Explore this branch | the `activate` action, which queues a job with no `type` (an `investigate` job) |
+| Add / Jot a direction | the `suggest` action |
+| Accept finding | `reviewState: "accepted"` |
+| Flagged (needs review) | `stale: true`, with why in `reviewCauses` |
+| How sure / Answer later / Dismiss | a question's `answerState` / `deferredAt` / `dismissedAt` |
+| Connection | an edge: `depends_on`, `supports`, `contradicts` or `related_to` |
+| A Map tools job (Review my answers, handoff) | a job with `nodeId: null`; its result is in `map.proposals` |
+| Version / named version / checkpoint | a file in `ideas/<map-id>/versions/` / one with a `name` / one with `checkpoint: true` |
+| Hide its directions / Pinned answer | `view.collapsed` / `view.pinnedAnswers` |
+| Discussion | `map.discussions.threads` |
+| Project context / Stress-test mode | the `project-brief` job and `map.projectBrief` / `mode: "challenge"` |
+| Listening | an agent polling `GET /api/next` (`scripts/listeners.mjs`) |
+
 ### The map
 
 **Map**:
