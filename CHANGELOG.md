@@ -71,6 +71,7 @@ Canvas and appearance
 - Input, button and filter borders and unexplored ideas are drawn in a darker colour, and muted text is darker in the light theme, so both meet WCAG contrast (#PR).
 - Interface text is larger (nothing below 12 px, findings at 14 px) and follows your browser's font-size setting; on a phone the top bar drops the "Explore /" breadcrumb so its buttons fit (#PR).
 - Every idea on the canvas has a caption at the default zoom, cut to 28 characters; where two captions would overlap, or a caption would cover another idea, the one farther from the selected idea is hidden. Zoomed far out, only the map's own caption shows (#PR).
+- The canvas gets more of the screen (527 px instead of about 400 on a 1440×900 laptop): the progress filters are one row of chips beside Find an idea, a chip showing 0 is hidden except Needs your answer, Queued and Unexplored, More filters ends that row, Focus selected idea sits in the canvas toolbar, and on wide screens Jot a direction moves up beside the map title (#PR).
 - Hovering or focusing an idea whose whole title already shows under it no longer covers its neighbours with a tooltip repeating that title (#PR).
 
 Fixes
