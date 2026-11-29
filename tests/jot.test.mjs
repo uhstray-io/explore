@@ -136,7 +136,9 @@ test('notes placed from the old inbox stay the user\'s own context: shown, read 
   const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.', mode: 'decide', objective: 'o'.repeat(2000), successCriteria: 's'.repeat(500) }); // Shorter criteria leave room for the notice naming map text (SEC-7).
   const first = await store.claim('agent', map.id); await store.fail(map.id, first.jobId, first.claimKey, 'Stopped for the test.');
   const raw = JSON.parse(await readFile(store.file(map.id), 'utf8')), node = raw.nodes[0];
-  Object.assign(node, { prompt: 'p'.repeat(2400), body: 'b'.repeat(4000), summary: 'S.', questions: Array.from({ length: 8 }, (_, i) => ({ id: `q-${i}`, text: 'q'.repeat(600), answer: 'a'.repeat(1000) })),
+  Object.assign(node, { prompt: 'p'.repeat(2400), body: 'b'.repeat(4000), summary: 'S.', // Dismissed questions are always listed, so they fill the room the shorter instruction left (AGENT-24).
+    questions: [...Array.from({ length: 3 }, (_, i) => ({ id: `q-d${i}`, text: 'd'.repeat(300), answer: null, dismissedAt: '2026-01-01T00:00:00.000Z' })),
+      ...Array.from({ length: 8 }, (_, i) => ({ id: `q-${i}`, text: 'q'.repeat(600), answer: 'a'.repeat(1000) }))],
     notes: Array.from({ length: 3 }, (_, i) => ({ id: `note-${i}`, text: `${i}${'n'.repeat(499)}`, createdAt: '2026-01-01T00:00:00.000Z' })) }); // Exactly their own room.
   await writeFile(store.file(map.id), JSON.stringify(raw));
   const saved = await store.get(map.id), packet = store.packet(saved, { id: 'job-x', nodeId: saved.rootId, reason: 'Test.' }, { claimKey: 'k' });
