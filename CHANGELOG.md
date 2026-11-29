@@ -10,20 +10,28 @@ Security and safety
 - Only work queued in your own copy is handed to your agent; work that arrives queued in a pulled map shows "Queued in another copy" with a **Run here** button (#428).
 - Map text in work packets is marked untrusted and stored reasons are no longer echoed (#421); generated views and versions are written without following links (#420); maps with record IDs that are not Explore IDs are refused (#417); IDs, kind and status are escaped in the Constellation (#430); generated Markdown keeps its structure whatever the map says (#409); node views stay inside `nodes/` (#386); the runtime folder is readable only by its owner (#399); a foreign `.explore/.gitignore` is rewritten so the token stays out of Git (#393).
 - Secret-bearing project-brief files are refused by content, not only by name (#416).
+- The read-only Git helper's environment filtering is fixed and hardened (#425, #385).
+- Every field the views and the app read is validated, so a damaged map is refused with a reason instead of breaking a view (#429).
 - A one-time launch link carries the browser token, and the offline state clears properly (#431); the browser reconnects automatically after the server restarts (#418).
 
 Removed or simplified
 - **Merge from a branch** is removed; `git merge` and **Resolve the Git conflict** remain (#432).
 - The Storage dialog and the shared research-model hint are removed; automatic version pruning is the only retention control (#427, #426).
+- **Compare with my criteria** is removed; the agent asks one priorities question when options need it (#433).
+- The thought inbox and its agent sort are replaced by a **Jot a direction** field with a parent picker (#433).
+- **Tidy my wording**, **Explain this question** and **Changes since a commit** are removed (#434).
 - A node's premise is no longer printed three times in its Markdown (#395).
 
 Fixes
 - A result that differs from the one already saved for a completed job is refused instead of reporting `saved: true` (#412); unknown top-level fields in a result are rejected (#401); the question limit per result is one number (#396).
+- The server no longer keeps every full map snapshot in memory for as long as it runs (#414).
+- Node views are no longer re-stamped with the map revision on every save, so a save changes only the views that changed (#423).
 - Queued work is claimed oldest first (#394); a stale server lock is detected even when its process ID was reused (#413); temp files from an interrupted save are cleaned up and ignored (#410); one map's failing views no longer stop the server (#405).
 - Map search matches every word, not the whole phrase (#397); the installed skill loads in CommonJS repositories (#415).
 - Committed maps no longer hold plaintext claim keys, and the demo maps are gone from `ideas/` (#411, #404).
 
 Project
+- The repository is licensed under MIT, with a copy of the license in the skill package (#440).
 - The guidance benchmark is optional tooling (#382); continuous integration runs on Linux and Windows (#383); `SECURITY.md` points to private vulnerability reporting (#384).
 
 ## 0.2.0 (pull requests #72 to #144)

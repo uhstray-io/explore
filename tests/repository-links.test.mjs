@@ -2,13 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { brokenReferenceLinks, brokenRepositoryLinks } from '../scripts/reference-links.mjs';
 
-const temp = async () => { await mkdir('.test-output', { recursive: true }); return mkdtemp(path.resolve('.test-output/repository-links-')); };
+// A fixture repository: the check lists files through Git, so each fixture is its own work tree.
+const temp = async () => {
+  await mkdir('.test-output', { recursive: true });
+  const root = await mkdtemp(path.resolve('.test-output/repository-links-'));
+  execFileSync('git', ['init', '-q', root]);
+  return root;
+};
 
 test('repository links may point anywhere inside the repository, and broken ones are named', async () => {
   const root = await temp();
   await mkdir(path.join(root, 'docs'), { recursive: true }); await mkdir(path.join(root, 'ideas/map-1'), { recursive: true }); await mkdir(path.join(root, 'node_modules/x'), { recursive: true });
+  await writeFile(path.join(root, '.gitignore'), 'node_modules/\n');
   await writeFile(path.join(root, 'README.md'), '[ok](docs/guide.md) [anchor](#top) [web](https://example.org/a.md)\n');
   await writeFile(path.join(root, 'docs/guide.md'), '[up](../README.md) [missing](../.scratch/old/issue.md) [case](../readme.md)\n\n`[code](nope.md)`\n');
   await writeFile(path.join(root, 'ideas/map-1/README.md'), '[generated](gone.md)\n');

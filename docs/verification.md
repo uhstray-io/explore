@@ -24,7 +24,7 @@ On that date the run was `node --test tests/store.test.mjs tests/server.test.mjs
 
 Interrupted temporary snapshots are ignored; large selected-node context is shortened with explicit omission counts. These checks are narrower than a power-loss durability certification.
 
-## Browser and actual-agent trial
+### Browser and actual-agent trial
 
 - Created the real Grill My Mind exploration through the browser using the user's stated requirements.
 - Claimed its initial job through the public CLI, produced a real Codex analysis, and delivered the structured result back through the CLI. Three proposed directions appeared inactive on the canvas.
@@ -35,11 +35,11 @@ Interrupted temporary snapshots are ignored; large selected-node context is shor
 
 The first real context packet was 1,922 characters. Later implementation removes repeated premise text to reduce future packets further. The per-job budget targets fewer than 16,000 characters; estimates are not actual vendor token accounting and do not measure the entire conversation.
 
-## Skill validation
+### Skill validation
 
 JavaScript syntax checks passed. The bundled Python `quick_validate.py` could not run because its environment lacks `yaml` (PyYAML). A dependency-free check instead validated this skill's two plain-text metadata fields and referenced resources (that day's check; the current `check.mjs` is described above). Installation tests compare the installed skill with its source and verify bundled runtime assets.
 
-## Remaining trial limits
+### Remaining trial limits
 
 The standalone UI snapshots passed JavaScript syntax and static dependency checks on 2026-09-23. Run `node scripts/verify-prototypes.mjs`; see [the snapshot verification record](../prototypes/README.md) for exact scope, hashes, and the browser-policy limitation. This closes the prototype-selection issue, not live constellation integration.
 
@@ -49,7 +49,7 @@ The standalone UI snapshots passed JavaScript syntax and static dependency check
 - Context accumulation over long interactive sessions still needs real measurement. Per-job limits alone do not solve conversation growth.
 - The application is local and single-writer. Multi-device sync, collaborative merging, schema migration tooling, and advanced graph navigation are not implemented.
 
-## Live Constellation integration — 2026-09-23
+### Live Constellation integration — 2026-09-23
 
 Issue 08 is resolved. All 19 automated checks passed, including saved-coordinate preservation, graph state distinctions, deterministic layout without research mutations, and HTTP restart preservation. JavaScript syntax checks passed. The server serves the live UI for old variant URLs and no longer exposes the rejected prototype script.
 
@@ -67,7 +67,7 @@ Browser/agent trial used a new, explicitly labeled `QA — Live constellation` m
 
 The owner's `map-3e4d4390` remains available with its existing queued branch. This implementation trial did not claim or answer that branch. The browser still requires an active invoking agent; it does not launch an LLM on its own. Dense-map usability and conversation growth remain follow-up trials.
 
-## Larger maps and independent resumption — issue 09
+### Larger maps and independent resumption — issue 09
 
 See [the complete baseline and trial record](large-map-baseline.md). The 500-node browser test demonstrated and fixed clipped fitting. Search-to-focus, full overview, connected dragging with reload persistence, keyboard search, mobile spacing, and light/dark search were verified. All 20 automated tests and static prototype checks passed; snapshot hashes remain unchanged.
 
@@ -75,7 +75,7 @@ A fresh agent authorized by the owner reconstructed a real saved implementation 
 
 After owner review, compact local placement replaced radial spacing that grew with map size. The map opens around the root; clicking centers a node and frames its immediate neighbors, with parent/child links in the inspector. Browser checks confirmed desktop/mobile neighbor visibility and persistent dragging without camera movement. All 21 tests passed, including a dense-layout geometry regression; static snapshot checks remain unchanged. The owner accepted continuing. Issue 09 is resolved; completed-branch semantics are issue 10, while actual long-session host usage and targeted reads remain issue 11.
 
-## Completed branches and targeted retrieval — issues 10 and 11
+### Completed branches and targeted retrieval — issues 10 and 11
 
 All 25 automated tests passed using `node --test tests/*.test.mjs`. JavaScript syntax and static prototype checks passed; both standalone hashes remain unchanged. No production dependencies were added. Both local servers were started with the updated backend, and their browser tabs were reopened without discarding unsaved form edits.
 
@@ -97,7 +97,7 @@ The long real-session/host context criterion remains open. This environment prov
 
 The later [2026-10-29 polish review](iterations/2026-10-29-polish.md) records the complete-branch audit, regression fixes, and real Brave browser checks. It supersedes the earlier locked-desktop browser gap while retaining the explicit live-host and long-session limits.
 
-## Private details kept out of web searches — issue 15 (2026-11-27)
+### Private details kept out of web searches — issue 15 (2026-11-27)
 
 This is guidance only. Explore cannot see or filter what a host's search tool sends or logs. The trial checks that an agent following the skill keeps private details out of what it sends.
 

@@ -1,4 +1,6 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 
 // Relative links in the skill's SKILL.md and in every Markdown file under references/ that would not work in an
@@ -12,13 +14,14 @@ export async function brokenReferenceLinks(skillDirectory) {
   return brokenLinksIn(files, root);
 }
 
-// The same check over every Markdown file in the repository (links may point anywhere inside `repository`). It skips
-// the top-level .git, .claude (agent worktrees), node_modules, .test-output, .explore and ideas/ (the Store generates those views).
+// The same check over every Markdown file Git tracks in `repository` (or could add: untracked and not ignored), with
+// links allowed anywhere inside it. ideas/ is skipped because the Store generates those views. `repository` must be
+// the root of a Git work tree.
 export async function brokenRepositoryLinks(repository) {
   const root = path.resolve(repository);
-  const skipped = new Set(['.git', '.claude', 'node_modules', '.test-output', 'ideas', '.explore']);
-  const walk = async folder => (await Promise.all((await readdir(folder, { withFileTypes: true })).map(entry => entry.isDirectory() ? (folder === root && skipped.has(entry.name) ? [] : walk(path.join(folder, entry.name))) : [path.join(folder, entry.name)]))).flat();
-  return brokenLinksIn((await walk(root)).filter(file => file.endsWith('.md')), root);
+  const listed = execFileSync('git', ['-C', root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', '*.md'], { encoding: 'utf8' });
+  const names = [...new Set(listed.split('\0').filter(Boolean))].filter(name => !name.startsWith('ideas/') && existsSync(path.join(root, name)));
+  return brokenLinksIn(names.map(name => path.join(root, name)), root);
 }
 
 async function brokenLinksIn(files, root) {
