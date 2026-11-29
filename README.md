@@ -64,6 +64,8 @@ node skills/explore/scripts/install.mjs --host copilot --project /path/to/projec
 
 Choose the host you use. These copy to `.agents/skills`, `.claude/skills`, or `.github/skills` respectively and refuse to overwrite an existing installation.
 
+For another host, or a user-level folder such as `~/.claude/skills` or `~/.agents/skills`, use `--target DIR` (the folder that will contain `explore/`) instead of `--host`: `node skills/explore/scripts/install.mjs --target ~/.claude/skills`. Without `--project`, staging and backups go in `DIR/../.explore-install/`, and no server lock is checked, so stop any server using that copy before `--update`. Add `--json` to print the result as JSON.
+
 To update an installation, run the same command from a newer copy with `--update`. It does the following:
 - **Checks before it starts.** It refuses while that project's Explore server is running, and refuses to install an older version unless you add `--allow-downgrade`. If the copy is already identical, it changes nothing.
 - **Swaps safely.** It stages the new copy, moves the old one to `.explore/skill-backups/<host>-<version>-<time>/`, then moves the new one into place. If that last move fails, the old copy goes back. Nothing is ever placed inside a discovery folder, so your agent never sees two copies.
