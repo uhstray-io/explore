@@ -29,7 +29,8 @@ test('HTTP workspace runs the complete queue/question/result/restart loop', asyn
     map = await request(`/maps/${map.id}/action`, { expectedRevision: map.revision, nodeId: map.rootId, type: 'position', x: -48.5, y: 212 });
     const publicState = await request(`/maps/${map.id}`); assert.equal(publicState.jobs[0].claimKey, undefined); assert.equal(publicState.jobs[0].claimHash, undefined);
     map = await request(`/maps/${map.id}/result`, { jobId: first.jobId, claimKey: first.claimKey, result: { summary: 'We need to understand the audience.', body: 'The target users shape recipe organization.', questions: ['Who is this for?'], suggestions: [{ title: 'Import recipes', body: 'Explore where existing recipes live.' }] } });
-    assert.equal(map.nodes[1].status, 'suggested');
+    assert.equal(map.nodes[1].status, 'suggested'); assert.equal(map.jobs[0].resultSha256, undefined);
+    assert.equal((await request(`/maps/${map.id}`)).jobs[0].resultSha256, undefined);
     assert.equal(map.jobs[0].stale, false, 'moving a node must not invalidate the running investigation');
     map = await request(`/maps/${map.id}/action`, { expectedRevision: map.revision, nodeId: map.rootId, type: 'answer', questionId: map.nodes[0].questions[0].id, answer: 'My family.' });
     const next = await request('/next?worker=integration'); assert.equal(next.selected.questions[0].answer, 'My family.');
@@ -47,6 +48,29 @@ test('one server owns a workspace at a time', async () => {
   const workspace = await mkdtemp(path.join(root, 'ownership-')); const app = await startServer({ workspace, port: 0 });
   try { await assert.rejects(startServer({ workspace, port: 0 }), /already owns/); }
   finally { await app.close(); }
+});
+
+// UX-6 (#235): the contract an open tab relies on to reconnect. A server restarted on the same port refuses
+// the old token, and its session stays readable without one, naming the same workspace and version.
+test('a server restarted on the same port refuses the old token and serves a new one from the session', async () => {
+  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const workspace = await mkdtemp(path.join(root, 'restart-session-'));
+  let app = await startServer({ workspace, port: 0 });
+  try {
+    const before = await (await fetch(app.address + '/api/session')).json();
+    const port = Number(new URL(app.address).port), maps = token => fetch(app.address + '/api/maps', { headers: { Authorization: `Bearer ${token}` } });
+    assert.equal((await maps(before.token)).status, 200);
+    await app.close(); app = await startServer({ workspace, port });
+    assert.equal(new URL(app.address).port, String(port));
+    const refused = await maps(before.token);
+    assert.equal(refused.status, 401); assert.equal((await refused.json()).error, 'Open the workspace again to reconnect.');
+    const response = await fetch(app.address + '/api/session');
+    assert.equal(response.status, 200, 'the session is readable without a token');
+    const after = await response.json();
+    assert.notEqual(after.token, before.token);
+    assert.equal(after.workspacePath, before.workspacePath); assert.equal(after.version, before.version);
+    assert.equal((await maps(after.token)).status, 200);
+  } finally { await app.close(); }
 });
 
 test('brief is authenticated, read-only, scoped, and does not expose worker claims', async () => {

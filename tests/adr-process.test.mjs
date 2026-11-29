@@ -128,6 +128,8 @@ test('the repository template\'s headings become the draft\'s sections, and its 
     assert.deepEqual([map.adr.directory, map.adr.template.path, map.adr.template.headings.length], ['docs/decisions', 'docs/templates/adr.md', 7]);
     await assert.rejects(w.act({ type: 'set-adr-settings', directory: '../outside' }), /folder inside the workspace/);
     await assert.rejects(w.act({ type: 'set-adr-settings', directory: 'docs/adr', templatePath: '.env' }), /template cannot be used: This looks like a secret/);
+    await writeFile(path.join(w.workspace, 'docs', 'templates', 'keyed.md'), `# Title\n\n-----BEGIN ${'PRIVATE'} KEY-----\n`); // Any name: the text itself is refused.
+    await assert.rejects(w.act({ type: 'set-adr-settings', directory: 'docs/adr', templatePath: 'docs/templates/keyed.md' }), /template cannot be used: This file looks like it holds a secret/);
     const { packet, item } = await w.draft({}, { title: 'Sync notes once a day', context: 'Field teams work offline.', decision: 'Sync each evening.', drivers: 'Battery life.', refs: [{ nodeId: w.rootId, questionId: w.questions[0].id }] });
     assert.deepEqual(packet.sections.map(section => section.heading), ['Context and Problem Statement', 'Decision Drivers', 'Considered Options', 'Decision Outcome', 'Consequences', 'Team notes']);
     assert.equal(JSON.stringify(packet).includes('Describe the context'), false, 'example text is never sent');

@@ -30,9 +30,11 @@ test('root exploration preserves original idea; suggestions do not activate', as
   assert.equal(await store.claim('test'), null);
   const doc = await readFile(path.join(store.directory, map.id, 'README.md'), 'utf8');
   assert.match(doc, /Shared notes must work offline/);
-  const repeated = await store.complete(map.id, job.jobId, job.claimKey, result({ suggestions: [{ title: 'Duplicate', body: 'Should never appear.' }] }));
+  const repeated = await store.complete(map.id, job.jobId, job.claimKey, result({ suggestions: [{ title: 'Conflict resolution', body: 'Compare merge approaches.' }] }));
   assert.equal(repeated.revision, saved.revision);
   assert.equal(repeated.nodes.length, 2);
+  await assert.rejects(store.complete(map.id, job.jobId, job.claimKey, result({ suggestions: [{ title: 'Duplicate', body: 'Should never appear.' }] })), error => error.code === 'already-completed');
+  assert.equal((await store.get(map.id)).nodes.length, 2);
 });
 
 test('an unresearched idea prints its premise once; a researched one keeps its findings section', async () => {
@@ -253,14 +255,14 @@ test('legacy queued and running repeat jobs stop on restart without discarding h
   delete saved.nodes[0].completedAt;
   const original = structuredClone(saved.nodes[0]);
   saved.nodes[0].status = 'running';
-  saved.jobs.push({ id: 'job-legacy', nodeId: map.rootId, status: 'running', claimKey: 'fixture-key' });
+  saved.jobs.push({ id: 'job-00001e9a', nodeId: map.rootId, status: 'running', claimKey: 'fixture-key' });
   await store.save(saved);
   await new Store(store.directory).recover();
   const reopened = await store.get(map.id);
   assert.equal(reopened.nodes[0].status, 'explored'); assert.equal(reopened.nodes[0].body, original.body);
   assert.equal(reopened.jobs[0].status, 'completed'); assert.equal(reopened.jobs[1].status, 'cancelled');
   assert.equal(await store.claim('two'), null);
-  await assert.rejects(store.complete(map.id, 'job-legacy', 'fixture-key', result()), error => error.status === 409);
+  await assert.rejects(store.complete(map.id, 'job-00001e9a', 'fixture-key', result()), error => error.status === 409);
 });
 
 test('growth records one durable batch per result, including semantic connections and duplicate delivery', async () => {
@@ -283,8 +285,12 @@ test('growth records one durable batch per result, including semantic connection
   const timeline = growthTimeline(saved);
   assert.deepEqual(timeline.steps.map(step => [step.nodeCount, step.edgeCount]), [[1, 0], [2, 1], [3, 3]]);
   assert.equal(timeline.incomplete, false);
-  const repeated = await store.complete(map.id, job.jobId, job.claimKey, { invalid: 'Delivery is already complete.' });
+  const repeated = await store.complete(map.id, job.jobId, job.claimKey, result({
+    suggestions: [{ title: 'New direction', body: 'A new branch.' }, { title: 'Existing direction', body: 'Already exists.' }],
+    links: [{ to: earlier.id, type: 'supports' }, { to: earlier.id, type: 'supports' }],
+  }));
   assert.deepEqual(repeated, saved);
+  await assert.rejects(store.complete(map.id, job.jobId, job.claimKey, { invalid: 'Delivery is already complete.' }), error => error.code === 'already-completed');
   const reopened = await new Store(store.directory).get(map.id);
   assert.deepEqual(reopened.growth, saved.growth);
   assert.deepEqual(growthTimeline(reopened), timeline);
@@ -490,7 +496,8 @@ test('changed dependencies invalidate their partial findings without touching un
 });
 
 // SEC-1: a pulled map.json may carry any string as an idea ID. A view or packet path built from one that
-// is not an Explore ID would land wherever the ID points, such as the project's CLAUDE.md.
+// is not an Explore ID would land wherever the ID points, such as the project's CLAUDE.md. Since SEC-4 the Store
+// refuses such a map, so the views and the packet are also built here straight from it, as a second defence.
 const escapes = ['../../../escaped', '..\\..\\..\\escaped-back'];
 async function escapingMap() {
   const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
@@ -506,7 +513,7 @@ async function escapingMap() {
   });
   raw.jobs.push({ id: 'job-0000beef', nodeId: escapes[1], status: 'queued', reason: 'Probe.', createdAt: rootNode.createdAt });
   await writeFile(store.file(map.id), JSON.stringify(raw, null, 2));
-  return { workspace, store, map, nodes: path.join(store.directory, map.id, 'nodes') };
+  return { workspace, store, map, raw, nodes: path.join(store.directory, map.id, 'nodes') };
 }
 async function markdownFiles(folder) {
   const found = [];
@@ -516,8 +523,10 @@ async function markdownFiles(folder) {
 const exists = file => access(file).then(() => true, () => false);
 
 test('a node ID that is not an Explore ID never places a generated view outside nodes/', async () => {
-  const { workspace, store, map, nodes } = await escapingMap();
+  const { workspace, store, map, raw, nodes } = await escapingMap();
+  await assert.rejects(store.get(map.id), error => error.code === 'invalid-map');
   await new Store(store.directory).recover();
+  await store.project(raw);
   for (const file of await markdownFiles(workspace)) assert.ok(file === path.join(store.directory, map.id, 'README.md') || path.dirname(file) === nodes, `unexpected view ${path.relative(workspace, file)}`);
   const views = await readdir(nodes);
   assert.ok(views.length > 0);
@@ -534,12 +543,13 @@ test('the server starts on a map with an escaping node ID and writes nothing at 
 });
 
 test('an investigation packet never points at a file outside nodes/', async () => {
-  const { store, map, nodes } = await escapingMap();
+  const { store, map, raw, nodes } = await escapingMap();
   const files = [], collect = value => {
     if (Array.isArray(value)) value.forEach(collect);
     else if (value && typeof value === 'object') for (const [key, item] of Object.entries(value)) key === 'file' ? files.push(item) : collect(item);
   };
-  const first = await store.claim('test', map.id), second = await store.claim('test', map.id);
+  assert.equal(await store.claim('test', map.id), null);
+  const [first, second] = raw.jobs.map(job => store.packet(raw, job, { claimKey: 'probe' }));
   assert.equal(second.selected.id, escapes[1]); assert.equal('file' in second.selected, false);
   const parent = second.context.find(item => item.id === escapes[0]);
   assert.ok(parent, 'the escaping parent is in context'); assert.equal('file' in parent, false);
