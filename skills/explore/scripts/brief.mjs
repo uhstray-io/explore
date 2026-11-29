@@ -27,6 +27,17 @@ const clip = (value, limit) => {
   return text.length > limit ? text.slice(0, limit - 1) + '…' : text;
 };
 
+// The JSON brief as the CLI prints it for an agent (AGENT-28): sections with nothing in them, the glossary included,
+// are named once in `emptySections` instead of repeated with their labels and notes; a section's `omitted` and an
+// item's `stale` are given only when set, as the Markdown brief does. The browser's dialog keeps every section.
+export function agentBrief({ markdown, sections, glossary, ...brief }) {
+  const glossaryEmpty = !glossary.agreed.total && !glossary.proposed.total;
+  return { ...brief, ...(glossaryEmpty ? {} : { glossary }),
+    sections: sections.filter(section => section.total).map(({ empty, omitted, items, ...section }) => ({ ...section, ...(omitted ? { omitted } : {}),
+      items: items.map(({ stale, ...item }) => ({ ...item, ...(stale ? { stale } : {}) })) })),
+    emptySections: [...sections.filter(section => !section.total).map(section => section.id), ...(glossaryEmpty ? ['glossary'] : [])] };
+}
+
 // An extractive index: acceptance and freshness come from the map, never from a model.
 export function mapBrief(map, nodeId = null) {
   if (nodeId && !map.nodes.some(node => node.id === nodeId)) throw new Problem('Node not found.', 404);
@@ -109,7 +120,7 @@ export function mapBrief(map, nodeId = null) {
     }
     lines.push('', '## Continue from here', '',
       `Use the Explore skill with this workspace. Run \`brief --map ${map.id}\` to refresh this index; use \`read --map ${map.id} --node NODE --section questions|sources|findings\` for detail. These are CLI arguments; resolve the installed scripts/cli.mjs first.`,
-      'Answer pending questions using the user’s actual preferences, review stale findings, or choose an unexplored branch. Suggestions are not permission to investigate. Do not accept conclusions for the user.',
+      'Next: ask the user the pending questions and record only their own words, review stale findings with them, or let them choose an unexplored branch. Suggestions are not permission to investigate; acceptance is the user’s.',
       'Node links are relative to this map’s folder. If this brief is copied elsewhere, use its stable map/node IDs to retrieve details.');
     brief.markdown = lines.join('\n') + '\n';
   };

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mapBrief } from '../skills/explore/scripts/brief.mjs';
+import { mapBrief, agentBrief } from '../skills/explore/scripts/brief.mjs';
 
 const node = (id, extras = {}) => ({ id, title: id, parentId: null, prompt: 'Consider a choice.', summary: 'A provisional observation.',
   body: 'Detailed evidence.', status: 'explored', reviewState: 'unreviewed', questions: [], sources: [], ...extras });
@@ -44,6 +44,28 @@ test('large escaped briefs remain bounded and expose omissions, including late q
   assert.equal(questions.total, 1000);
   assert.equal(questions.items.length + questions.omitted, 1000);
   assert.match(brief.markdown, /more records omitted/);
+});
+
+test('the agent\'s JSON brief names empty sections once and keeps what is set (AGENT-28)', () => {
+  const full = mapBrief(fixture()), brief = agentBrief(full);
+  assert.equal(brief.markdown, undefined);
+  assert.deepEqual(brief.emptySections, [...full.sections.filter(s => !s.total).map(s => s.id), 'glossary']);
+  assert.deepEqual(brief.sections.map(s => s.id), full.sections.filter(s => s.total).map(s => s.id));
+  assert.equal(brief.sections.find(s => s.id === 'stale').items[0].stale, true, 'stale is given when true');
+  assert.equal('stale' in brief.sections.find(s => s.id === 'accepted').items[0], false);
+  assert.ok(brief.sections.every(s => !('empty' in s) && !('omitted' in s)));
+  const crowded = fixture(); crowded.nodes.push(...Array.from({ length: 7 }, (_, i) => node(`extra-${i}`, { parentId: 'root', status: 'suggested' })));
+  assert.equal(agentBrief(mapBrief(crowded)).sections.find(s => s.id === 'directions').omitted, 3);
+  crowded.glossary = [{ id: 'term-a', term: 'Crew', definition: 'A survey team.', status: 'agreed' }];
+  assert.equal(agentBrief(mapBrief(crowded)).glossary.agreed.total, 1); assert.ok(!agentBrief(mapBrief(crowded)).emptySections.includes('glossary'));
+  assert.equal(full.sections.length, brief.sections.length + brief.emptySections.length - 1, 'the browser\'s brief is unchanged');
+});
+
+test('the hand-off line asks the user rather than inviting the agent to answer for them', () => {
+  const { markdown } = mapBrief(fixture());
+  assert.match(markdown, /Next: ask the user the pending questions and record only their own words/);
+  assert.match(markdown, /acceptance is the user’s\./);
+  assert.doesNotMatch(markdown, /Answer pending questions/);
 });
 
 test('exported map text is literal Markdown data rather than executable HTML or image links', () => {

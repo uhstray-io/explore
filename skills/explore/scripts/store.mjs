@@ -37,7 +37,7 @@ import { sourceList, rejectUnknownFields } from './fields.mjs';
 import { reuseKey, contentKey } from './reuse.mjs';
 import { retireRemovedWork } from './retired-work.mjs';
 import { untrustedUse, trustFields, trustOrdered, investigationReason, typedReason } from './packet-trust.mjs';
-import { signature, signatureMatches, nearbyBrief, certaintyFields, ownFindings } from './neighbourhood.mjs';
+import { signature, signatureMatches, nearbyBrief, certaintyFields, ownFindings, sentAnswers } from './neighbourhood.mjs';
 import { rankContext, admitContext, selectionKey } from './relevance.mjs';
 import { nodeKinds, semanticRelations, mapFolderPattern, validId as isExploreId, isOpenJob, openJobKey, unreadableMessages, readProblem, readMapFile, maxMapBytes, validateMap, unreadableReasons } from './map-validation.mjs';
 
@@ -69,7 +69,30 @@ const investigationResultFields = new Set(['summary', 'body', 'questions', 'sugg
   'optionsLimit', 'recommendation', 'limitations', 'claims', 'assumptions', 'glossary', 'hypothesis', 'execution']);
 // Ends every work packet's instruction (C12). Guidance only: Explore cannot see or filter what a host's search tool sends.
 export const searchPrivacy = 'Keep names, private figures and personal details out of search queries and URLs; if a search needs them, skip it and say so.';
-const changedOutside = 'This map changed outside Explore, for example after a pull. Read the updated map, then try again; your text has been kept.';
+// The investigation instruction (AGENT-24): a short core, then only the clauses whose fields this packet carries, so
+// none is a no-op. It is built before trimming, from the node, so a clause stays when its field gives way to the budget.
+// It ends with the same two sentences as every packet's: search privacy, then the untrusted notice. Answers also reach
+// the packet through `context[].answers` (the root's, the path's and ranked ideas'), so the answer clauses test the
+// candidate context too: a fresh child under an answered root still carries Decided/Tentative or superseded answers.
+function investigationInstruction(node, packet, feedback, ranked = { required: [], candidates: [] }) {
+  const { selected } = packet, questions = selected.questions;
+  const contextAnswers = [...ranked.required, ...ranked.candidates].flatMap(({ node: n }) => sentAnswers(n));
+  const clauses = ['Explore only the selected branch. Separate evidence from inference. Ask focused questions only when needed. New directions are suggestions, never activated jobs. Return a structured result through the CLI.'];
+  if (questions.some(q => q.answer) || contextAnswers.length) clauses.push('Build on Decided answers, treat Tentative ones as provisional and check Assumptions when they matter.');
+  if (questions.some(q => q.supersededAt) || contextAnswers.some(q => q.supersededAt)) clauses.push('Answers marked supersededAt were given for an earlier premise; recheck whether they still apply.');
+  if (questions.some(q => q.deferred)) clauses.push('Questions marked deferred are saved for later: work without them and leave them for the user, and do not ask them again.');
+  if (feedback || selected.dismissedQuestions || questions.some(q => q.rating)) clauses.push('Ask more like the questions the user rated good; those rated bad and selected.dismissedQuestions show what not to ask, so ask only new questions, not close variants of those.');
+  if (node.options?.length || node.limitations?.length || node.claims?.length || node.assumptions?.length) clauses.push('The result replaces selected.options, selected.limitations, selected.claims and selected.assumptions, which the packet shortens: read --section options|limitations|claims|assumptions and resend in full those that still hold.');
+  if (selected.doneWhen) clauses.push('selected.doneWhen is the user\'s stopping point for this branch: aim for it, stop when it is met, and say in the summary whether it was met.');
+  if (packet.glossary.length) clauses.push(glossaryInstruction);
+  if (packet.goal) clauses.push(goalUse);
+  if (packet.project) clauses.push(projectInstruction); // G2: the user's approved project brief.
+  if (packet.scenario) clauses.push(scenarioInstructions[packet.scenario.role]); // E3: a hypothetical alternative, or the road not chosen.
+  if (selected.userNotes) clauses.push(notesInstruction);
+  if (selected.hypothesis) clauses.push(hypothesisInstruction);
+  return [...clauses, searchPrivacy, untrustedUse].join(' ');
+}
+const changedOutside ='This map changed outside Explore, for example after a pull. Read the updated map, then try again; your text has been kept.';
 export const fingerprintOf = bytes => createHash('sha256').update(bytes).digest('hex');
 // A delivered result as received, with keys sorted, so a retry of the same result matches whatever its key order.
 const resultHashOf = result => fingerprintOf(canonical(result ?? null));
@@ -665,11 +688,11 @@ export class Store {
   }
   packet(map, job, { claimKey, budget = 15500, project = projectForPacket(map) } = {}) {
     const node = map.nodes.find(n => n.id === job.nodeId);
-    const nodes = path.join(path.dirname(this.file(map.id)), 'nodes'), viewOf = id => { const file = viewFile(nodes, id); return file ? { file } : {}; }; // No path for an ID that is not an Explore ID (SEC-1).
-    const clip = (s, length) => s.length > length ? s.slice(0, length) + '\n[Shortened; read the linked node for detail.]' : s;
+    // No file paths: IDs already address `read --map ID --node ID`, and a path costs room that context could use (AGENT-23).
+    const clip = (s, length) => s.length > length ? s.slice(0, length) + '\n[Shortened; read --node ID for detail.]' : s;
     const selected = { id: node.id, title: node.title, kind: node.kind, stale: !!node.stale, premise: clip(node.prompt || node.body, 2400), summary: node.summary === node.prompt || node.summary === node.body ? '' : clip(node.summary, 700), body: clip(ownFindings(node), 4000),
       questions: node.questions.filter(q => q.answer || !q.supersededAt).slice(-8).map(q => ({ id: q.id, question: clip(q.text, 600), answer: q.answer ? clip(q.answer, 1000) : null, ...certaintyFields(q), ...(q.deferredAt ? { deferred: true } : {}), ...(q.rating ? { rating: q.rating } : {}), ...(q.dismissedAt ? { dismissed: true } : {}), ...(q.changedAt ? { changedAt: q.changedAt, previousAnswer: clip(q.previousAnswers?.at(-1)?.answer ?? '', 300) } : {}), ...(q.supersededAt ? { supersededAt: q.supersededAt } : {}) })),
-      sources: node.sources.slice(0, 6), ...viewOf(node.id),
+      sources: node.sources.slice(0, 6),
       ...(node.doneWhen ? { doneWhen: clip(normalizeDoneWhen(node.doneWhen), doneWhenMax) } : {}) }; // The user's stopping point is never trimmed for budget.
     if (node.revisesAnswer) selected.revisesAnswer = { questionId: node.revisesAnswer.questionId, previousAnswer: clip(node.revisesAnswer.previousAnswer, 600), answer: clip(node.revisesAnswer.answer, 600) };
     const dismissed = node.questions.filter(q => q.dismissedAt && !q.supersededAt).map(q => clip(q.text, 300));
@@ -682,22 +705,17 @@ export class Store {
     if (node.limitations?.length) selected.limitations = node.limitations.map(({ id, kind, summary, optionIds }) => ({ id, kind, summary: clip(summary, 200), ...(optionIds ? { optionIds } : {}) }));
     const feedback = questionFeedback(map, 10);
     // The path to this idea, then ranked context admitted within the budget (C13).
-    const ranked = rankContext(map, node), entry = ({ node: n, reasons }) => ({ ...nearbyBrief(n), reasons, ...viewOf(n.id), ...scenarioTag(map, n) });
+    const ranked = rankContext(map, node), entry = ({ node: n, reasons }) => ({ ...nearbyBrief(n), reasons, ...scenarioTag(map, n) });
     // Explore's own fields lead (AGENT-25): the type and instruction, then the notice naming the fields that hold map text.
-    const packet = { jobType: INVESTIGATE, instruction: 'Explore only the selected branch. Separate evidence from inference. Answers marked supersededAt were given for an earlier premise; recheck whether they still apply. Build on Decided answers, treat Tentative ones as provisional and check Assumptions when they matter; questions marked deferred were saved for later, so do not rely or wait on them and do not ask them again. Questions the user rated bad or dismissed show what not to ask; ask more like those rated good. Never repeat a dismissed question or a close variant. Ask focused questions when needed. New directions are suggestions, never activated jobs. Return a structured result through the CLI. It replaces selected.options, selected.limitations, selected.claims and selected.assumptions, which the packet shortens: read --section options|limitations|claims|assumptions and resend in full those that still hold. Read more only when necessary. When selected.doneWhen is set, it is the user\'s stopping point for this branch: aim for it, stop when it is met, and say in the summary whether it was met. ' + glossaryInstruction + ' ' + searchPrivacy,
+    const packet = { jobType: INVESTIGATE, instruction: '',
       dataNotice: '', untrusted: [], mapId: map.id, mapTitle: map.title, mapRevision: map.revision, jobId: job.id, claimKey,
       reason: investigationReason(map, node), ...goalForPacket(map), ...project, ...scenarioForPacket(map, node), ...glossaryForPacket(map, node), selected, context: [], omittedContext: 0, questionFeedback: [], omittedFeedback: feedback.omitted,
       retrieval: 'Use CLI read --map MAP --node NODE --section questions|sources|premise|findings|options|limitations|claims|assumptions|notes [--query TEXT or --question ID]. Pages return nextOffset and revision; pass both on continuation. Prefer excerpts over whole Markdown files.' };
-    if (packet.goal) packet.instruction += ` ${goalUse}`;
-    if (packet.project) packet.instruction += ` ${projectInstruction}`; // G2: the user's approved project brief.
-    if (packet.scenario) packet.instruction += ` ${scenarioInstructions[packet.scenario.role]}`; // E3: a hypothetical alternative, or the road not chosen.
-    if (selected.userNotes) packet.instruction += ` ${notesInstruction}`;
-    if (selected.hypothesis) packet.instruction += ` ${hypothesisInstruction}`;
-    packet.instruction += ` ${untrustedUse}`;
+    packet.instruction = investigationInstruction(node, packet, feedback.items.length > 0, ranked);
     Object.assign(packet, trustFields({ ...packet, omitted: [] }, { provisional: true })); // Measured with the context it may admit.
     // Context is admitted in rank order, and the user's question feedback gives way to it first. The goal is never trimmed.
     Object.assign(packet, admitContext(packet, ranked, { budget, entry, feedback: feedback.items, clipRequired: item => ({ ...item, summary: clip(item.summary, 200), premise: clip(item.premise, 200), answers: item.answers.slice(-1) }),
-      bareRequired: ({ id, title, reasons, status, reviewState, stale, file }) => ({ id, title, reasons, status, reviewState, stale, file }) }));
+      bareRequired: ({ id, title, reasons, status, reviewState, stale }) => ({ id, title, reasons, status, reviewState, stale }) }));
     for (const list of ['inferences', 'facts', 'statements']) while (JSON.stringify(packet).length > budget && packet.project?.[list].length) { packet.project[list].pop(); packet.project.omitted++; } // The brief gives way before the branch's own content (G2).
     while (JSON.stringify(packet).length > budget && packet.glossary.length) { packet.glossary.pop(); packet.omittedGlossaryTerms++; } // Unused terms go first.
     if (JSON.stringify(packet).length > budget) { delete selected.options; delete selected.recommendation; delete selected.limitations; delete selected.claims; delete selected.assumptions; } // Trimmed before questions.
@@ -805,31 +823,60 @@ export class Store {
   }
   // A result may also compare options and recommend one (C1), record conflicts and evidence gaps (C3), and link its key
   // claims to passages of its sources (C2); that stays the agent's judgement.
+  // Every structural problem is reported at once with the field it is in (AGENT-4), as `{ code: 'invalid-field', field,
+  // message }`, and one Problem carries the list: `result --check` returns it, delivery refuses with it. Each part is
+  // checked on its own; a part that rests on another (claims and limitations on the sources and options) is checked
+  // only when that one passed, so one mistake is not reported twice.
   validateResult(result, map, node) {
-    object(result, 'Result');
-    rejectUnknownFields(result, investigationResultFields, message => { throw new Problem(message); });
-    need(JSON.stringify(result).length <= 150000, 'This result is too large. Shorten the findings, the options, the limitations, the claims or the assumptions.');
-    const fail = message => { throw new Problem(message); };
-    const checked = { ...this.validateResultFields(result, map, node), ...normalizeComparison(result, fail), ...normalizeGlossaryProposals(result, fail), ...normalizeAssumptions(result, fail) };
-    return { ...checked, ...normalizeLimitations(result, checked, fail), ...normalizeClaims(result, checked, fail), ...normalizeHypothesisResult(result, node, fail) };
-  }
-  validateResultFields(result, map, node) {
-    const list = (value, name, max) => { if (value === undefined) return []; need(Array.isArray(value) && value.length <= max, `${name} must be an array of at most ${max} items.`); return value; };
-    return { summary: text(result.summary, 'Summary', 800), body: text(result.body, 'Findings', 24000),
-      questions: list(result.questions, 'Questions', 5).map(q => ({ id: id('q'), ...normalizeQuestion(q, message => { throw new Problem(message); }), ...promptedBy(map, q?.factIds, message => { throw new Problem(message); }), answer: null })),
-      suggestions: list(result.suggestions, 'Suggestions', 8).map(s => {
+    const errors = [], broken = Symbol('broken');
+    // Runs `work` with a `fail(message, field)` that records the problem under `at` (plus the item or field it names)
+    // and stops this part. A Problem a helper throws directly is recorded under `at`. Resolves the value, or `broken`.
+    const part = (at, work) => {
+      const fail = (message, field = '') => { errors.push({ code: 'invalid-field', field: `${at}${!field || field.startsWith('[') ? field : `.${field}`}`, message }); throw broken; };
+      try { return work(fail); }
+      catch (error) {
+        if (error === broken) return broken;
+        if (error instanceof Problem && error.status === 400 && !error.errors) { errors.push({ code: 'invalid-field', field: at, message: error.message }); return broken; }
+        throw error;
+      }
+    };
+    const fine = (...values) => values.every(value => value !== broken);
+    const refuse = () => new Problem(errors.length === 1 ? errors[0].message : `This result has ${errors.length} problems. Nothing was saved; fix each listed item and send the same result command again.`, 400, 'invalid-result', errors);
+    if (part('result', () => object(result, 'Result')) === broken) throw refuse();
+    part('result', fail => rejectUnknownFields(result, investigationResultFields, fail));
+    part('result', () => need(JSON.stringify(result).length <= 150000, 'This result is too large. Shorten the findings, the options, the limitations, the claims or the assumptions.'));
+    // Each item of a list on its own, so a mistake in one does not hide one in another.
+    const list = (name, label, max, item) => {
+      const given = part(name, () => { const value = result[name]; if (value === undefined) return []; need(Array.isArray(value) && value.length <= max, `${label} must be an array of at most ${max} items.`); return value; });
+      if (given === broken) return broken;
+      const items = given.map((value, i) => part(`${name}[${i}]`, fail => item(value, fail)));
+      return fine(...items) ? items : broken;
+    };
+    const fields = {
+      summary: part('summary', () => text(result.summary, 'Summary', 800)), body: part('body', () => text(result.body, 'Findings', 24000)),
+      questions: list('questions', 'Questions', 5, (q, fail) => ({ id: id('q'), ...normalizeQuestion(q, fail), ...promptedBy(map, q?.factIds, message => fail(message, 'factIds')), answer: null })),
+      suggestions: list('suggestions', 'Suggestions', 8, (s, fail) => {
         object(s, 'Suggestion');
         const kind = nodeKinds.has(s.kind) ? s.kind : 'research';
-        return { title: text(s.title, 'Suggestion title', 100), body: text(s.body || s.summary, 'Suggestion detail', 4000), kind, ...(kind === 'hypothesis' ? { test: hypothesisTest(s.test, message => { throw new Problem(message); }) } : {}) };
+        return { title: text(s.title, 'Suggestion title', 100), body: text(s.body || s.summary, 'Suggestion detail', 4000), kind, ...(kind === 'hypothesis' ? { test: hypothesisTest(s.test, message => fail(message, 'test')) } : {}) };
       }),
-      sources: sourceList(result.sources, message => { throw new Problem(message); }),
-      ...validTopicProfile(result.topicProfile),
-      links: list(result.links, 'Links', 12).map(e => {
+      sources: part('sources', fail => sourceList(result.sources, fail)),
+      topicProfile: part('topicProfile', () => validTopicProfile(result.topicProfile)),
+      links: list('links', 'Links', 12, e => {
         object(e, 'Relationship');
         const exists = map.nodes.some(n => n.id === e.to);
         need(semanticRelations.has(e.type) && (exists || onceExisted(map, e.to)) && e.to !== node.id, 'Invalid relationship.');
         return exists ? { from: node.id, to: e.to, type: e.type } : null;
-      }).filter(Boolean) };
+      }),
+    };
+    const comparison = part('options', fail => normalizeComparison(result, fail)), glossary = part('glossary', fail => normalizeGlossaryProposals(result, fail));
+    const assumptions = part('assumptions', fail => normalizeAssumptions(result, fail)), hypothesis = part('hypothesis', fail => normalizeHypothesisResult(result, node, fail));
+    const checked = fine(fields.sources, comparison) ? { sources: fields.sources, ...comparison } : null;
+    const limitations = checked ? part('limitations', fail => normalizeLimitations(result, checked, fail)) : broken;
+    const claims = fine(fields.sources) ? part('claims', fail => normalizeClaims(result, { sources: fields.sources }, fail)) : broken;
+    if (errors.length) throw refuse();
+    const { topicProfile, links, ...rest } = fields;
+    return { ...rest, ...topicProfile, links: links.filter(Boolean), ...comparison, ...glossary, ...assumptions, ...limitations, ...claims, ...hypothesis };
   }
   async complete(mapId, jobId, claimKey, result) { return (await this.deliver(mapId, jobId, claimKey, result)).map; }
   // Saves a result and resolves { map, warnings }. An investigation result is first checked against the
@@ -911,8 +958,13 @@ export class Store {
     const map = await this.get(mapId), job = map.jobs.find(j => j.id === jobId);
     checkClaim(map, job, claimKey);
     need(job.status !== 'completed', 'This job was already completed; its saved result stays.', 409, 'already-completed');
-    const { errors, warnings } = await this.prepareDelivery(map, job, result);
-    return { ok: !errors.length, errors, warnings };
+    try {
+      const { errors, warnings } = await this.prepareDelivery(map, job, result);
+      return { ok: !errors.length, errors, warnings };
+    } catch (error) { // A malformed result is listed like a rule it breaks, never thrown (AGENT-4).
+      if (error instanceof Problem && error.code === 'invalid-result') return { ok: false, errors: error.errors, warnings: [] };
+      throw error;
+    }
   }
   fail(mapId, jobId, claimKey, reason) {
     return this.serial(async () => {
