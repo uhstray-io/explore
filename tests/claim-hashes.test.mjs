@@ -96,3 +96,70 @@ test('a legacy map keeps its key until its next save, and a running legacy job c
   assert.equal(done.jobs[0].status, 'completed');
 });
 
+// AGENT-7: one code per cause, the same for result, result --check and fail; a wrong key never reveals the job's state.
+test('a claim that cannot deliver says why, with one code per cause, for result, check and fail', async () => {
+  const refusals = async (store, mapId, jobId, key) => {
+    const codes = [];
+    for (const call of [() => store.deliver(mapId, jobId, key, result), () => store.checkResult(mapId, jobId, key, result), () => store.fail(mapId, jobId, key, 'Stopped.')]) {
+      codes.push(await call().then(() => 'saved', error => error.code));
+    }
+    return codes;
+  };
+  const { store, map } = await fixture();
+  const packet = await store.claim('agent', map.id);
+  assert.deepEqual(await refusals(store, map.id, 'job-00000000', packet.claimKey), ['job-unknown', 'job-unknown', 'job-unknown']);
+  assert.deepEqual(await refusals(store, map.id, packet.jobId, 'not-the-key'), ['claim-mismatch', 'claim-mismatch', 'claim-mismatch']);
+  const current = await store.get(map.id);
+  await store.action(map.id, { type: 'cancel', nodeId: map.rootId, expectedRevision: current.revision });
+  assert.deepEqual(await refusals(store, map.id, packet.jobId, packet.claimKey), ['job-cancelled', 'job-cancelled', 'job-cancelled']);
+  assert.deepEqual(await refusals(store, map.id, packet.jobId, 'not-the-key'), ['claim-mismatch', 'claim-mismatch', 'claim-mismatch'], 'a wrong key never learns the state');
+
+  const other = await fixture();
+  const failing = await other.store.claim('agent', other.map.id);
+  await other.store.fail(other.map.id, failing.jobId, failing.claimKey, 'Could not finish.');
+  assert.deepEqual(await refusals(other.store, other.map.id, failing.jobId, failing.claimKey), ['job-failed', 'job-failed', 'job-failed']);
+
+  const third = await fixture();
+  const stopped = await third.store.claim('agent', third.map.id);
+  const restored = await third.store.get(third.map.id);
+  third.store.deactivateOpenWork(restored, { at: new Date().toISOString(), error: 'Interrupted by restoring an earlier version.' });
+  await third.store.save(restored);
+  const [delivered, checked, failed] = await refusals(third.store, third.map.id, stopped.jobId, stopped.claimKey);
+  assert.deepEqual([delivered, checked, failed], ['job-interrupted', 'job-interrupted', 'job-interrupted']);
+});
+
+// AGENT-8 (#273): a server restart no longer throws away research the agent finished, unless something changed.
+test('a job interrupted by a server restart still delivers while nothing it read has changed', async () => {
+  const { store, map } = await fixture();
+  const packet = await store.claim('agent', map.id);
+  const restarted = new Store(store.directory); await restarted.recover();
+  let after = await restarted.get(map.id);
+  assert.equal(after.jobs[0].status, 'interrupted'); assert.equal(after.nodes[0].status, 'interrupted');
+  assert.deepEqual((await restarted.checkResult(map.id, packet.jobId, packet.claimKey, result)).ok, true);
+  const { map: saved } = await restarted.deliver(map.id, packet.jobId, packet.claimKey, { ...result, questions: ['Offline for days?'] });
+  assert.equal(saved.jobs[0].status, 'completed'); assert.equal(saved.jobs[0].stale, false); assert.equal(saved.jobs[0].interruptedBy, undefined);
+  assert.equal(saved.nodes[0].status, 'awaiting-answer'); assert.equal(saved.nodes[0].summary, 'Offline first.');
+  assert.equal((await restarted.deliver(map.id, packet.jobId, packet.claimKey, { ...result, questions: ['Offline for days?'] })).repeat, true, 'and repeats like any result');
+});
+
+test('after a restart, a changed premise or the user\'s Retry refuses the old claim and saves nothing', async () => {
+  const revised = await fixture();
+  const first = await revised.store.claim('agent', revised.map.id);
+  let store = new Store(revised.store.directory); await store.recover();
+  const current = await store.get(revised.map.id);
+  await store.action(revised.map.id, { type: 'revise', nodeId: revised.map.rootId, body: 'Shared notes must work offline for a week.', expectedRevision: current.revision });
+  const before = await readFile(store.file(revised.map.id), 'utf8');
+  await assert.rejects(store.deliver(revised.map.id, first.jobId, first.claimKey, result), error => error.code === 'job-interrupted');
+  assert.equal(await readFile(store.file(revised.map.id), 'utf8'), before, 'nothing saved');
+
+  const retried = await fixture();
+  const second = await retried.store.claim('agent', retried.map.id);
+  store = new Store(retried.store.directory); await store.recover();
+  const interrupted = await store.get(retried.map.id);
+  await store.action(retried.map.id, { type: 'activate', nodeId: retried.map.rootId, expectedRevision: interrupted.revision });
+  await assert.rejects(store.deliver(retried.map.id, second.jobId, second.claimKey, result), error => error.code === 'claim-mismatch', 'Retry clears the old claim');
+  const queued = await store.get(retried.map.id);
+  assert.equal(queued.jobs.find(j => j.id === second.jobId).claimHash, undefined);
+  assert.equal(queued.jobs.filter(j => j.status === 'queued').length, 1, 'the Retry stays queued');
+});
+

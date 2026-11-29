@@ -124,14 +124,14 @@ test('the agent prompt names the open map, or asks which one', () => {
 // UX-7 (#236): while the server is down nothing claims it runs; the page asks for a restart on its own port.
 test('while the server is down, the prompt and the banner ask for a restart on the same port', () => {
   const session = { skillPath: 'C:\\tools\\explore\\SKILL.md', workspacePath: 'C:\\work' };
-  assert.equal(restartCommand(session, '4317'), 'node "C:\\tools\\explore\\scripts\\server.mjs" --workspace "C:\\work" --port 4317');
-  assert.equal(restartCommand({ skillPath: '/s/explore/SKILL.md', workspacePath: '/w' }, ''), 'node "/s/explore/scripts/server.mjs" --workspace "/w"');
+  assert.equal(restartCommand(session, '4317'), 'node "C:\\tools\\explore\\scripts\\server.mjs" --workspace "C:\\work" --port 4317 --detach');
+  assert.equal(restartCommand({ skillPath: '/s/explore/SKILL.md', workspacePath: '/w' }, ''), 'node "/s/explore/scripts/server.mjs" --workspace "/w" --detach');
   assert.match(restartCommand(null, '4317'), /<skill folder>.*<your project>/);
   const prompt = agentPrompt(session, { id: 'map-1', title: 'Field notebook' }, { offline: true, port: '4317' });
   assert.doesNotMatch(prompt, /The local app is running/); assert.match(prompt, /stopped.*--port 4317/);
   assert.match(agentPrompt(session, null), /The local app is running/);
   const notice = offlineNotice(session, '4317');
-  assert.match(notice, /^Explore’s local server stopped\. Your saved work is safe\. Ask your agent to restart Explore, or run node .*--port 4317, then this page reconnects\.$/);
+  assert.match(notice, /^Explore’s local server stopped\. Your saved work is safe\. Ask your agent to restart Explore, or run node .*--port 4317 --detach, then this page reconnects\.$/);
 });
 
 test('a new agent session after a closed window starts a fresh window, even under the same worker name', () => {

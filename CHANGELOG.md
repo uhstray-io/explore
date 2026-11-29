@@ -23,6 +23,13 @@ Removed or simplified
 - A node's premise is no longer printed three times in its Markdown (#395).
 - **Try a different answer** is the one way to explore another answer beside the original, replacing "What if I'd answered differently?" and "Explore beside the original"; a hypothesis's outcome is now the answer to "What did the test show?" and **Record outcome** is removed (#436).
 
+Working with your agent
+- `server.mjs --detach` starts the server in the background and returns once it is ready, `cli.mjs stop` stops it cleanly, and `doctor` offers the start command only when starting is the next step (#443).
+- CLI errors are JSON with a code and one recovery step; a stopped server, an invalid claim and a mistyped option each say what happened (#443).
+- `next` waits up to 300 seconds and 25 by default; `act` and `result` print the IDs they created; claim files are removed once their job is delivered (#443).
+- Research an agent finished while the server restarted can still be delivered when nothing it read changed (#443).
+- `install.mjs --target DIR` installs into any skills folder, including user-level ones (#443).
+
 Fixes
 - A result that differs from the one already saved for a completed job is refused instead of reporting `saved: true` (#412); unknown top-level fields in a result are rejected (#401); the question limit per result is one number (#396).
 - The server no longer keeps every full map snapshot in memory for as long as it runs (#414).

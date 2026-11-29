@@ -35,6 +35,8 @@ Requires Node.js 20 or later. No package installation or API key is needed for t
 node skills/explore/scripts/server.mjs
 ```
 
+Add `--detach` to run it in the background instead: the command returns once the server is ready, and `cli.mjs status` gives the launch link. `node skills/explore/scripts/cli.mjs stop --workspace <repo>` stops it cleanly.
+
 Open the launch link printed by the server, such as `http://127.0.0.1:4317/#k=…`. It works once, within 10 minutes: the page trades it for its own access and removes it from the address bar, and reloading that tab keeps working. For a new link, run `node skills/explore/scripts/cli.mjs status --workspace <repo>`; it gives one only while no browser tab is connected. If the server stops, a banner says how to start it again, and an open tab reconnects by itself once it runs on the same port. Use **Maps** to create an exploration or open a saved session. Select a constellation node to read it; choose **Explore this branch** to queue research. Drag individual nodes to move them, drag the background to pan, and use the zoom controls to navigate. Positions save to the map and survive restarts. Focus a node and use **Alt + arrow keys** for keyboard movement. The **Dark mode** toggle switches between light and dark themes and remembers your preference.
 
 Use [the Explore skill](skills/explore/SKILL.md) in your coding agent and ask it to continue this workspace. The app shows when the agent is listening. **The browser does not run an LLM by itself:** research requires an active agent using the command bridge. If the agent has finished its turn, ask it to resume; queued work stays saved.
@@ -74,6 +76,8 @@ node skills/explore/scripts/install.mjs --host copilot --project /path/to/projec
 ```
 
 Choose the host you use. These copy to `.agents/skills`, `.claude/skills`, or `.github/skills` respectively and refuse to overwrite an existing installation.
+
+For another host, or a user-level folder such as `~/.claude/skills` or `~/.agents/skills`, use `--target DIR` (the folder that will contain `explore/`) instead of `--host`: `node skills/explore/scripts/install.mjs --target ~/.claude/skills`. Without `--project`, staging and backups go in `DIR/../.explore-install/`, and no server lock is checked, so stop any server using that copy before `--update`. Add `--json` to print the result as JSON.
 
 To update an installation, run the same command from a newer copy with `--update`. It does the following:
 - **Checks before it starts.** It refuses while that project's Explore server is running, and refuses to install an older version unless you add `--allow-downgrade`. If the copy is already identical, it changes nothing.

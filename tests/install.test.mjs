@@ -141,6 +141,30 @@ test('a fresh install is staged too, and the runtime folder ignores itself in Gi
   assert.equal(await readFile(path.join(project, '.explore', '.gitignore'), 'utf8'), '*\n');
 });
 
+test('--target installs into any skills folder and --update backs it up beside it; --host and --target together are refused (AGENT-32)', async () => {
+  const { dir } = await sandbox();
+  const old = await packageAt(dir, '0.1.0'), next = await packageAt(dir, '0.2.0');
+  const skills = path.join(dir, 'home', 'skills');
+  const run = async (source, ...flags) => {
+    try { const { stdout } = await exec(process.execPath, [path.join(source, 'scripts/install.mjs'), ...flags]); return { code: 0, stdout }; }
+    catch (error) { return { code: error.code, stdout: error.stdout, stderr: error.stderr }; }
+  };
+  const first = await run(old, '--target', skills, '--json');
+  assert.equal(first.code, 0, first.stderr);
+  assert.deepEqual(JSON.parse(first.stdout), { action: 'installed', target: path.join(skills, 'explore'), version: '0.1.0', lockChecked: false });
+  assert.equal(JSON.parse(await readFile(path.join(skills, 'explore', 'version.json'), 'utf8')).version, '0.1.0');
+  const updated = await run(next, '--target', skills, '--update');
+  assert.equal(updated.code, 0, updated.stderr); assert.match(updated.stdout, /0\.1\.0 to 0\.2\.0/); assert.match(updated.stdout, /was not checked/);
+  assert.deepEqual(await readdir(skills), ['explore'], 'nothing else in the skills folder');
+  const [backup] = await readdir(path.join(dir, 'home', '.explore-install', 'skill-backups'));
+  assert.match(backup, /^target-0\.1\.0-/);
+  assert.equal(JSON.parse(await readFile(path.join(skills, 'explore', 'version.json'), 'utf8')).version, '0.2.0');
+  const both = await run(next, '--host', 'codex', '--target', skills, '--project', dir);
+  assert.equal(both.code, 1); assert.match(both.stderr, /--host or --target, not both/);
+  const unknown = await run(next, '--host', 'cursor', '--project', dir);
+  assert.equal(unknown.code, 1); assert.match(unknown.stderr, /--target DIR/);
+});
+
 test('an installed copy carries the LICENSE and none of the prototype study files', async () => {
   const { dir, project } = await sandbox();
   assert.equal((await install(await packageAt(dir, '0.2.0'), project)).code, 0);
