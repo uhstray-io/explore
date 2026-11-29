@@ -2,6 +2,7 @@ import { appendSuggestion, researchSuggestion } from './workspace-view.js';
 import { cssQuote } from './dialog-focus.js';
 import { isOutcomeQuestion } from './hypothesis.js';
 import { canContinue, RESEARCH } from './questions.js';
+import { continueText } from './listening.js';
 
 // Clicks on a question's controls: starting a draft from a suggestion or research, stopping the agent's work on it,
 // one question at a time or all, changing or restarting from an answer, and the question's ⋯ menu. Resolves true
@@ -107,7 +108,7 @@ export async function questionClick(event, app) {
     return true;
   }
   const dismiss = event.target.closest('[data-q-dismiss]');
-  if (dismiss) { closeMenus(); if (await act(dismiss.dataset.nodeId, 'dismiss-question', { questionId: dismiss.dataset.questionId })) { const node = state.map?.nodes.find(other => other.id === dismiss.dataset.nodeId); toast(node && canContinue(node) ? 'Dismissed. The branch continues without it.' : 'Dismissed.'); } return true; }
+  if (dismiss) { closeMenus(); if (await act(dismiss.dataset.nodeId, 'dismiss-question', { questionId: dismiss.dataset.questionId })) { const node = state.map?.nodes.find(other => other.id === dismiss.dataset.nodeId); toast(node && canContinue(node) ? `Dismissed. ${continueText(agentListening())}` : 'Dismissed.'); } return true; }
   const restore = event.target.closest('[data-q-restore]');
   if (restore) { if (await act(restore.dataset.nodeId, 'restore-question', { questionId: restore.dataset.questionId })) toast('The question is back.'); return true; }
   const later = event.target.closest('[data-answer-later]');
@@ -115,7 +116,7 @@ export async function questionClick(event, app) {
     closeMenus(); later.disabled = true;
     if (await act(later.dataset.nodeId, 'answer-later', { questionId: later.dataset.answerLater })) {
       const node = state.map?.nodes.find(other => other.id === later.dataset.nodeId), outcome = isOutcomeQuestion(node, node?.questions.find(q => q.id === later.dataset.answerLater));
-      toast(outcome ? 'Saved for later. Answer it once you have run the test; the hypothesis waits for it.' : node && canContinue(node) ? 'Saved for later. The branch continues without it.' : 'Saved for later.');
+      toast(outcome ? 'Saved for later. Answer it once you have run the test; the hypothesis waits for it.' : node && canContinue(node) ? `Saved for later. ${continueText(agentListening())}` : 'Saved for later.');
     }
     later.disabled = false; return true;
   }

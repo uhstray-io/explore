@@ -65,7 +65,8 @@ export function impactOf(map, nodeId) {
     for (let at = id; came.get(at); at = came.get(at).from) steps.unshift({ from: came.get(at).from, to: at, via: came.get(at).dependency ? 'depends on' : 'contains' });
     return steps;
   };
-  const entry = { affected, inBranch, throughDependencies, suggestions: affected.length - weight(affected), band: bandOf(weight(affected), weight(throughDependencies)), open: unsettled(cache.byId.get(nodeId)), path };
+  const weighed = weight(affected), weighedThrough = weight(throughDependencies);
+  const entry = { affected, inBranch, throughDependencies, suggestions: affected.length - weighed, weighed, weighedThrough, band: bandOf(weighed, weighedThrough), open: unsettled(cache.byId.get(nodeId)), path };
   cache.entries.set(nodeId, entry);
   return entry;
 }
@@ -93,11 +94,24 @@ export function impactSentence(entry, map) {
   return `Changing this would affect ${count(entry.affected.length, 'idea', 'ideas')}: ${parts.join(', ')}.${untouched}${findings ? ` ${findings} ${findings === 1 ? 'has' : 'have'} findings that would need review.` : ''}`;
 }
 
+// The band with the count it rests on and the threshold above it (UX-35), so "Low impact" above a sentence about six
+// affected ideas explains itself: "Low impact (4 ideas affected, not counting suggestions; medium starts at 5, or at
+// 1 through dependencies)". High has no band above it, so it says its own threshold: "high from 20, or 5 through
+// dependencies".
+const bandReason = entry => {
+  const counted = `${count(entry.weighed, 'idea', 'ideas')} affected, not counting suggestions${entry.weighedThrough ? `, ${entry.weighedThrough} of them through dependencies` : ''}`;
+  const { high, medium } = impactBands;
+  if (entry.band === 'high') return `${counted}; high from ${high.affected}, or ${high.throughDependencies} through dependencies`;
+  const [name, limits] = entry.band === 'low' ? ['medium', medium] : ['high', high];
+  return `${counted}; ${name} starts at ${limits.affected}, or at ${limits.throughDependencies} through dependencies`;
+};
+export const bandLine = entry => `${bandWords[entry.band]} (${bandReason(entry)})`;
+
 // The inspector's Impact section: the band, the sentence, and the first 12 affected ideas, each with how the change
 // gets there, in the Nearby ideas style.
 export function impactHtml(map, node, { esc }) {
   const entry = impactOf(map, node.id), byId = cacheOf(map).byId;
-  const head = `<h3 class="section-label">Impact</h3><p class="impact-band ${entry.band}">${bandWords[entry.band]}</p><p class="impact-sentence">${esc(impactSentence(entry, map))}</p>`;
+  const head = `<h3 class="section-label">Impact</h3><p class="impact-band-line"><span class="impact-band ${entry.band}">${bandWords[entry.band]}</span> <span class="impact-reason">(${esc(bandReason(entry))})</span></p><p class="impact-sentence">${esc(impactSentence(entry, map))}</p>`;
   if (!entry.affected.length) return head;
   const titleOf = id => byId.get(id)?.title ?? 'a missing idea';
   const branch = new Set(entry.inBranch);
