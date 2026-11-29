@@ -1,5 +1,6 @@
 import { appendSuggestion, researchSuggestion } from './workspace-view.js';
 import { cssQuote } from './dialog-focus.js';
+import { isOutcomeQuestion } from './hypothesis.js';
 import { isBlocking, questionJobs, TIDY, EXPLAIN, RESEARCH } from './questions.js';
 
 // Clicks on a question's controls: starting a draft from a suggestion or research, stopping the agent's work on it,
@@ -112,7 +113,14 @@ export async function questionClick(event, app) {
   const restore = event.target.closest('[data-q-restore]');
   if (restore) { if (await act(restore.dataset.nodeId, 'restore-question', { questionId: restore.dataset.questionId })) toast('The question is back.'); return true; }
   const later = event.target.closest('[data-answer-later]');
-  if (later) { closeMenus(); later.disabled = true; if (await act(later.dataset.nodeId, 'answer-later', { questionId: later.dataset.answerLater })) toast(state.map?.nodes.find(node => node.id === later.dataset.nodeId)?.questions.some(isBlocking) ? 'Saved for later.' : 'Saved for later. The branch continues without it.'); later.disabled = false; return true; }
+  if (later) {
+    closeMenus(); later.disabled = true;
+    if (await act(later.dataset.nodeId, 'answer-later', { questionId: later.dataset.answerLater })) {
+      const node = state.map?.nodes.find(other => other.id === later.dataset.nodeId), outcome = isOutcomeQuestion(node, node?.questions.find(q => q.id === later.dataset.answerLater));
+      toast(outcome ? 'Saved for later. Answer it once you have run the test; the hypothesis waits for it.' : node?.questions.some(isBlocking) ? 'Saved for later.' : 'Saved for later. The branch continues without it.');
+    }
+    later.disabled = false; return true;
+  }
   const tidy = event.target.closest('[data-q-tidy]');
   if (tidy) {
     closeMenus(); const text = state.drafts[tidy.dataset.questionId]?.trim();

@@ -22,7 +22,7 @@ import { scenarioForPacket, scenarioInstructions } from './alternatives.mjs';
 import { scenarioTag } from '../assets/alternatives.js';
 import { isCompleted, hasFindings, currentRun } from './completion.mjs';
 import { hypothesisTest, normalizeHypothesisResult, applyHypothesisResult, hypothesisPacket, hypothesisInstruction } from './hypotheses.mjs';
-import { newHypothesis, hypothesisOf } from '../assets/hypothesis.js';
+import { newHypothesis, hypothesisOf, isOutcomeQuestion } from '../assets/hypothesis.js';
 import { normalizeAssumptions, assumptionsForPacket } from './assumptions.mjs';
 import { normalizeGoal, goalForPacket, goalUse, packetBudget } from './guidance.mjs';
 import { goalOf } from '../assets/guidance.js';
@@ -563,7 +563,8 @@ export class Store {
           need(isOpen(q), 'Only an open question can be saved for later.', 409);
           q.deferredAt = now();
           this.event(map, 'answer-deferred', n.id, q.id);
-          if (!n.questions.some(isBlocking)) this.enqueue(map, n, 'The user set the remaining questions aside for later. Continue without them and do not ask them again.');
+          // A hypothesis's outcome waits for the user to run the test (#369): its answer continues the branch, so nothing runs before.
+          if (!n.questions.some(isBlocking) && !isOutcomeQuestion(n, q)) this.enqueue(map, n, 'The user set the remaining questions aside for later. Continue without them and do not ask them again.');
           break;
         }
         case 'suggest': // A direction, or a hypothesis (K13) whose context is the claim, with how to test it.

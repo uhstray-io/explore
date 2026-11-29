@@ -3,6 +3,7 @@
 // repeating something in one result): the result is rejected and the agent fixes and resends it with the same claim.
 // Everything heuristic is only a warning, so a false positive never blocks delivery.
 import { comparableText as normal } from '../assets/workspace-view.js';
+import { hypothesisOf, isOutcomeQuestion, outcomeQuestionText } from '../assets/hypothesis.js';
 
 const keys = texts => new Set(texts.map(normal));
 const quote = value => { const text = String(value).replace(/\s+/g, ' ').trim(); return `“${text.length > 120 ? `${text.slice(0, 119)}…` : text}”`; };
@@ -26,7 +27,10 @@ const weakNote = source => normal(source.note) === normal(source.title) || sourc
 // { code, field, message }; `field` names the item, such as `questions[1]`.
 export function checkAgainstMap(result, map, node) {
   const errors = [], warnings = [], earlier = map.nodes.flatMap(n => n.questions);
-  const answered = keys(earlier.filter(q => q.answer && !q.supersededAt).map(q => q.text));
+  const answered = keys(earlier.filter(q => q.answer && !q.supersededAt && !isOutcomeQuestion(map.nodes.find(n => n.questions.includes(q)), q)).map(q => q.text));
+  // Every hypothesis asks "What did the test show?" once (#369): another hypothesis's answer to it is no answer here.
+  const outcomeAsked = node.questions.some(q => isOutcomeQuestion(node, q) && !q.supersededAt && !q.dismissedAt);
+  if (outcomeAsked && node.questions.some(q => isOutcomeQuestion(node, q) && q.answer && !q.supersededAt)) answered.add(normal(outcomeQuestionText));
   // A dismissal means "not useful here": the agent sees this idea's dismissals, not every branch's.
   const dismissedHere = keys(node.questions.filter(q => q.dismissedAt && !q.supersededAt).map(q => q.text));
   const dismissedElsewhere = keys(map.nodes.filter(n => n.id !== node.id).flatMap(n => n.questions).filter(q => q.dismissedAt && !q.supersededAt).map(q => q.text));
@@ -43,6 +47,9 @@ export function checkAgainstMap(result, map, node) {
     seenQuestions.add(key);
   });
   // The first question past the guidance's number is the item named; the user answers them one at a time.
+  // A hypothesis finished without its outcome question leaves the user no answer to record the outcome with.
+  if (hypothesisOf(node) && !outcomeAsked && !result.questions.some(question => isOutcomeQuestion(node, question)))
+    warnings.push({ code: 'hypothesis-outcome-question', field: 'questions', message: `This hypothesis has not asked ${quote(outcomeQuestionText)}. End with that one question, with the options supported, refuted and inconclusive, so the user's answer records the outcome.` });
   if (result.questions.length > QUESTIONS_PER_RESULT) warnings.push({ code: 'many-questions', field: `questions[${QUESTIONS_PER_RESULT}]`, message: `This result asks ${result.questions.length} questions. Ask at most ${QUESTIONS_PER_RESULT} questions in one result; the user answers them one at a time.` });
   result.suggestions.forEach((suggestion, i) => {
     const field = `suggestions[${i}]`, key = normal(suggestion.title);
