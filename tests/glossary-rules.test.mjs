@@ -90,10 +90,9 @@ test('a term counts as used only as a whole word, and typed work gets the glossa
   assert.equal(research.jobType, 'question-research'); assert.equal(research.glossary.length, 3); assert.match(research.instruction, /Use the glossary's terms as defined\./);
 });
 
-test('Tidy declares that it keeps the glossary out', async () => {
-  const { questionJobTypes } = await import('../skills/explore/scripts/question-actions.mjs');
-  const { TIDY } = await import('../skills/explore/assets/questions.js');
-  assert.equal(questionJobTypes[TIDY].glossary, false);
+test('the project brief declares that it keeps the glossary out', async () => {
+  const { defaultRegistry } = await import('../skills/explore/scripts/job-types.mjs');
+  assert.equal(defaultRegistry.jobTypes['project-brief'].glossary, false);
 });
 
 test('the brief bounds the glossary with the rest and says where every term is', async () => {

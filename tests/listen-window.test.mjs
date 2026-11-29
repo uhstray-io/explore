@@ -8,7 +8,7 @@ import { startServer } from '../skills/explore/scripts/server.mjs';
 import { listenStatus, listenChoices } from '../skills/explore/assets/listening.js';
 import { createListeners } from '../skills/explore/scripts/listeners.mjs';
 import { createRegistry } from '../skills/explore/scripts/job-types.mjs';
-import { agentPrompt } from '../skills/explore/assets/agent-dialog.js';
+import { agentPrompt, restartCommand, offlineNotice } from '../skills/explore/assets/agent-dialog.js';
 import { testRoot } from './helpers/temp.mjs';
 
 // How long the agent keeps listening (K1, #49). Illustrative fixtures under .test-output, never ideas/.
@@ -17,7 +17,7 @@ async function fixture(options = {}) {
   const root = testRoot; await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'listen-'));
   const app = await startServer({ workspace, port: 0, ...options });
-  const { token } = await (await fetch(`${app.address}/api/session`)).json();
+  const { token } = app;
   const call = async (route, body) => {
     const response = await fetch(`${app.address}/api${route}`, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
     return { status: response.status, body: await response.json() };
@@ -120,6 +120,19 @@ test('the agent prompt names the open map, or asks which one', () => {
   const session = { skillPath: 'skills/explore/SKILL.md', workspacePath: '/work' };
   assert.match(agentPrompt(session, { id: 'map-1', title: 'Field notebook' }), /Continue only map map-1 \(Field notebook\)/);
   assert.match(agentPrompt(session, null), /Ask me which saved map to continue/);
+});
+
+// UX-7 (#236): while the server is down nothing claims it runs; the page asks for a restart on its own port.
+test('while the server is down, the prompt and the banner ask for a restart on the same port', () => {
+  const session = { skillPath: 'C:\\tools\\explore\\SKILL.md', workspacePath: 'C:\\work' };
+  assert.equal(restartCommand(session, '4317'), 'node "C:\\tools\\explore\\scripts\\server.mjs" --workspace "C:\\work" --port 4317');
+  assert.equal(restartCommand({ skillPath: '/s/explore/SKILL.md', workspacePath: '/w' }, ''), 'node "/s/explore/scripts/server.mjs" --workspace "/w"');
+  assert.match(restartCommand(null, '4317'), /<skill folder>.*<your project>/);
+  const prompt = agentPrompt(session, { id: 'map-1', title: 'Field notebook' }, { offline: true, port: '4317' });
+  assert.doesNotMatch(prompt, /The local app is running/); assert.match(prompt, /stopped.*--port 4317/);
+  assert.match(agentPrompt(session, null), /The local app is running/);
+  const notice = offlineNotice(session, '4317');
+  assert.match(notice, /^Explore’s local server stopped\. Your saved work is safe\. Ask your agent to restart Explore, or run node .*--port 4317, then this page reconnects\.$/);
 });
 
 test('a new agent session after a closed window starts a fresh window, even under the same worker name', () => {

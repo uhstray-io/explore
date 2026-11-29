@@ -104,7 +104,7 @@ test('the app and doctor name the package version, and doctor warns about a serv
   const app = await startServer({ workspace, port: 0 });
   try {
     const { version } = JSON.parse(await readFile(path.resolve('skills/explore/version.json'), 'utf8'));
-    assert.equal((await (await fetch(app.address + '/api/session')).json()).version, version);
+    assert.equal((await (await fetch(app.address + '/api/workspace', { headers: { Authorization: `Bearer ${app.token}` } })).json()).version, version);
     let result = JSON.parse((await run(workspace)).stdout);
     assert.equal(result.version, version); assert.equal(result.serverVersion, version);
     assert.ok(!result.checks.some(check => check.name === 'version'));

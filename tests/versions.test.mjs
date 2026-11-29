@@ -225,7 +225,7 @@ test('the browser lists versions, previews one without writing, and restores it'
   const workspace = await mkdtemp(path.join(root, 'versions-http-'));
   const app = await startServer({ workspace, port: 0 });
   try {
-    const { token } = await (await fetch(app.address + '/api/session')).json();
+    const { token } = app;
     const call = (route, body, authorized = true) => fetch(app.address + '/api' + route, { method: body ? 'POST' : 'GET', headers: { ...(authorized ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
     let map = await (await call('/maps', { title: 'Shared notes', idea: 'Works offline.' })).json();
     const packet = await (await call('/next?worker=test')).json();
@@ -431,7 +431,7 @@ test('the server has no storage routes, dialog or rail button', async () => {
   const root = testRoot; await mkdir(root, { recursive: true });
   const app = await startServer({ workspace: await mkdtemp(path.join(root, 'no-storage-')), port: 0 });
   try {
-    const { token } = await (await fetch(`${app.address}/api/session`)).json(), headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+    const { token } = app, headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
     assert.equal((await fetch(`${app.address}/api/storage`, { headers })).status, 404);
     for (const route of ['/api/storage/preview', '/api/storage/clean']) assert.equal((await fetch(`${app.address}${route}`, { method: 'POST', headers, body: '{}' })).status, 404, route);
     for (const asset of ['/storage-dialog.js', '/history-limits.js']) assert.equal((await fetch(`${app.address}${asset}`)).status, 404, asset);

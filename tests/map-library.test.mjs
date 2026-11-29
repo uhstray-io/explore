@@ -49,7 +49,7 @@ test('archiving hides a map from the default list unless it has work waiting; un
   assert.deepEqual(rest, was, 'only the library state changed'); assert.equal(library.archived, true); assert.match(library.archivedAt, /^\d{4}-/);
   const app = await startServer({ workspace: dir, port: 0 });
   try {
-    const { token } = await (await fetch(`${app.address}/api/session`)).json();
+    const { token } = app;
     const maps = async query => (await (await fetch(`${app.address}/api/maps${query}`, { headers: { Authorization: `Bearer ${token}` } })).json()).maps.map(m => m.id);
     assert.deepEqual(await maps(''), [busy.id], 'an archived map with work waiting still shows');
     assert.deepEqual((await maps('?archived=include')).sort(), [old.id, busy.id].sort());
@@ -201,7 +201,7 @@ test('a search page holds 20 maps unless a limit is given, from the server and t
   for (let i = 0; i < 21; i++) await store.create({ title: `Map ${i}`, idea: 'Shared allotment notes.' });
   const app = await startServer({ workspace: dir, port: 0 });
   try {
-    const { token } = await (await fetch(`${app.address}/api/session`)).json();
+    const { token } = app;
     const page = await (await fetch(`${app.address}/api/search?query=allotment`, { headers: { Authorization: `Bearer ${token}` } })).json();
     assert.equal(page.hits.length, 20); assert.equal(page.nextOffset, 20);
     // The browser's Search all maps box calls this route: its words need not be adjacent either.

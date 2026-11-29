@@ -94,7 +94,7 @@ async function workspaceWithServer({ finish = true } = {}) {
   let map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
   let run = await store.claim('agent', map.id);
   map = await store.complete(map.id, run.jobId, run.claimKey, { summary: 'Sync is the hard part.', body: 'Phones keep notes locally.', questions: ['How often do teams sync?', 'Who edits?'] });
-  const { token } = await (await fetch(`${app.address}/api/session`)).json(), headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+  const { token } = app, headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
   const call = async (route, body) => { const response = await fetch(`${app.address}/api/maps/${map.id}/${route}`, { method: body ? 'POST' : 'GET', headers, ...(body ? { body: JSON.stringify({ expectedRevision: (await store.get(map.id)).revision, ...body }) } : {}) }); const data = await response.json(); if (!response.ok) throw Object.assign(new Error(data.error), { status: response.status }); return data; };
   const act = body => call('action', body);
   const questions = (await store.get(map.id)).nodes[0].questions;

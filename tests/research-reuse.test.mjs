@@ -9,8 +9,8 @@ import { exportMap } from '../skills/explore/scripts/transfer.mjs';
 import { reuseKey, reusableResult, contentKey } from '../skills/explore/scripts/reuse.mjs';
 import { untrustedUse } from '../skills/explore/scripts/packet-trust.mjs';
 import { questionJobTypes } from '../skills/explore/scripts/question-actions.mjs';
-import { RESEARCH, EXPLAIN } from '../skills/explore/assets/questions.js';
-import { questionResearchHtml, questionHelpHtml } from '../skills/explore/assets/workspace-view.js';
+import { RESEARCH } from '../skills/explore/assets/questions.js';
+import { questionResearchHtml } from '../skills/explore/assets/workspace-view.js';
 import { questionClick } from '../skills/explore/assets/question-clicks.js';
 import { testRoot } from './helpers/temp.mjs';
 
@@ -18,7 +18,6 @@ import { testRoot } from './helpers/temp.mjs';
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 const options = [{ id: 'crdt', title: 'Merge edits automatically', description: 'Each device merges changes.', fit: 'Several people edit offline.' }, { id: 'lock', title: 'One editor at a time', description: 'A note is locked while edited.', fit: 'One person edits each note.' }];
 const research = { summary: 'Two workable models.', options, recommendation: { optionId: 'crdt', rationale: 'Field teams edit together.', mainTradeoff: 'More engineering.' } };
-const help = { help: 'It asks how edits combine.' };
 
 async function setup() {
   const root = testRoot; await mkdir(root, { recursive: true });
@@ -27,9 +26,9 @@ async function setup() {
   const job = await store.claim('agent', map.id);
   await store.complete(map.id, job.jobId, job.claimKey, { summary: 'Depends on the field.', body: 'Sync is the hard part.', questions: ['Which sync model fits?', 'Who edits notes?', 'Which phones?'], suggestions: [{ title: 'Storage', body: 'Local storage limits.' }] });
   const act = async input => store.action(map.id, { expectedRevision: (await store.get(map.id)).revision, nodeId: map.rootId, ...input });
-  // Ask for help with `type` on a question and let the agent deliver `result`; returns the packet it was given.
-  const ask = async (questionId, { type = 'request-research', result = research } = {}) => {
-    await act({ type, questionId });
+  // Ask for research on a question and let the agent deliver `result`; returns the packet it was given.
+  const ask = async (questionId, { result = research } = {}) => {
+    await act({ type: 'request-research', questionId });
     const packet = await store.claim('agent', map.id);
     await store.complete(map.id, packet.jobId, packet.claimKey, result);
     return packet;
@@ -61,7 +60,7 @@ test('the claim keys what the agent read from the packet it built, and the key s
   assert.ok(versions.length);
   for (const version of versions) assert.doesNotMatch(await readFile(store.versions.file(map.id, version.id), 'utf8'), /reuseKey/, 'saved versions on disk too');
   assert.equal(await reusable(questions[1].id), null, 'another question is not matched');
-  assert.equal(await reusable(questions[0].id, EXPLAIN), null, 'another kind of help is not matched');
+  assert.equal(await reusable(questions[0].id, 'regenerate-question'), null, 'another kind of work is not matched');
   assert.equal((await reusableResult(store, map.id, { type: 'investigate', nodeId: map.rootId, questionId: questions[0].id })).jobId, null, 'branch research is never offered');
 });
 
@@ -97,17 +96,6 @@ test('anything the research packet shows ends reuse, even what leaves the resear
   await act({ type: 'rate-question', questionId: questions[1].id, rating: 'good' });
   await act({ type: 'answer-later', questionId: questions[2].id });
   assert.equal(await reusable(questions[0].id), jobId, 'rating or deferring another question changes nothing it read');
-});
-
-test('Explain this question reads only the question, its idea and the path up, so a related link or another answer leaves it', async () => {
-  const { act, ask, reusable, storage, questions } = await setup();
-  const { jobId } = await ask(questions[0].id, { type: 'request-help', result: help });
-  assert.equal(await reusable(questions[0].id, EXPLAIN), jobId);
-  await act({ type: 'link', to: (await storage()).id, relation: 'related_to' });
-  await act({ type: 'answer', questionId: questions[1].id, answer: 'The field team.' });
-  assert.equal(await reusable(questions[0].id, EXPLAIN), jobId, 'its packet has neither');
-  await act({ type: 'set-guidance', mode: 'decide', objective: 'Pick a sync model.' });
-  assert.equal(await reusable(questions[0].id, EXPLAIN), null, 'its packet carries the goal');
 });
 
 test('the content is the same at claim and at check, even when the glossary is cut by room', async () => {
@@ -177,25 +165,22 @@ test('the browser asks the server only when the user asks again, and the answer 
     await app.store.action(map.id, { expectedRevision: (await app.store.get(map.id)).revision, nodeId: map.rootId, type: 'request-research', questionId: question.id });
     packet = await app.store.claim('agent', map.id);
     await app.store.complete(map.id, packet.jobId, packet.claimKey, research);
-    const { token } = await (await fetch(app.address + '/api/session')).json();
+    const { token } = app;
     const get = async query => (await fetch(`${app.address}/api/maps/${map.id}/reusable?${new URLSearchParams(query)}`, { headers: { Authorization: `Bearer ${token}` } })).json();
     const revision = (await app.store.get(map.id)).revision;
     assert.deepEqual(await get({ type: RESEARCH, node: map.rootId, question: question.id }), { jobId: packet.jobId });
-    assert.deepEqual(await get({ type: EXPLAIN, node: map.rootId, question: question.id }), { jobId: null });
-    assert.deepEqual(await get({ type: 'clean-answer', node: map.rootId, question: question.id }), { jobId: null }, 'Tidy my wording is not reusable');
+    for (const type of ['question-help', 'clean-answer']) assert.deepEqual(await get({ type, node: map.rootId, question: question.id }), { jobId: null }, `${type}, no longer offered, is never reused`);
     assert.equal((await app.store.get(map.id)).revision, revision, 'checking writes nothing');
   } finally { await app.close(); }
 });
 
-test('every result ends with a quiet Ask again, named for what it asks', () => {
+test('every research result ends with a quiet Ask again', () => {
   const question = { id: 'q1', text: 'Which sync model fits?', answer: null };
   const job = { id: 'job-r1', type: RESEARCH, nodeId: 'n1', subjectId: 'q1', status: 'completed', finishedAt: '2026-03-04T10:00:00.000Z', result: research };
   const html = questionResearchHtml({ question, jobs: [job], listening: false, seen: new Set(), esc });
   assert.match(html, /<summary>Research from your agent, not your answer · [^<]*2026<\/summary><p class="question-help-text">Two workable models\.<\/p>/, 'the content comes first');
   assert.match(html, /<p class="reuse-again"><button type="button" class="text-button" data-reuse-again="research" data-node-id="n1" data-question-id="q1" aria-label="Ask again for research">Ask again<\/button><\/p><\/details>$/);
   assert.match(questionResearchHtml({ question, jobs: [{ ...job, stale: true }], listening: false, seen: new Set(), esc }), /Ask again for current research\.<\/p>[\s\S]*data-reuse-again="research"/, 'earlier research says Ask again, and has it');
-  const explained = { id: 'job-h1', type: EXPLAIN, nodeId: 'n1', subjectId: 'q1', status: 'completed', finishedAt: '2026-03-04T10:00:00.000Z', result: help };
-  assert.match(questionHelpHtml({ question, jobs: [explained], listening: false, seen: new Set(), esc }), /<summary>Help from your agent, not an answer · [^<]*2026<\/summary><p class="question-help-text">It asks how edits combine\.<\/p><p class="reuse-again"><button [^>]*data-reuse-again="help" data-node-id="n1" data-question-id="q1" aria-label="Ask again for an explanation">Ask again<\/button><\/p><\/details>$/);
 });
 
 test('asking again opens and focuses the earlier result and writes nothing; Ask again queues new work and keeps focus on the question', async () => {
@@ -225,8 +210,6 @@ test('asking again opens and focuses the earlier result and writes nothing; Ask 
     assert.deepEqual(calls, [['n1', 'request-research', { questionId: 'q1' }, true]], 'Ask again queues new work, disabled while it sends');
     assert.equal(control.disabled, false); assert.deepEqual(focused, ['menu'], 'focus stays on the question');
     assert.equal(toasts.at(-1), 'Queued. Connect your agent to get the research.');
-    await click({ reuseAgain: 'help', nodeId: 'n1', questionId: 'q1' });
-    assert.deepEqual(calls.at(-1).slice(0, 3), ['n1', 'request-help', { questionId: 'q1' }]); assert.equal(toasts.at(-1), 'Queued. Connect your agent to get the explanation.');
     // A result that arrived since the last poll: the browser refreshes once and opens it.
     const arrived = { ...job, id: 'job-r2' }, later = { ...details, open: false };
     answer = { jobId: 'job-r2' }; const before = calls.length;
@@ -244,8 +227,9 @@ test('asking again opens and focuses the earlier result and writes nothing; Ask 
     await click({ qResearch: '', nodeId: 'n1', questionId: 'q1' });
     assert.equal(refreshes, 1, 'the queued copy is refreshed'); assert.equal(calls.length, before, 'still nothing queued'); assert.equal(third.open, true, 'the finished result opens');
     answer = { jobId: null };
-    await click({ qHelp: '', nodeId: 'n1', questionId: 'q1' });
-    assert.match(asked.at(-1), /type=question-help/); assert.deepEqual(calls.at(-1).slice(0, 3), ['n1', 'request-help', { questionId: 'q1' }], 'nothing to reuse: it queues as before');
+    await click({ qResearch: '', nodeId: 'n1', questionId: 'q1' });
+    assert.match(asked.at(-1), /type=question-research/); assert.deepEqual(calls.at(-1).slice(0, 3), ['n1', 'request-research', { questionId: 'q1' }], 'nothing to reuse: it queues as before');
+    assert.equal(await click({ qHelp: '', nodeId: 'n1', questionId: 'q1' }), false, 'Explain this question is gone');
     answer = new Error('offline');
     await click({ qResearch: '', nodeId: 'n1', questionId: 'q1' });
     assert.deepEqual(calls.at(-1).slice(0, 3), ['n1', 'request-research', { questionId: 'q1' }], 'a failed check asks anew');

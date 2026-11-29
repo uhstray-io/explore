@@ -185,7 +185,7 @@ test('the server previews in pages, and the browser’s preview disables Confirm
   const { dir, store, map, version, sync } = await scenario();
   const app = await startServer({ workspace: dir, port: 0 });
   try {
-    const { token } = await (await fetch(`${app.address}/api/session`)).json();
+    const { token } = app;
     const get = query => fetch(`${app.address}/api/maps/${map.id}/versions/${version.id}/branch?${query}`, { headers: { Authorization: `Bearer ${token}` } });
     const first = await (await get(`node=${sync.id}&limit=1`)).json();
     assert.equal(first.nodes.length, 1); assert.equal(first.nextOffset, 1); assert.equal(first.counts.changed + first.counts.removed + first.counts.readded, 2);

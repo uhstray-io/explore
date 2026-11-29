@@ -30,7 +30,7 @@ async function setup() {
   for (const [i, answer] of ['The field team.', 'Once a day.'].entries()) saved = await act({ type: 'answer', nodeId: map.rootId, questionId: saved.nodes[0].questions[i].id, answer });
   const run = await store.claim('agent', map.id); // Answering everything queued the idea again; finish it.
   await store.complete(map.id, run.jobId, run.claimKey, { summary: 'Store on the device, sync later.', body: 'Phones keep notes locally and sync once a day.' });
-  const { token } = await (await fetch(`${app.address}/api/session`)).json();
+  const { token } = app;
   const http = async (route, body) => {
     const response = await fetch(`${app.address}/api${route}`, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
     return { status: response.status, body: await response.json() };

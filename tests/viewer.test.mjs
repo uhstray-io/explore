@@ -104,7 +104,7 @@ test('the server builds the file for the signed-in page only, checks the revisio
   const dir = await mkdtemp(path.join(root, 'viewer-'));
   const app = await startServer({ workspace: dir, port: 0 });
   try {
-    const map = await app.store.demo(), { token } = await (await fetch(`${app.address}/api/session`)).json();
+    const map = await app.store.demo(), { token } = app;
     const post = (body, headers = { Authorization: `Bearer ${token}` }) => fetch(`${app.address}/api/maps/${map.id}/viewer`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
     const nodes = [{ id: map.nodes[1].id, answers: true, findings: true }];
     assert.equal((await post({ expectedRevision: map.revision, nodes }, {})).status, 401);

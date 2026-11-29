@@ -49,7 +49,7 @@ test('an unknown mode or over-long text is refused, and nothing is written', asy
   assert.equal((await store.list()).length, 1, 'only the first map was created');
 });
 
-test('every packet carries the goal, even when context is trimmed or the glossary fills the rest; Tidy keeps the user words alone', async () => {
+test('every packet carries the goal, even when context is trimmed or the glossary fills the rest', async () => {
   const { store, map, act } = await workspace({ mode: 'diagnose', objective: 'Find why sync drops edits.', successCriteria: 'A reproduced cause.' });
   const expected = { mode: 'diagnose', modeFocus: modes.diagnose.focus, objective: 'Find why sync drops edits.', successCriteria: 'A reproduced cause.' };
   for (let i = 0; i < 4; i++) await act({ type: 'suggest', title: `Direction ${i}`, body: 'A long premise. '.repeat(200) });
@@ -67,11 +67,6 @@ test('every packet carries the goal, even when context is trimmed or the glossar
   await act({ type: 'request-research', questionId });
   const research = await store.claim('agent', map.id);
   assert.equal(research.jobType, 'question-research'); assert.deepEqual(research.goal, expected);
-  await act({ type: 'clean-answer', questionId, text: 'phones i think' });
-  const tidy = await store.claim('agent', map.id);
-  assert.equal(tidy.jobType, 'clean-answer'); assert.equal(Object.hasOwn(tidy, 'goal'), false);
-  saved = await store.get(map.id);
-  assert.equal(Object.hasOwn(saved.jobs.find(job => job.id === tidy.jobId), 'guidanceUpdatedAt'), false, 'a job given no goal records none');
 });
 
 test('work that fills its whole budget still fits beside a long goal and a glossary that takes the rest', async () => {
