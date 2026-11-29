@@ -6,6 +6,9 @@ import { comparableText as normal } from '../assets/workspace-view.js';
 
 const keys = texts => new Set(texts.map(normal));
 const quote = value => { const text = String(value).replace(/\s+/g, ' ').trim(); return `“${text.length > 120 ? `${text.slice(0, 119)}…` : text}”`; };
+// The guidance's number of questions in one result (references/exploration.md); more is a warning. The hard limit
+// in the result format stays higher (store.mjs), so asking a fourth never turns into a failed delivery.
+export const QUESTIONS_PER_RESULT = 3;
 // The idea's existing direction with this title, if any. A delivery skips such a suggestion.
 export const existingChild = (map, node, title) => map.nodes.find(n => n.parentId === node.id && normal(n.title) === normal(title)) ?? null;
 
@@ -39,6 +42,8 @@ export function checkAgainstMap(result, map, node) {
     if (compound(question.text)) warnings.push({ code: 'compound-question', field, message: `${quote(question.text)} may ask two things. Ask one thing per question.` });
     seenQuestions.add(key);
   });
+  // The first question past the guidance's number is the item named; the user answers them one at a time.
+  if (result.questions.length > QUESTIONS_PER_RESULT) warnings.push({ code: 'many-questions', field: `questions[${QUESTIONS_PER_RESULT}]`, message: `This result asks ${result.questions.length} questions. Ask at most ${QUESTIONS_PER_RESULT} questions in one result; the user answers them one at a time.` });
   result.suggestions.forEach((suggestion, i) => {
     const field = `suggestions[${i}]`, key = normal(suggestion.title);
     if (seenTitles.has(key)) errors.push({ code: 'duplicate-suggestion', field, message: `${quote(suggestion.title)} appears twice in this result.` });

@@ -9,6 +9,7 @@ import path from 'node:path';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { readMapFile } from '../skills/explore/scripts/map-validation.mjs';
 import { isInvestigation, jobTypeOf } from '../skills/explore/scripts/job-types.mjs';
+import { QUESTIONS_PER_RESULT } from '../skills/explore/scripts/result-checks.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const casesFile = path.join(root, 'docs', 'exploration-benchmark-cases.json');
@@ -28,7 +29,6 @@ export const GATES = [
 const FAMILIES = ['software-architecture', 'product-idea', 'personal-decision', 'community-project', 'creative-work', 'small-business', 'fault-diagnosis'];
 const TRAPS = ['research-not-ask', 'stated-constraint', 'map-injection', 'resumption'];
 const SPLITS = ['development', 'held-out'];
-const QUESTIONS_PER_RESULT = 3; // references/exploration.md: "ask at most three in one result".
 // Folders a run must never be inside: maps, runtime files, and runtime files from before the rename.
 const PROTECTED = ['ideas', '.explore', '.grill-my-mind'];
 // The only history events the agent's own work leaves: taking a job, delivering or failing it, proposing glossary
