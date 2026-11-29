@@ -14,6 +14,14 @@ This repository contains a portable agent skill plus its dependency-free local w
 - Everything about an exploration lives in the repo: maps, version history, positions, settings, and pin and archive state. Anyone who clones or pulls must get the same experience and be able to continue any map. Only the connection with the agent's own token (which the server refuses for the user's actions), hashes of the browser tokens, the lock, live claim keys and the ledger of work queued in this copy stay in `.explore/`.
 - Keep the experience simple and frictionless: no approval steps, sensible defaults, and one ⋯ menu per item for secondary actions. Advanced options must not crowd the main path.
 
+## Where controls go
+
+- The workspace tools row (Find an idea, Map brief, History, Map tools) does not grow.
+- A map-wide review, write-up or sharing tool is a row in a Map tools group and opens its own dialog.
+- An action on one idea, question or finding goes in that item's ⋯ menu.
+- A view switch sits in the canvas heading beside the saved state; an app-wide command in the top bar; a filter with the progress filters.
+- Feature logic lives in its own module (`assets/<feature>.js`, `scripts/<feature>.mjs`); `assets/workspace-view.js` keeps shared view code, so move feature renderers out when touching them.
+
 ## Layout and checks
 
 - `scripts/store.mjs` inside the skill serializes map mutations and generates readable views.
