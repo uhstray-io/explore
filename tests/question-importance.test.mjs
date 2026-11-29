@@ -89,7 +89,7 @@ test('levels have words, and the overview notes the highest open importance unde
 
 test('an open question shows its label, and Why? is a native disclosure only when there is a reason', () => {
   assert.equal(importanceHtml({ id: 'q-1', importance: 'high', why: 'Sync <must> queue.' }),
-    '<details class="question-importance question-why"><summary><span>High importance</span> · <span class="why-link">Why?</span></summary><p>Sync &lt;must&gt; queue.</p></details>');
+    '<details class="question-importance question-why" data-editor="why-q-1"><summary><span>High importance</span> · <span class="why-link">Why?</span></summary><p>Sync &lt;must&gt; queue.</p></details>');
   assert.equal(importanceHtml({ id: 'q-2', importance: 'low' }), '<p class="question-importance"><span>Low importance</span></p>');
   assert.match(importanceHtml({ id: 'q-3', why: 'Only a reason.' }), /<summary><span class="why-link">Why\?<\/span><\/summary>/);
   assert.equal(importanceHtml({ id: 'q-4' }), '');
