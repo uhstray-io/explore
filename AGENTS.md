@@ -25,7 +25,7 @@ This repository contains a portable agent skill plus its dependency-free local w
 ## Layout and checks
 
 - `scripts/store.mjs` inside the skill serializes map mutations and generates readable views.
-- `scripts/server.mjs` exposes loopback HTTP and the asset allowlist; `scripts/cli.mjs` is the agent bridge.
+- `scripts/server.mjs` exposes loopback HTTP and serves only the browser files the page loads, found by `scripts/asset-graph.mjs`; `scripts/cli.mjs` is the agent bridge.
 - `assets/` contains the live Constellation UI and shared pure graph/history helpers.
 - `references/` holds conditional agent guidance; keep `SKILL.md` concise.
 - A feature is `scripts/<feature>.mjs`, `assets/<feature>.js`, `assets/<feature>-dialog.js` and `tests/<feature>.test.mjs`. `docs/features.md` maps each feature to its files and to the planning ID older comments use; update its row when you add or move a feature module (`tests/feature-index.test.mjs` fails when it drifts).

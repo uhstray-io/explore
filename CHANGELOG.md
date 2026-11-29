@@ -63,6 +63,12 @@ Small fixes around the map
 - The first Tab shows **Skip to the map** and **Skip to the selected idea**, and the top bar is a banner landmark outside the main content (#455).
 - The home screen shows **Continue exploring** with up to six of your maps (pinned first, then the most recently changed), each with its ideas, answers waiting and last change; the "Give an idea room to grow" hero is for an empty workspace. While maps load, the page says "Opening your workspace…" instead of showing the hero (#455).
 
+Canvas and appearance
+- Large maps lay out about ten times faster: 2,000 ideas take under 200 ms instead of over 2 seconds, so the page no longer freezes when a result arrives (#459).
+- Ideas already on the canvas stay where they are when a result adds new ones; only the new ideas are placed. Reopening a map can show a different arrangement once (#459).
+- The app loads one stylesheet, `app.css`, instead of two that overrode each other; nothing looks different (#459).
+- Dragging an idea on a large map stays smooth: only its own connections are redrawn as it moves (#459).
+
 Fixes
 - Restoring or undoing to a version with a different map title or original idea now says so in its preview ("renames the map", "changes the original idea"); before, it could say it changed nothing (#458).
 - An internal error in the server answers with "Something went wrong in Explore. See the server log." and code `internal` instead of a JavaScript message, and refusals of an answer carry a code such as `completed` or `answered` (#458).
@@ -99,6 +105,7 @@ Agent guidance and output
 
 Project
 - `node scripts/check.mjs` fails on an imported name a module never uses; the dead exports, unused imports and misplaced comments it and the review found are gone (#451).
+- The server serves, and `doctor` checks, exactly the browser files the page loads, found from `index.html` and its imports instead of two hand-kept lists; `doctor` now also checks the favicon (#459).
 - The repository is licensed under MIT, with a copy of the license in the skill package (#440).
 - Tests write their scratch files to one folder per run that is removed when the run passes, and `npm test` runs them through a single script (#441).
 - The guidance benchmark is optional tooling (#382); continuous integration runs on Linux and Windows (#383); `SECURITY.md` points to private vulnerability reporting (#384).

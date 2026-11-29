@@ -74,3 +74,18 @@ Version files are now compact JSON; `map.json` stays pretty-printed for readable
 | 2,000 | 2 / 2 | 9,893,117 / 9,491,520 bytes |
 
 This text-heavy fixture shrinks by about 4%, so a 2,000-idea map still keeps only two unnamed versions: Undo reaches one change back. A structure-heavy map shrinks more: the review measured 29% on the `review-demo.mjs` map. Named versions are kept whatever their size. Leaving `history` out of versions would save more, and is the owner's decision.
+
+## Constellation layout time (UICODE-2, #215)
+
+`constellationLayout` relaxed the map by comparing every pair of ideas in each of its 155 passes, so its cost grew with the square of the map's size. The passes now find close pairs through a grid of 72-pixel cells rebuilt each pass, and the placement search starts a sibling one ring inside the ring its previous sibling landed on, since the rings inside that are already full. Measured 2026-11-29 with Node v24.22.1 on Windows, on four-child trees with `view: null`, three runs each in one process. "Before" is `main` at `5be6b3a`.
+
+| Ideas | Before | After |
+| ---: | ---: | ---: |
+| 500 | 143–167 ms | 24–29 ms |
+| 1,000 | 586–632 ms | 69–76 ms |
+| 2,000 | 2,297–2,375 ms | 178–187 ms |
+| 4,000 | 8,859–9,210 ms | 544–560 ms |
+
+The layout is not identical to the one before: placement and the order of the separation pass changed, so ideas sit a little differently. `tests/graph.test.mjs` checks that a 2,000-idea tree lays out the same way twice and that no two ideas other than the root end closer than 57 pixels.
+
+These are local timings, recorded rather than asserted.
