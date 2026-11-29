@@ -1,14 +1,24 @@
 // Static checks for the two saved HTML snapshots. Does not execute their scripts.
+// Usage: node scripts/verify-prototypes.mjs [directory]   (default: prototypes/)
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import path from 'node:path';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 
-const files = ['01-constellation.html', '02-original-map.html'];
+// Size and SHA-256 of each committed snapshot, taken over LF text so a CRLF checkout matches too.
+// prototypes/README.md lists the same values; tests/verify-prototypes.test.mjs keeps the two in step.
+const expected = {
+  '01-constellation.html': { bytes: 38452, sha256: '0b3d051526f667a2df61dad054b1ae304932aa312ae10b050a0c75db4ecddaa4' },
+  '02-original-map.html': { bytes: 46380, sha256: 'f2c5b985769dd5480584a5cac1c942bd9842f3912c1cec6be5613f174d90a78a' },
+};
+const directory = process.argv[2] ? path.resolve(process.argv[2]) : fileURLToPath(new URL('../prototypes/', import.meta.url));
 const results = [];
-for (const file of files) {
-  const html = await readFile(new URL(`../prototypes/${file}`, import.meta.url), 'utf8');
+for (const [file, record] of Object.entries(expected)) {
+  const html = (await readFile(path.join(directory, file), 'utf8')).replace(/\r\n/g, '\n');
+  const bytes = Buffer.byteLength(html), sha256 = createHash('sha256').update(html).digest('hex');
+  assert(bytes === record.bytes && sha256 === record.sha256, `${file}: snapshot changed: expected ${record.bytes} bytes, SHA-256 ${record.sha256}; found ${bytes} bytes, SHA-256 ${sha256}`);
   const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)];
   const styles = [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)];
   assert.equal(scripts.length, 1, `${file}: expected one bundled script`);
@@ -46,6 +56,6 @@ for (const file of files) {
     assert(/variant = 'constellation'/.test(js), `${file}: constellation is not fixed`);
     assert(!/\bswitchVariant\b/.test(js), `${file}: rejected variant remains selectable`);
   }
-  results.push({ file, bytes: Buffer.byteLength(html), sha256: createHash('sha256').update(html).digest('hex'), result: 'PASS' });
+  results.push({ file, bytes, sha256, result: 'PASS' });
 }
-console.log(JSON.stringify({ checkedAt: new Date().toISOString(), node: process.version, command: `node ${fileURLToPath(import.meta.url)}`, scope: 'Static JavaScript compilation and known resource/dependency patterns; no browser execution, rendering, or CSS syntax validation.', results }, null, 2));
+console.log(JSON.stringify({ checkedAt: new Date().toISOString(), node: process.version, command: `node ${fileURLToPath(import.meta.url)}`, scope: 'Recorded size and SHA-256 of the LF-normalized text, static JavaScript compilation and known resource/dependency patterns; no browser execution, rendering, or CSS syntax validation.', results }, null, 2));
