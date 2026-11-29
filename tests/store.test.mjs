@@ -35,6 +35,33 @@ test('root exploration preserves original idea; suggestions do not activate', as
   assert.equal(repeated.nodes.length, 2);
 });
 
+test('an unresearched idea prints its premise once; a researched one keeps its findings section', async () => {
+  const { store, map } = await fixture();
+  const view = async (id = map.rootId) => readFile(path.join(store.directory, map.id, 'nodes', `${id}.md`), 'utf8');
+  const count = (text, part) => text.split(part).length - 1;
+  const before = await view();
+  assert.equal(count(before, 'Shared notes must work offline.'), 1);
+  assert.match(before, /## Premise\n\nShared notes must work offline\.\n/);
+  assert.doesNotMatch(before, /## Findings|Current premise/);
+  // A long premise keeps a clipped copy as its summary; that copy is not printed again.
+  const long = `Notes sync between field devices ${'and keep working without a network '.repeat(30)}.`;
+  const edited = structuredClone(map);
+  Object.assign(edited.nodes[0], { prompt: long, body: long, summary: long.slice(0, 600) });
+  assert.equal(count(store.renderViews(edited).nodes.get(map.rootId), 'Notes sync between field devices'), 1);
+  // A summary or body that says something more than the premise is still shown, once, after Done when and labelled
+  // so it is not read as the premise or as findings; a body equal to the summary is not repeated.
+  Object.assign(edited.nodes[0], { prompt: 'The premise.', body: 'An earlier note on it.', summary: 'A short summary.', doneWhen: 'It is clear.' });
+  assert.match(store.renderViews(edited).nodes.get(map.rootId), /## Premise\n\nThe premise\.\n\nDone when: It is clear\.\n\n_Also recorded on this idea; not researched findings\._\n\nA short summary\.\n\nAn earlier note on it\.\n/);
+  Object.assign(edited.nodes[0], { body: 'A short summary.' });
+  assert.equal(count(store.renderViews(edited).nodes.get(map.rootId), 'A short summary.'), 1);
+  // A researched idea's view is as before: the premise, then its findings.
+  const job = await store.claim('test');
+  const saved = await store.complete(map.id, job.jobId, job.claimKey, result({ suggestions: [{ title: 'Conflict resolution', body: 'Compare merge approaches.' }] }));
+  const suggested = saved.nodes.find(n => n.status === 'suggested');
+  assert.match(await view(), /## Premise\n\nShared notes must work offline\.\n\n## Findings\n\nA focused finding\.\n\nA useful explanation of what was found, with its limits\.\n/);
+  assert.equal(count(await view(suggested.id), 'Compare merge approaches.'), 1);
+});
+
 test('one activation is claimed once and answering questions continues only that branch', async () => {
   const { store, map } = await fixture();
   const claims = await Promise.all([store.claim('one'), store.claim('two')]);
@@ -351,7 +378,8 @@ test('revising a paused branch preserves earlier answers and findings while supe
   assert.equal(await store.claim('one', map.id), null, 'revision does not start a new investigation');
   await assert.rejects(action(store, map.id, map.rootId, 'answer', { questionId: pending.id, answer: 'An invented answer.' }), error => error.status === 409);
   const document = await readFile(path.join(store.directory, map.id, 'nodes', `${map.rootId}.md`), 'utf8');
-  assert.match(document, /## Current premise \(not researched findings\)/);
+  assert.match(document, /## Premise\n\nA shared online library of observations\.\n/); assert.doesNotMatch(document, /## Findings/);
+  assert.equal(document.split('A shared online library of observations.').length - 1, 1, 'the revised premise is printed once');
   assert.match(document, /## Earlier investigation result/);
   assert.match(document, /Offline evidence/);
   assert.match(document, /Question from an earlier premise/);

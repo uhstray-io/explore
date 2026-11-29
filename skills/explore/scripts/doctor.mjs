@@ -1,7 +1,8 @@
 import path from 'node:path';
 import { mapFolderPattern } from './map-validation.mjs';
 import { packageVersion } from './package-version.mjs';
-import { runtimePath, legacyRuntimeFolder, inspectLock } from './server-lock.mjs';
+import { runtimePath, runtimeFolder, legacyRuntimeFolder, inspectLock } from './server-lock.mjs';
+import { git } from './git.mjs';
 import { toSupportReport, countUnreadableMaps, unreadableMaps, writeSupportReport, leftOut, maxReportBytes } from './support-report.mjs';
 import { fileURLToPath } from 'node:url';
 import { readFile, readdir, stat, access } from 'node:fs/promises';
@@ -104,6 +105,12 @@ async function inspect({ workspace = process.cwd(), timeout = 2500 } = {}) {
   }
   if (lock.state === 'invalid' || (!result.ready && ['process-present', 'unknown'].includes(lock.state))) {
     add('lock', 'warning', 'A local lock needs inspection before another server starts. Doctor does not remove locks or stop processes.');
+  }
+  // .explore/ holds the bearer token, so warn when Git would not ignore it: `git add -A` would commit it. Only
+  // a repository that answers "not ignored" warns (check-ignore exits 1; outside a repository it exits 128).
+  if (workspaceExists && await access(runtimePath(workspace)).then(() => true, () => false)) {
+    const ignored = await git(['check-ignore', '-q', '--', `${runtimeFolder}/connection.json`], { cwd: workspace });
+    if (ignored.outcome === 'exit' && ignored.code === 1) add('git-ignore', 'warning', `Git does not ignore ${runtimeFolder}/connection.json, which holds the local server token, so committing everything would include it. Restarting the server restores ${runtimeFolder}/.gitignore; if Git already tracks files in ${runtimeFolder}/, remove them from the index with git rm -r --cached ${runtimeFolder}.`);
   }
   if (!nodeSupported || !workspaceExists || missing.length) result.nextStep = 'Resolve the node, workspace, or package errors above before starting or resuming.';
   return { diagnosis: result, missing, version };

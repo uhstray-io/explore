@@ -31,7 +31,7 @@ import { includedKey } from './map-jobs.mjs';
 import { unwrapExport, mapSummary, maxImportIdeas } from './transfer.mjs';
 import { questionFeedback } from './question-actions.mjs';
 import { checkAgainstMap, existingChild } from './result-checks.mjs';
-import { sourceList } from './fields.mjs';
+import { sourceList, rejectUnknownFields } from './fields.mjs';
 import { reuseKey, contentKey } from './reuse.mjs';
 import { signature, signatureMatches, nearbyBrief, certaintyFields, ownFindings } from './neighbourhood.mjs';
 import { rankContext, admitContext, selectionKey } from './relevance.mjs';
@@ -58,6 +58,10 @@ function validTopicProfile(value) {
   need(topicProfileLabel(value), `topicProfile must be one of: ${Object.keys(topicProfiles).join(', ')}.`);
   return { topicProfile: value };
 }
+// Every top-level field an investigation result may carry. Any other one, such as a misspelt `suggestion`, would
+// otherwise be dropped in silence, and a dropped question completes a branch that should have waited for the user.
+const investigationResultFields = new Set(['summary', 'body', 'questions', 'suggestions', 'sources', 'links', 'topicProfile', 'options',
+  'optionsLimit', 'recommendation', 'limitations', 'claims', 'assumptions', 'glossary', 'hypothesis', 'execution']);
 // Ends every work packet's instruction (C12). Guidance only: Explore cannot see or filter what a host's search tool sends.
 export const searchPrivacy = 'Keep names, private figures and personal details out of search queries and URLs; if a search needs them, skip it and say so.';
 const changedOutside = 'This map changed outside Explore, for example after a pull. Read the updated map, then try again; your text has been kept.';
@@ -211,7 +215,7 @@ export class Store {
         throw error;
       }
       readable.push({ id: m.id, title: m.title, revision: m.revision, updatedAt: m.updatedAt, fingerprint: this.basis.get(m),
-        count: m.nodes.length, demo: !!m.demo, pending: m.jobs.filter(j => j.status === 'queued' && this.jobType(jobTypeOf(j))).length,
+        count: m.nodes.length, demo: !!m.demo, pending: this.runnableQueued(m).length,
         pinned: !!m.library?.pinned, archived: !!m.library?.archived, busy: m.jobs.some(j => j.status === 'queued' || j.status === 'running'),
         changedAt: m.history.at(-1)?.at ?? m.updatedAt, ...(this.viewProblems.has(m.id) ? { viewsFailed: true, viewProblem: this.viewProblems.get(m.id) } : {}) });
     }
@@ -651,14 +655,29 @@ export class Store {
     packet.approximateTokens = Math.ceil(packet.contextCharacters / 4);
     return packet;
   }
+  // Queued jobs whose type this version of Explore can run; others wait for a newer version.
+  runnableQueued(map) { return map.jobs.filter(j => j.status === 'queued' && this.jobType(jobTypeOf(j))); }
+  // Maps with work this version can run, the one whose oldest queued job was created first leading, ties by map id.
+  // Not the library's order: pinning or editing a map must not move its queued work behind other maps' (CORE-11).
+  // A job saved without `createdAt` counts as oldest. Unreadable maps are skipped, as `claim` skips them.
+  async queuedOldestFirst() {
+    const waiting = [];
+    for (const { id, map, error } of await this.eachMap()) {
+      if (error) { if (unreadable(error)) continue; throw error; }
+      const queuedAt = this.runnableQueued(map).map(j => j.createdAt ?? '');
+      if (queuedAt.length) waiting.push({ id, oldest: queuedAt.sort()[0] }); // ISO timestamps sort as strings.
+    }
+    const order = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+    return waiting.sort((a, b) => order(a.oldest, b.oldest) || order(a.id, b.id));
+  }
   claim(worker, mapId) {
     return this.serial(async () => {
       text(worker, 'Worker', 100);
-      const maps = mapId ? [{ id: validId(mapId) }] : (await this.list()).filter(item => !item.unreadable).reverse();
+      const maps = mapId ? [{ id: validId(mapId) }] : await this.queuedOldestFirst();
       for (const item of maps) {
         let map;
         try { map = await this.get(item.id); }
-        catch (error) { if (error instanceof Problem && Object.hasOwn(unreadableMessages, error.code)) continue; throw error; }
+        catch (error) { if (unreadable(error)) continue; throw error; }
         for (const job of map.jobs.filter(j => j.status === 'queued')) {
           if (job.status !== 'queued') continue; // A completed repeat below can cancel later jobs.
           const investigation = isInvestigation(job);
@@ -705,6 +724,7 @@ export class Store {
   // claims to passages of its sources (C2); that stays the agent's judgement.
   validateResult(result, map, node) {
     object(result, 'Result');
+    rejectUnknownFields(result, investigationResultFields, message => { throw new Problem(message); });
     need(JSON.stringify(result).length <= 150000, 'This result is too large. Shorten the findings, the options, the limitations, the claims or the assumptions.');
     const fail = message => { throw new Problem(message); };
     const checked = { ...this.validateResultFields(result, map, node), ...normalizeComparison(result, fail), ...normalizeGlossaryProposals(result, fail), ...normalizeAssumptions(result, fail) };

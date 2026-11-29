@@ -68,7 +68,7 @@ test('one honest option needs a reason there is no real alternative', async () =
 
 test('results without options behave exactly as before', async () => {
   const { store, map, job } = await claimed();
-  const saved = await store.complete(map.id, job.jobId, job.claimKey, { ...base, unknownField: 'ignored' });
+  const saved = await store.complete(map.id, job.jobId, job.claimKey, base);
   assert.equal('options' in saved.nodes[0], false); assert.equal('recommendation' in saved.nodes[0], false);
   assert.equal(mapBrief(saved).sections.find(s => s.id === 'recommendations').total, 0);
 });

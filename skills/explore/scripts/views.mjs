@@ -20,6 +20,7 @@ import { linkSuffix } from './links.mjs';
 import { assignmentLines, discussionLines } from './people.mjs';
 import { generatedFrom } from './map-validation.mjs';
 import { projectBriefLines } from './project-brief.mjs';
+import { premiseOf, summaryOf, findingsOf } from '../assets/export-formats.js';
 
 // Contributor names come from Git; in generated Markdown they stay literal text, never markup.
 const literal = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -29,6 +30,12 @@ function researchLines(job, stale) {
   const { summary, sources } = job.result;
   return ['', stale ? '_Earlier agent research, from before the question or its context changed. Not your answer._' : '_Agent research to help you answer, not your answer._',
     ...(summary ? ['', summary] : []), '', ...comparisonLines(job.result, { level: 4 }), ...(sources.length ? ['', 'Sources:', ...sources.flatMap(evidenceLine)] : [])];
+}
+// An unresearched idea's summary and body normally repeat its premise, so the view prints the premise once and adds
+// either only when it says something more, labelled so it is not read as the premise or as findings.
+function unresearchedText(n) {
+  const extra = [...new Set([summaryOf(n), findingsOf(n)])].filter(Boolean);
+  return extra.length ? ['', '_Also recorded on this idea; not researched findings._', ...extra.flatMap(text => ['', text])] : [];
 }
 // One source as the Markdown views list evidence.
 const evidenceLine = s => ['', `- [${s.title.replace(/[\[\]]/g, '')}](${s.url}) (${stanceOf(s) ? `${stanceOf(s)}; ` : ''}retrieved ${s.retrievedAt}): ${s.note}`];
@@ -42,7 +49,9 @@ export function renderViews(map, { resultIsStale }) {
     const findings = hasFindings(map, n);
     overview.push(`- [${n.title.replace(/[\[\]]/g, '')}](nodes/${n.id}.md): ${n.status}; ${n.reviewState}${n.stale ? '; needs review after a premise changed' : ''}. ${n.summary.replace(/\n/g, ' ')}`);
     const lines = [`# ${n.title}`, '', `Node: ${n.id} | Kind: ${n.kind} | Work: ${n.status} | Review: ${n.reviewState}`,
-      `${generatedFrom(map.revision)} Edit through Explore.`, ...(n.acceptedBy?.name ? [`Accepted by ${literal(n.acceptedBy.name)}.`] : []), '', '## Premise', '', n.prompt || n.body, ...(n.doneWhen ? ['', `Done when: ${literal(normalizeDoneWhen(n.doneWhen))}`] : []), '', findings ? '## Findings' : '## Current premise (not researched findings)', '', n.summary, '', n.body];
+      `${generatedFrom(map.revision)} Edit through Explore.`, ...(n.acceptedBy?.name ? [`Accepted by ${literal(n.acceptedBy.name)}.`] : []), '', '## Premise', '', premiseOf(n),
+      ...(n.doneWhen ? ['', `Done when: ${literal(normalizeDoneWhen(n.doneWhen))}`] : []),
+      ...(findings ? ['', '## Findings', '', n.summary, '', n.body] : unresearchedText(n))];
     const guidance = topicProfileLabel(map.jobs.filter(j => currentRun(n, j)).at(-1)?.result?.topicProfile);
     if (findingsBasis(n, findings) === 'reasoning') lines.push('', `_${reasoningLabel}._`);
     if (guidance && findings) lines.push('', `_Guidance: ${guidance}_`);
