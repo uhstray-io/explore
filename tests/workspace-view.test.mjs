@@ -256,4 +256,13 @@ test('the connection label puts a tab that cannot reconnect first, then a lost s
   assert.equal(bridgeLabel({ connected: true, listening: true }), 'Agent is listening');
   assert.equal(bridgeLabel({ listening: true }), 'Agent on another map');
   assert.equal(bridgeLabel({}), 'Connect your agent');
+  // This machine's runner (#358): working first, then a listening agent, then how its last run ended.
+  const runner = { enabled: true, working: [] };
+  assert.equal(bridgeLabel({ connected: true, runner: { ...runner, working: ['map-1'] } }), 'Runner working');
+  assert.equal(bridgeLabel({ connected: true, runner: { ...runner, failed: { exitCode: 3 } } }), 'Agent is listening');
+  assert.equal(bridgeLabel({ runner: { ...runner, failed: { exitCode: 3 } } }), 'Runner failed (exit 3)');
+  assert.equal(bridgeLabel({ runner: { ...runner, failed: { exitCode: null } } }), 'Runner failed (could not start)');
+  assert.equal(bridgeLabel({ listening: true, runner }), 'Runner idle');
+  assert.equal(bridgeLabel({ runner: { ...runner, paused: 'stopped', failed: { exitCode: 3 } } }), 'Runner paused');
+  assert.equal(bridgeLabel({ offline: true, runner: { ...runner, working: ['map-1'] } }), 'Server disconnected');
 });

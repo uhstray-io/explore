@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFile, unlink } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { Store, publicMap } from './store.mjs';
 import { Problem } from './problem.mjs';
 import { atomicJson } from './files.mjs';
@@ -26,6 +27,7 @@ import { createBrowserAccess, sameSecret, launchCodeMinutes, connectedSeconds } 
 import { previewMerge, applyMerge } from './merge-flow.mjs';
 import { servedAssets } from './asset-graph.mjs';
 import { isAgentAction, userOnlyMessage } from './job-types.mjs';
+import { loadRunner, createRunner, runnerWorker } from './runner.mjs';
 
 const assets = fileURLToPath(new URL('../assets/', import.meta.url));
 // Only the files the app loads are served, found once at start from the page and its imports (#224).
@@ -57,19 +59,27 @@ function routeFor(routes, method, pathname) {
 // `onStopped` runs once a shutdown request has closed the server, with the error if closing failed.
 // `direct` (AGENT-14): a short-lived server for one CLI command when none is running. It skips recovery, so it never
 // interrupts a job another command or an earlier server claimed: that claim can still deliver.
-export async function startServer({ workspace = process.cwd(), port = 4317, dataDirectory, registry, direct = false, onStopped = () => {} } = {}) {
+// `runner` (#358): the path of this machine's runner file in `.explore/`; without it no agent is ever started. A direct
+// server never runs one.
+export async function startServer({ workspace = process.cwd(), port = 4317, dataDirectory, registry, direct = false, runner: runnerFile, runnerTickMs, onStopped = () => {} } = {}) {
   workspace = path.resolve(workspace);
   const runtime = await ensureRuntime(workspace);
+  const runnerConfig = runnerFile && !direct ? await loadRunner(workspace, runnerFile) : null; // Checked before the lock, so a bad file leaves none.
+  let runner = null;
+  const userRequest = new AsyncLocalStorage();
   // The lock is removed only while it is still this server's (#152): a later server may have replaced it.
   const lockNonce = await acquireLock(workspace), releaseOwnLock = () => releaseLock(workspace, lockNonce);
   const connectionPath = path.join(runtime, 'connection.json');
   const token = randomBytes(32).toString('hex');
   const listeners = createListeners();
   const access = await createBrowserAccess(runtime);
-  const store = new Store(dataDirectory || path.join(workspace, 'ideas'), { workspace, ...(registry ? { registry } : {}), onSaved: map => listeners.noteActivity(map.id) });
+  const store = new Store(dataDirectory || path.join(workspace, 'ideas'), { workspace, ...(registry ? { registry } : {}), onSaved: map => {
+    listeners.noteActivity(map.id); runner?.noteSaved(map.id);
+    if (userRequest.getStore()) runner?.userSaved(); // Only the user's own change resumes a paused runner (#358).
+  } });
   const contributor = gitContributor(workspace), version = await packageVersion();
   let address, worker = '', closing = false;
-  const bridgeStatus = () => ({ ...listeners.status(), worker });
+  const bridgeStatus = () => ({ ...listeners.status(), worker, ...(runner ? { runner: runner.status() } : {}) });
   if (!direct) try { await store.recover(); } catch (error) { await releaseOwnLock(); throw error; }
   // Every answer names the Explore version, so a tab left open across an update knows to reload (UX-6).
   const send = (res, status, data) => {
@@ -170,6 +180,8 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
     }],
     ['POST', '/api/maps', async ({ body }) => store.view(await store.create(body)), { status: 201 }],
     ['POST', '/api/settings', ({ body }) => store.updateSettings(body)],
+    // Stop the runner (#358): the user's control, so the agent's token is refused above like any user-only write.
+    ['POST', '/api/runner/stop', () => { if (!runner) throw new Problem('No runner is set up on this machine.', 404); return { stopped: runner.stop() }; }],
     ['POST', '/api/recover-copy', ({ body }) => store.recoverCopy(body.mapId, body.version)],
     // Resolve a Git conflict on a map (H4): read-only Git to preview, then one save through the Store.
     ['POST', '/api/maps/:map/merge/preview', ({ params, body }) => previewMerge(store, params.map, body)],
@@ -221,7 +233,8 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
         if (!found) { if (req.method === 'POST') await readBody(); throw new Problem('Route not found.', 404); }
         const { route, params } = found;
         const body = route.method === 'POST' && route.body !== false ? await readBody() : undefined;
-        const reply = await route.handle({ params, query: url.searchParams, body, agent, res });
+        // A write with the browser's token is the user's: saves it makes are marked so (see onSaved above).
+        const reply = await userRequest.run(!agent && req.method === 'POST',() => route.handle({ params, query: url.searchParams, body, agent, res }));
         if (reply !== handled) send(res, route.status ?? 200, reply);
         return;
       }
@@ -238,11 +251,24 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
     // `direct` tells another CLI command not to borrow this server: it closes when its own command ends (#457).
     await atomicJson(connectionPath, { address, token, pid: process.pid, workspace, dataDirectory: store.directory, version, ...(direct ? { direct: true } : {}) }, { mode: privateFileMode });
   } catch (error) { server.close(); await releaseOwnLock(); throw error; }
+  if (runnerConfig) {
+    // Another agent listening for a map serves it; the runner's own agent, by its worker name, does not count.
+    const listening = mapId => listeners.status().scopes.some(scope => scope.worker !== runnerWorker && (scope.mapId === null || scope.mapId === mapId));
+    const pending = async () => {
+      const maps = [];
+      for (const map of await store.list()) if (map.pending > 0) maps.push({ id: map.id, jobs: store.runnableQueued(await store.get(map.id)).map(job => job.id) });
+      return maps;
+    };
+    const jobStatus = async mapId => new Map((await store.get(mapId)).jobs.map(job => [job.id, job.status]));
+    runner = createRunner({ workspace, config: runnerConfig, token, skillPath: workspaceInfo().skillPath, pending, jobStatus, listening, ...(runnerTickMs ? { tickMs: runnerTickMs } : {}) });
+    runner.check();
+  }
   // Every caller (a signal, a shutdown request, a test) waits for the same close.
   let closed;
   function close() {
     return closed ??= (async () => {
       closing = true;
+      await runner?.close(); // The started agents end with the server.
       server.closeAllConnections();
       await new Promise(resolve => server.close(resolve));
       await store.tail;
@@ -260,19 +286,21 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const args = process.argv.slice(2);
   const option = (name, fallback) => { const i = args.indexOf(name); return i < 0 ? fallback : args[i + 1]; };
   if (args.includes('--help')) {
-    console.log('node server.mjs [--workspace PATH] [--port 4317] [--detach]\nStarts a local workspace. Keep this process running, or add --detach to start it in the background:\nit prints {"started": true, "address", "pid"} once the server is ready and returns.');
+    console.log('node server.mjs [--workspace PATH] [--port 4317] [--runner FILE] [--detach]\nStarts a local workspace. Keep this process running, or add --detach to start it in the background:\nit prints {"started": true, "address", "pid"} once the server is ready and returns.\n--runner FILE (opt-in, this machine only): a JSON file in the workspace\'s .explore/ folder (a relative path is in the workspace),\n{ "command": ["<agent program>", "<argument>", "{prompt}"], "maxConcurrent": 1 }. When work is queued here\nand no agent is listening for its map, the server starts that command to work it. See README "Runner".');
   } else if (args.includes('--detach')) {
-    // The background server runs in the workspace, so it holds no handle on the caller's folder; the workspace is
-    // passed as an absolute path so it means the same there.
-    const workspace = path.resolve(option('--workspace', process.cwd()));
-    process.exitCode = await detach(['--workspace', workspace, '--port', option('--port', '4317')], workspace);
+    // The background server runs in the workspace, so it holds no handle on the caller's folder; the workspace and
+    // the runner file are passed as absolute paths so they mean the same there.
+    const workspace = path.resolve(option('--workspace', process.cwd())), runnerFile = option('--runner');
+    process.exitCode = await detach(['--workspace', workspace, '--port', option('--port', '4317'), ...(runnerFile ? ['--runner', path.resolve(workspace, runnerFile)] : [])], workspace);
   } else {
     // A detached start (--detach) is told over IPC whether this server started; nothing else uses the channel.
     const report = message => { if (process.connected) process.send(message, () => process.disconnect()); };
     try {
-      const app = await startServer({ workspace: option('--workspace', process.cwd()), port: Number(option('--port', 4317)),
+      const runnerFile = option('--runner');
+      const app = await startServer({ workspace: option('--workspace', process.cwd()), port: Number(option('--port', 4317)), ...(runnerFile ? { runner: runnerFile } : {}),
         onStopped: error => { if (error) console.error(error.message); process.exit(error ? 1 : 0); } });
-      console.log(`Explore is ready at ${app.address}\nOpen ${app.link}\nThe link works once, within ${launchCodeMinutes} minutes; cli.mjs status gives a new one.\nSaved maps: ${app.store.directory}\nAgent bridge: waiting for the invoking agent. No model runs automatically.`);
+      const bridge = runnerFile ? `Runner: on for this machine; it starts an agent for work queued here when none is listening (log: .explore/runner.log).` : 'Agent bridge: waiting for the invoking agent. No model runs automatically.';
+      console.log(`Explore is ready at ${app.address}\nOpen ${app.link}\nThe link works once, within ${launchCodeMinutes} minutes; cli.mjs status gives a new one.\nSaved maps: ${app.store.directory}\n${bridge}`);
       for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => app.close().then(() => process.exit(0)).catch(error => { console.error(error.message); process.exit(1); }));
       report({ started: true, address: app.address, pid: process.pid });
     } catch (error) { console.error(error.message); report({ error: error.message }); process.exitCode = 1; }

@@ -23,9 +23,25 @@ export function agentPrompt(session, map, { offline = false, port = '' } = {}) {
 
 // The agent dialog, opened from the bridge status: the prompt first, then, folded under Agent settings (UX-29), how
 // long that agent keeps listening for work (K1), a setting shared by everyone who opens the repo, and notifications. Nothing here runs or wakes an agent; the window only
-// applies while the agent's session stays open.
-export function agentDialog({ api, toast, alerts, session, map, offline = () => false }) {
+// applies while the agent's session stays open. With this machine's runner on (#358, `runner()` is the server's
+// runner status), the dialog says so, and Stop ends the agents it started.
+export function agentDialog({ api, toast, alerts, session, map, offline = () => false, runner = () => null, onRunnerStopped = () => {} }) {
   const $ = selector => document.querySelector(selector), select = $('#listen-minutes'), status = $('#agent-copy-status');
+  const runnerRow = $('#runner-row'), runnerStop = $('#runner-stop');
+  const showRunner = () => {
+    const current = offline() ? null : runner();
+    runnerRow.hidden = !current?.enabled;
+    if (!current?.enabled) return;
+    const working = current.working?.length > 0;
+    $('#runner-state').textContent = working ? 'The runner on this machine is working on queued work.'
+      : current.paused ? 'The runner on this machine is paused. It starts agents again after you next change a map.'
+      : 'The runner on this machine starts an agent when work is queued here and no agent is listening.';
+    runnerStop.hidden = !working;
+  };
+  runnerStop.addEventListener('click', async () => {
+    try { await api('/runner/stop', {}); status.textContent = 'Runner stopped. It starts again after you next change a map, and a stopped map only once it changes.'; runnerStop.hidden = true; onRunnerStopped(); }
+    catch (error) { toast(error.message); }
+  });
   let revision = null;
   select.innerHTML = listenChoices.map(minutes => `<option value="${minutes}">${minutes} minutes</option>`).join('');
   async function loadSetting() {
@@ -56,7 +72,7 @@ export function agentDialog({ api, toast, alerts, session, map, offline = () => 
   };
   notify.addEventListener('change', async () => { await alerts.setEnabled(notify.checked); describeNotify(); });
   return function show() {
-    describeNotify();
+    describeNotify(); showRunner();
     const down = offline();
     $('#help-title').textContent = down ? 'Restart Explore.' : 'Think with your agent.';
     $('#agent-prompt').value = agentPrompt(session(), map(), { offline: down, port: location.port });
