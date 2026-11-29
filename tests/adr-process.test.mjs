@@ -339,15 +339,17 @@ test('an update is proposed only from the file as Explore wrote it and only once
   } finally { await w.app.close(); }
 });
 
-test('a record whose file became a link is never followed', async () => {
+test('a record whose file became a link is never followed', async t => {
   const w = await workspaceWithServer();
   try {
     const record = await w.save(await w.draft());
+    // The user previews while the file is still plain; it becomes a link before they save.
+    const preview = await w.call(`adr-status?adr=${record.id}&status=accepted`);
     const full = path.join(w.workspace, record.path), bytes = await w.file(record.path), elsewhere = path.join(w.workspace, 'elsewhere.md');
     await writeFile(elsewhere, bytes); await rm(full);
-    if (!(await symlink(elsewhere, full, 'file').then(() => true, () => false))) return; // Windows needs rights for a file link; where it has none, there is nothing to follow.
+    if (!(await symlink(elsewhere, full, 'file').then(() => true, () => false))) return t.skip('Windows needs rights for a file link; where it has none, there is nothing to follow.');
     await assert.rejects(w.call(`adr-status?adr=${record.id}&status=accepted`), /not there any more/);
-    await assert.rejects(w.call('adr-status', { adrId: record.id, status: 'accepted' }), /not there any more/);
+    await assert.rejects(w.call('adr-status', { adrId: record.id, status: 'accepted', sha256: preview.sha256 }), /not there any more/);
     assert.equal(await readFile(elsewhere, 'utf8'), bytes, 'nothing written through it');
   } finally { await w.app.close(); }
 });
