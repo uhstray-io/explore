@@ -306,6 +306,35 @@ test('records, whole values, counts, jobs and growth merge by the one three-way 
     const two = { ...structuredClone(base), [field]: field === 'projectBrief' ? { statements: [{ id: 's', text: 'Two.' }] } : field === 'library' ? { archived: true } : 'Two' };
     assert.deepEqual(mergeMaps(base, one, two).conflicts.map(conflict => conflict.key), [`field:${field}`], field);
   }
+  // Different goal fields changed on each side merge by themselves; the goal's time is the later of the two (#163).
+  const goal = { ...structuredClone(base), mode: 'explore', guidanceUpdatedAt: '2026-01-01T00:00:00.000Z' };
+  const moded = { ...structuredClone(goal), mode: 'decide', guidanceUpdatedAt: '2026-02-01T00:00:00.000Z' };
+  const aimed = { ...structuredClone(goal), objective: 'Pick one.', guidanceUpdatedAt: '2026-03-01T00:00:00.000Z' };
+  for (const [one, two] of [[moded, aimed], [aimed, moded]]) {
+    const merged = mergeMaps(goal, one, two);
+    assert.deepEqual(merged.conflicts, [], 'no conflict on the goal\'s time');
+    assert.deepEqual([merged.map.mode, merged.map.objective, merged.map.guidanceUpdatedAt], ['decide', 'Pick one.', '2026-03-01T00:00:00.000Z']);
+  }
+  assert.equal(mergeMaps(goal, moded, goal).map.guidanceUpdatedAt, '2026-02-01T00:00:00.000Z', 'one side\'s goal edit brings its time');
+});
+
+test('nested contested deletions are settled by the branch nearest each idea, whichever side deleted first (#163)', () => {
+  // The base has a with b below it. This side moved b up to the first idea and deleted a; the incoming side worked on
+  // a and deleted b. Two contests: a's branch (a and b, as the base had it) and b alone.
+  const base = version([idea('root'), idea('a'), idea('b', { parentId: 'a' })]);
+  const local = version([idea('root'), idea('b', { summary: 'Moved up.' })]);
+  const incoming = version([idea('root'), idea('a', { summary: 'Worked on.' })]);
+  for (const [first, second] of [[local, incoming], [incoming, local]]) {
+    const order = first === local ? 'mover first' : 'worker first';
+    const keys = mergeMaps(base, first, second).conflicts.map(conflict => conflict.key).sort();
+    assert.deepEqual(keys, ['nodes:a', 'nodes:b'], order);
+    // Keep a (from the side that worked on it) and keep b (from the side that moved it): both survive, b as moved.
+    const hasA = first === incoming ? 'local' : 'incoming', hasB = first === local ? 'local' : 'incoming';
+    const kept = mergeMaps(base, first, second, { choices: { 'nodes:a': hasA, 'nodes:b': hasB } }).map;
+    assert.deepEqual(ids(kept), ['a', 'b', 'root'], order);
+    assert.equal(kept.nodes.find(node => node.id === 'b').summary, 'Moved up.');
+    assert.deepEqual(broken(kept), []);
+  }
 });
 
 test('the merged map\'s work and review follow the Store\'s rules: stopped, released, cancelled once, flagged with a cause', async () => {
