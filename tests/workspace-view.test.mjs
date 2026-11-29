@@ -252,5 +252,6 @@ test('the connection label puts a tab that cannot reconnect first, then a lost s
   assert.equal(bridgeLabel({ runner: { ...runner, failed: { exitCode: 3 } } }), 'Runner failed (exit 3)');
   assert.equal(bridgeLabel({ runner: { ...runner, failed: { exitCode: null } } }), 'Runner failed (could not start)');
   assert.equal(bridgeLabel({ listening: true, runner }), 'Runner idle');
+  assert.equal(bridgeLabel({ runner: { ...runner, paused: 'stopped', failed: { exitCode: 3 } } }), 'Runner paused');
   assert.equal(bridgeLabel({ offline: true, runner: { ...runner, working: ['map-1'] } }), 'Server disconnected');
 });

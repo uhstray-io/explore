@@ -33,11 +33,13 @@ export function agentDialog({ api, toast, alerts, session, map, offline = () => 
     runnerRow.hidden = !current?.enabled;
     if (!current?.enabled) return;
     const working = current.working?.length > 0;
-    $('#runner-state').textContent = working ? 'The runner on this machine is working on queued work.' : 'The runner on this machine starts an agent when work is queued here and no agent is listening.';
+    $('#runner-state').textContent = working ? 'The runner on this machine is working on queued work.'
+      : current.paused ? 'The runner on this machine is paused. It starts agents again after you next change a map.'
+      : 'The runner on this machine starts an agent when work is queued here and no agent is listening.';
     runnerStop.hidden = !working;
   };
   runnerStop.addEventListener('click', async () => {
-    try { await api('/runner/stop', {}); status.textContent = 'Runner stopped. It starts again only when that map changes.'; runnerStop.hidden = true; onRunnerStopped(); }
+    try { await api('/runner/stop', {}); status.textContent = 'Runner stopped. It starts again after you next change a map, and a stopped map only once it changes.'; runnerStop.hidden = true; onRunnerStopped(); }
     catch (error) { toast(error.message); }
   });
   let revision = null;

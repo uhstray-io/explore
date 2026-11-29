@@ -118,6 +118,8 @@ test('the runner row shows only with this machine\'s runner on, and Stop appears
     assert.match(io.status.textContent, /Runner stopped/); assert.equal(io.dom.element('runner-stop').hidden, true);
     io.state.runner = { enabled: true, working: [] }; io.show(); await settled();
     assert.equal(io.dom.element('runner-stop').hidden, true, 'idle: nothing to stop'); assert.match(io.dom.element('runner-state').textContent, /no agent is listening/);
+    io.state.runner = { enabled: true, working: [], paused: 'stopped' }; io.show(); await settled();
+    assert.match(io.dom.element('runner-state').textContent, /paused.+after you next change a map/);
   } finally { io.dom.remove(); delete globalThis.location; }
 });
 

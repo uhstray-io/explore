@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFile, unlink } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { Store, publicMap } from './store.mjs';
 import { Problem } from './problem.mjs';
 import { atomicJson } from './files.mjs';
@@ -65,13 +66,17 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
   const runtime = await ensureRuntime(workspace);
   const runnerConfig = runnerFile && !direct ? await loadRunner(workspace, runnerFile) : null; // Checked before the lock, so a bad file leaves none.
   let runner = null;
+  const userRequest = new AsyncLocalStorage();
   // The lock is removed only while it is still this server's (#152): a later server may have replaced it.
   const lockNonce = await acquireLock(workspace), releaseOwnLock = () => releaseLock(workspace, lockNonce);
   const connectionPath = path.join(runtime, 'connection.json');
   const token = randomBytes(32).toString('hex');
   const listeners = createListeners();
   const access = await createBrowserAccess(runtime);
-  const store = new Store(dataDirectory || path.join(workspace, 'ideas'), { workspace, ...(registry ? { registry } : {}), onSaved: map => { listeners.noteActivity(map.id); runner?.noteSaved(map.id); } });
+  const store = new Store(dataDirectory || path.join(workspace, 'ideas'), { workspace, ...(registry ? { registry } : {}), onSaved: map => {
+    listeners.noteActivity(map.id); runner?.noteSaved(map.id);
+    if (userRequest.getStore()) runner?.userSaved(); // Only the user's own change resumes a paused runner (#358).
+  } });
   const contributor = gitContributor(workspace), version = await packageVersion();
   let address, worker = '', closing = false;
   const bridgeStatus = () => ({ ...listeners.status(), worker, ...(runner ? { runner: runner.status() } : {}) });
@@ -227,7 +232,8 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
         if (!found) { if (req.method === 'POST') await readBody(); throw new Problem('Route not found.', 404); }
         const { route, params } = found;
         const body = route.method === 'POST' && route.body !== false ? await readBody() : undefined;
-        const reply = await route.handle({ params, query: url.searchParams, body, agent, res });
+        // A write with the browser's token is the user's: saves it makes are marked so (see onSaved above).
+        const reply = await userRequest.run(!agent && req.method === 'POST',() => route.handle({ params, query: url.searchParams, body, agent, res }));
         if (reply !== handled) send(res, route.status ?? 200, reply);
         return;
       }
@@ -247,8 +253,13 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
   if (runnerConfig) {
     // Another agent listening for a map serves it; the runner's own agent, by its worker name, does not count.
     const listening = mapId => listeners.status().scopes.some(scope => scope.worker !== runnerWorker && (scope.mapId === null || scope.mapId === mapId));
-    const pending = async () => (await store.list()).filter(map => map.pending > 0).map(map => map.id);
-    runner = createRunner({ workspace, config: runnerConfig, token, skillPath: workspaceInfo().skillPath, pending, listening, ...(runnerTickMs ? { tickMs: runnerTickMs } : {}) });
+    const pending = async () => {
+      const maps = [];
+      for (const map of await store.list()) if (map.pending > 0) maps.push({ id: map.id, jobs: store.runnableQueued(await store.get(map.id)).map(job => job.id) });
+      return maps;
+    };
+    const jobStatus = async mapId => new Map((await store.get(mapId)).jobs.map(job => [job.id, job.status]));
+    runner = createRunner({ workspace, config: runnerConfig, token, skillPath: workspaceInfo().skillPath, pending, jobStatus, listening, ...(runnerTickMs ? { tickMs: runnerTickMs } : {}) });
     runner.check();
   }
   // Every caller (a signal, a shutdown request, a test) waits for the same close.
@@ -256,7 +267,7 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
   function close() {
     return closed ??= (async () => {
       closing = true;
-      runner?.close(); // The started agents end with the server.
+      await runner?.close(); // The started agents end with the server.
       server.closeAllConnections();
       await new Promise(resolve => server.close(resolve));
       await store.tail;
@@ -274,12 +285,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const args = process.argv.slice(2);
   const option = (name, fallback) => { const i = args.indexOf(name); return i < 0 ? fallback : args[i + 1]; };
   if (args.includes('--help')) {
-    console.log('node server.mjs [--workspace PATH] [--port 4317] [--runner FILE] [--detach]\nStarts a local workspace. Keep this process running, or add --detach to start it in the background:\nit prints {"started": true, "address", "pid"} once the server is ready and returns.\n--runner FILE (opt-in, this machine only): a JSON file in the workspace\'s .explore/ folder,\n{ "command": ["<agent program>", "<argument>", "{prompt}"], "maxConcurrent": 1 }. When work is queued here\nand no agent is listening for its map, the server starts that command to work it. See README "Runner".');
+    console.log('node server.mjs [--workspace PATH] [--port 4317] [--runner FILE] [--detach]\nStarts a local workspace. Keep this process running, or add --detach to start it in the background:\nit prints {"started": true, "address", "pid"} once the server is ready and returns.\n--runner FILE (opt-in, this machine only): a JSON file in the workspace\'s .explore/ folder (a relative path is in the workspace),\n{ "command": ["<agent program>", "<argument>", "{prompt}"], "maxConcurrent": 1 }. When work is queued here\nand no agent is listening for its map, the server starts that command to work it. See README "Runner".');
   } else if (args.includes('--detach')) {
     // The background server runs in the workspace, so it holds no handle on the caller's folder; the workspace and
     // the runner file are passed as absolute paths so they mean the same there.
     const workspace = path.resolve(option('--workspace', process.cwd())), runnerFile = option('--runner');
-    process.exitCode = await detach(['--workspace', workspace, '--port', option('--port', '4317'), ...(runnerFile ? ['--runner', path.resolve(runnerFile)] : [])], workspace);
+    process.exitCode = await detach(['--workspace', workspace, '--port', option('--port', '4317'), ...(runnerFile ? ['--runner', path.resolve(workspace, runnerFile)] : [])], workspace);
   } else {
     // A detached start (--detach) is told over IPC whether this server started; nothing else uses the channel.
     const report = message => { if (process.connected) process.send(message, () => process.disconnect()); };

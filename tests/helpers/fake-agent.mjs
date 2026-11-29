@@ -2,6 +2,7 @@
 // It reads the workspace and map from the runner's fixed prompt, records that it started in MARKERS, then:
 //   work   claims the map's job with the CLI's next, delivers a fixed result with result, prints the agent token split
 //          across two writes (runner.log must never keep it), and exits 0;
+//   release claims the map's job, gives it back with release, and exits 0: two saves, but no progress;
 //   sleep  waits until it is stopped;
 //   fail   exits with code 3.
 import { execFile } from 'node:child_process';
@@ -22,6 +23,7 @@ else {
   const cli = fileURLToPath(new URL('../../skills/explore/scripts/cli.mjs', import.meta.url));
   const run = async (...args) => JSON.parse((await promisify(execFile)(process.execPath, [cli, ...args, '--workspace', workspace])).stdout);
   const job = await run('next', '--map', mapId, '--worker', worker, '--wait', '5');
+  if (mode === 'release') { await run('release', '--job', job.jobId); process.exit(0); }
   const result = path.join(markers, `${mapId}.result.json`);
   await writeFile(result, JSON.stringify({ summary: 'Explored by the runner.', body: 'The fake agent delivered this.' }));
   await run('result', '--job', job.jobId, '--file', result);

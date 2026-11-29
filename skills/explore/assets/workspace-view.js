@@ -394,12 +394,14 @@ export function gitStatusLabel(status) {
 }
 // The connection label in the top bar. A tab that can no longer use the server says so first (the banner says
 // why), then a server that cannot be reached, then whether an agent serves this map. With this machine's runner
-// on (#358, `runner` from the server), a running one comes first, then a listening agent, then how its last run ended.
+// on (#358, `runner` from the server), a running one comes first, then a listening agent, then a pause (Stop, or its run limit), then how its
+// last run ended.
 export function bridgeLabel({ stale = '', offline = false, connected = false, listening = false, runner = null } = {}) {
   if (stale) return 'Not connected';
   if (offline) return 'Server disconnected';
   if (runner?.working?.length) return 'Runner working';
   if (connected) return 'Agent is listening';
+  if (runner?.paused) return 'Runner paused';
   if (runner?.failed) return `Runner failed (${Number.isInteger(runner.failed.exitCode) ? `exit ${runner.failed.exitCode}` : 'could not start'})`;
   if (runner?.enabled) return 'Runner idle';
   return listening ? 'Agent on another map' : 'Connect your agent';
