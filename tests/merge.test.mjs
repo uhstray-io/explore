@@ -390,7 +390,7 @@ test('the dialog shows what merges by itself, one conflict at a time with what d
       { key: 'inbox:thought-1', kind: 'inbox', label: 'thought', local: { id: 'thought-1', text: 'Try paper.', state: 'open' }, incoming: { id: 'thought-1', text: 'Try paper.', state: 'discarded' } },
       { key: 'edges:a supports b', kind: 'edges', label: 'link', local: { from: 'a', to: 'b', type: 'supports', note: 'Mine.' }, incoming: { from: 'a', to: 'b', type: 'supports', note: 'Theirs.' } }] };
   let html = mergeHtml(preview, { esc });
-  assert.match(html, /^<p>2 changes from the incoming side and 1 from this side merge by themselves\.<\/p><p class="form-note">Flagged for review[^<]*Storage &lt;x&gt;\.<\/p><p class="form-note">1 link dropped[\s\S]*1 queued piece of work cancelled/);
+  assert.match(html, /^<p class="form-note" id="merge-base">Compared with the version Git found where the branches split\.<\/p><p>2 changes from the incoming side and 1 from this side merge by themselves\.<\/p><p class="form-note">Flagged for review[^<]*Storage &lt;x&gt;\.<\/p><p class="form-note">1 link dropped[\s\S]*1 queued piece of work cancelled/);
   assert.match(html, /Conflict 1 of 5: idea/); assert.match(html, /<h4>Field &lt;notebook&gt;<\/h4>[\s\S]*<dt>Who edits\?<\/dt><dd>Only the lead\.<\/dd>[\s\S]*<dd>The whole &lt;team&gt;\.<\/dd>/);
   assert.equal((html.match(/aria-pressed="false"/g) ?? []).length, 2, 'nothing preselected'); assert.match(html, /data-merge-apply disabled>Apply the merge<\/button><span class="form-note">5 conflicts left to choose\./);
   html = mergeHtml(preview, { esc, index: 1, choices: { 'nodes:root': 'incoming' } });
@@ -406,7 +406,6 @@ test('the dialog shows what merges by itself, one conflict at a time with what d
   assert.match(html, /role="alert"><p>The merged map would break a rule of a valid map, so it cannot be applied:<\/p><ul><li>Two &lt;open&gt; requests\./); assert.match(html, /data-merge-apply disabled>/);
   assert.match(mergeHtml(preview, { esc, index: 0 }), /data-merge-step="-1" disabled>Previous[\s\S]*data-merge-step="1">Next/); assert.match(mergeHtml(preview, { esc, index: 4 }), /data-merge-step="-1">Previous[\s\S]*data-merge-step="1" disabled>Next/);
   assert.match(mergeHtml({ ...preview, conflicts: [{ key: 'inbox:t', kind: 'inbox', label: 'thought', local: { id: 't', '<odd>': 1 }, incoming: { id: 't', '<odd>': 2 } }] }, { esc }), /<dt>&lt;odd&gt;<\/dt>/, 'a field name is literal text');
-  assert.match(mergeHtml({ ...preview, conflicts: [], source: { mode: 'conflict', stages: {} } }, { esc }), /^<p class="form-note" id="merge-base">Compared with the version Git found where the branches split\.<\/p><p>2 changes/);
   assert.doesNotMatch(mergeHtml({ ...preview, conflicts: [], source: { mode: 'conflict' } }, { esc }), /taken in|one-way|merge-ref/, 'nothing of Merge from a branch is left');
   assert.match(recoverHtml({ problem: 'conflict-markers', versions: [] }, { esc }), /data-recover-merge>Resolve the Git conflict<\/button>/);
   assert.doesNotMatch(recoverHtml({ problem: 'invalid-map', versions: [] }, { esc }), /data-recover-merge/, 'only for a Git conflict');

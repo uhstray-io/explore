@@ -22,11 +22,11 @@ function versionHtml(conflict, side, { esc }) {
   return `<h4>${esc(nameOf(record))}</h4><dl>${fields}</dl>`;
 }
 // What the merge compares both sides with: always Git's own base (stage 1).
-const baseHtml = source => (source?.mode === 'conflict' ? '<p class="form-note" id="merge-base">Compared with the version Git found where the branches split.</p>' : '');
+const baseHtml = '<p class="form-note" id="merge-base">Compared with the version Git found where the branches split.</p>';
 // What merges by itself, and what the merge would do with the choices made so far.
-function summaryHtml({ source, counts, flagged, dropped, cancelled, problems = [] }, { esc }) {
+function summaryHtml({ counts, flagged, dropped, cancelled, problems = [] }, { esc }) {
   const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-  return baseHtml(source) + `<p>${plural(counts.incoming, 'change')} from the incoming side and ${counts.local} from this side merge by themselves${counts.both ? `; ${counts.both} made the same on both` : ''}.</p>`
+  return baseHtml + `<p>${plural(counts.incoming, 'change')} from the incoming side and ${counts.local} from this side merge by themselves${counts.both ? `; ${counts.both} made the same on both` : ''}.</p>`
     + (flagged.length ? `<p class="form-note">Flagged for review, because what they rest on changed on the other side: ${flagged.map(entry => esc(entry.title)).join(', ')}.</p>` : '')
     + (dropped.length ? `<p class="form-note">${plural(dropped.length, 'link')} dropped: an idea at one end did not survive the merge.</p>` : '')
     + (cancelled.length ? `<p class="form-note">${plural(cancelled.length, 'queued piece', 'queued pieces')} of work cancelled: both sides had queued the same work.</p>` : '')

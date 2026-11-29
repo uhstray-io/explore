@@ -1,10 +1,9 @@
 // Preview and apply the merge that resolves a Git conflict on a map (H4). Both work out the same plan: the conflict's
 // three versions (read again from the index), the merged map with the user's choices settled into it, its work and
 // review made consistent by the Store's own rules, and any rule of a valid map the merge itself would break. Once a
-// first preview has pinned the
-// file and the objects read, every later preview and the apply must find exactly those, or they are refused. Preview
-// writes nothing; apply also requires a side for every conflict and no broken rule, and saves through the Store, which
-// regenerates the Markdown views.
+// first preview has pinned the file and the objects read, every later preview and the apply must find exactly those,
+// or they are refused. Preview writes nothing; apply also requires a side for every conflict and no broken rule, and
+// saves through the Store, which regenerates the Markdown views.
 import path from 'node:path';
 import { access } from 'node:fs/promises';
 import { mergeMaps, sameMap, isRecord, listOf, canonical } from './merge.mjs';
