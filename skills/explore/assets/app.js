@@ -1,8 +1,8 @@
-import { constellationLayout, connectionPath, presentation, kindOf, workStateOf, overviewView, focusedView, detailLevel, branchComplete } from './graph.js';
+import { constellationLayout, connectionPath, presentation, kindOf, workStateOf, overviewView, focusedView, openingView, detailLevel, branchComplete } from './graph.js';
 import { cssQuote } from './dialog-focus.js';
 import { mapAtGrowthStep, readOnlyNote } from './history.js';
 import { historyPanel } from './history-panel.js';
-import { railPanel } from './rail.js';
+import { railPanel, railDrawer } from './rail.js';
 import { agentDialog } from './agent-dialog.js';
 import { createConnectionView, connectWhenReachable, launchFragment } from './connection-view.js';
 import { jotField, notesHtml } from './jot.js';
@@ -21,10 +21,15 @@ import { ideaEditorItems, editorShown, reviseEditorHtml, closeSavedEditor, ideaE
 import { branchRestorePanel } from './branch-restore.js';
 import { mapToolsLauncher } from './map-tools.js';
 import { backToTools, dialogRegistry, onFirstUse } from './dialogs.js';
-import { createAlerts, pollDelay } from './alerts.js';
+import { createAlerts, pollDelay, liveRegion } from './alerts.js';
 import { createApi, launchCode } from './api.js';
 import { readPreference, writePreference, removePreference } from './preferences.js';
 import { usageDialog } from './usage-dialog.js';
+import { answerSavedText, continueText } from './listening.js';
+import { themeControl } from './theme.js';
+import { glyphs } from './glyphs.js';
+import { skipLinks } from './skip-links.js';
+import { homeView } from './home.js';
 import { recoverDialog } from './recover-dialog.js';
 import { questionClick } from './question-clicks.js';
 import { limitationsHtml, optionLimitationNotes, limitationClick } from './limitations.js';
@@ -40,7 +45,7 @@ import { outlinePanel } from './outline.js';
 import { foldsPanel, foldMenuItems, hiddenLabel } from './folds.js';
 import { nextQuestionPanel } from './next-question.js';
 import { answerStates, answerStateLabels, isBlocking, canContinue, isSavedForLater, effectiveAnswerState, certaintyText, answeredSince, importanceLabel } from './questions.js';
-import { mapOverview, ideaMatches, visibleSelection, starterIdeas, openMapChange, unreadableLabel, outsideChangeNote, optionsHtml, questionMenuHtml, menuFocusIndex, questionSequence, reviewQueue, reviewStepHtml, importanceHtml, nodeMenuHtml, nodeReference, parseNodeReference, nodeAddress, parseAddress, missingMapMessage, missingIdeaMessage, earlierExplanationHtml, gitStatusLabel, gitStatusDetail, gitCheckDelay, questionResearchHtml, connectionsHtml, linkEditorHtml, runNoteHtml, isInvestigationJob } from './workspace-view.js';
+import { mapOverview, ideaSearch, visibleSelection, starterIdeas, openMapChange, unreadableLabel, outsideChangeNote, optionsHtml, questionMenuHtml, menuFocusIndex, questionSequence, reviewQueue, reviewStepHtml, importanceHtml, nodeMenuHtml, nodeReference, parseNodeReference, nodeAddress, parseAddress, missingMapMessage, missingIdeaMessage, earlierExplanationHtml, gitStatusLabel, gitStatusDetail, gitCheckDelay, questionResearchHtml, connectionsHtml, linkEditorHtml, runNoteHtml, isInvestigationJob } from './workspace-view.js';
 const $ = selector => document.querySelector(selector);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const state = { map: null, visibleMap: null, maps: [], selected: null, bridge: {}, scale: 1, x: 0, y: 0, positions: {}, drafts: {}, prefilled: {}, editors: {}, refreshing: null, heldToasts: null, filter: null, historyStep: null, historySource: null, doneWhenEditing: null, whatIf: null, mutations: 0, outsideSeen: {}, helpSeen: readSeenHelp() };
@@ -48,22 +53,19 @@ const state = { map: null, visibleMap: null, maps: [], selected: null, bridge: {
 // browser only, as a convenience.
 function readSeenHelp() { try { return new Set(JSON.parse(readPreference('explore-help-seen', '[]'))); } catch { return new Set(); } }
 function rememberHelp(id) { if (state.helpSeen.has(id)) return; state.helpSeen.add(id); writePreference('explore-help-seen', JSON.stringify([...state.helpSeen].slice(-200))); }
+const home = homeView({ $, esc }); // Loading, Continue exploring or the hero (UX-13, UX-14).
 const dialogs = dialogRegistry(); // The parts that follow the open map: Map tools and its dialogs (#223).
-const glyphs = { idea: '✳', research: '◇', question: '?', decision: '✓', risk: '△', hypothesis: '◐', unknown: '✳' };
 // A canvas node by idea ID. IDs come from map.json, which anyone sharing the repo can edit, so they are quoted.
 const nodeCard = id => $(`[data-node="${cssQuote(id)}"]`);
 let toastTimer, gesture, suppressClick = false, openVersion = 0, actionTail = Promise.resolve();
 const accents = ['var(--teal)', 'var(--blue)', 'var(--orange)'];
-function navigation(open) { document.body.classList.toggle('rail-open', open); $('#map-navigation').inert = !open; $('#maps-toggle').setAttribute('aria-expanded', String(open)); }
-$('#maps-toggle').onclick = () => navigation(!document.body.classList.contains('rail-open'));
+const drawer = railDrawer({ $ }), navigation = open => drawer.set(open); // ☷ Maps; Escape keeps focus (UX-5).
 document.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && !event.target.closest?.('dialog')) { navigation(false); closeOverview(); }
+  if (drawer.escape(event)) closeOverview();
   if (event.key === '/' && state.map && !event.ctrlKey && !event.metaKey && !event.altKey && !document.querySelector('dialog[open]') && !['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) { event.preventDefault(); $('#find-node').focus(); }
 });
-const themeQuery = new URL(location.href).searchParams.get('theme');
-let dark = (themeQuery || readPreference('explore-theme', 'light')) === 'dark';
-function theme() { document.documentElement.dataset.theme = dark ? 'dark' : 'light'; $('#theme-toggle').setAttribute('aria-pressed', String(dark)); $('#theme-toggle').dataset.commandLabel = dark ? 'Light mode' : 'Dark mode'; writePreference('explore-theme', dark ? 'dark' : 'light'); }
-$('#theme-toggle').onclick = () => { dark = !dark; theme(); }; theme();
+// Follows the operating system until the user presses Dark mode (UX-21); see theme.js.
+themeControl({ button: $('#theme-toggle'), root: document.documentElement, query: new URL(location.href).searchParams.get('theme'), media: globalThis.matchMedia?.('(prefers-color-scheme: dark)') });
 // Legacy prototype links now open the real workspace; theme is a preference, not a route.
 // The launch link's one-time code (SEC-9) leaves the address bar here, before anything reads the fragment.
 const launch = launchFragment(location.hash, launchCode);
@@ -108,7 +110,8 @@ async function refreshOnce() {
   const version = openVersion;
   const previouslyListening = agentListening();
   try {
-    const data = await api('/maps?archived=include'); state.maps = data.maps; state.bridge = data.bridge; renderRail(); connectionView();
+    const data = await api('/maps?archived=include'); state.maps = data.maps; state.mapsLoaded = true; state.bridge = data.bridge; renderRail(); connectionView();
+    if (!state.map && home.shown()) home.show(state.maps); // Loading ends, or the cards follow the list (UX-13, UX-14).
     // A list requested before another map opened says nothing about the map open now.
     const current = version === openVersion ? state.map : null;
     const listed = current && data.maps.find(m => m.id === current.id), change = openMapChange(listed, current);
@@ -158,7 +161,7 @@ function renderMap(fit = false, preserveView = false) {
   state.selected = visibleSelection(state.visibleMap, state.selected); dialogs.mapChanged(); jot.render(); // Map tools, its dialogs and History follow the map.
   const topologyChanged = state.layoutMap !== state.map.id || state.layoutCount !== state.map.nodes.length;
   state.layoutMap = state.map.id; state.layoutCount = state.map.nodes.length;
-  $('#welcome').classList.add('hidden'); $('#workspace').classList.remove('hidden');
+  home.hide(); $('#workspace').classList.remove('hidden');
   $('#map-title').textContent = state.map.title; $('#canvas-title').textContent = state.map.title;
   const overview = mapOverview(state.visibleMap);
   $('#canvas-subtitle').textContent = `${state.map.library?.archived ? 'Archived · ' : ''}${modeLabel(state.visibleMap) ? `${modeLabel(state.visibleMap)} · ` : ''}${overview.total} ${overview.total === 1 ? 'idea' : 'ideas'} · ${overview.explored} explored · ${overview.accepted} accepted${overview.running ? ` · ${overview.running} researching` : ''}${state.map.demo ? ' · Example map' : ''}`;
@@ -181,7 +184,7 @@ function renderMap(fit = false, preserveView = false) {
   if (focusedNode) nodeCard(focusedNode)?.focus({ preventScroll: true });
   if (!$('#node-results').hidden) searchNodes();
   connectionView();
-  if (!preserveView && !historic && (fit || (topologyChanged && state.overview))) requestAnimationFrame(() => { if (fit) centerSelected(); else fitMap(); });
+  if (!preserveView && !historic && (fit || (topologyChanged && state.overview))) requestAnimationFrame(() => { if (fit === 'open') openView(); else if (fit) centerSelected(); else fitMap(); });
   else transform();
 }
 function transform() { $('#world').style.transform = `translate(${state.x}px, ${state.y}px) scale(${state.scale})`; $('#world').style.setProperty('--graph-scale', state.scale); const detail = detailLevel(state.scale, state.detail); if (detail !== state.detail) $('#world').dataset.detail = state.detail = detail; minimap.view(); $('#zoom-value').textContent = `${state.scale < .1 ? (state.scale * 100).toFixed(1) : Math.round(state.scale * 100)}%`; }
@@ -246,7 +249,8 @@ async function openMap(id, { nodeId = null, push = true } = {}) {
     state.map = map; state.selected = map.nodes.some(node => node.id === nodeId) ? nodeId : map.rootId; state.branchFocus = null; historyView.reset(); state.filter = null; state.reviewing = null; state.restartPreview = null; navigation(false);
     $('#find-node').value = ''; $('#node-results').hidden = true;
     writePreference('explore-map', id); showAddress({ push });
-    sinceVisit.open(map); renderMap(true); renderRail(); checkGitStatus({ force: true });
+    // A link to an idea centres on it.
+    sinceVisit.open(map); renderMap(nodeId && nodeId !== map.rootId ? true : 'open'); renderRail(); checkGitStatus({ force: true });
   } catch (error) { toast(error.message); }
 }
 // Address routing (H2). The address bar always names the open map and the selected idea, so it can be copied as
@@ -292,11 +296,18 @@ async function exploreAsDirection({ nodeId, title, body }) {
   } else toast('Your own draft there is kept. Clear it to use this hypothesis instead.');
   await focusNode(nodeId); if (state.selected === nodeId) openEditor('suggest');
 }
-function centerSelected() {
+// A map opens showing all of it when that stays legible, otherwise centred on the selected idea (UX-34).
+function openView() {
+  if (!state.map || !$('#canvas').clientWidth) return;
+  const { view, overview } = openingView(overviewView(visiblePositions(), viewport()), () => centeredView());
+  if (view) setView(view, { overview });
+}
+function centerSelected() { const view = centeredView(); if (view) setView(view); }
+function centeredView() {
   const node = state.visibleMap?.nodes.find(n => n.id === state.selected);
-  if (!node || !$('#canvas').clientWidth) return;
+  if (!node || !$('#canvas').clientWidth) return null;
   const neighbors = state.visibleMap.nodes.filter(n => (n.parentId === node.id || n.id === node.parentId) && state.view.shown.has(n.id)).map(n => state.positions[n.id]);
-  setView(focusedView(state.positions[node.id], viewport(), 1, neighbors));
+  return focusedView(state.positions[node.id], viewport(), 1, neighbors);
 }
 function searchNodes() {
   if (!state.map) return;
@@ -306,8 +317,8 @@ function searchNodes() {
     $('#node-results').innerHTML = `<p role="status">A link to an idea</p><button type="button" data-open-reference="${esc(`${reference.mapId}/${reference.nodeId}`)}"><strong>Open referenced idea</strong></button>`;
     $('#node-results').hidden = false; return;
   }
-  const matches = ideaMatches(state.visibleMap.nodes, $('#find-node').value);
-  $('#node-results').innerHTML = `<p role="status">${matches.length ? `${matches.length} ${matches.length === 1 ? 'idea' : 'ideas'}${matches.length > 12 ? ' · showing 12, type more to narrow' : ''}` : 'No matching ideas'}</p>` + matches.slice(0, 12).map(node => `<button type="button" data-focus-node="${esc(node.id)}"><strong>${esc(node.title)}</strong><small>${esc(presentation(node).label)}${state.view.shown.has(node.id) ? '' : ' · In a hidden branch'}</small></button>`).join('');
+  const matches = ideaSearch(state.visibleMap.nodes, $('#find-node').value); // Title first; other fields say which matched (UX-12).
+  $('#node-results').innerHTML = `<p role="status">${matches.length ? `${matches.length} ${matches.length === 1 ? 'idea' : 'ideas'}${matches.length > 12 ? ' · showing 12, type more to narrow' : ''}` : 'No matching ideas'}</p>` + matches.slice(0, 12).map(({ node, field }) => `<button type="button" data-focus-node="${esc(node.id)}"><strong>${esc(node.title)}</strong><small>${esc(presentation(node).label)}${field === 'title' ? '' : ` · ${esc(field)}`}${state.view.shown.has(node.id) ? '' : ' · In a hidden branch'}</small></button>`).join('');
   $('#node-results').hidden = false;
   if (focusedIdea) ([...$('#node-results').querySelectorAll('[data-focus-node]')].find(button => button.dataset.focusNode === focusedIdea) || $('#find-node')).focus({ preventScroll: true });
 }
@@ -501,7 +512,7 @@ function renderDetail(force = false) {
   const dismissed = questions.filter(q => q.dismissedAt && q.replacedBy !== 'pending');
   const canRestore = q => live && n.status === 'awaiting-answer' && !q.replacedBy;
   const importance = q => importanceLabel(q.importance) ? `<small class="certainty-label">${importanceLabel(q.importance)}</small>` : '';
-  const record = q => `<div class="answer"><strong>${esc(q.text)}</strong>${importance(q)}${promptedByHtml(q, { esc, status: projectBrief.status() })}${q.answer ? `${q.supersededAt ? '<em>Answer from an earlier premise.</em><br>' : ''}${esc(q.answer)}${certainty(q)}${answeredBy(q)}${pinnedLabel(pins, { nodeId: n.id, questionId: q.id })}${(q.previousAnswers || []).map(p => `<small class="certainty-label">Earlier answer: ${esc(p.answer)}</small>`).join('')}${historic ? '' : q.supersededAt ? questionMenuHtml(q, { nodeId: n.id, kind: 'superseded', esc, items: pinItems(q) }) : questionMenuHtml(q, { nodeId: n.id, kind: 'answered', completed, esc, items: [...pinItems(q), ...whatIfItem(n, q, { esc, completed })] }) + (completed ? '' : questionResearchHtml(agentWork(q))) + changeEditor(q) + whatIfEditorHtml(n, q, { esc, drafts: state.drafts, open: state.whatIf === q.id })}` : q.supersededAt ? 'Superseded by a changed premise; no answer is needed.' : historic ? 'Unanswered. Return to live to continue this question.' : q.deferredAt ? 'Saved for later. Add a new direction to explore it.' : 'Unanswered historical question. Add a new direction to investigate it.'}</div>`;
+  const record = q => `<div class="answer"${q.answer ? ` data-answer-for="${esc(q.id)}" tabindex="-1"` : ''}><strong>${esc(q.text)}</strong>${importance(q)}${promptedByHtml(q, { esc, status: projectBrief.status() })}${q.answer ? `${q.supersededAt ? '<em>Answer from an earlier premise.</em><br>' : ''}${esc(q.answer)}${certainty(q)}${answeredBy(q)}${pinnedLabel(pins, { nodeId: n.id, questionId: q.id })}${(q.previousAnswers || []).map(p => `<small class="certainty-label">Earlier answer: ${esc(p.answer)}</small>`).join('')}${historic ? '' : q.supersededAt ? questionMenuHtml(q, { nodeId: n.id, kind: 'superseded', esc, items: pinItems(q) }) : questionMenuHtml(q, { nodeId: n.id, kind: 'answered', completed, esc, items: [...pinItems(q), ...whatIfItem(n, q, { esc, completed })] }) + (completed ? '' : questionResearchHtml(agentWork(q))) + changeEditor(q) + whatIfEditorHtml(n, q, { esc, drafts: state.drafts, open: state.whatIf === q.id })}` : q.supersededAt ? 'Superseded by a changed premise; no answer is needed.' : historic ? 'Unanswered. Return to live to continue this question.' : q.deferredAt ? 'Saved for later. Add a new direction to explore it.' : 'Unanswered historical question. Add a new direction to investigate it.'}</div>`;
   const waiting = live ? questions.filter(isSavedForLater) : [];
   const listHtml = questions.filter(q => !waiting.includes(q) && !dismissed.includes(q)).map(q => live && q.replacedBy === 'pending' && !q.supersededAt ? pendingBox(q) : live && isBlocking(q) ? questionForm(q, false) : record(q)).join('');
   // One question at a time: a counter, the current question, earlier answers collapsed, and Show all.
@@ -516,7 +527,7 @@ function renderDetail(force = false) {
       + '<button type="button" class="text-button show-questions" data-show-all-questions>Show all</button>'
     : listHtml
       + (sequence?.current && sequence.total > 1 ? '<button type="button" class="text-button show-questions" data-show-one-question>Show one at a time</button>' : '')
-      + (sequence && !sequence.current && sequence.total > 1 && ['queued', 'running'].includes(n.status) ? '<p class="state-note">That’s all for now. Your agent will continue this branch.</p>' : ''))
+      + (sequence && !sequence.current && sequence.total > 1 && ['queued', 'running'].includes(n.status) ? `<p class="state-note">That’s all for now. ${continueText(n.status === 'running' || agentListening())}</p>` : ''))
     + (waiting.length ? `<details class="saved-for-later"><summary>Saved for later (${waiting.length})</summary>${waiting.map(q => questionForm(q, true)).join('')}</details>` : '')
     + (dismissed.length ? `<details class="saved-for-later dismissed-questions"><summary>Dismissed (${dismissed.length})</summary>${dismissed.map(q => `<div class="answer"><strong>${esc(q.text)}</strong>${q.ratingReason ? `<small class="certainty-label">${esc(q.ratingReason)}</small>` : ''}${q.replacedBy ? '<small class="certainty-label">Replaced by a new question.</small>' : ''}${canRestore(q) ? `<button type="button" class="text-button" data-q-restore data-question-id="${esc(q.id)}" data-node-id="${esc(n.id)}">Restore</button>` : ''}</div>`).join('')}</details>` : '');
   // Reviewing flagged findings: one step at a time, at the top of the inspector.
@@ -599,15 +610,15 @@ function showCreate() {
 }
 function showWelcome() {
   openVersion++; state.map = null; state.visibleMap = null; state.selected = null; historyView.reset(); state.filter = null; state.reviewing = null; state.restartPreview = null; removePreference('explore-map'); navigation(false);
-  $('#welcome').classList.remove('hidden'); $('#workspace').classList.add('hidden'); $('#map-title').textContent = 'A place to think'; renderRail(); tools.render(); historyView.render();
+  home.show(state.mapsLoaded ? state.maps : null); $('#workspace').classList.add('hidden'); $('#map-title').textContent = 'A place to think'; renderRail(); tools.render(); historyView.render();
 }
 $('.brand').addEventListener('click', event => { event.preventDefault(); showWelcome(); location.hash = ''; });
 $('#create-guidance-fields').innerHTML = goalFieldsHtml({ esc, prefix: 'create' });
-$('#new-map').addEventListener('click', showCreate); $('#start-exploration').addEventListener('click', showCreate);
+$('#new-map').addEventListener('click', showCreate); $('#start-exploration').addEventListener('click', showCreate); $('#home-new').addEventListener('click', showCreate);
 for (const button of document.querySelectorAll('.close-dialog')) button.addEventListener('click', () => button.closest('dialog').close());
 function showCompare(a, b) { $('#compare-body').innerHTML = compareHtml(compareAlternatives(state.visibleMap, a, b), { esc }); $('#compare-dialog').showModal(); $('#compare-title').focus(); } // E3: saved data only.
 // Alerts when a result arrives (K12): a count in the tab title while hidden, and opt-in notifications.
-const alerts = createAlerts({ open: ({ mapId, nodeId }) => openReference({ mapId, nodeId }) });
+const alerts = createAlerts({ open: ({ mapId, nodeId }) => openReference({ mapId, nodeId }), announce: liveRegion($('#announcer')) }); // Shown tab: announced (UX-8).
 commandPalette({ $, $$: selector => [...document.querySelectorAll(selector)], esc, state, focusNode, openEditor, toast, beforeOpen: () => tools.render() }); // Map tools' rows follow its rules (#241).
 // The minimap (Z10): it moves the view as a pan does, so the map stays where the user left it.
 const minimap = minimapPanel({ $, esc, state, positions: visiblePositions, viewport, moveView: view => setView(view) });
@@ -620,6 +631,7 @@ const outline = outlinePanel({ $, $$: selector => [...document.querySelectorAll(
   (state.selected ? centerSelected : fitMap)();
   if (refocus) nodeCard(state.selected)?.focus({ preventScroll: true });
 } });
+skipLinks({ $, focusSelected: () => { if (!state.map || !state.selected) return false; focusNode(state.selected); return true; } }); // UX-19
 const jot = jotField({ $, act, esc, toast, map: () => state.visibleMap, selected: () => state.selected, live: () => state.historyStep === null }); // Jot a direction (#371).
 const tools = dialogs.register(mapToolsLauncher({ $, map: () => state.visibleMap })); // Map tools (#351): grouped rows, each opening its own dialog.
 $('#show-tools').addEventListener('click', () => tools.show());
@@ -654,7 +666,8 @@ const rail = railPanel({ esc, maps: () => state.maps, currentId: () => state.map
     }
     await refresh(); return true;
   } });
-$('#bridge-status').addEventListener('click', agentDialog({ api, toast, alerts, session: () => client.session || {}, map: () => state.map, offline: () => Boolean(state.offline) }));
+const showAgent = agentDialog({ api, toast, alerts, session: () => client.session || {}, map: () => state.map, offline: () => Boolean(state.offline) });
+$('#bridge-status').addEventListener('click', showAgent); $('#queued-connect').addEventListener('click', showAgent); // The queued line opens it too (UX-24).
 $('#usage-open').addEventListener('click', usageDialog({ api, esc }));
 $('#create-form').addEventListener('submit', async event => {
   event.preventDefault();
@@ -776,7 +789,7 @@ $('#detail').addEventListener('submit', async event => {
       // Show the next question at once; the answer stays local until the server confirms it, and a failure brings the question back.
       const questionId = form.dataset.question;
       state.pendingAnswers = { ...(state.pendingAnswers || {}), [questionId]: data.answer };
-      if (!state.showAllQuestions) { renderDetail(true); document.querySelector?.('#detail form.question-box textarea')?.focus(); }
+      if (!state.showAllQuestions) { renderDetail(true); focusAfterAnswer(questionId); }
       try { success = await act(node, 'answer', { questionId, answer: data.answer }); }
       finally { delete state.pendingAnswers[questionId]; }
       if (!success) renderDetail(true);
@@ -801,14 +814,21 @@ $('#detail').addEventListener('submit', async event => {
       const active = $('#detail').contains(document.activeElement) ? document.activeElement : null;
       const preserveActiveDraft = active?.dataset.draft && (!submittedDrafts.has(active.dataset.draft) || active.value !== submittedDrafts.get(active.dataset.draft));
       if (state.visibleMap) renderDetail(state.map?.id === submittedMapId && state.selected === node && !preserveActiveDraft);
+      if (form.dataset.question && !preserveActiveDraft && [undefined, null, document.body, $('#detail')].includes(document.activeElement)) focusAfterAnswer(form.dataset.question);
       if (['comment', 'pass-discussion'].includes(asked?.type) && !preserveActiveDraft) $(`#detail ${discussionFocus(asked.input, node)}`)?.focus(); // H6: back to the thread.
-      toast(form.dataset.question ? (canContinue(state.map?.nodes.find(item => item.id === node) ?? { questions: [] }) ? 'Answer saved. Your branch will continue.' : 'Answer saved.') : newerDrafts ? 'Saved the submitted version. Your newer edits are kept as a draft.' : 'Saved to your map.');
+      toast(form.dataset.question ? answerSavedText({ continues: canContinue(state.map?.nodes.find(item => item.id === node) ?? { questions: [] }), listening: agentListening(submittedMapId) }) : newerDrafts ? 'Saved the submitted version. Your newer edits are kept as a draft.' : 'Saved to your map.');
     }
   } finally {
     for (const [field, readOnly] of answerFields) field.readOnly = readOnly;
     button.disabled = false;
   }
 });
+// After Save, focus goes to the next open question or, when none is left, to the saved answer, so what is read next is
+// the outcome rather than the whole inspector (UX-30).
+function focusAfterAnswer(questionId) {
+  const next = document.querySelector?.('#detail form.question-box textarea');
+  if (next) next.focus(); else [...$('#detail').querySelectorAll('[data-answer-for]')].find(item => item.dataset.answerFor === questionId)?.focus();
+}
 $('#zoom-in').addEventListener('click', () => zoom(1.2)); $('#zoom-out').addEventListener('click', () => zoom(1 / 1.2)); $('#fit-map').addEventListener('click', fitMap);
 $('#canvas').addEventListener('wheel', event => { event.preventDefault(); if (gesture) return; const rect = $('#canvas').getBoundingClientRect(); zoom(event.deltaY < 0 ? 1.08 : 1 / 1.08, event.clientX - rect.left, event.clientY - rect.top); }, { passive: false });
 $('#canvas').addEventListener('pointerdown', event => {
@@ -865,5 +885,6 @@ connectWhenReachable({ connect: () => client.connect(launch.code), show: connect
   await refresh();
   const saved = readPreference('explore-map');
   if (!(await followAddress()) && saved && state.maps.some(m => m.id === saved)) await openMap(saved, { push: false });
+  if (!state.map) home.show(state.mapsLoaded ? state.maps : null); // Still loading if the list failed; the next poll decides.
   schedulePoll();
 } });

@@ -16,12 +16,13 @@ export function offlineNotice(session, port) {
 // server is down, the prompt asks the agent to start it again instead.
 export function agentPrompt(session, map, { offline = false, port = '' } = {}) {
   if (offline) return `Explore’s local server for the workspace ${session?.workspacePath || session?.workspace || ''} stopped. Start it again on the same port, so the open page reconnects: ${restartCommand(session, port)}. Then use the Explore skill to keep listening for work.`;
-  const target = map ? `Continue only map ${map.id} (${map.title}). Pick up activated branches for this map only.` : 'Ask me which saved map to continue, then pick up its activated branches.';
-  return `Use the Explore skill at ${session.skillPath || 'skills/explore/SKILL.md'} to continue the workspace ${session.workspacePath || session.workspace || ''}. The local app is running. ${target} Use the command bridge, keep context focused, and send findings and questions back to the map.`;
+  // In the words the page uses (UX-29): the user chooses branches to explore; the agent works through the Explore CLI.
+  const target = map ? `Continue only map ${map.id} (${map.title}). Pick up the branches I chose to explore in this map only.` : 'Ask me which saved map to continue, then pick up the branches I chose to explore in it.';
+  return `Use the Explore skill at ${session.skillPath || 'skills/explore/SKILL.md'} to continue the workspace ${session.workspacePath || session.workspace || ''}. The local app is running. ${target} Use the Explore CLI (scripts/cli.mjs) as the skill describes, keep context focused, and send findings and questions back to the map.`;
 }
 
-// The agent dialog, opened from the bridge status: the prompt, and how long that agent keeps listening for work
-// (K1), a setting shared by everyone who opens the repo. Nothing here runs or wakes an agent; the window only
+// The agent dialog, opened from the bridge status: the prompt first, then, folded under Agent settings (UX-29), how
+// long that agent keeps listening for work (K1), a setting shared by everyone who opens the repo, and notifications. Nothing here runs or wakes an agent; the window only
 // applies while the agent's session stays open.
 export function agentDialog({ api, toast, alerts, session, map, offline = () => false }) {
   const $ = selector => document.querySelector(selector), select = $('#listen-minutes'), status = $('#agent-copy-status');
