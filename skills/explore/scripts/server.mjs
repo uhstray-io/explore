@@ -56,7 +56,11 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
     if (!req.headers['content-type']?.startsWith('application/json')) throw new Problem('Use application/json.', 415);
     const chunks = []; let bytes = 0;
     for await (const chunk of req) { bytes += chunk.length; if (bytes > limit) throw new Problem('Request is too large.', 413); chunks.push(chunk); }
-    try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new Problem('Invalid JSON.'); }
+    let body;
+    try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new Problem('Invalid JSON.'); }
+    // Every route reads fields from the body, so null, a list or a bare value is refused here, not as a 500 (#149).
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Problem('Request body must be a JSON object.');
+    return body;
   };
   // What the page shows about its workspace. Never a token.
   const workspaceInfo = () => ({ version, workspace: path.basename(workspace), workspacePath: workspace, skillPath: fileURLToPath(new URL('../SKILL.md', import.meta.url)), dataDirectory: store.directory });

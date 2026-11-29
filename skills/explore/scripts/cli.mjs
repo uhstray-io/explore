@@ -5,7 +5,7 @@ import { runDoctor, readConnection } from './doctor.mjs';
 import { runtimePath, privateFolderMode, privateFileMode } from './server-lock.mjs';
 import { catalogRevision, searchTerms, matchesTerms } from './search.mjs';
 import { goalOf } from '../assets/guidance.js';
-import { validJobId } from './map-validation.mjs';
+import { validJobId, validId } from './map-validation.mjs';
 import { sectionNames } from './context.mjs';
 
 const args = process.argv.slice(2);
@@ -48,7 +48,10 @@ const page = (items, revision, fields = ['title']) => {
   const selected = matches.slice(offset, offset + limit);
   return { revision, total: items.length, matching: matches.length, offset, nextOffset: offset + selected.length < matches.length ? offset + selected.length : null, items: selected };
 };
+// A map ID goes into an API path, so anything else (`..`, `/`) could reach another route (#149).
+const checkMapId = (value, what) => { if (!validId(value)) throw new Error(`${what} must be a map ID: lowercase letters, digits and hyphens.`); return value; };
 try {
+  if (option('map') !== undefined) checkMapId(option('map'), '--map');
   const workspace = path.resolve(option('workspace', process.cwd()));
   const runtime = runtimePath(workspace);
   if (command === 'help' || args.includes('--help')) { console.log(usage); }
@@ -111,7 +114,7 @@ try {
         if (typeof claim.claimKey === 'string') secrets.push(claim.claimKey);
         const check = command === 'result' && args.includes('--check');
         const payload = command === 'result' ? { ...claim, result: await input(), ...(check ? { check: true } : {}) } : { ...claim, reason: required('reason') };
-        const m = await api(`/api/maps/${claim.mapId}/${command}`, payload);
+        const m = await api(`/api/maps/${checkMapId(claim.mapId, 'The saved claim\'s mapId')}/${command}`, payload);
         if (check) { output = { mapId: claim.mapId, ...m }; if (!m.ok) process.exitCode = 1; break; } // So `result --check && result` stops.
         output = { saved: true, mapId: m.id, revision: m.revision, job: m.jobs.find(j => j.id === claim.jobId)?.status,
           stale: m.jobs.find(j => j.id === claim.jobId)?.stale || false, warnings: m.warnings, repeat: m.repeat };

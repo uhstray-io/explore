@@ -33,13 +33,13 @@ export function normalizeClaims(result, checked, fail) {
 }
 
 // One claim as lines, named by its id so an agent can resend it. Section reads keep the text as saved; node Markdown
-// passes `format: markdownText`.
-export function claimRecord(node, claim, format = text => text) {
+// passes `format: markdownText` and `link`, the views' rule for a source link (a web page only, its address encoded).
+export function claimRecord(node, claim, format = text => text, link = (text, url) => `[${text}](${url})`) {
   const named = `(${format(claim.id)}) ${format(claim.text)}`;
   if (!claim.support?.length) return [`- ${named} [support unknown]`];
-  return claim.support.map((item, index) => `${index ? '  - also' : '-'} ${index ? '' : `${named} — `}[${format(sourceTitle(node, item.source))}](${item.source}): “${format(item.passage)}”${item.locator ? ` (${format(item.locator)})` : ''}`);
+  return claim.support.map((item, index) => `${index ? '  - also' : '-'} ${index ? '' : `${named} — `}${link(format(sourceTitle(node, item.source)), item.source)}: “${format(item.passage)}”${item.locator ? ` (${format(item.locator)})` : ''}`);
 }
-// Node Markdown: the Key claims section.
-export function claimLines(node) {
-  return ['## Key claims', '', '_The agent\'s reading of its sources, not a verification._', '', ...node.claims.flatMap(claim => claimRecord(node, claim, markdownText))];
+// Node Markdown: the Key claims section. `link(text, url)` writes a source link as the rest of the view does.
+export function claimLines(node, link) {
+  return ['## Key claims', '', '_The agent\'s reading of its sources, not a verification._', '', ...node.claims.flatMap(claim => claimRecord(node, claim, markdownText, link))];
 }
