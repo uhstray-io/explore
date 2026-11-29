@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 // The workspace's runtime folder, .explore/: the connection, the server lock and the CLI's claim copies.
@@ -7,9 +7,14 @@ import { runtimeFolder, legacyRuntimeFolder, runtimeFolders } from '../assets/ru
 
 export { runtimeFolder, legacyRuntimeFolder, runtimeFolders }; // Its name before the rename held the same credentials too.
 export const runtimePath = workspace => path.join(path.resolve(workspace), runtimeFolder);
+// On POSIX only the owner may list, read or change the folder (SEC-10), and the token, lock and claim files in
+// it are created 0o600. A folder made by an older version keeps its mode until this tightens it. Windows ignores
+// these modes: there the folder inherits the workspace's access list (see references/bridge.md).
+export const privateFolderMode = 0o700, privateFileMode = 0o600;
 export async function ensureRuntime(workspace) {
   const runtime = runtimePath(workspace);
-  await mkdir(runtime, { recursive: true });
+  await mkdir(runtime, { recursive: true, mode: privateFolderMode });
+  if (process.platform !== 'win32') await chmod(runtime, privateFolderMode);
   await writeFile(path.join(runtime, '.gitignore'), '*\n', { flag: 'wx' }).catch(error => { if (error.code !== 'EEXIST') throw error; });
   return runtime;
 }

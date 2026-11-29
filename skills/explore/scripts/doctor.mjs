@@ -1,21 +1,29 @@
 import path from 'node:path';
 import { mapFolderPattern } from './map-validation.mjs';
 import { packageVersion } from './package-version.mjs';
-import { runtimePath, legacyRuntimeFolder, inspectLock } from './server-lock.mjs';
+import { runtimePath, runtimeFolder, legacyRuntimeFolder, inspectLock } from './server-lock.mjs';
 import { toSupportReport, countUnreadableMaps, unreadableMaps, writeSupportReport, leftOut, maxReportBytes } from './support-report.mjs';
 import { fileURLToPath } from 'node:url';
-import { readFile, readdir, stat, access } from 'node:fs/promises';
+import { open, readFile, readdir, stat, access } from 'node:fs/promises';
 
 const skillDirectory = fileURLToPath(new URL('../', import.meta.url));
 
-// Never send the local bearer token to an address supplied by an unchecked file.
+// Never send the local bearer token to an address supplied by an unchecked file. On POSIX that includes a
+// file other users could have rewritten (SEC-10): it could point the CLI at their own loopback server.
+const writableByOthers = 0o022;
 export async function readConnection(workspace) {
-  let value;
-  try { value = JSON.parse(await readFile(path.join(runtimePath(workspace), 'connection.json'), 'utf8')); }
-  catch (error) {
+  let value, mode;
+  try {
+    const handle = await open(path.join(runtimePath(workspace), 'connection.json'), 'r');
+    try { mode = (await handle.stat()).mode; value = JSON.parse(await handle.readFile('utf8')); }
+    finally { await handle.close(); }
+  } catch (error) {
     const problem = new Error(error.code === 'ENOENT' ? 'No connection for this workspace. Run doctor, then start server.mjs with this --workspace.' : 'Cannot read this workspace connection file. Run doctor for recovery guidance.');
     problem.code = error.code === 'ENOENT' ? 'missing' : 'invalid';
     throw problem;
+  }
+  if (process.platform !== 'win32' && mode & writableByOthers) {
+    throw Object.assign(new Error('Other users can change this workspace connection file, so it cannot be trusted. Restart the workspace server to recreate it; connection credentials were not sent.'), { code: 'invalid' });
   }
   let address;
   try { address = new URL(value.address); } catch { /* The safe validation error below replaces raw input. */ }
@@ -97,6 +105,12 @@ async function inspect({ workspace = process.cwd(), timeout = 2500 } = {}) {
   }
   if (lock.state === 'invalid' || (!result.ready && ['process-present', 'unknown'].includes(lock.state))) {
     add('lock', 'warning', 'A local lock needs inspection before another server starts. Doctor does not remove locks or stop processes.');
+  }
+  // The runtime folder holds the token and claim keys, so on POSIX only its owner should reach it. The server
+  // tightens it when it starts; Windows ignores these modes (see references/bridge.md).
+  if (process.platform !== 'win32') {
+    const runtime = await stat(runtimePath(workspace)).catch(() => null);
+    if (runtime?.isDirectory() && runtime.mode & 0o077) add('runtime-access', 'warning', `Other users on this machine can open ${runtimeFolder}/, which holds the local server token. Restarting the server makes it private to you, or run chmod 700 ${runtimeFolder}.`);
   }
   if (!nodeSupported || !workspaceExists || missing.length) result.nextStep = 'Resolve the node, workspace, or package errors above before starting or resuming.';
   return { diagnosis: result, missing, version };
