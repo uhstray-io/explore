@@ -4,15 +4,21 @@ import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { startServer } from '../skills/explore/scripts/server.mjs';
-import { elsewhereBarHtml, queuedElsewhere } from '../skills/explore/assets/queued-elsewhere.js';
+import { createRegistry } from '../skills/explore/scripts/job-types.mjs';
+import { elsewhereBarHtml, queuedElsewhere, isQueuedElsewhere, inspectorElsewhere, runHereClick } from '../skills/explore/assets/queued-elsewhere.js';
 
 // Only work queued in this copy is handed to an agent (SEC-5, #181). Work that arrives queued in a pulled map.json
 // waits as "Queued in another copy" until the user chooses Run here.
 const esc = value => String(value).replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`);
-async function fixture() {
+// A test-only typed job that covers the whole map, and the action that asks for it.
+const registry = createRegistry({
+  jobTypes: { 'test-map-check': { label: 'Test map check', target: 'map', packet: ({ map }) => ({ ideas: map.nodes.length, instruction: 'Count the ideas.' }), validate: result => ({ count: Number(result.count) }) } },
+  actions: { 'request-map-check': { target: 'map', apply: ({ map, store }) => { store.enqueueJob(map, { type: 'test-map-check', reason: 'User asked for a map check.' }); } } },
+});
+async function fixture(options = {}) {
   const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'queued-ledger-'));
-  const store = new Store(path.join(workspace, 'ideas'));
+  const store = new Store(path.join(workspace, 'ideas'), options);
   const map = await store.create({ title: 'Field notebook', idea: 'Shared notes must work offline.' });
   return { workspace, store, map };
 }
@@ -108,6 +114,54 @@ test('the bar names pulled work by its type and idea, escapes the map\'s text, a
   assert.match(html, /data-run-here="job-0&#34;"/);
   assert.match(html, /1 more after these/);
   assert.equal(elsewhereBarHtml(map, { esc, live: false }), '', 'not while reading history');
+});
+
+test('the inspector shows the note and Run here only for runnable work from another copy, and a click asks for run-here', async () => {
+  assert.equal(isQueuedElsewhere({ status: 'running', queuedElsewhere: true }), false);
+  assert.deepEqual(inspectorElsewhere({ id: 'job-1', status: 'queued' }, { esc }), { note: null, action: '' });
+  assert.deepEqual(inspectorElsewhere(undefined, { esc }), { note: null, action: '' });
+  const shown = inspectorElsewhere({ id: 'job-1', status: 'queued', queuedElsewhere: true }, { esc });
+  assert.match(shown.note, /Queued in another copy/); assert.match(shown.action, /class="primary" data-run-here="job-1"/);
+  const calls = [], toasts = [], button = { dataset: { runHere: 'job-1' }, disabled: false };
+  const handled = await runHereClick({ target: { closest: selector => selector === '[data-run-here]' ? button : null } }, { act: async (...args) => { calls.push(args); return true; }, toast: text => toasts.push(text), agentListening: () => false });
+  assert.equal(handled, true); assert.deepEqual(calls, [[null, 'run-here', { jobId: 'job-1' }]]); assert.match(toasts[0], /Connect your agent/); assert.equal(button.disabled, false);
+  assert.equal(await runHereClick({ target: { closest: () => null } }, { act: async () => assert.fail('not called'), toast() {}, agentListening: () => false }), false);
+});
+
+test('a typed request here cancels the same work pulled from another copy, with an event, and queues its own', async () => {
+  const { store, map } = await fixture({ registry });
+  await pull(store, map.id, saved => { saved.jobs.push({ id: 'job-0000cafe', type: 'test-map-check', nodeId: null, status: 'queued', reason: 'Collaborator text.', createdAt: '2026-01-01T00:00:00.000Z' }); });
+  const saved = await act(store, map.id, { type: 'request-map-check' });
+  const pulled = saved.jobs.find(job => job.id === 'job-0000cafe'), mine = saved.jobs.at(-1);
+  assert.equal(pulled.status, 'cancelled'); assert.equal(mine.type, 'test-map-check'); assert.notEqual(mine.id, pulled.id); assert.equal(mine.status, 'queued');
+  assert.match(saved.history.findLast(event => event.type === 'job-cancelled').detail, /queued in another copy/);
+  assert.equal(store.view(saved).jobs.at(-1).queuedElsewhere, undefined);
+});
+
+test('a typed job queued here is still claimed after a restart', async () => {
+  const { store, map } = await fixture({ registry });
+  await explored(store, map);
+  const job = (await act(store, map.id, { type: 'request-map-check' })).jobs.at(-1);
+  const packet = await new Store(store.directory, { registry }).claim('agent', map.id);
+  assert.equal(packet.jobId, job.id); assert.equal(packet.jobType, 'test-map-check');
+});
+
+test('a damaged ledger counts as empty, and the next save rewrites it', async () => {
+  const { workspace, store, map } = await fixture();
+  const file = path.join(workspace, '.explore', 'queued.json');
+  await writeFile(file, '{ not json');
+  const restarted = new Store(store.directory);
+  assert.equal(await restarted.claim('agent', map.id), null, 'the root investigation now waits for Run here');
+  assert.equal(restarted.view(await restarted.get(map.id)).jobs[0].queuedElsewhere, true);
+  const other = await restarted.create({ title: 'Second map', idea: 'Another idea.' });
+  const rewritten = JSON.parse(await readFile(file, 'utf8'));
+  assert.deepEqual(Object.keys(rewritten.maps), [other.id]);
+});
+
+test('Run here refuses work of a kind this version does not know', async () => {
+  const { store, map } = await fixture();
+  await pull(store, map.id, saved => { saved.jobs.push({ id: 'job-0000f00d', type: 'from-a-newer-explore', nodeId: null, status: 'queued', reason: 'Later.', createdAt: '2026-01-01T00:00:00.000Z' }); });
+  await assert.rejects(act(store, map.id, { type: 'run-here', jobId: 'job-0000f00d' }), error => error.status === 409 && /does not know this kind of work/.test(error.message));
 });
 
 test('over HTTP, pulled work stays idle for the agent until Run here', async () => {

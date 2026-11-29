@@ -419,6 +419,7 @@ export class Store {
   unlessElsewhere(map, existing) {
     if (existing?.status !== 'queued' || this.queued.has(map.id, existing)) return existing ?? null;
     Object.assign(existing, { status: 'cancelled', finishedAt: now(), error: 'Replaced by the same work asked for in this copy.' });
+    this.event(map, 'job-cancelled', existing.nodeId ?? null, `${existing.type ?? 'investigate'}; queued in another copy, replaced by the same work asked for here`);
     return null;
   }
   // A new idea, suggested. A hypothesis (K13) gets its record, with how to test it.
@@ -741,8 +742,7 @@ export class Store {
         for (const job of this.runnableQueued(map)) {
           if (job.status !== 'queued') continue; // A completed repeat below can cancel later jobs.
           const investigation = isInvestigation(job);
-          const definition = this.jobType(jobTypeOf(job));
-          if (!definition) continue; // Work from a newer Explore version waits for that version.
+          const definition = this.jobType(jobTypeOf(job)); // runnableQueued already left out work from a newer version.
           const n = job.nodeId ? map.nodes.find(node => node.id === job.nodeId) : null;
           if (definition.target === 'node' && !n) {
             Object.assign(job, { status: 'failed', finishedAt: now(), error: 'Its idea no longer exists.' });

@@ -1,5 +1,5 @@
 import { inboxHtml, openThoughts, SORT_THOUGHTS } from './inbox.js';
-import { controlKey } from './dialog-focus.js';
+import { controlKey, cssQuote } from './dialog-focus.js';
 
 // The inbox dialog (K8), opened from Map tools: jot a thought, edit or discard one, ask the agent where they belong
 // (after F1's preview of what it reads), and accept or dismiss each suggestion. Capturing works with no agent connected.
@@ -45,9 +45,9 @@ export function inboxDialog({ map, act, api, esc, toast, live, readOnly = () => 
     const data = target.dataset;
     if (data.focusNode) { dialog.close(); focusNode(data.focusNode); return; }
     if (data.thoughtEdit) { editing = data.thoughtEdit; render(); focus('#thought-edit'); return; }
-    if (data.thoughtCancel !== undefined) { editing = null; render(); focus(`[data-thought-edit="${data.thoughtCancel}"]`); return; }
-    if (data.thoughtSave) { if (await act(null, 'inbox-edit', { thoughtId: data.thoughtSave, text: $('#thought-edit').value })) { editing = null; render(); focus(`[data-thought-edit="${data.thoughtSave}"]`); } return; }
-    if (data.thoughtDiscard) { const next = neighbour(data.thoughtDiscard); await run('inbox-discard', { thoughtId: data.thoughtDiscard }, 'Discarded.', `[data-thought-edit="${next}"]`); return; }
+    if (data.thoughtCancel !== undefined) { editing = null; render(); focus(`[data-thought-edit="${cssQuote(data.thoughtCancel)}"]`); return; }
+    if (data.thoughtSave) { if (await act(null, 'inbox-edit', { thoughtId: data.thoughtSave, text: $('#thought-edit').value })) { editing = null; render(); focus(`[data-thought-edit="${cssQuote(data.thoughtSave)}"]`); } return; }
+    if (data.thoughtDiscard) { const next = neighbour(data.thoughtDiscard); await run('inbox-discard', { thoughtId: data.thoughtDiscard }, 'Discarded.', `[data-thought-edit="${cssQuote(next)}"]`); return; }
     if (data.inboxSort !== undefined) {
       const shown = map(); target.disabled = true;
       try { preview = await api(`/maps/${shown.id}/job-preview?type=${SORT_THOUGHTS}`); } catch (error) { toast(error.message); }
@@ -57,8 +57,8 @@ export function inboxDialog({ map, act, api, esc, toast, live, readOnly = () => 
     if (data.inboxSend !== undefined) { preview = null; await run('request-map-job', { jobType: SORT_THOUGHTS }, listening() ? 'Your agent will sort these next.' : 'Queued. Connect your agent to sort these.', '[data-inbox-stop]', '[data-inbox-sort]'); return; }
     if (data.inboxStop) { await run('cancel-job', { jobId: data.inboxStop }, 'Stopped.', '[data-inbox-sort]'); return; }
     // A placed thought leaves the list, so focus goes to the next one; a dismissed one stays, with its Edit.
-    if (data.placeThought) { const next = neighbour(data.thought); await run('place-thought', { proposalId: data.proposal, itemId: data.placeThought }, 'Placed.', `[data-thought-edit="${next}"]`); return; }
-    if (data.dismissItem) { await run('review-proposal', { proposalId: data.proposal, itemId: data.dismissItem, decision: 'dismissed' }, 'Dismissed; the thought stays in the inbox.', `[data-thought-edit="${data.thought}"]`); }
+    if (data.placeThought) { const next = neighbour(data.thought); await run('place-thought', { proposalId: data.proposal, itemId: data.placeThought }, 'Placed.', `[data-thought-edit="${cssQuote(next)}"]`); return; }
+    if (data.dismissItem) { await run('review-proposal', { proposalId: data.proposal, itemId: data.dismissItem, decision: 'dismissed' }, 'Dismissed; the thought stays in the inbox.', `[data-thought-edit="${cssQuote(data.thought)}"]`); }
   });
   return { mapChanged() { if (dialog.open && !editing) render(); else summary(); } };
 }

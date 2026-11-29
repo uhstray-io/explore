@@ -543,7 +543,8 @@ test('the server starts on a map with an escaping node ID and writes nothing at 
 });
 
 test('an investigation packet never points at a file outside nodes/', async () => {
-  const { store, map, raw, nodes } = await escapingMap();  const files = [], collect = value => {
+  const { store, map, raw, nodes } = await escapingMap();
+  const files = [], collect = value => {
     if (Array.isArray(value)) value.forEach(collect);
     else if (value && typeof value === 'object') for (const [key, item] of Object.entries(value)) key === 'file' ? files.push(item) : collect(item);
   };

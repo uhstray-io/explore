@@ -1,4 +1,4 @@
-import { treeOrder, branchIds, presentation } from './graph.js';
+import { treeOrder, branchIds, presentation, kindOf, workStateOf } from './graph.js';
 import { hiddenLabel } from './folds.js';
 import { readPreference, writePreference } from './preferences.js';
 
@@ -48,8 +48,8 @@ export function outlineHtml(rows, { esc, glyphs }) {
     const node = item.node, shown = presentation(node), state = shown.label, deep = item.level - 1 > maxIndent;
     // presentation() already says what the user must do (Needs your answer, needs review); a folded row adds what it hides.
     const name = `${node.title}, ${state}${item.hidden ? `, ${hiddenLabel(item.hidden)}` : ''}`, open = item.expanded === undefined ? '' : ` aria-expanded="${item.expanded}"`;
-    return `<div role="treeitem" class="outline-row ${esc(node.status)}${shown.lit ? ' lit' : ''}${node.stale ? ' stale' : ''}" data-outline-node="${esc(item.id)}" aria-label="${esc(name)}"${open} aria-level="${item.level}" aria-setsize="${item.setSize}" aria-posinset="${item.position}" aria-selected="false" tabindex="-1" style="--indent:${Math.min(item.level - 1, maxIndent)}">`
-      + `<span class="outline-glyph" aria-hidden="true">${glyphs[node.kind] ?? '·'}</span><span class="outline-title">${esc(node.title)}</span><span class="outline-state">${esc(state)}${item.hidden ? ` · +${item.hidden.total} hidden` : ''}</span>${deep ? `<span class="outline-depth" aria-hidden="true">level ${item.level}</span>` : ''}</div>`;
+    return `<div role="treeitem" class="outline-row ${workStateOf(node)}${shown.lit ? ' lit' : ''}${node.stale ? ' stale' : ''}" data-outline-node="${esc(item.id)}" aria-label="${esc(name)}"${open} aria-level="${item.level}" aria-setsize="${item.setSize}" aria-posinset="${item.position}" aria-selected="false" tabindex="-1" style="--indent:${Math.min(item.level - 1, maxIndent)}">`
+      + `<span class="outline-glyph" aria-hidden="true">${glyphs[kindOf(node)] ?? '·'}</span><span class="outline-title">${esc(node.title)}</span><span class="outline-state">${esc(state)}${item.hidden ? ` · +${item.hidden.total} hidden` : ''}</span>${deep ? `<span class="outline-depth" aria-hidden="true">level ${item.level}</span>` : ''}</div>`;
   };
   const inTree = rows.filter(item => item.connected), apart = rows.filter(item => !item.connected);
   return inTree.map(row).join('') + (apart.length ? `<div role="group" aria-label="Not connected to the starting idea"><p class="outline-divider" aria-hidden="true">Not connected to the starting idea</p>${apart.map(row).join('')}</div>` : '');
