@@ -14,7 +14,7 @@ export { runtimeFolder, legacyRuntimeFolder, runtimeFolders }; // Its name befor
 export const runtimePath = workspace => path.join(path.resolve(workspace), runtimeFolder);
 // SEC-10: on POSIX only the owner may reach the folder, and the token, lock and claim files in it are created
 // owner-only. Windows ignores these modes: there the folder inherits the workspace's access list (see
-// references/bridge.md). The masks are the permission bits that let anyone else open, or change, a file.
+// references/reading.md). The masks are the permission bits that let anyone else open, or change, a file.
 export const posix = process.platform !== 'win32';
 export const privateFolderMode = 0o700, privateFileMode = 0o600;
 export const openToOthers = 0o077, writableByOthers = 0o022;

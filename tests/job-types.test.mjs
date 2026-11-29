@@ -7,7 +7,7 @@ import { createRegistry, agentActions, isAgentAction, defaultRegistry } from '..
 import { mapBrief } from '../skills/explore/scripts/brief.mjs';
 import { testRoot } from './helpers/temp.mjs';
 
-// PRODUCT-20 (#357): five agent actions; every other one is the user's, and the bridge reference says so once.
+// PRODUCT-20 (#357): five agent actions; every other one is the user's, and the actions reference says so once.
 test('the agent actions are five built-in actions, and fork-revision is the agent\'s only without start or resolveReview', async () => {
   assert.deepEqual([...agentActions], ['suggest', 'fork-revision', 'cancel', 'cancel-job', 'position']);
   for (const type of agentActions) assert.equal(Object.hasOwn(defaultRegistry.actions, type), false, `${type} is built in, so no registry can redefine it`);
@@ -16,7 +16,7 @@ test('the agent actions are five built-in actions, and fork-revision is the agen
     assert.equal(isAgentAction(input), false, JSON.stringify(input));
   for (const input of [{ type: 'suggest' }, { type: 'fork-revision' }, { type: 'fork-revision', start: false }, { type: 'cancel' }, { type: 'cancel-job' }, { type: 'position' }])
     assert.equal(isAgentAction(input), true, JSON.stringify(input));
-  const bridge = await readFile(path.resolve('skills/explore/references/bridge.md'), 'utf8');
+  const bridge = await readFile(path.resolve('skills/explore/references/actions.md'), 'utf8');
   const mutations = bridge.slice(bridge.indexOf('## Mutations'), bridge.indexOf('\n## ', bridge.indexOf('## Mutations') + 1));
   assert.ok(Buffer.byteLength(mutations) < 4000, `Mutations is ${Buffer.byteLength(mutations)} bytes`);
   for (const type of agentActions) assert.match(mutations, new RegExp(`- \`${type}\``));

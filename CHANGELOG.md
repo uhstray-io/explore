@@ -55,6 +55,7 @@ Added
 - `install.mjs --host claude --stop-hook` adds an opt-in Claude Code Stop hook that keeps a session working while Explore has newly queued jobs (within your listening window); it never blocks when the server is down (#444).
 
 Agent guidance and output
+- The bridge reference your agent reads first is about 19 KB instead of 55 KB: other job types, optional investigation fields, the agent's actions and reading, setup, export and import details moved, unchanged, to `job-types.md`, `investigation.md`, `actions.md` and `reading.md`, each read only when needed (#PR).
 - `usage` counts failed CLI calls by error code beside the output sizes, and the guidance benchmark reports which host ran each case, the guidance and CLI output sizes and failed calls, as information beside its scores (#445).
 - `result --check` lists every structural problem in a result at once, each with its field (`questions[0].why`, `sources[0].stance`), instead of stopping at the first one, and delivery refuses with the same list (#445).
 - `pending` lists work queued here and waiting for an agent without claiming it or needing the server; your agent runs it before ending its turn, and a Claude Code prompt hook can run `pending --quiet` to remind it at your next message (#445).
