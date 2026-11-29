@@ -180,5 +180,5 @@ On 2026-11-28 the owner decided each `changes-invariant` issue from the whole-pr
 ## Verification state
 
 - Passed on 2026-11-27 in a fresh clone, before the merge into `main`: `node scripts/check.mjs`, `node scripts/verify-prototypes.mjs`, `node scripts/test.mjs` (90/90).
-- Not yet checked: visual rendering after the rename, and live Claude Code and Copilot runs.
+- Not yet checked: visual rendering after the rename. Which hosts have run the skill live is in the README's "Host support" table.
 - Browser checks: the Playwright MCP plugin blocks `file://` pages by default, and the owner chose to keep that block. Serve pages over `http://127.0.0.1` instead, through the app server or `node scripts/review-demo.mjs --serve`.

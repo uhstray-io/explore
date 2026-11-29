@@ -30,7 +30,7 @@ Do not use the owner's `ideas/` for tests. `.explore/` (or `.grill-my-mind/` in 
 
 ## Planned work
 
-Planned features are GitHub issues on `uhstray-io/explore`, tracked in #70. Read `docs/roadmap.md` before picking an issue, switching branches or merging: it records branch state, the owner's decisions (which win over older issue text), and known defects. Earlier design decisions are in `.scratch/explore/map.md`. Record new decisions with reasons and verification, not hidden reasoning. A copied skill package or simulated worker test does not prove live Claude Code/Copilot compatibility.
+Planned features are GitHub issues on `uhstray-io/explore`, tracked in #70. Read `docs/roadmap.md` before picking an issue, switching branches or merging: it records branch state, the owner's decisions (which win over older issue text), and known defects. Earlier design decisions are in `.scratch/explore/map.md`. Record new decisions with reasons and verification, not hidden reasoning. A copied skill package or simulated worker test does not prove live host compatibility; the README's "Host support" table records what has actually been tested, so update it instead of restating the claim.
 
 Commit owner map edits under `ideas/` separately from implementation work.
 

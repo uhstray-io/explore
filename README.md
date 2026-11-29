@@ -4,7 +4,20 @@ Formerly **Grill My Mind**. Dated research reports, saved prototypes and the ori
 
 A skill for exploring complex ideas through a persistent visual mind map, focused questions, and user-activated agent research.
 
-Target environments: Codex, Claude Code, and GitHub Copilot. The first working trial uses the invoking Codex agent; Claude Code and Copilot live execution still need hands-on validation.
+Target environments: Codex, Claude Code, and GitHub Copilot, and other hosts that support skills, local shell commands and a persistent server process. What has actually been tried in each is in [Host support](#host-support).
+
+## Host support
+
+This is the one place that records what has been tested. A package copy test shows the files install where the host looks; it does not show that the host runs the skill. Evidence for a live run is a dated record in [the verification log](docs/verification.md).
+
+| Host | Installs to | Package copy tested | Live run tested | Known limits |
+| --- | --- | --- | --- | --- |
+| Codex | `.agents/skills/explore` | Yes: `tests/cli.test.mjs` installs to all three discovery folders | Yes, 2026-09: the invoking Codex agent claimed jobs through the CLI and delivered results ("Browser and actual-agent trial" and "Live Constellation integration — 2026-09-23" in [the log](docs/verification.md)) | One agent and a few maps; no long session measured |
+| Claude Code | `.claude/skills/explore` | Yes: same test | Partly, 2026-11-27: a Claude Code subagent followed `SKILL.md` through `doctor`, `next`, `result --check` and `result` on a real server ("Private details kept out of web searches — issue 15" in [the log](docs/verification.md)). No interactive user session has been tried | One trial, one map; it checked what the agent sent to web searches, not skill discovery in a live session |
+| GitHub Copilot | `.github/skills/explore` | Yes: same test | No | Not tried. Installing both this skill and the owner's Copilot Explore plugin clashes on the name `explore` |
+| Other skill-capable hosts | The host's skill folder, copied by hand from `skills/explore/` | No | No | Needs local shell commands and a persistent server process; a cloud agent's localhost is not your workstation |
+
+Browser-side behaviour is a separate question from the host: a UI click never wakes an agent that has finished its turn.
 
 ## Roadmap
 
