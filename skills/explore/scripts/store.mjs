@@ -807,31 +807,60 @@ export class Store {
   }
   // A result may also compare options and recommend one (C1), record conflicts and evidence gaps (C3), and link its key
   // claims to passages of its sources (C2); that stays the agent's judgement.
+  // Every structural problem is reported at once with the field it is in (AGENT-4), as `{ code: 'invalid-field', field,
+  // message }`, and one Problem carries the list: `result --check` returns it, delivery refuses with it. Each part is
+  // checked on its own; a part that rests on another (claims and limitations on the sources and options) is checked
+  // only when that one passed, so one mistake is not reported twice.
   validateResult(result, map, node) {
-    object(result, 'Result');
-    rejectUnknownFields(result, investigationResultFields, message => { throw new Problem(message); });
-    need(JSON.stringify(result).length <= 150000, 'This result is too large. Shorten the findings, the options, the limitations, the claims or the assumptions.');
-    const fail = message => { throw new Problem(message); };
-    const checked = { ...this.validateResultFields(result, map, node), ...normalizeComparison(result, fail), ...normalizeGlossaryProposals(result, fail), ...normalizeAssumptions(result, fail) };
-    return { ...checked, ...normalizeLimitations(result, checked, fail), ...normalizeClaims(result, checked, fail), ...normalizeHypothesisResult(result, node, fail) };
-  }
-  validateResultFields(result, map, node) {
-    const list = (value, name, max) => { if (value === undefined) return []; need(Array.isArray(value) && value.length <= max, `${name} must be an array of at most ${max} items.`); return value; };
-    return { summary: text(result.summary, 'Summary', 800), body: text(result.body, 'Findings', 24000),
-      questions: list(result.questions, 'Questions', 5).map(q => ({ id: id('q'), ...normalizeQuestion(q, message => { throw new Problem(message); }), ...promptedBy(map, q?.factIds, message => { throw new Problem(message); }), answer: null })),
-      suggestions: list(result.suggestions, 'Suggestions', 8).map(s => {
+    const errors = [], broken = Symbol('broken');
+    // Runs `work` with a `fail(message, field)` that records the problem under `at` (plus the item or field it names)
+    // and stops this part. A Problem a helper throws directly is recorded under `at`. Resolves the value, or `broken`.
+    const part = (at, work) => {
+      const fail = (message, field = '') => { errors.push({ code: 'invalid-field', field: `${at}${!field || field.startsWith('[') ? field : `.${field}`}`, message }); throw broken; };
+      try { return work(fail); }
+      catch (error) {
+        if (error === broken) return broken;
+        if (error instanceof Problem && error.status === 400 && !error.errors) { errors.push({ code: 'invalid-field', field: at, message: error.message }); return broken; }
+        throw error;
+      }
+    };
+    const fine = (...values) => values.every(value => value !== broken);
+    const refuse = () => new Problem(errors.length === 1 ? errors[0].message : `This result has ${errors.length} problems. Nothing was saved; fix each listed item and send the same result command again.`, 400, 'invalid-result', errors);
+    if (part('result', () => object(result, 'Result')) === broken) throw refuse();
+    part('result', fail => rejectUnknownFields(result, investigationResultFields, fail));
+    part('result', () => need(JSON.stringify(result).length <= 150000, 'This result is too large. Shorten the findings, the options, the limitations, the claims or the assumptions.'));
+    // Each item of a list on its own, so a mistake in one does not hide one in another.
+    const list = (name, label, max, item) => {
+      const given = part(name, () => { const value = result[name]; if (value === undefined) return []; need(Array.isArray(value) && value.length <= max, `${label} must be an array of at most ${max} items.`); return value; });
+      if (given === broken) return broken;
+      const items = given.map((value, i) => part(`${name}[${i}]`, fail => item(value, fail)));
+      return fine(...items) ? items : broken;
+    };
+    const fields = {
+      summary: part('summary', () => text(result.summary, 'Summary', 800)), body: part('body', () => text(result.body, 'Findings', 24000)),
+      questions: list('questions', 'Questions', 5, (q, fail) => ({ id: id('q'), ...normalizeQuestion(q, fail), ...promptedBy(map, q?.factIds, message => fail(message, 'factIds')), answer: null })),
+      suggestions: list('suggestions', 'Suggestions', 8, (s, fail) => {
         object(s, 'Suggestion');
         const kind = nodeKinds.has(s.kind) ? s.kind : 'research';
-        return { title: text(s.title, 'Suggestion title', 100), body: text(s.body || s.summary, 'Suggestion detail', 4000), kind, ...(kind === 'hypothesis' ? { test: hypothesisTest(s.test, message => { throw new Problem(message); }) } : {}) };
+        return { title: text(s.title, 'Suggestion title', 100), body: text(s.body || s.summary, 'Suggestion detail', 4000), kind, ...(kind === 'hypothesis' ? { test: hypothesisTest(s.test, message => fail(message, 'test')) } : {}) };
       }),
-      sources: sourceList(result.sources, message => { throw new Problem(message); }),
-      ...validTopicProfile(result.topicProfile),
-      links: list(result.links, 'Links', 12).map(e => {
+      sources: part('sources', fail => sourceList(result.sources, fail)),
+      topicProfile: part('topicProfile', () => validTopicProfile(result.topicProfile)),
+      links: list('links', 'Links', 12, e => {
         object(e, 'Relationship');
         const exists = map.nodes.some(n => n.id === e.to);
         need(semanticRelations.has(e.type) && (exists || onceExisted(map, e.to)) && e.to !== node.id, 'Invalid relationship.');
         return exists ? { from: node.id, to: e.to, type: e.type } : null;
-      }).filter(Boolean) };
+      }),
+    };
+    const comparison = part('options', fail => normalizeComparison(result, fail)), glossary = part('glossary', fail => normalizeGlossaryProposals(result, fail));
+    const assumptions = part('assumptions', fail => normalizeAssumptions(result, fail)), hypothesis = part('hypothesis', fail => normalizeHypothesisResult(result, node, fail));
+    const checked = fine(fields.sources, comparison) ? { sources: fields.sources, ...comparison } : null;
+    const limitations = checked ? part('limitations', fail => normalizeLimitations(result, checked, fail)) : broken;
+    const claims = fine(fields.sources) ? part('claims', fail => normalizeClaims(result, { sources: fields.sources }, fail)) : broken;
+    if (errors.length) throw refuse();
+    const { topicProfile, links, ...rest } = fields;
+    return { ...rest, ...topicProfile, links: links.filter(Boolean), ...comparison, ...glossary, ...assumptions, ...limitations, ...claims, ...hypothesis };
   }
   async complete(mapId, jobId, claimKey, result) { return (await this.deliver(mapId, jobId, claimKey, result)).map; }
   // Saves a result and resolves { map, warnings }. An investigation result is first checked against the
@@ -910,8 +939,13 @@ export class Store {
   async checkResult(mapId, jobId, claimKey, result) {
     const map = await this.get(mapId), job = map.jobs.find(j => j.id === jobId);
     need(job && holdsClaim(job, claimKey), 'The job claim is not valid.', 409);
-    const { errors, warnings } = await this.prepareDelivery(map, job, result);
-    return { ok: !errors.length, errors, warnings };
+    try {
+      const { errors, warnings } = await this.prepareDelivery(map, job, result);
+      return { ok: !errors.length, errors, warnings };
+    } catch (error) { // A malformed result is listed like a rule it breaks, never thrown (AGENT-4).
+      if (error instanceof Problem && error.code === 'invalid-result') return { ok: false, errors: error.errors, warnings: [] };
+      throw error;
+    }
   }
   fail(mapId, jobId, claimKey, reason) {
     return this.serial(async () => {
