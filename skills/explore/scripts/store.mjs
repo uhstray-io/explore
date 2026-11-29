@@ -86,7 +86,13 @@ function text(value, field, max = 12000, optional = false) {
   need(value.length <= max, `${field} must be at most ${max} characters.`);
   return value.trim();
 }
-function validId(value) { need(typeof value === 'string' && /^[a-z0-9-]{1,64}$/.test(value), 'Invalid identifier.'); return value; }
+function validId(value) { need(isExploreId(value), 'Invalid identifier.'); return value; }
+// The generated view of one idea in a map's nodes/ folder, or null when its ID is not an Explore ID. A pulled
+// map.json may carry any string as an ID, and the file must never land outside that folder (SEC-1).
+function viewFile(folder, nodeId) {
+  const file = path.join(folder, `${nodeId}.md`);
+  return isExploreId(nodeId) && path.dirname(file) === folder ? file : null;
+}
 export { atomicJson } from './files.mjs';
 
 export class Store {
@@ -247,26 +253,18 @@ export class Store {
   track(map, fingerprint) { this.basis.set(map, fingerprint); }
   // The readable views of a map (scripts/views.mjs), with this Store's rule for a stale result.
   renderViews(map) { return renderViews(map, { resultIsStale: (shown, job) => this.resultIsStale(shown, job) }); }
-  // The generated view of one idea, or null when its ID is not an Explore ID. A pulled map.json may carry
-  // any string as an ID, and the file must never land outside this map's nodes/ folder (SEC-1).
-  viewFile(mapId, nodeId) {
-    const folder = path.join(path.dirname(this.file(mapId)), 'nodes'), file = path.join(folder, `${nodeId}.md`);
-    return isExploreId(nodeId) && path.dirname(file) === folder ? file : null;
-  }
-  // Writes the readable views and returns the IDs whose view was skipped because the ID is not an Explore
-  // ID; validation reports those ideas as invalid-id. One bad ID never stops the others.
+  // An idea whose ID is not an Explore ID gets no view (validate reports it as invalid-id); the others still do.
   async project(map, views = this.renderViews(map)) {
-    const dir = path.dirname(this.file(map.id)), skipped = [];
-    await mkdir(path.join(dir, 'nodes'), { recursive: true });
+    const dir = path.dirname(this.file(map.id)), nodes = path.join(dir, 'nodes');
+    await mkdir(nodes, { recursive: true });
     for (const [id, text] of views.nodes) {
-      const file = this.viewFile(map.id, id);
-      if (file) await writeFile(file, text); else skipped.push(id);
+      const file = viewFile(nodes, id);
+      if (file) await writeFile(file, text);
     }
     // Views of ideas that no longer exist, after a restart or restore, are removed; map.json is the source.
     const current = new Set(map.nodes.map(n => `${n.id}.md`));
     for (const name of await readdir(path.join(dir, 'nodes'))) if (/^node-[a-z0-9-]+\.md$/.test(name) && !current.has(name)) await rm(path.join(dir, 'nodes', name), { force: true });
     await writeFile(path.join(dir, 'README.md'), views.readme);
-    return skipped;
   }
   // Stops open work without running anything. An investigation leaves its idea interrupted; other kinds
   // release what they held, so a pending regeneration gives its question back. Returns the stopped jobs.
@@ -570,7 +568,7 @@ export class Store {
   }
   packet(map, job, { claimKey, budget = 15500, modelHint = null, project = projectForPacket(map) } = {}) {
     const node = map.nodes.find(n => n.id === job.nodeId);
-    const viewOf = id => { const file = this.viewFile(map.id, id); return file ? { file } : {}; }; // No path for an ID that is not an Explore ID (SEC-1).
+    const nodes = path.join(path.dirname(this.file(map.id)), 'nodes'), viewOf = id => { const file = viewFile(nodes, id); return file ? { file } : {}; }; // No path for an ID that is not an Explore ID (SEC-1).
     const clip = (s, length) => s.length > length ? s.slice(0, length) + '\n[Shortened; read the linked node for detail.]' : s;
     const selected = { id: node.id, title: node.title, kind: node.kind, stale: !!node.stale, premise: clip(node.prompt || node.body, 2400), summary: node.summary === node.prompt || node.summary === node.body ? '' : clip(node.summary, 700), body: clip(ownFindings(node), 4000),
       questions: node.questions.filter(q => q.answer || !q.supersededAt).slice(-8).map(q => ({ id: q.id, question: clip(q.text, 600), answer: q.answer ? clip(q.answer, 1000) : null, ...certaintyFields(q), ...(q.deferredAt ? { deferred: true } : {}), ...(q.rating ? { rating: q.rating } : {}), ...(q.dismissedAt ? { dismissed: true } : {}), ...(q.changedAt ? { changedAt: q.changedAt, previousAnswer: clip(q.previousAnswers?.at(-1)?.answer ?? '', 300) } : {}), ...(q.supersededAt ? { supersededAt: q.supersededAt } : {}) })),
