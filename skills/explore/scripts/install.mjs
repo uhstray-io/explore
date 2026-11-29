@@ -1,4 +1,4 @@
-import { cp, access, mkdir, readdir, readFile, rm, rmdir } from 'node:fs/promises';
+import { cp, access, mkdir, readdir, readFile, rm, rmdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
@@ -8,12 +8,51 @@ import { renameWithRetry } from './files.mjs';
 
 const hosts = { codex: '.agents/skills', claude: '.claude/skills', copilot: '.github/skills' };
 const thisPackage = fileURLToPath(new URL('../', import.meta.url));
-const usage = 'node install.mjs --host codex|claude|copilot --project PATH [--update] [--allow-downgrade] [--json]\n'
+const usage = 'node install.mjs --host codex|claude|copilot --project PATH [--update] [--allow-downgrade] [--stop-hook] [--json]\n'
   + 'node install.mjs --target DIR [--project PATH] [--update] [--allow-downgrade] [--json]\n'
   + 'Copies this complete skill to a project discovery folder. An existing installation is replaced only with\n'
   + '--update, which first keeps the old copy in .explore/skill-backups/. --target names any skills folder (the\n'
   + 'folder that will contain explore/), such as a user-level one; without --project, staging and backups go in\n'
-  + 'DIR/../.explore-install/ and no server lock is checked. --json prints the result as JSON.';
+  + 'DIR/../.explore-install/ and no server lock is checked. --json prints the result as JSON.\n'
+  + '--stop-hook (Claude Code only, with --host claude) also adds a Stop hook to .claude/settings.json that keeps the\n'
+  + 'agent working while Explore has queued jobs. Other hooks are kept.';
+// The Stop hook entry (#366). The installed copy's path, from the project Claude Code started in.
+const stopHookScript = '.claude/skills/explore/scripts/stop-hook.mjs';
+export const stopHookCommand = `node "\${CLAUDE_PROJECT_DIR}/${stopHookScript}"`;
+const isStopHook = handler => typeof handler?.command === 'string' && handler.command.includes('skills/explore/scripts/stop-hook.mjs');
+
+// Adds the Stop hook to the project's .claude/settings.json, keeping everything else there, or points an existing one
+// at the installed copy; `add` false only updates one already there. `result` is 'added', 'updated', 'unchanged' or
+// 'none'. It reads and checks the settings first, so an install can refuse before it copies anything. Returns { result, write },
+// where `write` (absent when nothing changes) saves the new settings through a temporary file moved into place, so an
+// interrupted write never leaves the user's settings half written.
+export async function planStopHook(project, { add = true, rename = renameWithRetry } = {}) {
+  const file = path.resolve(project, '.claude', 'settings.json');
+  let settings = {};
+  try { settings = JSON.parse(await readFile(file, 'utf8')); }
+  catch (error) { if (error.code !== 'ENOENT') fail(`${file} could not be read as JSON, so the Stop hook was not added: ${error.message}`, error); }
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) fail(`${file} is not a settings object, so the Stop hook was not added.`);
+  const hooks = settings.hooks ?? {};
+  if (typeof hooks !== 'object' || Array.isArray(hooks) || (hooks.Stop !== undefined && !Array.isArray(hooks.Stop))) fail(`The hooks in ${file} are not in the expected shape, so the Stop hook was not added.`);
+  const groups = hooks.Stop ?? [], ours = groups.flatMap(group => (Array.isArray(group?.hooks) ? group.hooks.filter(isStopHook) : []));
+  let result;
+  if (ours.length) {
+    if (ours.every(handler => handler.command === stopHookCommand && handler.type === 'command')) return { result: 'unchanged' };
+    for (const handler of ours) Object.assign(handler, { type: 'command', command: stopHookCommand });
+    result = 'updated';
+  } else {
+    if (!add) return { result: 'none' };
+    groups.push({ hooks: [{ type: 'command', command: stopHookCommand }] });
+    result = 'added';
+  }
+  settings.hooks = { ...hooks, Stop: groups };
+  return { result, write: async () => {
+    await mkdir(path.dirname(file), { recursive: true });
+    const temporary = `${file}.${randomBytes(4).toString('hex')}.tmp`;
+    try { await writeFile(temporary, JSON.stringify(settings, null, 2) + '\n', { flag: 'wx' }); await rename(temporary, file); }
+    catch (error) { await rm(temporary, { force: true }).catch(() => {}); throw error; }
+  } };
+}
 const shown = version => version ?? 'unversioned';
 const exists = async target => { try { await access(target); return true; } catch { return false; } };
 const fail = (message, cause) => { throw new Error(message, cause ? { cause } : undefined); };
@@ -30,13 +69,31 @@ async function files(dir, prefix = '') {
 }
 const sameFiles = (a, b) => a.size === b.size && [...a].every(([file, bytes]) => b.get(file)?.equals(bytes));
 
+// Returns { action: 'installed' | 'up-to-date' | 'updated', … }, and for Claude Code `stopHook`: what happened to
+// the Stop hook. `stopHook` adds it; without it, an update only keeps one already there current.
+export async function install({ stopHook = false, ...options }) {
+  if (stopHook && options.host !== 'claude') fail('--stop-hook is for Claude Code only (--host claude).');
+  // The settings are checked before anything is copied: asked for, a problem there stops the install; not asked for,
+  // an unreadable settings file is left alone.
+  let plan = null;
+  if (options.host === 'claude' && options.project && (stopHook || options.update)) {
+    try { plan = await planStopHook(options.project, { add: stopHook }); }
+    catch (error) { if (stopHook) fail(`${error.message} Nothing was installed.`, error); }
+  }
+  const result = await installCopy(options);
+  if (plan) {
+    try { await plan.write?.(); result.stopHook = plan.result; }
+    catch (error) { if (stopHook) fail(`The skill was ${result.action === 'up-to-date' ? 'already up to date' : result.action}, but the Stop hook could not be saved: ${error.message} Run again with --update --stop-hook to add it.`, error); }
+  }
+  return result;
+}
 // Installs or updates the package in a skills folder: a host's discovery folder in `project`, or any `target`
 // folder (AGENT-32), such as a user-level one. The new copy is always staged first and then moved into place, so a
 // host never sees a half-copied skill; an existing copy is moved to skill-backups/ and put back if the final move
 // fails. Staging and backups go in the project's .explore/, or beside the target in .explore-install/ when no project
 // is given; then no server lock can be checked, and `lockChecked` is false. `rename` is replaceable for tests.
 // Returns { action: 'installed' | 'up-to-date' | 'updated', … }.
-export async function install({ source = thisPackage, project, host, target: folder, update = false, allowDowngrade = false, rename = renameWithRetry }) {
+async function installCopy({ source = thisPackage, project, host, target: folder, update = false, allowDowngrade = false, rename = renameWithRetry }) {
   if (host && folder) fail('Use --host or --target, not both: --host is a shortcut for a project\'s discovery folder.');
   if (folder === undefined ? !hosts[host] || !project : !folder) fail('Provide --host codex|claude|copilot and --project PATH, or --target DIR.');
   const target = folder === undefined ? path.resolve(project, hosts[host], 'explore') : path.resolve(folder, 'explore'), from = path.resolve(source);
@@ -87,10 +144,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try {
     if (args.includes('--help')) console.log(usage);
     else {
-      const host = option('host'), result = await install({ project: option('project'), host, target: option('target'), update: args.includes('--update'), allowDowngrade: args.includes('--allow-downgrade') });
+      const host = option('host'), result = await install({ project: option('project'), host, target: option('target'), update: args.includes('--update'), allowDowngrade: args.includes('--allow-downgrade'), stopHook: args.includes('--stop-hook') });
       const unchecked = result.action === 'updated' && !result.lockChecked ? ['No --project was given, so whether an Explore server uses this copy was not checked.'] : [];
+      const hookLine = { added: 'Added the Explore Stop hook to .claude/settings.json: Claude Code keeps working while Explore has queued jobs.', updated: 'The Explore Stop hook in .claude/settings.json now points at this copy.', unchanged: 'The Explore Stop hook in .claude/settings.json is already set.' }[result.stopHook];
       if (args.includes('--json')) console.log(JSON.stringify(result, null, 2));
-      else console.log({
+      else {
+        if (hookLine) console.log(hookLine);
+        console.log({
         installed: () => `Installed Explore ${shown(result.version)}${host ? ` for ${host}` : ''}: ${result.target}\nReload your agent's skill discovery if necessary. Requires Node.js 20+.`,
         'up-to-date': () => `Already up to date: Explore ${shown(result.version)} at ${result.target}.`,
         updated: () => [`Updated Explore${host ? ` for ${host}` : ''} from ${shown(result.oldVersion)} to ${shown(result.newVersion)}: ${result.target}`,
@@ -98,7 +158,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
           ...(result.onlyInOld.length ? [`Only in the previous copy (kept in the backup): ${result.onlyInOld.join(', ')}`] : []),
           ...unchecked,
           "Restart the server and reload your agent's skill discovery."].join('\n'),
-      }[result.action]());
+        }[result.action]());
+      }
     }
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }
