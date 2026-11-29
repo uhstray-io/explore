@@ -11,7 +11,7 @@ This repository contains a portable agent skill plus its dependency-free local w
 - JSON snapshots are authoritative; Markdown is generated. Use the app/CLI/Store for mutations. Preserve old format-1 maps.
 - History is one panel over the map's saved versions, kept in the repo for preview and explicit restore; restoring creates a new revision, never rewrites earlier versions and never starts research. Before the first saved version (or on a map that has none), its steps are growth steps, which show additions only, with current content and positions. Undated older data must stay explicitly unknown.
 - Briefs are bounded extracts. Keep accepted, provisional, stale, unanswered, and unexplored material distinct; expose omissions and retrieval paths.
-- Everything about an exploration lives in the repo: maps, version history, positions, settings, and pin and archive state. Anyone who clones or pulls must get the same experience and be able to continue any map. Only the connection with the agent's own token (which the server refuses for the user's actions), hashes of the browser tokens, the lock, live claim keys and the ledger of work queued in this copy stay in `.explore/`.
+- Everything about an exploration lives in the repo: maps, version history, positions, settings, and pin and archive state. Anyone who clones or pulls must get the same experience and be able to continue any map. Only the connection with the agent's own token (which the server refuses for the user's actions), hashes of the browser tokens, the lock, live claim keys, the ledger of work queued in this copy and the agent's drafts (`.explore/drafts/`) stay in `.explore/`.
 - Keep the experience simple and frictionless: no approval steps, sensible defaults, and one ⋯ menu per item for secondary actions. Advanced options must not crowd the main path.
 
 ## Where controls go
@@ -25,7 +25,7 @@ This repository contains a portable agent skill plus its dependency-free local w
 ## Layout and checks
 
 - `scripts/store.mjs` inside the skill serializes map mutations and generates readable views.
-- `scripts/server.mjs` exposes loopback HTTP and the asset allowlist; `scripts/cli.mjs` is the agent bridge.
+- `scripts/server.mjs` exposes loopback HTTP and serves only the browser files the page loads, found by `scripts/asset-graph.mjs`; `scripts/cli.mjs` is the agent bridge.
 - `assets/` contains the live Constellation UI and shared pure graph/history helpers.
 - `references/` holds conditional agent guidance; keep `SKILL.md` concise.
 - A feature is `scripts/<feature>.mjs`, `assets/<feature>.js`, `assets/<feature>-dialog.js` and `tests/<feature>.test.mjs`. `docs/features.md` maps each feature to its files and to the planning ID older comments use; update its row when you add or move a feature module (`tests/feature-index.test.mjs` fails when it drifts).

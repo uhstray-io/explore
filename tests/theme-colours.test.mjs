@@ -65,7 +65,7 @@ test('the literal detector finds colours and ignores lookalikes', () => {
 
 test('the app stylesheets name colours only in the light and dark token rules', async () => {
   const sheets = await stylesheets();
-  assert.ok(sheets.some(sheet => sheet.name === 'constellation.css'), 'index.html loads the token stylesheet');
+  assert.ok(sheets.some(sheet => sheet.name === 'app.css'), 'index.html loads the token stylesheet');
   const strays = [];
   for (const sheet of sheets) for (const rule of sheet.rules) {
     if (!rule.at && (tokenRules.has(rule.selector) || literalBackdrops.has(rule.selector))) continue;

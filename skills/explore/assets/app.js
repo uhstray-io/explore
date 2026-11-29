@@ -1,5 +1,6 @@
-import { constellationLayout, connectionPath, presentation, kindOf, workStateOf, overviewView, focusedView, openingView, detailLevel, branchComplete } from './graph.js';
+import { canvasLayout, connectionPath, presentation, kindOf, workStateOf, overviewView, focusedView, openingView, detailLevel, branchComplete } from './graph.js';
 import { cssQuote } from './dialog-focus.js';
+import { connectionsOf, redrawConnections } from './canvas.js';
 import { mapAtGrowthStep, readOnlyNote } from './history.js';
 import { historyPanel } from './history-panel.js';
 import { railPanel, railDrawer } from './rail.js';
@@ -137,7 +138,9 @@ function layout() {
   const key = JSON.stringify([source.id, source.nodes.map(n => [n.id, n.parentId])]);
   if (state.graphKey !== key) {
     state.graphKey = key;
-    state.baseGraph = constellationLayout({ ...source, view: null });
+    // The live map's ideas stay where they were as ideas arrive (#216); History lays its past out afresh.
+    state.baseGraph = canvasLayout(source, state.liveLayout, { history: !!state.historySource });
+    if (!state.historySource) state.liveLayout = state.baseGraph;
   }
   state.positions = { ...state.baseGraph.positions }; state.domains = state.baseGraph.domains;
   for (const node of source.nodes) {
@@ -150,7 +153,7 @@ function renderEdges() {
   $('#edges').innerHTML = state.visibleMap.edges.filter(e => state.view.shown.has(e.from) && state.view.shown.has(e.to)).map(e => {
     const a = state.positions[e.from], b = state.positions[e.to]; if (!a || !b) return '';
     const target = nodes.get(e.to);
-    return `<path class="edge ${e.type === 'contains' ? '' : 'semantic'} ${presentation(target).lit ? 'lit' : ''}" style="--accent:${accents[state.domains[e.to] % accents.length]}" d="${connectionPath(a, b)}"><title>${esc(e.type.replaceAll('_', ' '))}</title></path>`;
+    return `<path class="edge ${e.type === 'contains' ? '' : 'semantic'} ${presentation(target).lit ? 'lit' : ''}" data-from="${esc(e.from)}" data-to="${esc(e.to)}" style="--accent:${accents[state.domains[e.to] % accents.length]}" d="${connectionPath(a, b)}"><title>${esc(e.type.replaceAll('_', ' '))}</title></path>`;
   }).join('');
 }
 function renderMap(fit = false, preserveView = false) {
@@ -161,7 +164,7 @@ function renderMap(fit = false, preserveView = false) {
   state.selected = visibleSelection(state.visibleMap, state.selected); dialogs.mapChanged(); jot.render(); // Map tools, its dialogs and History follow the map.
   const topologyChanged = state.layoutMap !== state.map.id || state.layoutCount !== state.map.nodes.length;
   state.layoutMap = state.map.id; state.layoutCount = state.map.nodes.length;
-  home.hide(); $('#workspace').classList.remove('hidden');
+  home.hide(); $('#workspace').hidden = false;
   $('#map-title').textContent = state.map.title; $('#canvas-title').textContent = state.map.title;
   const overview = mapOverview(state.visibleMap);
   $('#canvas-subtitle').textContent = `${state.map.library?.archived ? 'Archived · ' : ''}${modeLabel(state.visibleMap) ? `${modeLabel(state.visibleMap)} · ` : ''}${overview.total} ${overview.total === 1 ? 'idea' : 'ideas'} · ${overview.explored} explored · ${overview.accepted} accepted${overview.running ? ` · ${overview.running} researching` : ''}${state.map.demo ? ' · Example map' : ''}`;
@@ -610,7 +613,7 @@ function showCreate() {
 }
 function showWelcome() {
   openVersion++; state.map = null; state.visibleMap = null; state.selected = null; historyView.reset(); state.filter = null; state.reviewing = null; state.restartPreview = null; removePreference('explore-map'); navigation(false);
-  home.show(state.mapsLoaded ? state.maps : null); $('#workspace').classList.add('hidden'); $('#map-title').textContent = 'A place to think'; renderRail(); tools.render(); historyView.render();
+  home.show(state.mapsLoaded ? state.maps : null); $('#workspace').hidden = true; $('#map-title').textContent = 'A place to think'; renderRail(); tools.render(); historyView.render();
 }
 $('.brand').addEventListener('click', event => { event.preventDefault(); showWelcome(); location.hash = ''; });
 $('#create-guidance-fields').innerHTML = goalFieldsHtml({ esc, prefix: 'create' });
@@ -835,7 +838,7 @@ $('#canvas').addEventListener('pointerdown', event => {
   if (event.button !== 0 || !event.isPrimary || gesture || state.mutating || !state.map) return;
   const node = event.target.closest('.node');
   if (node && state.historyStep !== null) return;
-  gesture = { pointer: event.pointerId, clientX: event.clientX, clientY: event.clientY, x: state.x, y: state.y, scale: state.scale, nodeId: node?.dataset.node, position: node ? { ...state.positions[node.dataset.node] } : null, moved: false };
+  gesture = { pointer: event.pointerId, clientX: event.clientX, clientY: event.clientY, x: state.x, y: state.y, scale: state.scale, nodeId: node?.dataset.node, position: node ? { ...state.positions[node.dataset.node] } : null, paths: node ? connectionsOf($('#edges').children, node.dataset.node) : [], moved: false };
   $('#canvas').setPointerCapture(event.pointerId);
 });
 $('#canvas').addEventListener('pointermove', event => {
@@ -845,7 +848,7 @@ $('#canvas').addEventListener('pointermove', event => {
   gesture.moved = true; $('#canvas').classList.add('dragging');
   if (gesture.nodeId) {
     const pos = { x: gesture.position.x + dx / gesture.scale, y: gesture.position.y + dy / gesture.scale }; state.positions[gesture.nodeId] = pos; zoomFloor = null;
-    const el = nodeCard(gesture.nodeId); el.style.left = `${pos.x}px`; el.style.top = `${pos.y}px`; renderEdges();
+    const el = nodeCard(gesture.nodeId); el.style.left = `${pos.x}px`; el.style.top = `${pos.y}px`; redrawConnections(gesture.paths, state.positions);
   } else { state.overview = false; state.x = gesture.x + dx; state.y = gesture.y + dy; transform(); }
 });
 async function finishGesture(event) {
@@ -854,6 +857,7 @@ async function finishGesture(event) {
   if ($('#canvas').hasPointerCapture(event.pointerId)) $('#canvas').releasePointerCapture(event.pointerId);
   if (finished.moved) { suppressClick = true; setTimeout(() => { suppressClick = false; }, 100); }
   if (event.type !== 'pointerup') { renderMap(); return; }
+  if (finished.moved && finished.nodeId) renderEdges(); // Only the dragged idea's connections followed it (#231).
   if (finished.nodeId) {
     if (finished.moved) {
       selectNode(finished.nodeId);

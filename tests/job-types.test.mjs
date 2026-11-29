@@ -9,7 +9,7 @@ import { createRegistry, composeRegistry, agentActions, isAgentAction, defaultRe
 import { mapBrief } from '../skills/explore/scripts/brief.mjs';
 import { testRoot } from './helpers/temp.mjs';
 
-// PRODUCT-20 (#357): five agent actions; every other one is the user's, and the bridge reference says so once.
+// PRODUCT-20 (#357): five agent actions; every other one is the user's, and the actions reference says so once.
 test('the agent actions are five built-in actions, and fork-revision is the agent\'s only without start or resolveReview', async () => {
   assert.deepEqual([...agentActions], ['suggest', 'fork-revision', 'cancel', 'cancel-job', 'position']);
   for (const type of agentActions) assert.throws(() => createRegistry({ actions: { [type]: { target: 'node', apply() {} } } }), /is built in/, `${type} is built in, so no registry can redefine it`);
@@ -18,11 +18,24 @@ test('the agent actions are five built-in actions, and fork-revision is the agen
     assert.equal(isAgentAction(input), false, JSON.stringify(input));
   for (const input of [{ type: 'suggest' }, { type: 'fork-revision' }, { type: 'fork-revision', start: false }, { type: 'cancel' }, { type: 'cancel-job' }, { type: 'position' }])
     assert.equal(isAgentAction(input), true, JSON.stringify(input));
-  const bridge = await readFile(path.resolve('skills/explore/references/bridge.md'), 'utf8');
-  const mutations = bridge.slice(bridge.indexOf('## Mutations'), bridge.indexOf('\n## ', bridge.indexOf('## Mutations') + 1));
-  assert.ok(Buffer.byteLength(mutations) < 4000, `Mutations is ${Buffer.byteLength(mutations)} bytes`);
-  for (const type of agentActions) assert.match(mutations, new RegExp(`- \`${type}\``));
-  assert.match(mutations, /Every other action is the user's, in the browser\./);
+  const actions = await readFile(path.resolve('skills/explore/references/actions.md'), 'utf8');
+  const mutations = actions.slice(actions.indexOf('## Mutations'));
+  assert.ok(Buffer.byteLength(mutations) < 5000, `Mutations is ${Buffer.byteLength(mutations)} bytes`);
+  // AGENT-21 (#287): one definition of user-only, and one table with who may send each action.
+  assert.equal(mutations.match(/\*\*User-only\*\*/g).length, 1);
+  const rows = [...mutations.matchAll(/^\| (.+?) \|[^|]*\| (agent|user-only) \| .+ \|$/gm)].flatMap(([, names, who]) => [...names.matchAll(/`([a-z-]+)`/g)].map(([, type]) => ({ type, who })));
+  assert.deepEqual(rows.filter(row => row.who === 'agent').map(row => row.type), [...agentActions]);
+  // Every action the reference described as user-only before the table, each still registered.
+  const userOnly = ['link', 'unlink', 'request-research', 'request-map-job', 'review-proposal', 'update-project-brief', 'approve-project-brief', 'cancel-project-brief', 'clear-project-brief'];
+  assert.deepEqual(rows.filter(row => row.who === 'user-only').map(row => row.type).sort(), userOnly.toSorted());
+  for (const type of userOnly) assert.ok(Object.hasOwn(defaultRegistry.actions, type), `${type} is registered`);
+  // The references never restate the rule per action.
+  for (const file of ['bridge.md', 'job-types.md', 'investigation.md', 'actions.md', 'reading.md']) {
+    const text = await readFile(path.resolve('skills/explore/references', file), 'utf8');
+    assert.equal(/on (their|the user's) behalf/.test(text), false, file);
+    // AGENT-1 (#266): the reference every agent reads stays small; the rest is read on its branch.
+    if (file === 'bridge.md') assert.ok(Buffer.byteLength(text) <= 20480, `bridge.md is ${Buffer.byteLength(text)} bytes`);
+  }
 });
 
 // CORE-6 (#197): every action is a registry entry, and no name can be defined twice, core or not.

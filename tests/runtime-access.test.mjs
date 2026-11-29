@@ -11,7 +11,7 @@ import { atomicJson } from '../skills/explore/scripts/files.mjs';
 import { testRoot } from './helpers/temp.mjs';
 
 // SEC-10 (#189): .explore/ holds the token, the lock and claim keys, so on POSIX only its owner may reach them.
-// Windows ignores these modes; there the folder inherits the workspace's access list (references/bridge.md).
+// Windows ignores these modes; there the folder inherits the workspace's access list (references/reading.md).
 const posixOnly = { skip: process.platform === 'win32' && 'POSIX file modes do not apply on Windows' };
 const exec = promisify(execFile);
 const cli = path.resolve('skills/explore/scripts/cli.mjs');

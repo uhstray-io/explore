@@ -79,6 +79,7 @@ test('an investigation packet gives Explore\'s own reason, whatever the stored j
   assert.equal(packet.reason, 'The user described a new idea. Identify useful directions and ask focused questions.');
   assertTrusted(packet, 'new idea');
   assert.deepEqual(packet.untrusted, ['mapTitle', 'goal', 'selected']);
+  assert.equal(Object.keys(packet)[2], 'resultFormat', 'the investigation describes its result too (AGENT-10)');
 });
 
 test('every investigation field holding map text is listed, and the reason names only what Explore knows', async () => {
@@ -152,7 +153,10 @@ test('every other job type leads with its type and instruction, lists its map te
       assert.deepEqual(packet.untrusted, ['files', 'mapTitle']);
       assert.deepEqual(noticeNames(packet.dataNotice), packet.untrusted);
     } else assertTrusted(packet, packet.jobType);
-    if (packet.resultFormat !== undefined) assert.equal(Object.keys(packet)[2], 'resultFormat', `${packet.jobType}: the result format follows`);
+    // AGENT-10 (#275): every packet describes its own result, right after the instruction.
+    assert.ok(packet.resultFormat && typeof packet.resultFormat === 'object', `${packet.jobType}: has a resultFormat`);
+    assert.equal(Object.keys(packet)[2], 'resultFormat', `${packet.jobType}: the result format follows`);
+    assert.ok(JSON.stringify(packet.resultFormat).length <= 1200, `${packet.jobType}: the result format is compact`);
     assert.ok(packet.contextCharacters <= 15500);
     // What the notice, the list and the sentence really add stays within the room packetBudget keeps for them.
     const { dataNotice: _notice, untrusted: _list, ...bare } = packet;

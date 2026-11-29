@@ -15,7 +15,7 @@ export { runtimeFolder, legacyRuntimeFolder }; // Its name before the rename hel
 export const runtimePath = workspace => path.join(path.resolve(workspace), runtimeFolder);
 // SEC-10: on POSIX only the owner may reach the folder, and the token, lock and claim files in it are created
 // owner-only. Windows ignores these modes: there the folder inherits the workspace's access list (see
-// references/bridge.md). The masks are the permission bits that let anyone else open, or change, a file.
+// references/reading.md). The masks are the permission bits that let anyone else open, or change, a file.
 export const posix = process.platform !== 'win32';
 export const privateFolderMode = 0o700, privateFileMode = 0o600;
 export const openToOthers = 0o077, writableByOthers = 0o022;
@@ -83,10 +83,11 @@ export async function acquireLock(workspace, { attempts = 5 } = {}) {
     if (await createLock(file, text)) return won();
     const { lock, text: seen } = await inspectLockText(workspace);
     if (lock.state === 'invalid') throw new Error('Invalid server lock. Inspect .explore/server.lock before starting another server.');
-    if (!lockIsFree(lock)) throw new Error('A server already owns this workspace. Use the existing URL shown by the CLI status command.');
+    // `lock-held`: a live server has the lock, so a direct CLI command can wait for it to finish (#457).
+    if (!lockIsFree(lock)) throw Object.assign(new Error('A server already owns this workspace. Use the existing URL shown by the CLI status command.'), { code: 'lock-held' });
     // The recorded process is gone, or its PID now belongs to another program.
     if (await replaceStale(file, seen, text)) return won();
-    if (attempt >= attempts) throw new Error('Another Explore server is starting in this workspace. Use the URL it shows, or try again.');
+    if (attempt >= attempts) throw Object.assign(new Error('Another Explore server is starting in this workspace. Use the URL it shows, or try again.'), { code: 'lock-held' });
     await new Promise(resolve => setTimeout(resolve, 25 * attempt));
   }
 }
