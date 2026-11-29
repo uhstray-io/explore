@@ -195,6 +195,20 @@ test('an answer cannot be edited while saving and becomes editable again on fail
   assert.equal(h.state.drafts['question-a'], 'Submitted answer');
 });
 
+test('saving the last open answer moves focus to that saved answer, not the whole inspector (UX-30)', async () => {
+  const h = harness({ question: true });
+  h.state.visibleMap.nodes[0].questions = [{ id: 'question-a', text: 'Which phones?' }];
+  h.state.map.nodes = h.state.visibleMap.nodes;
+  const records = () => [...h.markup().matchAll(/data-answer-for="([^"]+)" tabindex="-1"/g)].map(([, id]) => ({ owner: h.detail, tagName: 'DIV', dataset: { answerFor: id }, closest: () => null, getAttribute: () => null, focus() { h.document.activeElement = this; } }));
+  const all = h.detail.querySelectorAll;
+  h.detail.querySelectorAll = selector => (selector === '[data-answer-for]' ? records() : all(selector));
+  const saving = h.submit();
+  assert.equal(h.document.activeElement?.dataset?.answerFor, 'question-a', 'the pending answer shows as saved and takes focus at once');
+  h.state.visibleMap.nodes[0].questions[0].answer = 'Submitted answer'; // What the saved map brings back.
+  h.complete(true); await saving;
+  assert.equal(h.document.activeElement?.dataset?.answerFor, 'question-a', 'after the save, focus is still on the saved answer');
+});
+
 test('refresh restores keyboard focus to the same detail action, submit button, summary, or source', () => {
   const specs = [
     { tagName: 'BUTTON', dataset: { explore: 'node-a' } },

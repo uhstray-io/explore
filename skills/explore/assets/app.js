@@ -491,7 +491,7 @@ function renderDetail(force = false) {
   const dismissed = questions.filter(q => q.dismissedAt && q.replacedBy !== 'pending');
   const canRestore = q => live && n.status === 'awaiting-answer' && !q.replacedBy;
   const importance = q => importanceLabel(q.importance) ? `<small class="certainty-label">${importanceLabel(q.importance)}</small>` : '';
-  const record = q => `<div class="answer"><strong>${esc(q.text)}</strong>${importance(q)}${promptedByHtml(q, { esc, status: projectBrief.status() })}${q.answer ? `${q.supersededAt ? '<em>Answer from an earlier premise.</em><br>' : ''}${esc(q.answer)}${certainty(q)}${answeredBy(q)}${pinnedLabel(pins, { nodeId: n.id, questionId: q.id })}${(q.previousAnswers || []).map(p => `<small class="certainty-label">Earlier answer: ${esc(p.answer)}</small>`).join('')}${historic ? '' : q.supersededAt ? questionMenuHtml(q, { nodeId: n.id, kind: 'superseded', esc, items: pinItems(q) }) : questionMenuHtml(q, { nodeId: n.id, kind: 'answered', completed, esc, items: [...pinItems(q), ...whatIfItem(n, q, { esc, completed })] }) + (completed ? '' : questionResearchHtml(agentWork(q))) + changeEditor(q) + whatIfEditorHtml(n, q, { esc, drafts: state.drafts, open: state.whatIf === q.id })}` : q.supersededAt ? 'Superseded by a changed premise; no answer is needed.' : historic ? 'Unanswered. Return to live to continue this question.' : q.deferredAt ? 'Saved for later. Add a new direction to explore it.' : 'Unanswered historical question. Add a new direction to investigate it.'}</div>`;
+  const record = q => `<div class="answer"${q.answer ? ` data-answer-for="${esc(q.id)}" tabindex="-1"` : ''}><strong>${esc(q.text)}</strong>${importance(q)}${promptedByHtml(q, { esc, status: projectBrief.status() })}${q.answer ? `${q.supersededAt ? '<em>Answer from an earlier premise.</em><br>' : ''}${esc(q.answer)}${certainty(q)}${answeredBy(q)}${pinnedLabel(pins, { nodeId: n.id, questionId: q.id })}${(q.previousAnswers || []).map(p => `<small class="certainty-label">Earlier answer: ${esc(p.answer)}</small>`).join('')}${historic ? '' : q.supersededAt ? questionMenuHtml(q, { nodeId: n.id, kind: 'superseded', esc, items: pinItems(q) }) : questionMenuHtml(q, { nodeId: n.id, kind: 'answered', completed, esc, items: [...pinItems(q), ...whatIfItem(n, q, { esc, completed })] }) + (completed ? '' : questionResearchHtml(agentWork(q))) + changeEditor(q) + whatIfEditorHtml(n, q, { esc, drafts: state.drafts, open: state.whatIf === q.id })}` : q.supersededAt ? 'Superseded by a changed premise; no answer is needed.' : historic ? 'Unanswered. Return to live to continue this question.' : q.deferredAt ? 'Saved for later. Add a new direction to explore it.' : 'Unanswered historical question. Add a new direction to investigate it.'}</div>`;
   const waiting = live ? questions.filter(isSavedForLater) : [];
   const listHtml = questions.filter(q => !waiting.includes(q) && !dismissed.includes(q)).map(q => live && q.replacedBy === 'pending' && !q.supersededAt ? pendingBox(q) : live && isBlocking(q) ? questionForm(q, false) : record(q)).join('');
   // One question at a time: a counter, the current question, earlier answers collapsed, and Show all.
@@ -766,7 +766,7 @@ $('#detail').addEventListener('submit', async event => {
       // Show the next question at once; the answer stays local until the server confirms it, and a failure brings the question back.
       const questionId = form.dataset.question;
       state.pendingAnswers = { ...(state.pendingAnswers || {}), [questionId]: data.answer };
-      if (!state.showAllQuestions) { renderDetail(true); document.querySelector?.('#detail form.question-box textarea')?.focus(); }
+      if (!state.showAllQuestions) { renderDetail(true); focusAfterAnswer(questionId); }
       try { success = await act(node, 'answer', { questionId, answer: data.answer }); }
       finally { delete state.pendingAnswers[questionId]; }
       if (!success) renderDetail(true);
@@ -791,6 +791,7 @@ $('#detail').addEventListener('submit', async event => {
       const active = $('#detail').contains(document.activeElement) ? document.activeElement : null;
       const preserveActiveDraft = active?.dataset.draft && (!submittedDrafts.has(active.dataset.draft) || active.value !== submittedDrafts.get(active.dataset.draft));
       if (state.visibleMap) renderDetail(state.map?.id === submittedMapId && state.selected === node && !preserveActiveDraft);
+      if (form.dataset.question && !preserveActiveDraft && [undefined, null, document.body, $('#detail')].includes(document.activeElement)) focusAfterAnswer(form.dataset.question);
       if (['comment', 'pass-discussion'].includes(asked?.type) && !preserveActiveDraft) $(`#detail ${discussionFocus(asked.input, node)}`)?.focus(); // H6: back to the thread.
       toast(form.dataset.question ? answerSavedText({ continues: canContinue(state.map?.nodes.find(item => item.id === node) ?? { questions: [] }), listening: agentListening(submittedMapId) }) : newerDrafts ? 'Saved the submitted version. Your newer edits are kept as a draft.' : 'Saved to your map.');
     }
@@ -799,6 +800,12 @@ $('#detail').addEventListener('submit', async event => {
     button.disabled = false;
   }
 });
+// After Save, focus goes to the next open question or, when none is left, to the saved answer, so what is read next is
+// the outcome rather than the whole inspector (UX-30).
+function focusAfterAnswer(questionId) {
+  const next = document.querySelector?.('#detail form.question-box textarea');
+  if (next) next.focus(); else [...$('#detail').querySelectorAll('[data-answer-for]')].find(item => item.dataset.answerFor === questionId)?.focus();
+}
 $('#zoom-in').addEventListener('click', () => zoom(1.2)); $('#zoom-out').addEventListener('click', () => zoom(1 / 1.2)); $('#fit-map').addEventListener('click', fitMap);
 $('#canvas').addEventListener('wheel', event => { event.preventDefault(); if (gesture) return; const rect = $('#canvas').getBoundingClientRect(); zoom(event.deltaY < 0 ? 1.08 : 1 / 1.08, event.clientX - rect.left, event.clientY - rect.top); }, { passive: false });
 $('#canvas').addEventListener('pointerdown', event => {

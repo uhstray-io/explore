@@ -48,6 +48,7 @@ Small fixes around the map
 - An idea's Impact band says the count behind it and where the next band starts, for example "Low impact (4 ideas affected, not counting suggestions; medium starts at 5, or at 1 through dependencies)" (#PR).
 - In the Map brief and Branch brief, each item's title opens that idea; the raw record IDs are gone from the dialog and stay in the copied or downloaded Markdown (#PR).
 - Escape in the Maps rail closes it and puts focus back on **☷ Maps**; Escape in a map's ⋯ menu closes only the menu (#PR).
+- After you save the last open answer, focus moves to that saved answer instead of the whole inspector (#PR).
 
 Fixes
 - A result that differs from the one already saved for a completed job is refused instead of reporting `saved: true` (#412); unknown top-level fields in a result are rejected (#401); the question limit per result is one number (#396).

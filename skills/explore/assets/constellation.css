@@ -158,3 +158,5 @@ body{background:var(--surface)}.app-shell{background:var(--surface);min-height:5
 @media(max-width:700px){.elsewhere-bar{margin:0 16px 10px}}
 /* Map brief: each item's title opens its idea (UX-28). */
 .brief-item-link{display:block;padding:0;text-align:left;color:var(--ink)}.brief-item-link strong{font-size:13px;font-weight:600;overflow-wrap:anywhere}.brief-item-link:hover strong{text-decoration:underline}
+/* The saved answer takes focus after Save (UX-30). */
+.answer[data-answer-for]:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
