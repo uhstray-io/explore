@@ -19,12 +19,16 @@ import { searchMaps } from './search.mjs';
 import { listedMaps } from '../assets/rail.js';
 import { packageVersion } from './package-version.mjs';
 import { ensureRuntime, acquireLock, releaseLock, privateFileMode } from './server-lock.mjs';
-import { briefWithStatus, BriefProblem } from './project-brief.mjs';
+import { briefWithStatus } from './project-brief.mjs';
 import { createBrowserAccess, sameSecret, launchCodeMinutes, connectedSeconds } from './browser-access.mjs';
 import { previewMerge, applyMerge } from './merge-flow.mjs';
+import { servedAssets } from './asset-graph.mjs';
 import { isAgentAction, userOnlyMessage } from './job-types.mjs';
 
 const assets = fileURLToPath(new URL('../assets/', import.meta.url));
+// Only the files the app loads are served, found once at start from the page and its imports (#224).
+const served = new Set(servedAssets(assets));
+export const internalMessage = 'Something went wrong in Explore. See the server log.';
 // The writes the agent bridge makes with its token (#145): create and import a map, a launch link, stop, deliver or fail
 // claimed work, and an action, which must then be one of the agent's own (isAgentAction).
 const agentWrites = /^\/api\/(?:maps|import|launch|shutdown|maps\/[a-z0-9-]+\/(?:action|result|fail))$/;
@@ -48,6 +52,13 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
   // Every answer names the Explore version, so a tab left open across an update knows to reload (UX-6).
   const send = (res, status, data) => {
     if (!res.writableEnded) { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Explore-Version': version }); res.end(JSON.stringify(data)); }
+  };
+  // A refusal (any error with a numeric status, normally a Problem) is sent as it is, with its code and errors. Anything
+  // else is a fault in Explore: its stack goes to the server log and the client gets a fixed message, never JS text (CORE-8).
+  const sendError = (res, error) => {
+    if (Number.isInteger(error?.status)) return send(res, error.status, { error: error.message, ...(error.code ? { code: error.code } : {}), ...(error.errors ? { errors: error.errors } : {}) });
+    console.error(error?.stack ?? error);
+    send(res, 500, { error: internalMessage, code: 'internal' });
   };
   const readJson = async (req, limit) => {
     if (!req.headers['content-type']?.startsWith('application/json')) throw new Problem('Use application/json.', 415);
@@ -199,13 +210,12 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
         if (match?.[2] === 'fail') return send(res, 200, store.view(await store.fail(match[1], body.jobId, body.claimKey, body.reason)));
         throw new Problem('Route not found.', 404);
       }
-      const names = {'/': 'index.html', '/app.js': 'app.js', '/graph.js': 'graph.js', '/history.js': 'history.js', '/workspace-view.js': 'workspace-view.js', '/questions.js': 'questions.js', '/glossary-dialog.js': 'glossary-dialog.js', '/glossary.js': 'glossary.js', '/challenge.js': 'challenge.js', '/review-dialog.js': 'review-dialog.js', '/answer-review.js': 'answer-review.js', '/handoff.js': 'handoff.js', '/handoff-dialog.js': 'handoff-dialog.js', '/record-drafts.js': 'record-drafts.js', '/record-draft-dialog.js': 'record-draft-dialog.js', '/former-requests.js': 'former-requests.js', '/discussions.js': 'discussions.js', '/idea-editors.js': 'idea-editors.js','/project-brief.js': 'project-brief.js', '/project-brief-dialog.js': 'project-brief-dialog.js', '/alternatives.js': 'alternatives.js', '/change-answer.js': 'change-answer.js', '/merge-dialog.js': 'merge-dialog.js', '/runtime-folders.js': 'runtime-folders.js','/dialog-focus.js': 'dialog-focus.js', '/criteria.js': 'criteria.js', '/hypothesis.js': 'hypothesis.js', '/answer-file.js': 'answer-file.js', '/answers-dialog.js': 'answers-dialog.js', '/assumptions.js': 'assumptions.js', '/assumptions-dialog.js': 'assumptions-dialog.js', '/sources.js': 'sources.js', '/stance.js': 'stance.js', '/sources-dialog.js': 'sources-dialog.js', '/brief-dialog.js': 'brief-dialog.js', '/import-dialog.js': 'import-dialog.js', '/done-when.js': 'done-when.js', '/limitations.js': 'limitations.js', '/claims.js': 'claims.js', '/pinned-answers.js': 'pinned-answers.js', '/branch-restore.js': 'branch-restore.js', '/export-formats.js': 'export-formats.js', '/export-dialog.js': 'export-dialog.js', '/viewer-picker.js': 'viewer-picker.js', '/rail.js': 'rail.js', '/recover-dialog.js': 'recover-dialog.js', '/usage-dialog.js': 'usage-dialog.js', '/alerts.js': 'alerts.js', '/api.js': 'api.js', '/preferences.js': 'preferences.js', '/since-visit.js': 'since-visit.js', '/more-filters.js': 'more-filters.js', '/next-question.js': 'next-question.js', '/question-clicks.js': 'question-clicks.js', '/listening.js': 'listening.js', '/queued-elsewhere.js': 'queued-elsewhere.js', '/agent-dialog.js': 'agent-dialog.js', '/style.css': 'style.css', '/constellation.css': 'constellation.css', '/favicon.svg': 'favicon.svg', '/command-palette.js': 'command-palette.js', '/impact.js': 'impact.js', '/minimap.js': 'minimap.js', '/outline.js': 'outline.js', '/folds.js': 'folds.js', '/guidance.js': 'guidance.js', '/connection-view.js': 'connection-view.js', '/jot.js': 'jot.js', '/map-tools.js': 'map-tools.js', '/dialogs.js': 'dialogs.js', '/history-panel.js': 'history-panel.js', '/theme.js': 'theme.js', '/glyphs.js': 'glyphs.js', '/skip-links.js': 'skip-links.js', '/home.js': 'home.js'};
-      if (req.method !== 'GET' || !names[url.pathname]) throw new Problem('Page not found.', 404);
-      const file = names[url.pathname];
+      const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
+      if (req.method !== 'GET' || !served.has(file)) throw new Problem('Page not found.', 404);
       const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml' };
       res.writeHead(200, { 'Content-Type': `${types[file.split('.').pop()]}; charset=utf-8`, 'Cache-Control': 'no-cache' });
       res.end(await readFile(path.join(assets, file)));
-    } catch (error) { send(res, error.status || 500, { error: error.message, ...(error instanceof Problem ? { code: error.code, errors: error.errors } : error instanceof BriefProblem ? { errors: error.errors } : {}) }); }
+    } catch (error) { sendError(res, error); }
   });
   try {
     await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve); });

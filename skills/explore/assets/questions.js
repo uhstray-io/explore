@@ -70,12 +70,13 @@ export function normalizeQuestion(value, fail) {
 // file's preview (K11) share. `completed` says whether the branch is finished; `question` is null when unknown.
 export const answerMax = 12000;
 export function answerRefusal({ completed, question, answer }) {
-  if (completed) return { status: 'completed', message: 'This branch is complete. Add a new direction instead.', code: 409 };
-  if (!question) return { status: 'unknown', message: 'Question not found.', code: 404 };
-  if (question.supersededAt) return { status: 'superseded', message: 'This question belongs to an earlier premise. Activate the revised branch to continue.', code: 409 };
-  if (question.answer) return { status: 'answered', message: 'This question was already answered. Refresh the map.', code: 409 };
-  if (question.dismissedAt) return { status: 'dismissed', message: 'This question was dismissed. Bring it back to answer it.', code: 409 };
-  if (typeof answer === 'string' && answer.length > answerMax) return { status: 'too-long', message: `Answer must be at most ${answerMax} characters.`, code: 400 };
+  // `code` names the refusal; `status` is the HTTP status the Store refuses with, as on a Problem.
+  if (completed) return { code: 'completed', status: 409, message: 'This branch is complete. Add a new direction instead.' };
+  if (!question) return { code: 'unknown', status: 404, message: 'Question not found.' };
+  if (question.supersededAt) return { code: 'superseded', status: 409, message: 'This question belongs to an earlier premise. Activate the revised branch to continue.' };
+  if (question.answer) return { code: 'answered', status: 409, message: 'This question was already answered. Refresh the map.' };
+  if (question.dismissedAt) return { code: 'dismissed', status: 409, message: 'This question was dismissed. Bring it back to answer it.' };
+  if (typeof answer === 'string' && answer.length > answerMax) return { code: 'too-long', status: 400, message: `Answer must be at most ${answerMax} characters.` };
   return null;
 }
 // A saved answer that still stands: not from an earlier premise and not set aside.

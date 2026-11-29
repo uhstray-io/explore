@@ -6,9 +6,8 @@ import { textField, shortId as id } from './fields.mjs';
 import { markdownLiteral, fencedText } from '../assets/workspace-view.js';
 import { discussionLimits, threadsOf, threadsOn, nodeThreads, isOpenThread, forName } from '../assets/discussions.js';
 import { nodeRequests, formerRequestLines, requestSummary, eventLine } from '../assets/former-requests.js';
+import { need } from './problem.mjs';
 
-class DiscussionProblem extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
-const need = (condition, message, status) => { if (!condition) throw new DiscussionProblem(message, status); };
 const fail = message => need(false, message);
 const by = (actor, key = 'by') => (actor?.name ? { [key]: { name: actor.name } } : {});
 // Who a thread is for: a free-text name, one line, not checked against anything (Explore knows only Git names).

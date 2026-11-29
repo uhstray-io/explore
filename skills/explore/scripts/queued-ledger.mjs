@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { atomicJson } from './files.mjs';
 import { ensureRuntime, runtimePath } from './server-lock.mjs';
+import { isRecord } from './fields.mjs';
 
 // The work queued in this copy (SEC-5): `.explore/queued.json`, local like claims, so it never travels with a map.
 // Only work recorded here is handed to an agent. A queued job that arrives in a pulled, merged or hand-edited map.json
@@ -12,7 +13,6 @@ import { ensureRuntime, runtimePath } from './server-lock.mjs';
 // Each entry keeps a hash of what the job asks for, so a pulled change to a job queued here (its type, idea,
 // subject, reason or input) makes it work from another copy again.
 const fingerprint = job => createHash('sha256').update(JSON.stringify([job.type ?? null, job.nodeId ?? null, job.subjectId ?? null, job.reason ?? null, job.input ?? null])).digest('hex');
-const isRecord = value => value && typeof value === 'object' && !Array.isArray(value);
 
 export function createQueuedLedger(workspace) {
   const file = path.join(runtimePath(workspace), 'queued.json');
