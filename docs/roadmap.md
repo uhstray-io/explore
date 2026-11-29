@@ -100,7 +100,7 @@ The owner settled every open decision on 2026-11-27. Where an issue body still d
 
 ## Decisions from the 2026-11-28 review
 
-On 2026-11-28 the owner decided each `changes-invariant` issue from the whole-project review (tracker #376), choosing between options with their trade-offs. Each issue's "Owner decision" section has the detail and wins where the rest of the issue differs. The earlier entries these supersede are marked above.
+On 2026-11-28 the owner decided each `changes-invariant` issue from the whole-project review (tracker #376), and five further judgement calls from it (the last five rows), choosing between options with their trade-offs. Each issue's "Owner decision" section has the detail and wins where the rest of the issue differs. The earlier entries these supersede are marked above.
 
 | Issue | Decision | Reason |
 |---|---|---|
@@ -121,6 +121,11 @@ On 2026-11-28 the owner decided each `changes-invariant` issue from the whole-pr
 | #370 PRODUCT-16 | Remove Compare with my criteria. The agent asks one priorities question when options need it. | Priorities belong in answers, which already re-run the branch. |
 | #371 PRODUCT-17 | Replace the inbox and its agent sort with a Jot a direction field and a parent picker. | Capture stays instant and needs no agent. |
 | #372 PRODUCT-18 | Remove the shared research-model hint. | Model names are host-specific, and the repo serves any host. |
+| #350 PRODUCT-1 | Replace the Usage dialog with a per-feature table read from the event log, with `usage --features` in the CLI. Nothing leaves the machine. | Later keep-or-cut decisions need evidence of use, which structure counts cannot give. |
+| #362 PRODUCT-11 | Remove the Storage dialog; automatic pruning (`versionLimits`) is the only retention control. | Retention is already bounded, and deleting committed versions does not shrink the repository. |
+| #351 PRODUCT-2 | Map tools becomes a grouped launcher (Review, Write up, Share and Git) of one-line rows, each opening its own dialog. Tools that cannot apply yet are hidden behind a one-line note. Project brief moves into Write up. | About nine tools remain after the cuts, and a 2.5-screen drawer buried the core review. |
+| #352 PRODUCT-3 | Start a discussion and Revise this premise move into the idea's ⋯ menu, and the Discussion section shows only when a thread exists. Add a direction stays inline. | Every inspector gets shorter, following one ⋯ menu per item. |
+| #368 PRODUCT-25 | Deferred: start only once #355, #360, #356, #365, #371, #363, #364, #370, #372 and #362 are closed, then re-measure the package and recommend whether to build, shrink or close it. | The cuts already remove most of what the add-ons were for. |
 
 ### Rules that change when the 2026-11-28 issues land
 
