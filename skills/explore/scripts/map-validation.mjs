@@ -11,7 +11,7 @@ export const mapFolderPattern = /^map-[a-f0-9]{8}$/;
 export const validId = value => typeof value === 'string' && /^[a-z0-9-]{1,64}$/.test(value);
 export const nodeKinds = new Set(['idea', 'question', 'research', 'decision', 'risk', 'hypothesis']);
 export const semanticRelations = new Set(['depends_on', 'supports', 'contradicts', 'related_to']);
-const edgeTypes = new Set(['contains', ...semanticRelations]);
+export const edgeTypes = new Set(['contains', ...semanticRelations]);
 const workStates = new Set(['suggested', 'queued', 'running', 'awaiting-answer', 'explored', 'interrupted']);
 const reviewStates = new Set(['unreviewed', 'accepted', 'cleared']);
 const jobStates = new Set(['queued', 'running', 'completed', 'failed', 'cancelled', 'interrupted']);
@@ -92,7 +92,7 @@ const isText = value => typeof value === 'string';
 export const isObjectId = value => isText(value) && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(value);
 // One commit a merge from a branch took in (H4): its object ID and when. The merge reads only entries that pass this.
 export const isMergedEntry = entry => isRecord(entry) && isObjectId(entry.commit) && isText(entry.at);
-const httpUrl = value => { try { return ['http:', 'https:'].includes(new URL(value).protocol); } catch { return false; } };
+export const httpUrl = value => { try { return ['http:', 'https:'].includes(new URL(value).protocol); } catch { return false; } };
 // The project brief (G2): what the README reads must be text, so a malformed one makes the map unreadable.
 const textOf = (value, keys) => isRecord(value) && keys.every(key => isText(value[key]));
 const isBriefVersion = value => value == null || (isRecord(value) && Array.isArray(value.files) && value.files.every(file => textOf(file, ['path', 'sha256']) && Number.isSafeInteger(file.bytes))
