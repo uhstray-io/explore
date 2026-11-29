@@ -1,0 +1,69 @@
+# The repository's own checks: syntax and skill metadata, the prototype snapshots, the test suite,
+# and the committed maps. Runs on every pull request and on main, on Linux and Windows, for the
+# Node floor in package.json engines and every later LTS line.
+# docs/examples/validate-explore-maps.yml is a separate example for other repositories.
+name: Checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.ref }}
+  # A newer push to a pull request replaces its older run; every merge to main is checked to the end.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  checks:
+    name: ${{ matrix.os }} · Node ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        # package.json engines is ">=20": the floor, every later LTS line, and the current Active LTS (26).
+        node: [20, 22, 24, 26]
+    # Each check after setup runs even when an earlier one failed, so one run reports them all.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: setup-node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Syntax, skill metadata, version and reference links
+        run: node scripts/check.mjs
+      - name: Prototype snapshots
+        if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
+        run: node scripts/verify-prototypes.mjs
+      - name: Tests
+        if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
+        run: node scripts/test.mjs
+      # Read-only: validate.mjs writes nothing, and the next step proves ideas/ is untouched.
+      - name: Committed maps
+        if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
+        run: node skills/explore/scripts/validate.mjs --workspace . --strict
+      - name: Nothing wrote into ideas/
+        if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
+        shell: bash
+        run: |
+          changes="$(git status --porcelain --untracked-files=all --ignored -- ideas)"
+          if [ -n "$changes" ]; then
+            echo "The checks changed ideas/:"
+            echo "$changes"
+            exit 1
+          fi
+      - name: Keep the fixtures of a failed run
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-output-${{ matrix.os }}-node${{ matrix.node }}
+          path: .test-output/
+          # The fixtures' .explore/ folders are hidden. Their tokens are synthetic, made per test for servers that
+          # no longer exist.
+          include-hidden-files: true
+          retention-days: 5
+          if-no-files-found: warn

@@ -1,6 +1,6 @@
 # Grill My Mind
 
-Generated view of map revision 17. Canonical source: [map.json](map.json).
+Generated from map revision 18. Canonical source: [map.json](map.json).
 
 > Read this overview, then only relevant node documents. Node files are generated; use the application or CLI to make changes.
 
