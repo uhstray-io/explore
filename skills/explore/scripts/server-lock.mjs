@@ -1,5 +1,6 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { writeOnce } from './files.mjs';
 
 // The workspace's runtime folder, .explore/: the connection, the server lock and the CLI's claim copies.
 // None of it belongs in a repository, so the folder ignores itself in Git.
@@ -10,7 +11,7 @@ export const runtimePath = workspace => path.join(path.resolve(workspace), runti
 export async function ensureRuntime(workspace) {
   const runtime = runtimePath(workspace);
   await mkdir(runtime, { recursive: true });
-  await writeFile(path.join(runtime, '.gitignore'), '*\n', { flag: 'wx' }).catch(error => { if (error.code !== 'EEXIST') throw error; });
+  await writeOnce(path.join(runtime, '.gitignore'), '*\n');
   return runtime;
 }
 

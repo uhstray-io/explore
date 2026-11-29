@@ -1,7 +1,7 @@
 import { readFile, readdir, lstat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { randomBytes, createHash } from 'node:crypto';
-import { atomicJson } from './files.mjs';
+import { atomicJson, removeInterruptedWrites } from './files.mjs';
 import { undoDependencies } from '../assets/workspace-view.js';
 import { decodeMap, readProblem } from './map-validation.mjs';
 
@@ -10,7 +10,7 @@ import { decodeMap, readProblem } from './map-validation.mjs';
 // preview, undo and restore. There is no index file: the list is derived by scanning, so two
 // people's histories merge in Git as separate new files without conflicts.
 export const versionLimits = { count: 50, bytes: 16 * 1024 * 1024, names: 10 };
-const idPattern = /^\d{8}T\d{9}Z-[a-f0-9]{6}$/;
+const idPattern = /^\d{8}T\d{9}Z-[a-f0-9]{6}$/, versionFile = /^\d{8}T\d{9}Z-[a-f0-9]{6}\.json$/;
 // Saves that only move ideas or keep the queue's own books are not versions of the content.
 const bookkeeping = new Set(['started', 'interrupted']);
 
@@ -100,6 +100,10 @@ export class Versions {
       if (cached.header) versions.push(cached.header); else rejected.push({ id, problem: cached.problem });
     }
     return { versions: versions.sort((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id)), rejected: rejected.sort((a, b) => b.id.localeCompare(a.id)) };
+  }
+  // Temporary files from version writes that never finished. Only at startup; like scanAll, never through a link.
+  async removeInterruptedSaves(mapId) {
+    if ((await lstat(this.folder(mapId)).catch(() => null))?.isDirectory()) await removeInterruptedWrites(this.folder(mapId), versionFile);
   }
   async list(mapId) {
     const { versions, rejected } = await this.scanAll(mapId);
