@@ -13,7 +13,7 @@ import { packageFiles } from '../skills/explore/scripts/doctor.mjs';
 // host repository's: a "commonjs" host crashed with a SyntaxError and a typeless one printed a warning on
 // every command. These projects live in the system temporary folder, outside this repository, because this
 // repository's own package.json says "type": "module" and would hide the problem.
-const hosts = { claude: '.claude/skills/explore', codex: '.agents/skills/explore', copilot: '.github/skills/explore' };
+const hosts = ['claude', 'codex', 'copilot'];
 const hostPackages = { commonjs: { name: 'host', type: 'commonjs' }, typeless: { name: 'host' }, empty: {}, none: null };
 
 async function hostProject(t, packageJson) {
@@ -38,9 +38,8 @@ const described = { commonjs: 'a CommonJS', typeless: 'a typeless', empty: 'an e
 for (const [kind, packageJson] of Object.entries(hostPackages)) {
   test(`an installed copy runs cleanly in a host project with ${described[kind]} package.json`, async t => {
     const project = await hostProject(t, packageJson);
-    for (const [host, folder] of Object.entries(hosts)) {
-      await install({ project, host });
-      const installed = path.join(project, folder), label = `${kind} host, ${host}:`;
+    for (const host of hosts) {
+      const { target: installed } = await install({ project, host }), label = `${kind} host, ${host}:`;
       const doctor = node(project, path.join(installed, 'scripts/cli.mjs'), 'doctor', '--workspace', project);
       assertClean(doctor, `${label} doctor`);
       const diagnosis = JSON.parse(doctor.stdout);
@@ -54,16 +53,18 @@ for (const [kind, packageJson] of Object.entries(hostPackages)) {
 
 test('a server started from a copy in a CommonJS host serves the app but not the package file', async t => {
   const project = await hostProject(t, hostPackages.commonjs);
-  await install({ project, host: 'claude' });
-  const child = spawn(process.execPath, [path.join(project, hosts.claude, 'scripts/server.mjs'), '--workspace', project, '--port', '0'], { cwd: project });
+  const { target: installed } = await install({ project, host: 'claude' });
+  const child = spawn(process.execPath, [path.join(installed, 'scripts/server.mjs'), '--workspace', project, '--port', '0'], { cwd: project });
   const exited = once(child, 'exit');
   try {
     let stdout = '', stderr = '';
     child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8');
     child.stderr.on('data', chunk => { stderr += chunk; });
+    // A server that never says it is ready fails the test quickly instead of hanging it.
     const address = await new Promise((resolve, reject) => {
-      child.stdout.on('data', chunk => { stdout += chunk; const found = stdout.match(/ready at (http:\/\/127\.0\.0\.1:\d+)/); if (found) resolve(found[1]); });
-      child.once('exit', code => reject(new Error(`The server exited with ${code}: ${stderr}`)));
+      const timer = setTimeout(() => reject(new Error(`The server did not start within 15 seconds: ${stdout}${stderr}`)), 15000);
+      child.stdout.on('data', chunk => { stdout += chunk; const found = stdout.match(/ready at (http:\/\/127\.0\.0\.1:\d+)/); if (found) { clearTimeout(timer); resolve(found[1]); } });
+      child.once('exit', code => { clearTimeout(timer); reject(new Error(`The server exited with ${code}: ${stderr}`)); });
     });
     assert.equal((await fetch(`${address}/`)).status, 200);
     assert.equal((await fetch(`${address}/package.json`)).status, 404);
