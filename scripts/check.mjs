@@ -34,7 +34,7 @@ const readableFiles = [
     'branch-restore.mjs', 'brief.mjs', 'challenge.mjs', 'handoff.mjs', 'hypotheses.mjs', 'map-jobs.mjs', 'map-validation.mjs', 'project-brief.mjs', 'question-actions.mjs', 'relevance.mjs', 'result-checks.mjs', 'server.mjs', 'views.mjs'].map(name => `skills/explore/scripts/${name}`),
   ...['workspace-view.js', 'text.js', 'addresses.js', 'versions-view.js', 'git-status.js', 'topic-profiles.js', 'jobs.js', 'review-items.js', 'starter-ideas.js',
     'app.js', 'app-state.js', 'detail-view.js', 'detail-panel.js', 'sync.js', 'routing.js', 'selection.js', 'canvas-view.js', 'canvas-camera.js', 'canvas-pointer.js',
-    'agent-dialog.js', 'alternatives.js', 'answer-review.js', 'branch-restore.js', 'brief-dialog.js', 'change-answer.js', 'claims.js', 'discussions.js', 'done-when.js', 'export-formats.js', 'glossary-dialog.js', 'handoff.js', 'history-panel.js', 'home.js', 'import-dialog.js', 'merge-dialog.js', 'outline.js', 'project-brief-dialog.js', 'project-brief.js', 'question-clicks.js',
+    'agent-dialog.js', 'alternatives.js', 'answer-review.js', 'branch-restore.js', 'brief-dialog.js', 'change-answer.js', 'claims.js', 'discussions.js', 'done-when.js', 'export-formats.js', 'glossary-dialog.js', 'handoff.js', 'history-panel.js', 'home.js', 'import-dialog.js', 'merge-dialog.js', 'outline.js', 'project-brief-dialog.js', 'project-brief.js', 'question-clicks.js', 'rail.js',
     'overview-panel.js', 'node-finder.js', 'item-menus.js', 'create-map.js', 'toast.js', 'app.css', 'viewer.css']
     .map(name => `skills/explore/assets/${name}`),
 ];
