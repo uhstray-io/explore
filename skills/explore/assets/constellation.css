@@ -153,7 +153,7 @@ body{background:var(--surface)}.app-shell{background:var(--surface);min-height:5
 .brief-quote{margin:4px 0 0;font-size:12px}.brief-quote summary{cursor:pointer;color:var(--muted)}.brief-quote blockquote{margin:4px 0 0;padding-left:8px;border-left:2px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}.brief-add,.brief-edit{margin:8px 0}/* What-if alternatives (E3): what an idea in a group is, and two of them side by side. */
 .prompted-by{margin:4px 0;font-size:12px;color:var(--muted)}.prompted-by.warning{color:var(--orange)}
 
-/* Merge from a branch (H4): the side chosen for a conflict. */
+/* Resolve the Git conflict (H4): the side chosen for a conflict. */
 .merge-side.chosen{border-color:var(--teal);border-width:2px}.merge-side h4{margin:4px 0}.merge-value{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;margin:4px 0}
 
 /* What-if alternatives (E3): an idea in a group says what it is; Compare shows two side by side. */

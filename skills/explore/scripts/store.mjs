@@ -4,7 +4,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { defaultRegistry, INVESTIGATE, isInvestigation, jobTypeOf, retiredSettings } from './job-types.mjs';
 import { applyDoneWhen } from './done-when.mjs';
 import { normalizeDoneWhen, doneWhenMax } from '../assets/done-when.js';
-import { atomicWrite, atomicJson, removeInterruptedWrites } from './files.mjs';
+import { atomicWrite, atomicJson, replaceFile, folderRefusal, refusalText, removeInterruptedWrites } from './files.mjs';
 import { renderViews } from './views.mjs';
 import { canonical } from './merge.mjs';
 import { projectForPacket, projectForClaim, projectInstruction, promptedBy } from './project-brief.mjs';
@@ -106,6 +106,8 @@ function viewFile(folder, nodeId) {
   const file = path.join(folder, `${nodeId}.md`);
   return isExploreId(nodeId) && path.dirname(file) === folder ? file : null;
 }
+// The name of a generated idea view in nodes/: what a restart or restore removes, and what startup sweeps temporary files for.
+const viewName = /^node-[a-z0-9-]+\.md$/;
 // Whether a view file already holds exactly this text. Only a plain file of the right size is read: a cloned view that
 // is a link, a FIFO or a device (one linked to /dev/zero would never finish) counts as changed, so it is written.
 async function viewOnDisk(file, text) {
@@ -116,6 +118,7 @@ async function viewOnDisk(file, text) {
 // Why a map's views could not be written, safe to show anyone: the view that failed, named by its idea, and the
 // error's code. Never the error's message, which for a file can hold its absolute path (SEC-12).
 function viewFailure(error) {
+  if (error?.refused) return `${error.view} is ${refusalText(error.refused)}, so Explore wrote no views into it; replace it with a real folder`;
   const code = systemCode(error);
   if (error?.view) return `${error.view} could not be written${code}`;
   return code ? `a view could not be written${code}` : 'part of this map cannot be shown in its views';
@@ -282,7 +285,7 @@ export class Store {
     });
     // README.md carries the revision and is written last: a crash here cannot make the views authoritative.
     const viewProblem = await this.writeViews(map);
-    if (versionError) throw new Problem(`Map saved, but this version could not be recorded${systemCode(versionError)}.`, 500, 'saved');
+    if (versionError) throw new Problem(`Map saved, but this version could not be recorded${versionError.refused ? `: ${versionError.message}` : systemCode(versionError)}.`, 500, 'saved');
     if (viewProblem) throw new Problem(`Map revision ${map.revision} was saved, but readable views could not be generated: ${viewProblem}. Reopen the map before retrying.`, 500, 'saved');
     return map;
   }
@@ -305,23 +308,30 @@ export class Store {
   // alone, and a Git merge conflicts only where content does. The text last written is remembered (viewTexts);
   // without it, as on the first write since start, the file on disk is compared instead, which also replaces views
   // an older Explore stamped with a revision. README.md names the revision and is written last, every time.
+  // A map folder or nodes/ that is a link, which a collaborator can commit, is never written through: no view is
+  // written and the map is listed with the reason (SEC-2). Each view replaces its file by a rename, so a view
+  // file that is a link is replaced, not followed.
   async project(map, views = this.renderViews(map)) {
     const dir = path.dirname(this.file(map.id)), nodes = path.join(dir, 'nodes');
     const naming = view => error => { throw Object.assign(error, { view }); };
     const known = this.viewTexts.get(map.id), written = new Map();
     this.viewTexts.delete(map.id); // Until every write below succeeds, the files are the record.
+    for (const [folder, view] of [[dir, 'the map folder'], [nodes, 'the nodes folder']]) {
+      const refused = await folderRefusal(folder).catch(naming(view));
+      if (refused) throw Object.assign(new Error(`${view} is ${refused}`), { view, refused });
+    }
     await mkdir(nodes, { recursive: true }).catch(naming('the nodes folder'));
     for (const [id, text] of views.nodes) {
       const file = viewFile(nodes, id);
       if (!file) continue;
       const same = known ? known.get(id) === text : await viewOnDisk(file, text);
-      if (!same) await writeFile(file, text).catch(naming(`the view of ${id}`));
+      if (!same) await replaceFile(file, text).catch(naming(`the view of ${id}`));
       written.set(id, text);
     }
     // Views of ideas that no longer exist, after a restart or restore, are removed; map.json is the source.
     const current = new Set(map.nodes.map(n => `${n.id}.md`));
-    for (const name of await readdir(path.join(dir, 'nodes'))) if (/^node-[a-z0-9-]+\.md$/.test(name) && !current.has(name)) await rm(path.join(dir, 'nodes', name), { force: true });
-    await writeFile(path.join(dir, 'README.md'), views.readme).catch(naming('the map’s README'));
+    for (const name of await readdir(nodes)) if (viewName.test(name) && !current.has(name)) await rm(path.join(nodes, name), { force: true });
+    await replaceFile(path.join(dir, 'README.md'), views.readme).catch(naming('the map’s README'));
     this.viewTexts.set(map.id, written);
   }
   // Stops open work without running anything. An investigation leaves its idea interrupted; other kinds
@@ -885,11 +895,14 @@ export class Store {
   }
   // A save stopped between writing its temporary file and renaming it into place (a killed process, a power
   // loss) leaves `<file>.<uuid>.tmp` beside the file. Called only at startup, under the server lock, so no
-  // save can be in flight.
+  // save can be in flight. Views are written the same way (replaceFile), so README.md and each node view in a
+  // nodes/ that is a real folder are swept too; a nodes/ that is a link is never read (SEC-2).
   async removeInterruptedSaves() {
     await removeInterruptedWrites(this.directory, name => name === 'settings.json');
     for (const entry of await readdir(this.directory, { withFileTypes: true }).catch(() => [])) if (entry.isDirectory() && mapFolderPattern.test(entry.name)) {
-      await removeInterruptedWrites(path.join(this.directory, entry.name), name => name === 'map.json');
+      const folder = path.join(this.directory, entry.name), nodes = path.join(folder, 'nodes');
+      await removeInterruptedWrites(folder, name => name === 'map.json' || name === 'README.md');
+      if (await folderRefusal(nodes).catch(() => 'unreadable') === null) await removeInterruptedWrites(nodes, name => viewName.test(name));
       await this.versions.removeInterruptedSaves(entry.name);
     }
   }
