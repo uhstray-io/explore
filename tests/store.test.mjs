@@ -48,9 +48,12 @@ test('an unresearched idea prints its premise once; a researched one keeps its f
   const edited = structuredClone(map);
   Object.assign(edited.nodes[0], { prompt: long, body: long, summary: long.slice(0, 600) });
   assert.equal(count(store.renderViews(edited).nodes.get(map.rootId), 'Notes sync between field devices'), 1);
-  // A summary or body that says something more than the premise is still shown, once, under it.
-  Object.assign(edited.nodes[0], { prompt: 'The premise.', body: 'An earlier note on it.', summary: 'A short summary.' });
-  assert.match(store.renderViews(edited).nodes.get(map.rootId), /## Premise\n\nThe premise\.\n\nA short summary\.\n\nAn earlier note on it\.\n/);
+  // A summary or body that says something more than the premise is still shown, once, after Done when and labelled
+  // so it is not read as the premise or as findings; a body equal to the summary is not repeated.
+  Object.assign(edited.nodes[0], { prompt: 'The premise.', body: 'An earlier note on it.', summary: 'A short summary.', doneWhen: 'It is clear.' });
+  assert.match(store.renderViews(edited).nodes.get(map.rootId), /## Premise\n\nThe premise\.\n\nDone when: It is clear\.\n\n_Also recorded on this idea; not researched findings\._\n\nA short summary\.\n\nAn earlier note on it\.\n/);
+  Object.assign(edited.nodes[0], { body: 'A short summary.' });
+  assert.equal(count(store.renderViews(edited).nodes.get(map.rootId), 'A short summary.'), 1);
   // A researched idea's view is as before: the premise, then its findings.
   const job = await store.claim('test');
   const saved = await store.complete(map.id, job.jobId, job.claimKey, result({ suggestions: [{ title: 'Conflict resolution', body: 'Compare merge approaches.' }] }));
