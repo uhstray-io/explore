@@ -69,6 +69,7 @@ Canvas and appearance
 - The app loads one stylesheet, `app.css`, instead of two that overrode each other; nothing looks different (#459).
 - Dragging an idea on a large map stays smooth: only its own connections are redrawn as it moves (#459).
 - Input, button and filter borders and unexplored ideas are drawn in a darker colour, and muted text is darker in the light theme, so both meet WCAG contrast (#PR).
+- Interface text is larger (nothing below 12 px, findings at 14 px) and follows your browser's font-size setting; on a phone the top bar drops the "Explore /" breadcrumb so its buttons fit (#PR).
 
 Fixes
 - Restoring or undoing to a version with a different map title or original idea now says so in its preview ("renames the map", "changes the original idea"); before, it could say it changed nothing (#458).

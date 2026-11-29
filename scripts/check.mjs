@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { readVersionFile } from '../skills/explore/scripts/package-version.mjs';
 import { versionProblems } from './version-check.mjs';
 import { skillProblems, FRONTMATTER_RULES } from './skill-frontmatter.mjs';
+import { typeScaleProblems } from './type-scale.mjs';
 import { brokenReferenceLinks, brokenRepositoryLinks } from './reference-links.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -25,4 +26,6 @@ const brokenElsewhere = await brokenRepositoryLinks(root);
 if (brokenElsewhere.length) throw new Error(`Broken repository links: ${brokenElsewhere.join('; ')}`);
 const versionErrors = versionProblems({ packageJson: JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')), versionJson: await readVersionFile(path.join(root, 'skills/explore')) });
 if (versionErrors.length) throw new Error(versionErrors.join(' '));
-console.log(`JavaScript syntax and imports, skill metadata (${FRONTMATTER_RULES}), package version, and reference links in SKILL.md and references/, and links in every other Markdown file passed.`);
+const typeErrors = typeScaleProblems(await readFile(path.join(root, 'skills/explore/assets/app.css'), 'utf8'));
+if (typeErrors.length) throw new Error(`app.css type scale (rem, 12 px or larger): ${typeErrors.join('; ')}`);
+console.log(`JavaScript syntax and imports, skill metadata (${FRONTMATTER_RULES}), package version, the app's type scale, and reference links in SKILL.md and references/, and links in every other Markdown file passed.`);
