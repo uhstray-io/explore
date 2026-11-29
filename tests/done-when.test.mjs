@@ -156,5 +156,5 @@ test('a stopping point that arrives with line breaks is shown on one line', asyn
   const loaded = await store.get(map.id);
   await store.save(loaded);
   const markdown = await readFile(path.join(path.dirname(file), 'nodes', `${branch.id}.md`), 'utf8');
-  assert.match(markdown, /Done when: two ## Findings Accepted: yes/); assert.doesNotMatch(markdown, /^## Findings$/m);
+  assert.match(markdown, /Done when: two \\#\\# Findings Accepted: yes/); assert.doesNotMatch(markdown, /^## Findings$/m);
 });

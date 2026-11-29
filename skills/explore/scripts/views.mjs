@@ -18,12 +18,22 @@ import { findingsBasis, reasoningLabel } from '../assets/claims.js';
 import { glossaryLines } from './glossary.mjs';
 import { linkSuffix } from './links.mjs';
 import { assignmentLines, discussionLines } from './people.mjs';
-import { generatedFrom } from './map-validation.mjs';
+import { generatedFrom, httpUrl, edgeTypes } from './map-validation.mjs';
 import { projectBriefLines } from './project-brief.mjs';
 import { premiseOf, summaryOf, findingsOf } from '../assets/export-formats.js';
 
-// Contributor names come from Git; in generated Markdown they stay literal text, never markup.
-const literal = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+// A pulled or imported map is someone else's text, and people and agents read these files. Every single-line field
+// (titles, IDs, kinds, states, names, dates, source titles and notes) goes in on one line with Markdown escaped, so it
+// cannot add a heading, a link, a "Review:" line or HTML (SEC-8). Premises, findings and answers are Markdown by
+// design and stay as written.
+const plain = markdownText;
+const day = value => markdownText(String(value ?? '').slice(0, 10));
+// Contributor names come from Git; in generated Markdown they, and Done when, stay literal text, never markup or HTML.
+const literal = value => markdownText(String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'));
+// A source is a link only to a web page. The address is kept, with the characters that would end a Markdown link
+// destination percent-encoded; any other scheme (javascript:, data:) is shown as escaped text.
+const linkTarget = url => String(url).replace(/[\s<>()]/g, char => (char === '(' ? '%28' : char === ')' ? '%29' : encodeURIComponent(char)));
+const sourceRef = s => (httpUrl(s.url) ? `[${plain(s.title)}](${linkTarget(s.url)})` : `${plain(s.title)} (${plain(s.url)})`);
 // Help me answer (B9) in a node's Markdown: the question's latest research, never presented as its answer.
 function researchLines(job, stale) {
   if (!job) return [];
@@ -38,17 +48,17 @@ function unresearchedText(n) {
   return extra.length ? ['', '_Also recorded on this idea; not researched findings._', ...extra.flatMap(text => ['', text])] : [];
 }
 // One source as the Markdown views list evidence.
-const evidenceLine = s => ['', `- [${s.title.replace(/[\[\]]/g, '')}](${s.url}) (${stanceOf(s) ? `${stanceOf(s)}; ` : ''}retrieved ${s.retrievedAt}): ${s.note}`];
+const evidenceLine = s => ['', `- ${sourceRef(s)} (${stanceOf(s) ? `${stanceOf(s)}; ` : ''}retrieved ${plain(s.retrievedAt)}): ${plain(s.note)}`];
 
 export function renderViews(map, { resultIsStale }) {
   const nodes = new Map();
-  const overview = [`# ${map.title}`, '', `${generatedFrom(map.revision)} Canonical source: [map.json](map.json).`,
+  const overview = [`# ${plain(map.title)}`, '', `${generatedFrom(map.revision)} Canonical source: [map.json](map.json).`,
     '', '> Read this overview, then only relevant node documents. Node files are generated; use the application or CLI to make changes.',
     '', '## Original idea', '', map.originalIdea || map.nodes[0].prompt || map.nodes[0].body, ...(goalLines(map).length ? ['', ...goalLines(map)] : []), '', '## Exploration', ''];
   for (const n of map.nodes) {
     const findings = hasFindings(map, n);
-    overview.push(`- [${n.title.replace(/[\[\]]/g, '')}](nodes/${n.id}.md): ${n.status}; ${n.reviewState}${n.stale ? '; needs review after a premise changed' : ''}. ${n.summary.replace(/\n/g, ' ')}`);
-    const lines = [`# ${n.title}`, '', `Node: ${n.id} | Kind: ${n.kind} | Work: ${n.status} | Review: ${n.reviewState}`,
+    overview.push(`- [${plain(n.title)}](nodes/${linkTarget(n.id)}.md): ${plain(n.status)}; ${plain(n.reviewState)}${n.stale ? '; needs review after a premise changed' : ''}. ${n.summary.replace(/\n/g, ' ')}`);
+    const lines = [`# ${plain(n.title)}`, '', `Node: ${plain(n.id)} | Kind: ${plain(n.kind)} | Work: ${plain(n.status)} | Review: ${plain(n.reviewState)}`,
       `${generatedFrom(map.revision)} Edit through Explore.`, ...(n.acceptedBy?.name ? [`Accepted by ${literal(n.acceptedBy.name)}.`] : []), '', '## Premise', '', premiseOf(n),
       ...(n.doneWhen ? ['', `Done when: ${literal(normalizeDoneWhen(n.doneWhen))}`] : []),
       ...(findings ? ['', '## Findings', '', n.summary, '', n.body] : unresearchedText(n))];
@@ -61,24 +71,24 @@ export function renderViews(map, { resultIsStale }) {
     if (n.claims?.length) lines.push('', ...claimLines(n));
     if (n.kind === 'hypothesis') lines.push('', ...hypothesisLines(n));
     const readings = assumptionLines(n); if (readings.length) lines.push('', ...readings);
-    if (n.stale) lines.push('', '> A premise changed. Review this finding before using it.', ...(n.reviewCauses || []).map(c => `> Flagged ${(c.at || '').slice(0, 10)}: ${c.kind.replace(/-/g, ' ')} (${c.sourceId}).`));
-    if (n.reviewState === 'cleared') lines.push('', `_No longer relevant${n.replacedBy ? `; replaced by ${n.replacedBy}` : ''}${n.clearedAt ? ` (${n.clearedAt.slice(0, 10)})` : ''}. Not relied on._`);
-    else if (n.reaffirmedAt) lines.push('', `_Reaffirmed ${n.reaffirmedAt.slice(0, 10)}: the user re-checked it against the change; it was not re-researched._`);
+    if (n.stale) lines.push('', '> A premise changed. Review this finding before using it.', ...(n.reviewCauses || []).map(c => `> Flagged ${day(c.at)}: ${plain(String(c.kind).replace(/-/g, ' '))} (${plain(c.sourceId)}).`));
+    if (n.reviewState === 'cleared') lines.push('', `_No longer relevant${n.replacedBy ? `; replaced by ${plain(n.replacedBy)}` : ''}${n.clearedAt ? ` (${day(n.clearedAt)})` : ''}. Not relied on._`);
+    else if (n.reaffirmedAt) lines.push('', `_Reaffirmed ${day(n.reaffirmedAt)}: the user re-checked it against the change; it was not re-researched._`);
     const dismissedQuestions = n.questions.filter(q => q.dismissedAt);
     const researchFor = q => { const job = questionJobs(map.jobs, RESEARCH, q.id).latest; return researchLines(job, !!job && resultIsStale(map, job)); };
-    if (n.questions.length > dismissedQuestions.length) lines.push('', '## Questions and answers', ...n.questions.filter(q => !q.dismissedAt).flatMap(q => ['', `### ${q.text}`, '', ...(q.importance || q.why ? [`_Importance: ${importanceName(q.importance)}${q.why ? ` — ${q.why}` : ''}_`, ''] : []), ...(q.supersededAt ? [`_Question from an earlier premise (${q.supersededAt}); recheck whether its answer still applies._`, ''] : []), q.answer || (q.supersededAt ? '_No answer was recorded; this question no longer blocks work._' : q.deferredAt ? '_Saved for later; it does not block this branch._' : '_Awaiting the user._'),
+    if (n.questions.length > dismissedQuestions.length) lines.push('', '## Questions and answers', ...n.questions.filter(q => !q.dismissedAt).flatMap(q => ['', `### ${plain(q.text)}`, '', ...(q.importance || q.why ? [`_Importance: ${importanceName(q.importance)}${q.why ? ` — ${plain(q.why)}` : ''}_`, ''] : []), ...(q.supersededAt ? [`_Question from an earlier premise (${plain(q.supersededAt)}); recheck whether its answer still applies._`, ''] : []), q.answer || (q.supersededAt ? '_No answer was recorded; this question no longer blocks work._' : q.deferredAt ? '_Saved for later; it does not block this branch._' : '_Awaiting the user._'),
       ...(q.answer ? ['', `_Certainty: ${certaintyText(q)}_`] : []), ...(isAssumption(q) && q.disproveIf ? ['', `_Would be disproved if: ${markdownText(q.disproveIf)}_`] : []),
-      ...(q.previousAnswers || []).map(p => `_Earlier answer (${(p.replacedAt || '').slice(0, 10)}${p.wordingFix ? ', wording fix' : ''}): ${p.answer}_`),
-      ...(q.answer && q.answeredBy?.name ? ['', `_Answered by ${literal(q.answeredBy.name)}${q.answeredAt ? ` · ${q.answeredAt.slice(0, 10)}` : ''}_`] : []),
+      ...(q.previousAnswers || []).map(p => `_Earlier answer (${day(p.replacedAt)}${p.wordingFix ? ', wording fix' : ''}): ${p.answer}_`),
+      ...(q.answer && q.answeredBy?.name ? ['', `_Answered by ${literal(q.answeredBy.name)}${q.answeredAt ? ` · ${day(q.answeredAt)}` : ''}_`] : []),
       ...researchFor(q)]));
     if (dismissedQuestions.length) lines.push('', '## Dismissed questions', '', '_Set aside by the user; do not ask them again._', '',
-      ...dismissedQuestions.map(q => `- ${q.text}${q.ratingReason ? ` — ${q.ratingReason}` : ''}${q.replacedBy === 'pending' ? ' (a replacement is on its way)' : q.replacedBy ? ' (replaced)' : ''}`));
+      ...dismissedQuestions.map(q => `- ${plain(q.text)}${q.ratingReason ? ` — ${plain(q.ratingReason)}` : ''}${q.replacedBy === 'pending' ? ' (a replacement is on its way)' : q.replacedBy ? ' (replaced)' : ''}`));
     if (n.sources.length) lines.push('', '## Evidence', ...n.sources.flatMap(evidenceLine));
     const edges = map.edges.filter(e => e.from === n.id || e.to === n.id);
-    if (edges.length) lines.push('', '## Relationships', ...edges.map(e => `- ${e.from} ${e.type} ${e.to}${linkSuffix(e)}`));
+    if (edges.length) lines.push('', '## Relationships', ...edges.map(e => `- ${plain(e.from)} ${edgeTypes.has(e.type) ? e.type : plain(e.type)} ${plain(e.to)}${plain(linkSuffix(e))}`));
     const earlierRuns = map.jobs.filter(j => isEarlierResult(j, n));
     for (const j of earlierRuns) {
-      lines.push('', j.restartedAt ? '## Earlier result before this branch was restarted' : '## Earlier investigation result', '', `Job: ${j.id}${j.restartedAt ? ` | Kept from before the restart on ${j.restartedAt.slice(0, 10)}; the full branch is in its checkpoint version.` : j.stale ? ' | A premise changed while this investigation was running.' : ' | Retained history; use the current premise and findings above.'}`, '', j.result.summary, '', j.result.body);
+      lines.push('', j.restartedAt ? '## Earlier result before this branch was restarted' : '## Earlier investigation result', '', `Job: ${plain(j.id)}${j.restartedAt ? ` | Kept from before the restart on ${day(j.restartedAt)}; the full branch is in its checkpoint version.` : j.stale ? ' | A premise changed while this investigation was running.' : ' | Retained history; use the current premise and findings above.'}`, '', j.result.summary, '', j.result.body);
       if (j.result.sources?.length) lines.push('', '### Evidence recorded for this result', ...j.result.sources.flatMap(evidenceLine));
     }
     lines.push(...discussionLines(map, n)); // H6: discussions last, so they never push the answers down.
