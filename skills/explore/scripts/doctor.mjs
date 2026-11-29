@@ -1,22 +1,30 @@
 import path from 'node:path';
 import { mapFolderPattern } from './map-validation.mjs';
 import { packageVersion } from './package-version.mjs';
-import { runtimePath, runtimeFolder, legacyRuntimeFolder, inspectLock, sameWorkspace } from './server-lock.mjs';
+import { runtimePath, runtimeFolder, legacyRuntimeFolder, inspectLock, sameWorkspace, posix, openToOthers, writableByOthers } from './server-lock.mjs';
 import { git } from './git.mjs';
 import { toSupportReport, countUnreadableMaps, unreadableMaps, writeSupportReport, leftOut, maxReportBytes } from './support-report.mjs';
 import { fileURLToPath } from 'node:url';
-import { readFile, readdir, stat, access } from 'node:fs/promises';
+import { open, readFile, readdir, stat, access } from 'node:fs/promises';
 
 const skillDirectory = fileURLToPath(new URL('../', import.meta.url));
 
-// Never send the local bearer token to an address supplied by an unchecked file.
-export async function readConnection(workspace) {
-  let value;
-  try { value = JSON.parse(await readFile(path.join(runtimePath(workspace), 'connection.json'), 'utf8')); }
-  catch (error) {
+// Never send the local bearer token to an address supplied by an unchecked file. On POSIX that includes a file
+// another user owns or could have rewritten (SEC-10): it could point the CLI at their own loopback server.
+// `uid` is the account that must own the file; tests pass another one to stand in for a different user.
+export async function readConnection(workspace, { uid = posix ? process.getuid() : undefined } = {}) {
+  let value, info;
+  try {
+    const handle = await open(path.join(runtimePath(workspace), 'connection.json'), 'r');
+    try { info = await handle.stat(); value = JSON.parse(await handle.readFile('utf8')); }
+    finally { await handle.close(); }
+  } catch (error) {
     const problem = new Error(error.code === 'ENOENT' ? 'No connection for this workspace. Run doctor, then start server.mjs with this --workspace.' : 'Cannot read this workspace connection file. Run doctor for recovery guidance.');
     problem.code = error.code === 'ENOENT' ? 'missing' : 'invalid';
     throw problem;
+  }
+  if (posix && (info.uid !== uid || info.mode & writableByOthers)) {
+    throw Object.assign(new Error('Another user owns or can change this workspace connection file, so it cannot be trusted. Restart the workspace server to recreate it; connection credentials were not sent.'), { code: 'invalid' });
   }
   let address;
   try { address = new URL(value.address); } catch { /* The safe validation error below replaces raw input. */ }
@@ -112,6 +120,12 @@ async function inspect({ workspace = process.cwd(), timeout = 2500 } = {}) {
   if (workspaceExists && await access(runtimePath(workspace)).then(() => true, () => false)) {
     const ignored = await git(['check-ignore', '-q', '--', `${runtimeFolder}/connection.json`], { cwd: workspace });
     if (ignored.outcome === 'exit' && ignored.code === 1) add('git-ignore', 'warning', `Git does not ignore ${runtimeFolder}/connection.json, which holds the local server token, so committing everything would include it. Restarting the server restores ${runtimeFolder}/.gitignore; if Git already tracks files in ${runtimeFolder}/, remove them from the index with git rm -r --cached ${runtimeFolder}.`);
+  }
+  // The runtime folder holds the token and claim keys, so on POSIX only its owner should reach it. The server
+  // tightens it when it starts; Windows ignores these modes (see references/bridge.md).
+  if (posix) {
+    const runtime = await stat(runtimePath(workspace)).catch(() => null);
+    if (runtime?.isDirectory() && runtime.mode & openToOthers) add('runtime-access', 'warning', `Other users on this machine can open ${runtimeFolder}/, which holds the local server token. Restarting the server makes it private to you, or run chmod 700 ${runtimeFolder}.`);
   }
   if (!nodeSupported || !workspaceExists || missing.length) result.nextStep = 'Resolve the node, workspace, or package errors above before starting or resuming.';
   return { diagnosis: result, missing, version };

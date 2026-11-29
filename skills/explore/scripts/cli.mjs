@@ -2,7 +2,7 @@ import path from 'node:path';
 import { readFile, writeFile, mkdir, appendFile } from 'node:fs/promises';
 import { atomicJson } from './store.mjs';
 import { runDoctor, readConnection } from './doctor.mjs';
-import { runtimePath } from './server-lock.mjs';
+import { runtimePath, privateFolderMode, privateFileMode } from './server-lock.mjs';
 import { catalogRevision, searchTerms, matchesTerms } from './search.mjs';
 import { goalOf } from '../assets/guidance.js';
 
@@ -92,8 +92,8 @@ try {
         if (option('map')) query.set('map', option('map'));
         output = await api(`/api/next?${query}`);
         if (output.jobId) {
-          await mkdir(path.join(runtime, 'claims'), { recursive: true });
-          await atomicJson(claimPath(output.jobId), { mapId: output.mapId, jobId: output.jobId, claimKey: output.claimKey });
+          await mkdir(path.join(runtime, 'claims'), { recursive: true, mode: privateFolderMode });
+          await atomicJson(claimPath(output.jobId), { mapId: output.mapId, jobId: output.jobId, claimKey: output.claimKey }, { mode: privateFileMode });
           delete output.claimKey; // The agent does not need to carry this in its context.
         }
         break;
