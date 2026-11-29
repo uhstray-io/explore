@@ -120,6 +120,9 @@ export class Store {
     // Maps whose views the last attempt could not write, with why (viewFailure): listed, so the app and doctor
     // can name them, until a later write succeeds.
     this.viewProblems = new Map();
+    // Per map: each node view's text as this Store last wrote or found it on disk, so a save writes only the views
+    // that changed (project). Dropped after an outside change, a failed write, or a restart: then the files decide.
+    this.viewTexts = new Map();
     this.versions = new Versions(this.directory, versionLimits);
     // A preview compares a version with the map as it is now; it writes nothing.
     this.versions.preview = async (mapId, id) => {
@@ -158,6 +161,7 @@ export class Store {
     const known = this.adopted.get(mapId);
     this.adopted.set(mapId, { fingerprint, bytes });
     if (!known || known.fingerprint === fingerprint) return; // The first read after start adopts silently.
+    this.viewTexts.delete(mapId); // A pull or branch switch brings its own views, so the next write compares with the files.
     if (presentationOnly(known.bytes, bytes)) return; // Pin and archive state alone is not news (I1).
     const change = { at: now(), preserved: null, inGit: false };
     this.outside.set(mapId, change);
@@ -256,7 +260,7 @@ export class Store {
       // A failure to record never rolls back the map; it is reported after the save.
       if (shouldRecord(labels)) { try { await this.versions.record(map, { labels, author: actor?.name }); } catch (error) { versionError = error; } }
     });
-    // Views carry their revision: a crash here cannot make them authoritative.
+    // README.md carries the revision and is written last: a crash here cannot make the views authoritative.
     const viewProblem = await this.writeViews(map);
     if (versionError) throw new Problem(`Map saved, but this version could not be recorded${systemCode(versionError)}.`, 500, 'saved');
     if (viewProblem) throw new Problem(`Map revision ${map.revision} was saved, but readable views could not be generated: ${viewProblem}. Reopen the map before retrying.`, 500, 'saved');
@@ -271,23 +275,34 @@ export class Store {
     return problem;
   }
   // A map built here rather than loaded (a merge, H4) is saved only over the file whose bytes have this fingerprint.
-  track(map, fingerprint) { this.basis.set(map, fingerprint); }
+  // Its views are compared with the files, which a Git merge may have left with conflict markers.
+  track(map, fingerprint) { this.basis.set(map, fingerprint); this.viewTexts.delete(map.id); }
   // The readable views of a map (scripts/views.mjs), with this Store's rule for a stale result.
   renderViews(map) { return renderViews(map, { resultIsStale: (shown, job) => this.resultIsStale(shown, job) }); }
   // An idea whose ID is not an Explore ID gets no view (validate reports it as invalid-id); the others still do.
   // A write that fails says which view it was (`view`), for viewFailure.
+  // A node view is written only when its text changed (CORE-2), so moving one idea changes map.json and README.md
+  // alone, and a Git merge conflicts only where content does. The text last written is remembered (viewTexts);
+  // without it, as on the first write since start, the file on disk is compared instead, which also replaces views
+  // an older Explore stamped with a revision. README.md names the revision and is written last, every time.
   async project(map, views = this.renderViews(map)) {
     const dir = path.dirname(this.file(map.id)), nodes = path.join(dir, 'nodes');
     const naming = view => error => { throw Object.assign(error, { view }); };
+    const known = this.viewTexts.get(map.id), written = new Map();
+    this.viewTexts.delete(map.id); // Until every write below succeeds, the files are the record.
     await mkdir(nodes, { recursive: true }).catch(naming('the nodes folder'));
     for (const [id, text] of views.nodes) {
       const file = viewFile(nodes, id);
-      if (file) await writeFile(file, text).catch(naming(`the view of ${id}`));
+      if (!file) continue;
+      const same = known ? known.get(id) === text : await readFile(file, 'utf8').then(onDisk => onDisk === text, () => false);
+      if (!same) await writeFile(file, text).catch(naming(`the view of ${id}`));
+      written.set(id, text);
     }
     // Views of ideas that no longer exist, after a restart or restore, are removed; map.json is the source.
     const current = new Set(map.nodes.map(n => `${n.id}.md`));
     for (const name of await readdir(path.join(dir, 'nodes'))) if (/^node-[a-z0-9-]+\.md$/.test(name) && !current.has(name)) await rm(path.join(dir, 'nodes', name), { force: true });
     await writeFile(path.join(dir, 'README.md'), views.readme).catch(naming('the map’s README'));
+    this.viewTexts.set(map.id, written);
   }
   // Stops open work without running anything. An investigation leaves its idea interrupted; other kinds
   // release what they held, so a pending regeneration gives its question back. Returns the stopped jobs.
