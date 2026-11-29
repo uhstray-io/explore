@@ -8,14 +8,13 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { compareVersions } from '../skills/explore/scripts/package-version.mjs';
 import { versionProblems } from '../scripts/version-check.mjs';
-import { testRoot } from './helpers/temp.mjs';
+import { testDirectory } from './helpers/temp.mjs';
 
 // Versions and safe updates (J4, #46). Every fixture lives under .test-output.
 const exec = promisify(execFile);
 const skill = path.resolve('skills/explore');
 async function sandbox() {
-  const root = testRoot; await mkdir(root, { recursive: true });
-  const dir = await mkdtemp(path.join(root, 'install-'));
+  const dir = await testDirectory('install-');
   const project = path.join(dir, 'project'); await mkdir(project);
   return { dir, project };
 }

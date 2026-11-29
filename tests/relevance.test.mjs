@@ -69,7 +69,8 @@ test('matching words are NFKC, lower case, letters and digits of three or more, 
 // left out only for some lengths (199 to 219 here), and 209 is the middle of that range.
 const fileJsonLength = 209;
 const shortRoot = path.join(repoRoot, '.test-output', `r${process.pid}`);
-test.after(() => rm(shortRoot, { recursive: true, force: true, maxRetries: 5 }));
+// Deliberately outside the run folder, so removed after this file whatever the outcome; KEEP_TEST_OUTPUT=1 keeps it.
+test.after(() => { if (process.env.KEEP_TEST_OUTPUT !== '1') return rm(shortRoot, { recursive: true, force: true, maxRetries: 5 }); });
 async function fixedLengthParent() {
   // A short folder of its own, removed when this file finishes: the run folder's long name would leave no room to pad.
   const root = shortRoot;

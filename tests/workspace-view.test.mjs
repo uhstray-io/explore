@@ -84,6 +84,14 @@ test('undo goes back to the version before my latest change and names anything n
   assert.equal(undoTarget([], 'Ana'), null);
 });
 
+test('undo never passes a version where an older Explore saved a decision record into the project', async () => {
+  const { undoTarget } = await import('../skills/explore/assets/workspace-view.js');
+  const versions = [{ id: 'v3', author: 'Bo' }, { id: 'v2', author: 'Ana', labels: ['adr-saved'] }, { id: 'v1', author: 'Ana' }];
+  assert.equal(undoTarget(versions, 'Ana'), null, 'my latest change saved the file: nothing is offered');
+  assert.equal(undoTarget([{ id: 'v4', author: 'Ana' }, ...versions], 'Ana').target.id, 'v3', 'a later change of mine still undoes, back to the save');
+  assert.deepEqual(undoTarget(versions, null), { target: versions[1], undoing: versions[0], alsoUndone: [] }, 'and the change after the save undoes as before');
+});
+
 test('a restore summary says what changes and that research does not start', async () => {
   const { restoreSummary } = await import('../skills/explore/assets/workspace-view.js');
   const text = restoreSummary({ counts: { nodesAdded: 0, nodesRemoved: 2, nodesChanged: 1, linksAdded: 0, linksRemoved: 2 }, reopened: ['node-a'] });

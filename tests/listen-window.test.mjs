@@ -9,13 +9,12 @@ import { listenStatus, listenChoices } from '../skills/explore/assets/listening.
 import { createListeners } from '../skills/explore/scripts/listeners.mjs';
 import { createRegistry } from '../skills/explore/scripts/job-types.mjs';
 import { agentPrompt, restartCommand, offlineNotice } from '../skills/explore/assets/agent-dialog.js';
-import { testRoot } from './helpers/temp.mjs';
+import { testDirectory } from './helpers/temp.mjs';
 
 // How long the agent keeps listening (K1, #49). Illustrative fixtures under .test-output, never ideas/.
 const exec = promisify(execFile);
 async function fixture(options = {}) {
-  const root = testRoot; await mkdir(root, { recursive: true });
-  const workspace = await mkdtemp(path.join(root, 'listen-'));
+  const workspace = await testDirectory('listen-');
   const app = await startServer({ workspace, port: 0, ...options });
   const { token } = app;
   const call = async (route, body) => {

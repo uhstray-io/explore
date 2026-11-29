@@ -154,7 +154,7 @@ const versionWords = {
   'answer-changed': 'Answer changed', 'outcome-recorded': 'Outcome recorded', 'disprove-if-set': 'Assumption note changed', 'thought-added': 'Thought added to the inbox', 'thought-edited': 'Thought edited', 'thought-discarded': 'Thought discarded', 'thought-placed': 'Thought placed', 'answer-reworded': 'Answer reworded', reaffirmed: 'Finding still holds', cleared: 'Finding no longer relevant',
   'branch-restarted': 'Branch restarted', 'before-restart': 'Before a restart', 'map-imported': 'Map imported', 'glossary-added': 'Glossary term added', 'guidance-changed': 'Goal and mode changed', 'glossary-edited': 'Glossary term edited', 'glossary-removed': 'Glossary term removed', 'glossary-accepted': 'Glossary term accepted', 'glossary-dismissed': 'Proposed term dismissed', 'done-when-set': 'Stopping point set', 'map-recovered': 'Recovered from a version',
   'assignment-requested': 'Someone asked to look at a branch', 'assignment-taken': 'Request taken', 'assignment-passed': 'Request passed on', 'assignment-done': 'Request marked done',
-  'proposal-reviewed': 'Agent work reviewed', 'adr-saved': 'Decision record saved', 'adr-accepted': 'Decision record accepted', 'adr-deprecated': 'Decision record deprecated', 'adr-superseded': 'Decision record superseded', 'adr-updated': 'Decision record updated', 'adr-settings-changed': 'Decision record settings changed', 'adr-question-answered': 'Gap question answered', 'alternative-suggested': 'What-if alternative added', 'alternative-preferred': 'Current direction chosen', commented: 'Comment added', 'project-brief-edited': 'Project brief edited', 'project-brief-approved': 'Project brief approved', 'project-brief-discarded': 'Project brief draft discarded', 'project-brief-cleared': 'Project brief cleared', 'discussion-resolved': 'Discussion resolved', 'discussion-reopened': 'Discussion reopened',
+  'proposal-reviewed': 'Agent work reviewed', 'adr-saved': 'Decision record saved', 'alternative-suggested': 'What-if alternative added', 'alternative-preferred': 'Current direction chosen', commented: 'Comment added', 'project-brief-edited': 'Project brief edited', 'project-brief-approved': 'Project brief approved', 'project-brief-discarded': 'Project brief draft discarded', 'project-brief-cleared': 'Project brief cleared', 'discussion-resolved': 'Discussion resolved', 'discussion-reopened': 'Discussion reopened',
 };
 export function versionLabel(version) {
   if (version.name) return version.name;
@@ -167,9 +167,6 @@ export function versionLabel(version) {
 // again steps further back: each earlier undo cancels the change it undid. Copies kept around a
 // pull are bookkeeping, never a change to undo. Without any change of mine, the latest change counts.
 const keptCopies = new Set(['before-outside-change', 'preserved']);
-// Changes that wrote a decision record's file (F6): a version of the map cannot take a file back, so Undo never reaches
-// past one; it offers nothing until a later change.
-const fileWrites = new Set(['adr-saved', 'adr-accepted', 'adr-deprecated', 'adr-superseded', 'adr-updated']);
 const passed = labels => labels.some(label => keptCopies.has(label));
 function findUndo(versions, me) {
   const cancelled = new Set();
@@ -180,7 +177,9 @@ function findUndo(versions, me) {
     if (labels.includes('change-undone')) { pending += 1; continue; }
     if (pending) { pending -= 1; cancelled.add(version.id); continue; }
     const target = versions[index + 1];
-    if (!target || versions.slice(0, index + 1).some(other => (other.labels || []).some(label => fileWrites.has(label)))) return null;
+    // An older Explore saved decision records into the project (`adr-saved`, removed by #360). Undoing past one would
+    // drop the draft's record of its file while the file stays, so Undo stops there, as it did then.
+    if (!target || versions.slice(0, index + 1).some(other => (other.labels || []).includes('adr-saved'))) return null;
     const alsoUndone = versions.slice(0, index).filter(other => !cancelled.has(other.id) && other.author !== me
       && !passed(other.labels || []) && !(other.labels || []).includes('change-undone'));
     return { target, undoing: version, alsoUndone };

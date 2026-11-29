@@ -6,13 +6,12 @@ import { Store } from '../skills/explore/scripts/store.mjs';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { createRegistry } from '../skills/explore/scripts/job-types.mjs';
 import { runNoteHtml } from '../skills/explore/assets/workspace-view.js';
-import { testRoot } from './helpers/temp.mjs';
+import { testDirectory } from './helpers/temp.mjs';
 
 // The shared research-model hint (Z5, #63) was removed by #372. Settings files and results written while it existed
 // must still work. Illustrative maps under .test-output, never ideas/.
 async function workspace({ settings } = {}) {
-  const root = testRoot; await mkdir(root, { recursive: true });
-  const dir = await mkdtemp(path.join(root, 'model-'));
+  const dir = await testDirectory('model-');
   if (settings) { await mkdir(path.join(dir, 'ideas'), { recursive: true }); await writeFile(path.join(dir, 'ideas', 'settings.json'), JSON.stringify(settings)); }
   const store = new Store(path.join(dir, 'ideas'));
   const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
@@ -83,8 +82,7 @@ test('a map whose completed job kept a report opens, validates strictly and keep
 });
 
 test('the settings route no longer returns or takes the hint, and next hands out no hint', async () => {
-  const root = testRoot; await mkdir(root, { recursive: true });
-  const dir = await mkdtemp(path.join(root, 'model-http-'));
+  const dir = await testDirectory('model-http-');
   await mkdir(path.join(dir, 'ideas'), { recursive: true });
   await writeFile(path.join(dir, 'ideas', 'settings.json'), JSON.stringify({ version: 1, revision: 1, researchModelHint: 'a faster model' }));
   const app = await startServer({ workspace: dir, port: 0 });
@@ -102,8 +100,7 @@ test('the settings route no longer returns or takes the hint, and next hands out
 test('doctor works with and without a settings file that names a research model', async () => {
   const { execFile } = await import('node:child_process'), { promisify } = await import('node:util');
   const run = workspace => promisify(execFile)(process.execPath, [path.resolve('skills/explore/scripts/cli.mjs'), 'doctor', '--workspace', workspace]);
-  const root = testRoot; await mkdir(root, { recursive: true });
-  const workspace = await mkdtemp(path.join(root, 'model-doctor-'));
+  const workspace = await testDirectory('model-doctor-');
   const without = JSON.parse((await run(workspace)).stdout);
   await mkdir(path.join(workspace, 'ideas'), { recursive: true });
   await writeFile(path.join(workspace, 'ideas', 'settings.json'), JSON.stringify({ version: 1, revision: 1, researchModelHint: 'a faster model' }));

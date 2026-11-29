@@ -9,15 +9,14 @@ import path from 'node:path';
 import { mapGitStatus, parseStatus, gitEnvironment, hasContent, git as runGit } from '../skills/explore/scripts/git.mjs';
 import { gitStatusLabel, gitStatusDetail, gitCheckDelay } from '../skills/explore/assets/workspace-view.js';
 import { startServer } from '../skills/explore/scripts/server.mjs';
-import { testRoot } from './helpers/temp.mjs';
+import { testDirectory } from './helpers/temp.mjs';
 
 // Git status for a map (H9, #38). Disposable repositories under .test-output; the no-repository case
 // lives in the system temp folder, outside any repository.
 const exec = promisify(execFile);
 const git = (cwd, ...args) => exec('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'init.defaultBranch=main', ...args], { cwd });
 async function repo() {
-  const root = testRoot; await mkdir(root, { recursive: true });
-  const dir = await mkdtemp(path.join(root, 'git-'));
+  const dir = await testDirectory('git-');
   await git(dir, 'init', '-q');
   const folder = path.join(dir, 'ideas', 'map-0000abcd');
   await mkdir(folder, { recursive: true });
