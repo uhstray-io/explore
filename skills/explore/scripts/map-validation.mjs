@@ -64,8 +64,11 @@ export function readProblem(map, folderId) {
   return !blocking.length ? null : blocking.some(error => error.code === 'unsupported-version') ? 'unsupported-version' : 'invalid-map';
 }
 
-// Generated Markdown names the revision it was made from, so an out-of-date view can be found.
+// A map's README.md names the revision it was made from, so out-of-date views can be found. It is written after
+// every node view, so its revision stands for the whole set (CORE-2). Node views carry only `generatedNote`: a
+// revision there would change every view on every save, and make every one conflict in a Git merge.
 export const generatedFrom = revision => `Generated from map revision ${revision}.`;
+export const generatedNote = 'Generated from map.json. Edit through Explore.';
 export function generatedRevision(text) { const match = String(text).match(/Generated (?:from|view of) map revision (\d+)\./); return match ? Number(match[1]) : null; }
 
 const messages = {

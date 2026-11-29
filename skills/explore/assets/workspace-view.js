@@ -124,7 +124,7 @@ export function runNoteHtml(job, map) {
   // Numbers, fixed labels and the agent's escaped report: nothing from the file reaches the page as markup.
   const characters = Number.isFinite(job.contextCharacters) ? job.contextCharacters : 0, guidance = topicProfileLabel(job.result?.topicProfile);
   const parts = [characters ? `Last investigation used ${characters.toLocaleString()} characters of map context. Only relevant context is sent.` : '', guidance ? `Guidance: ${guidance}.` : '',
-    // The agent's own report of how it ran, shown only when it has the expected shape.
+    // The agent's own report of how it ran, kept on jobs from before #372 and shown only when it has the expected shape.
     typeof job.execution?.model === 'string' && typeof job.execution.delegated === 'boolean' ? `Your agent reported: ${escapeHtml(job.execution.model)}, ${job.execution.delegated ? 'delegated' : 'not delegated'}.` : ''].filter(Boolean);
   return `${parts.length ? `<p class="run-note">${parts.join(' ')}</p>` : ''}${job.contextSelection && typeof job.contextSelection === 'object' ? contextSentHtml(job.contextSelection, map) : ''}`;
 }

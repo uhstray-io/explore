@@ -189,6 +189,20 @@ test('a checkpoint that cannot be saved leaves the map unchanged', async () => {
   assert.equal(await readFile(f.store.file(f.map.id), 'utf8'), before);
 });
 
+test('a stray containment link to an idea under another parent never widens the restart', async () => {
+  // Validation only warns when a `contains` link disagrees with `parentId`; the parent decides what is below.
+  const f = await fixture(), venue = f.find('Venue'), timing = f.find('Timing');
+  const file = f.store.file(f.map.id), raw = JSON.parse(await readFile(file, 'utf8'));
+  raw.edges.push({ from: venue.id, to: timing.id, type: 'contains' });
+  await writeFile(file, JSON.stringify(raw, null, 2));
+  const store = new Store(f.store.directory);
+  const preview = await previewRestart(store, f.map.id, { nodeId: venue.id, questionId: f.firstId });
+  assert.deepEqual(preview.deleted.map(n => n.title).sort(), below, 'Timing sits under the first idea, not under Venue');
+  const map = await store.action(f.map.id, { expectedRevision: raw.revision, type: 'restart-branch', nodeId: venue.id, questionId: f.firstId, answer: 'Indoors.', previewHash: preview.hash });
+  assert.deepEqual(map.nodes.map(n => n.title).sort(), ['Budget', 'Community workshop', 'Timing', 'Venue']);
+  assert.equal(map.nodes.find(n => n.id === timing.id).summary, 'Summer.', 'kept as it was');
+});
+
 test('recovery tolerates running work whose idea no longer exists', async () => {
   const f = await fixture();
   const file = f.store.file(f.map.id), raw = JSON.parse(await readFile(file, 'utf8'));

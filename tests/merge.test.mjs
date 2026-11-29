@@ -247,6 +247,19 @@ test('a deletion against work below it is one conflict at the highest deleted id
   assert.deepEqual([plain.conflicts, ids(plain.map)], [[], ['root']]);
 });
 
+test('which ideas survive does not depend on the order they are listed in', () => {
+  // A 1,000-idea chain; the incoming side deleted the middle one, so everything below it goes.
+  const chain = () => [idea('root'), ...Array.from({ length: 999 }, (_, i) => idea(`c${i + 1}`, { parentId: i ? `c${i}` : 'root' }))];
+  const without = nodes => nodes.filter(node => node.id !== 'c500');
+  const survivors = order => ids(mergeMaps(version(order(chain())), version(order(chain())), version(order(without(chain())))).map);
+  const parentFirst = survivors(nodes => nodes), childrenFirst = survivors(nodes => nodes.reverse());
+  assert.deepEqual(childrenFirst, parentFirst);
+  assert.deepEqual(parentFirst, ['root', ...Array.from({ length: 499 }, (_, i) => `c${i + 1}`)].sort());
+  // An idea with no parent survives while another idea whose parent was deleted goes.
+  const loose = idea('loose', { parentId: null }), base = version([idea('root'), idea('a'), idea('a1', { parentId: 'a' }), loose]);
+  assert.deepEqual(ids(mergeMaps(base, structuredClone(base), version([idea('root'), idea('a1', { parentId: 'a' }), structuredClone(loose)])).map), ['loose', 'root']);
+});
+
 test('a request or discussion on an idea the other side deleted asks; links and folds follow their ideas; a note is kept; history is one timeline', () => {
   const base = version([idea('root'), idea('a'), idea('b')], { history: [{ at: '2026-01-01', type: 'created', nodeId: 'root' }] });
   const local = version([idea('root'), idea('b')], { history: [...base.history, { at: '2026-01-03', type: 'deleted', nodeId: 'a' }], view: { positions: { a: { x: 1, y: 1 }, b: { x: 2, y: 2 } } } });
