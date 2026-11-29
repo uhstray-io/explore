@@ -65,9 +65,25 @@ test('a direct command and a server never share a workspace', async () => {
   try {
     await assert.rejects(startServer({ workspace, port: 0 }), /A server already owns this workspace/);
   } finally { await held.close(); }
-  // A live process owns the lock but has not written its connection yet: the CLI does not go direct beside it.
+  // A live process owns the lock but has not written its connection yet: the CLI does not go direct beside it, and
+  // after waiting a few seconds says the workspace is busy (#457).
   const lock = await open(path.join(workspace, '.explore', 'server.lock'), 'wx');
   await lock.writeFile(JSON.stringify({ pid: process.pid })); await lock.close();
   const refused = await run(workspace, ['maps']);
-  assert.equal(refused.code, 1); assert.equal(refused.err.code, 'missing');
+  assert.equal(refused.code, 1); assert.equal(refused.err.code, 'workspace-busy'); assert.match(refused.err.next, /Run the same command again/);
+});
+
+test('direct commands run at the same time each wait their turn instead of failing (#457)', async () => {
+  const workspace = await testDirectory('direct-parallel-');
+  await writeFile(path.join(workspace, 'idea.json'), JSON.stringify({ title: 'Field notebook', idea: 'Notes that work offline.' }));
+  const [created, ...listed] = await Promise.all([run(workspace, ['create', '--file', 'idea.json']), ...Array.from({ length: 3 }, () => run(workspace, ['maps']))]);
+  for (const reply of [created, ...listed]) { assert.equal(reply.code, 0, JSON.stringify(reply.err)); assert.equal(reply.out.mode, 'direct'); }
+  assert.equal(await exists(path.join(workspace, '.explore', 'server.lock')), false, 'every lock went with its command');
+  // Another command's direct server is never borrowed: a command waits for it to close, then runs its own.
+  const held = await startServer({ workspace, port: 0, direct: true });
+  const waiting = run(workspace, ['maps']);
+  await new Promise(resolve => setTimeout(resolve, 700));
+  await held.close();
+  const after = await waiting;
+  assert.equal(after.code, 0, JSON.stringify(after.err)); assert.equal(after.out.mode, 'direct'); assert.equal(after.out.total, 1);
 });

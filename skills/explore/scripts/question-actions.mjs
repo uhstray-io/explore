@@ -1,7 +1,7 @@
 import { isOpen, canContinue, normalizeQuestion, canResearch, RESEARCH } from '../assets/questions.js';
 import { normalizeComparison } from './options.mjs';
 import { textField, sourceList } from './fields.mjs';
-import { researchResultFormat, regenerateResultFormat } from './result-format.mjs';
+import { researchResultFormat, regenerateResultFormat, resultLimits } from './result-format.mjs';
 import { nearbyIdeas, nearbyBrief, answerBrief, ownFindings, signatureMatches } from './neighbourhood.mjs';
 
 // The question ⋯ menu (B7): rate a question, dismiss it, bring it back, or ask for a better one.
@@ -142,7 +142,7 @@ export const questionJobTypes = {
       const extra = Object.keys(result).filter(key => !researchFields.has(key)), fail = message => need(false, message);
       need(!extra.length, `Research returns options, a recommendation and optionally a summary and sources; remove ${extra.join(', ')}. Never answer for the user or ask questions.`);
       need(result.options !== undefined, 'Return options and a recommendation, or optionId null with what is missing.');
-      const summary = textField(result.summary, 'Summary', 800, fail, { optional: true });
+      const summary = textField(result.summary, 'Summary', resultLimits.summary, fail, { optional: true });
       return { ...normalizeComparison(result, fail), ...(summary ? { summary } : {}), sources: sourceList(result.sources, fail, { stance: false }) };
     },
     isStale: ({ map, job, signatures }) => researchIsStale(map, job, signatures),

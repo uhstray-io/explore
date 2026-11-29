@@ -8,7 +8,7 @@ import { agentActions, builtInActions, defaultRegistry } from './job-types.mjs';
 
 const ws = '--workspace PATH (every command; default: the current directory)';
 const errors = codes => `Errors (stderr JSON { error, code, status, errors?, next }; exit 2 for usage, else 1): ${codes}.`;
-const server = 'Uses the running server; with none, it runs directly and adds mode: "direct" (AGENT-14).';
+const server = 'Uses the running server; with none, it runs directly and adds mode: "direct" (AGENT-14). workspace-busy: another direct command held the workspace for 5 seconds; run it again.';
 const serverOnly = 'Needs a running server; server-unreachable when it is not answering.';
 const paging = '--limit 1-40 (default 20), --offset N with --revision from the previous page';
 
@@ -37,7 +37,7 @@ const commands = {
     'Prints { mapId, title, goal, revision, total, matching, offset, nextOffset, nodes } or a section { excerpt, totalCharacters, offset, nextOffset, revision, ... }.', server, errors('list-changed, not-found, usage')],
   brief: () => ['brief --map ID [--node ID] [--format json|markdown] [--all-sections]', 'A bounded extraction of saved findings, answers, open questions and directions; never runs research. JSON names empty sections in emptySections unless --all-sections.',
     'Prints the brief as JSON (default) or Markdown.', server, errors('not-found, usage')],
-  usage: () => ['usage [--map ID] | usage --features [--archived include]', 'Recorded CLI output sizes by command, and failed calls by code; not model tokens. --features: which features the saved maps have used. Needs no server.', 'Prints { scope, commands, characters, utf8Bytes, failures, byCommand }.'],
+  usage: () => ['usage [--map ID] | usage --features [--archived include]', 'Recorded CLI output sizes by command, and failed calls by code; not model tokens. --features: which features the saved maps have used. Needs no server.', 'Prints { scope, commands, characters, utf8Bytes, failures, byCommand, skippedLines? } (skippedLines: unreadable log lines, only when there are some).'],
   act: () => {
     const all = [...new Set([...builtInActions, ...Object.keys(defaultRegistry.actions)])].sort();
     return ['act --map ID --file action.json', 'The action file: { type, expectedRevision, nodeId? (not for map-level actions), ...fields }. User-only actions record the user\'s choices: act refuses them (user-only-action) and the user takes them in the browser.',

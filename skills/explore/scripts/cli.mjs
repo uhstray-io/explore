@@ -72,7 +72,8 @@ const nextSteps = {
   'job-unknown': 'Check --job against the packet next returned, or run next for new work.',
   'job-interrupted': 'Tell the user the work needs Retry in the browser, then run next.',
   'user-only-action': 'Nothing was sent. Tell the user what to do in Explore in the browser, if they asked for it.',
-  'stop-slow': 'Run doctor to see whether the server has stopped.',
+  'workspace-busy': 'Run the same command again in a moment; if it keeps failing, run doctor.',
+  'stop-slow':'Run doctor to see whether the server has stopped.',
   'server-unreachable': 'Run doctor; if it reports unreachable or not-started, start the server with its start command, then retry this command. A claimed job\'s claim file is still on disk.',
 };
 const nextStep = error => error.file && error.code === 'invalid-json' ? `Fix the JSON in ${error.file} and run the same command again.`
@@ -91,6 +92,7 @@ let logFailure = null;
 // The commands that run without a server (AGENT-14), and the short-lived server one of them started.
 const directCommands = new Set(['create', 'next', 'result', 'fail', 'read', 'brief', 'maps', 'act', 'export', 'import', 'answers']);
 let directServer = null;
+const directWaitMs = 5000; // How long a direct command waits for another one's server to close (#457).
 // `fields` are searched word by word; an item's ID only as the whole query, since a random hex ID would hold any short word.
 const page = (items, revision, fields = ['title']) => {
   const integer = (name, fallback, min, max) => {
@@ -179,18 +181,35 @@ try {
     // Direct mode (AGENT-14): with no server for this workspace, these commands run against a short-lived in-process
     // server that holds the same lock for the one command, so a host that cannot keep a process running can still
     // create a map, take work and deliver it. The user opens the app later to answer.
-    let connection = null;
-    if (command !== 'usage') {
-      try { connection = await readConnection(workspace); }
-      catch (error) {
-        if (error.code !== 'missing' || !directCommands.has(command) || !lockIsFree(await inspectLock(workspace))) throw error;
-        if (command === 'next' && (flag('until-work') || option('wait', '25') !== '0'))
-          throw usageError('No server is running for this workspace, so next cannot wait: use next --wait 0, or start the server (doctor gives the command) to wait for work.');
-        const { startServer } = await import('./server.mjs');
-        directServer = await startServer({ workspace, port: 0, direct: true });
-        connection = { address: directServer.address, token: directServer.token };
+    // Two direct commands at once (#457), as when an agent's subagents run in parallel: the second never borrows the
+    // first's server, which closes when the first command ends. It waits for that server to close, a few seconds at
+    // most, then starts its own; still held then, it fails as `workspace-busy`.
+    async function connectOrRunDirect() {
+      const deadline = Date.now() + directWaitMs;
+      for (;;) {
+        let connection = null, unreadable = null;
+        try { connection = await readConnection(workspace); }
+        catch (error) { if (error.code === 'invalid') unreadable = error; else if (error.code !== 'missing') throw error; }
+        if (connection && !connection.direct) return connection;
+        const free = lockIsFree(await inspectLock(workspace));
+        // With no server holding the lock, a connection file that cannot be read is doctor's case, as before.
+        if (unreadable && free) throw unreadable;
+        // A direct server's connection left by a process that has gone is replaced like a missing one.
+        if (free) {
+          if (command === 'next' && (flag('until-work') || option('wait', '25') !== '0'))
+            throw usageError('No server is running for this workspace, so next cannot wait: use next --wait 0, or start the server (doctor gives the command) to wait for work.');
+          const { startServer } = await import('./server.mjs');
+          try {
+            directServer = await startServer({ workspace, port: 0, direct: true });
+            return { address: directServer.address, token: directServer.token };
+          } catch (error) { if (error.code !== 'lock-held') throw error; }
+        }
+        if (Date.now() >= deadline) throw unreadable ?? failure('Another Explore command is using this workspace. Run the same command again.', 'workspace-busy');
+        await new Promise(resolve => setTimeout(resolve, 50 + Math.floor(Math.random() * 100)));
       }
     }
+    let connection = null;
+    if (command !== 'usage') connection = directCommands.has(command) ? await connectOrRunDirect() : await readConnection(workspace);
     if (connection) secrets.push(connection.token);
     // A failed command is logged too, with its code and never its message (AGENT-33), so usage and the benchmark can
     // count protocol errors. Only once connected: the runtime folder exists then, and is never created for this.

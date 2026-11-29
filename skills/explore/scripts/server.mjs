@@ -210,7 +210,8 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
   try {
     await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve); });
     address = `http://127.0.0.1:${server.address().port}`;
-    await atomicJson(connectionPath, { address, token, pid: process.pid, workspace, dataDirectory: store.directory, version }, { mode: privateFileMode });
+    // `direct` tells another CLI command not to borrow this server: it closes when its own command ends (#457).
+    await atomicJson(connectionPath, { address, token, pid: process.pid, workspace, dataDirectory: store.directory, version, ...(direct ? { direct: true } : {}) }, { mode: privateFileMode });
   } catch (error) { server.close(); await releaseOwnLock(); throw error; }
   // Every caller (a signal, a shutdown request, a test) waits for the same close.
   let closed;
