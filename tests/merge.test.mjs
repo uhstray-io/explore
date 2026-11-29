@@ -138,7 +138,7 @@ test('a Git conflict on map.json becomes a readable map with regenerated views; 
   const before = state(r.workspace), store = r.store();
   const preview = await previewMerge(store, r.mapId, { conflict: true });
   assert.equal(preview.source.mode, 'conflict'); assert.deepEqual(preview.conflicts.map(conflict => conflict.key), [`nodes:${r.rootId}`]);
-  await assert.rejects(applyMerge(store, r.mapId, { source: { ...preview.source, stages: { ...preview.source.stages, incoming: preview.source.stages.base } }, choices: { [`nodes:${r.rootId}`]: 'incoming' }, expectedFingerprint: preview.fingerprint }), /changed since the preview/, 'the stages Git lists, not the ones sent');
+  await assert.rejects(applyMerge(store, r.mapId, { source: { ...preview.source, stages: { ...preview.source.stages, incoming: preview.source.stages.base } }, choices: { [`nodes:${r.rootId}`]: 'incoming' }, expectedFingerprint: preview.fingerprint }), error => error.status === 409, 'the stages Git lists, not the ones sent (the wording is asserted above)');
   await apply(store, r.mapId, preview, { [`nodes:${r.rootId}`]: 'incoming' });
   const map = await r.store().get(r.mapId);
   assert.equal(readProblem(map), null); assert.equal(map.nodes[0].questions[0].answer, 'The whole team.'); assert.equal('merged' in map, false, 'Git records this merge itself');
