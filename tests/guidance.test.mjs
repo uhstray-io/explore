@@ -110,7 +110,7 @@ test('a map without a goal loads unchanged, and its packets have none', async ()
   assert.ok(validateMap({ ...saved, mode: 'newer-mode' }).errors.every(error => !error.unreadable), 'a mode from a newer Explore does not stop the map opening');
   const long = validateMap({ ...saved, objective: 'x'.repeat(2001) });
   assert.ok(long.errors.some(error => /objective/.test(error.at)) && long.errors.every(error => !error.unreadable), 'an over-long objective from a pull is reported');
-  assert.equal(mapBrief({ ...saved, objective: 'x'.repeat(5000) }).goal.objective.length, 2001, 'the brief stays bounded');
+  assert.equal(mapBrief({ ...saved, objective: 'x'.repeat(5000) }).goal.objective.length, 2000, 'the brief stays bounded, the ellipsis included (#173)');
 });
 
 test('set-guidance changes the fields it is given, refuses a save that changes nothing, and keeps every idea and job; Undo restores', async () => {

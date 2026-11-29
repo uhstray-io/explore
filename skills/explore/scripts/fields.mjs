@@ -37,7 +37,7 @@ export function rejectUnknownFields(value, known, fail) {
 export const shortId = prefix => `${prefix}-${randomUUID().slice(0, 8)}`;
 // The small helpers every script shares (CORE-19), defined once so a change reaches every caller.
 // Text of at most `limit` characters, cut with "…".
-export const clip = (value, limit) => { const text = String(value ?? ''); return text.length > limit ? `${text.slice(0, limit - 1)}…` : text; };
+export { clip } from '../assets/text.js'; // One clip for the browser and the scripts (#173).
 // Text of at most `length` characters, then a line saying how to read the rest: for packet context an agent can read in full.
 export const clipWithHint = (text, length) => (text.length > length ? `${text.slice(0, length)}\n[Shortened; read --node ID for detail.]` : text);
 // A plain object: not null and not an array.

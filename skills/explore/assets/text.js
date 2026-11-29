@@ -1,5 +1,9 @@
 // Text helpers shared by the browser and the server (UICODE-19): Markdown escaping, comparing text, plurals and file names.
 export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+// Text of at most `limit` characters, ending in an ellipsis when it was cut (UICODE-19, #173).
+export const clip = (value, limit) => { const text = String(value ?? ''); return text.length > limit ? `${text.slice(0, limit - 1)}…` : text; };
+// The same on one line: runs of whitespace, line breaks included, become one space.
+export const clipLine = (value, limit) => clip(String(value ?? '').replace(/\s+/g, ' ').trim(), limit);
 
 // Text compared the way people read it: case, repeated whitespace and trailing punctuation ignored.
 export const comparableText = value => String(value ?? '').toLowerCase().replace(/\s+/g, ' ').trim().replace(/[\s?.!,;:…]+$/, '');

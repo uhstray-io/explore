@@ -1,5 +1,6 @@
 import { listedMaps } from './rail.js';
 import { escapeHtml as esc } from './html.js';
+import { plural } from './text.js';
 
 // The home screen (UX-13, UX-14). While the first list of maps loads it says so, busy, rather than showing the
 // empty-workspace hero to someone whose maps are about to appear. Then a workspace with maps shows "Continue
@@ -13,7 +14,6 @@ export function homeCards(maps) {
   return listedMaps(maps, 'exclude').filter(map => !map.unreadable).slice(0, homeLimit).map(map => ({
     id: map.id, title: map.title, ideas: map.count ?? 0, needAnswer: map.needsAnswer ?? 0, changedAt: map.changedAt ?? map.updatedAt ?? null, pinned: !!map.pinned, demo: !!map.demo }));
 }
-const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 const day = at => { const date = new Date(at); return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); };
 export function homeHtml(cards) {
   return cards.map(card => {

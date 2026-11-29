@@ -5,9 +5,9 @@ import { alternativeOf, branchIds, presentation } from './graph.js';
 import { cssQuote } from './dialog-focus.js';
 import { escapeHtml as esc } from './html.js';
 import { clickMap } from './clicks.js';
+import { clip } from './text.js';
 
 export const alternativeLimit = 5;
-export const clip = (text, length) => { const value = String(text ?? ''); return value.length > length ? `${value.slice(0, length - 1)}…` : value; };
 
 export { alternativeOf }; // From graph.js, which needs it too: the only reader of the field.
 // What one alternative differs on: the question, the original's answer to it, and the alternative's own.

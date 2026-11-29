@@ -3,13 +3,13 @@ import { isBlocking, importanceRank, importanceLabel } from './questions.js';
 import { questionSequence, overviewFilters } from './workspace-view.js';
 import { escapeHtml as esc } from './html.js';
 import { clickMap } from './clicks.js';
+import { plural } from './text.js';
 
 // Suggest the next question (B3): one idea waiting for an answer, and the question its inspector shows first, with
 // the reasons. Worked out in the browser from the saved map: no agent, no job, no change to the map.
 
 // How much builds on an idea: none, some (1–5 ideas) or many (6 or more). Exact counts explain; bands rank.
 const band = count => (count >= 6 ? 2 : count >= 1 ? 1 : 0);
-const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 // What builds on an idea, split into its branch below it and ideas linked as depending on it. "Below" counts only
 // ideas the walk reached, so the two always add up.

@@ -2,13 +2,13 @@ import { shownNodes } from './workspace-view.js';
 import { branchIds } from './graph.js';
 import { escapeHtml as esc } from './html.js';
 import { clickMap } from './clicks.js';
+import { plural as count } from './text.js';
 
 // Collapse and focus branches (Z6) in the workspace. Folds are saved with the map (the `fold` and `reveal` actions),
 // like positions; branch focus is this browser's own (state.branchFocus). Neither queues research or changes an idea.
 // In growth history and a version preview, which are read-only, folds come from the map shown and can be opened in
 // this browser only, until the user returns to live.
 
-const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 // "5 hidden directions, 1 needs your answer, 2 need review, 1 queued or being explored": the folded idea's label adds this.
 export function hiddenLabel({ total, needsAnswer, needsReview, working = 0 }) {
   return [count(total, 'hidden direction', 'hidden directions'), needsAnswer ? count(needsAnswer, 'needs your answer', 'need your answer') : '',

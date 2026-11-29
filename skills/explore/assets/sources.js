@@ -2,12 +2,12 @@ import { isEarlierResult } from './jobs.js';
 import { questionJobs, RESEARCH } from './questions.js';
 import { stanceWords, stanceOf } from './stance.js';
 import { escapeHtml as esc } from './html.js';
+import { plural as count } from './text.js';
 
 // The map-wide source library (K10): every source cited on the map, grouped by page, with the ideas that cite it and
 // how (supports, challenges or gives context), and a flag when it backs ideas that contradict each other. Pure and
 // read-only: it never fetches a source and never changes the map. The dialog is sources-dialog.js.
 export { stanceWords, stanceOf };
-const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 // One key per page: the fragment, an empty query and a trailing slash (except on the root path) are dropped.
 export function normalizeSourceUrl(value) {

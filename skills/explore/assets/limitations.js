@@ -1,4 +1,4 @@
-import { comparableText, sourceTitle } from './text.js';
+import { clipLine, comparableText, sourceTitle } from './text.js';
 import { escapeHtml as esc } from './html.js';
 import { clickMap } from './clicks.js';
 
@@ -10,13 +10,12 @@ export const maxLimitations = 8;
 // A kind from a newer Explore, or a hand-edited map, shows as itself.
 export const limitationLabel = kind => limitationKinds[kind] ?? String(kind);
 
-const clip = (text, length) => (text.length > length ? `${text.slice(0, length - 1).trimEnd()}…` : text);
 // What a record affects: the titles of the options it names, or the whole branch.
 export function limitationScope(node, record) {
   return record.optionIds?.length ? record.optionIds.map(id => node.options?.find(option => option.id === id)?.title ?? id).join(', ') : 'Whole branch';
 }
 // "Add as a direction": the existing suggest action, with the summary as title and the next step as body.
-export const directionFrom = record => ({ title: clip(record.summary.replace(/\s+/g, ' ').trim(), 100), body: record.nextStep });
+export const directionFrom = record => ({ title: clipLine(record.summary, 100), body: record.nextStep });
 const added = (map, node, record) => { const title = comparableText(directionFrom(record).title); return map.nodes.some(child => child.parentId === node.id && comparableText(child.title) === title); };
 // The record's element, which an option note focuses.
 const elementId = (nodeId, recordId) => `limitation-${nodeId}-${recordId}`;

@@ -5,7 +5,8 @@ import { hasCurrentAnswer, answerStates, copyQuestion } from '../assets/question
 import { hypothesisOf } from '../assets/hypothesis.js';
 import { textField, shortId } from './fields.mjs';
 import { placeDirection } from './directions.mjs';
-import { alternativeLimit, alternativeOf, clip, scenarioGroup, scenarioOf } from '../assets/alternatives.js';
+import { alternativeLimit, alternativeOf, scenarioGroup, scenarioOf } from '../assets/alternatives.js';
+import { clip } from '../assets/text.js';
 import { need } from './problem.mjs';
 import { node as newIdea, hasConclusions, flagForReview, flagAffected, event } from './map-rules.mjs';
 
