@@ -61,6 +61,19 @@ test('only the selected idea is a Tab stop, in the template and after a new sele
   assert.match(app, /card\.tabIndex = chosen \? 0 : -1;/);
 });
 
+// #262: an idea is a button marked current when chosen, not a toggle; the canvas is a named group with a description.
+test('the selected idea is aria-current, never pressed, and the canvas is a described group', async () => {
+  const app = await readFile(new URL('../skills/explore/assets/app.js', import.meta.url), 'utf8');
+  const html = await readFile(new URL('../skills/explore/assets/index.html', import.meta.url), 'utf8');
+  const template = app.slice(app.indexOf('`<button class="node '), app.indexOf('</button>`', app.indexOf('`<button class="node ')));
+  assert.doesNotMatch(template, /aria-pressed/); assert.match(template, /\$\{n\.id === state\.selected \? ' aria-current="true"' : ''\}/);
+  assert.match(app, /if \(chosen\) card\.setAttribute\('aria-current', 'true'\); else card\.removeAttribute\('aria-current'\);/);
+  assert.doesNotMatch(app, /card\.setAttribute\('aria-pressed'/);
+  assert.match(html, /<div id="canvas" class="canvas" role="group" aria-roledescription="map" aria-label="Constellation" aria-describedby="canvas-instruction canvas-keys">/);
+  assert.match(html, /<p id="canvas-keys" class="visually-hidden">Up goes to the parent idea/);
+  assert.match(html, /<div id="canvas-instruction" class="canvas-instruction">/);
+});
+
 test('every connection on the canvas names its ends', async () => {
   const app = await readFile(new URL('../skills/explore/assets/app.js', import.meta.url), 'utf8');
   assert.match(app, /<path class="edge [^>]*data-from="\$\{esc\(e\.from\)\}" data-to="\$\{esc\(e\.to\)\}"/);
