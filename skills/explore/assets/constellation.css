@@ -160,3 +160,5 @@ body{background:var(--surface)}.app-shell{background:var(--surface);min-height:5
 .brief-item-link{display:block;padding:0;text-align:left;color:var(--ink)}.brief-item-link strong{font-size:13px;font-weight:600;overflow-wrap:anywhere}.brief-item-link:hover strong{text-decoration:underline}
 /* The saved answer takes focus after Save (UX-30). */
 .answer[data-answer-for]:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+/* Connect your agent: the settings fold below the prompt (UX-29). */
+.agent-settings{margin-top:6px;border-top:1px solid var(--line);padding-top:12px}.agent-settings summary{cursor:pointer;font-size:12px;color:var(--muted)}
