@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, writeFile, access } from 'node:fs/promises';
 import path from 'node:path';
 import { Store, Problem, isCompleted, publicMap } from '../skills/explore/scripts/store.mjs';
-import { createRegistry, agentActions, isAgentAction, defaultRegistry } from '../skills/explore/scripts/job-types.mjs';
+import { createRegistry, agentActions, isAgentAction, defaultRegistry, knownHooks } from '../skills/explore/scripts/job-types.mjs';
 import { mapBrief } from '../skills/explore/scripts/brief.mjs';
 import { testRoot } from './helpers/temp.mjs';
 
@@ -21,6 +21,19 @@ test('the agent actions are five built-in actions, and fork-revision is the agen
   assert.ok(Buffer.byteLength(mutations) < 4000, `Mutations is ${Buffer.byteLength(mutations)} bytes`);
   for (const type of agentActions) assert.match(mutations, new RegExp(`- \`${type}\``));
   assert.match(mutations, /Every other action is the user's, in the browser\./);
+});
+
+// CORE-13 (#204): the header's hook table is the contract, and a key outside it is refused by name.
+test('a job type with a key that is not a hook is refused, naming it; the header documents every hook and every default type uses only them', async () => {
+  const base = { label: 'Probe', target: 'node', packet: () => ({ instruction: 'Probe.' }), validate: result => result };
+  assert.throws(() => createRegistry({ jobTypes: { probe: { ...base, isstale: () => true } } }), /probe has keys that are not hooks: isstale/);
+  assert.throws(() => createRegistry({ jobTypes: { ['p'.repeat(33)]: base } }), /longer than 32 characters/);
+  assert.doesNotThrow(() => createRegistry({ jobTypes: { probe: { ...base, isStale: () => true, recheck: true } } }));
+  const source = await readFile(path.resolve('skills/explore/scripts/job-types.mjs'), 'utf8');
+  const documented = new Set([...source.matchAll(/^\/\/ {3}(\w+) +(?:yes|no) /gm)].map(match => match[1]));
+  assert.deepEqual([...documented].sort(), [...knownHooks].sort());
+  for (const [type, definition] of Object.entries(defaultRegistry.jobTypes))
+    for (const key of Object.keys(definition)) assert.ok(knownHooks.has(key), `${type}.${key}`);
 });
 
 // Test-only types: no user-visible job type exists yet. Feature issues register their own.
