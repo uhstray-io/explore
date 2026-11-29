@@ -5,6 +5,7 @@ import { runDoctor, readConnection } from './doctor.mjs';
 import { runtimePath, privateFolderMode, privateFileMode } from './server-lock.mjs';
 import { catalogRevision, searchTerms, matchesTerms } from './search.mjs';
 import { goalOf } from '../assets/guidance.js';
+import { validJobId } from './map-validation.mjs';
 
 const args = process.argv.slice(2);
 const command = args[0] || 'help';
@@ -68,7 +69,8 @@ try {
     }
     const input = async () => JSON.parse(await readFile(path.resolve(required('file')), 'utf8'));
     const claimPath = jobId => {
-      if (!/^job-[a-f0-9]{8}$/.test(jobId)) throw new Error('Invalid job identifier.');
+      // The rule maps are read with (SEC-4), so a job the server hands out is always one this can record.
+      if (!validJobId(jobId)) throw new Error('Invalid job identifier.');
       return path.join(runtime, 'claims', `${jobId}.json`);
     };
     let output, rendered;

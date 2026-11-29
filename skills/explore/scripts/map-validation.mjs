@@ -9,6 +9,9 @@ import { adrFolderProblem, recordPathParts } from '../assets/adr-names.js';
 
 export const mapFolderPattern = /^map-[a-f0-9]{8}$/;
 export const validId = value => typeof value === 'string' && /^[a-z0-9-]{1,64}$/.test(value);
+// Every job Explore has queued is `job-` and eight hex digits, and the CLI names its claim file after it, so a map
+// with any other job ID is refused rather than having a job claimed that the CLI cannot record (SEC-4).
+export const validJobId = value => typeof value === 'string' && /^job-[a-f0-9]{8}$/.test(value);
 export const nodeKinds = new Set(['idea', 'question', 'research', 'decision', 'risk', 'hypothesis']);
 export const semanticRelations = new Set(['depends_on', 'supports', 'contradicts', 'related_to']);
 export const edgeTypes = new Set(['contains', ...semanticRelations]);
@@ -68,6 +71,7 @@ export function generatedRevision(text) { const match = String(text).match(/Gene
 const messages = {
   'invalid-field': 'This field is missing or has the wrong type.',
   'invalid-id': 'This is not a valid Explore ID (lowercase letters, digits and hyphens).',
+  'invalid-job-id': 'This is not a valid job ID (job- followed by eight hexadecimal digits).',
   'unknown-value': 'This is not one of the values Explore knows.',
   'unsupported-version': 'Only schema version 1 is supported.',
   'id-mismatch': 'The map ID does not match its folder.',
@@ -114,15 +118,16 @@ const isAdrSettings = value => isRecord(value) && (newer(value) || (value.versio
 const newer = value => Number.isSafeInteger(value?.version) && value.version > 1;
 const isGrowth = value => isRecord(value) && value.version === 1 && Array.isArray(value.batches);
 // A field rule: `test` accepts good values and `code` names a failure. `optional` lets the field be absent
-// and `nullable` lets it be null. `unreadable` marks failures the server cannot open a map with; it can
-// be a test of the value, as for IDs, where anything but text is unreadable but an unusual string is not.
+// and `nullable` lets it be null. `unreadable` marks failures the server cannot open a map with.
 const rule = (test, options = {}) => ({ test, code: 'invalid-field', optional: false, nullable: false, unreadable: false, ...options });
 const text = options => rule(isText, options);
 const list = options => rule(Array.isArray, options);
 const oneOf = (values, options) => rule(value => values.has(value), { code: 'unknown-value', ...options });
-const anId = ({ unreadable = false, ...options } = {}) => rule(validId, { code: 'invalid-id', ...options, unreadable: unreadable ? value => !isText(value) : false });
+// Record IDs become file names, HTML attributes, CSS selectors and URL paths, and Explore only ever writes IDs that
+// pass validId, so any other one makes the map unreadable (SEC-4): it goes to Recover rather than being opened.
+const anId = (options, test = validId) => rule(test, { code: 'invalid-id', unreadable: true, ...options });
 const shapes = {
-  map: { id: anId({ unreadable: true }), title: text({ unreadable: true }), revision: rule(Number.isSafeInteger, { unreadable: true }), updatedAt: text({ unreadable: true }),
+  map: { id: anId(), title: text({ unreadable: true }), revision: rule(Number.isSafeInteger, { unreadable: true }), updatedAt: text({ unreadable: true }),
     library: rule(value => isRecord(value) && ['pinned', 'archived'].every(key => value[key] === undefined || typeof value[key] === 'boolean'), { optional: true }),
     rootId: anId(), nodes: rule(value => Array.isArray(value) && value.length > 0, { unreadable: true }), edges: list({ unreadable: true }), jobs: list({ unreadable: true }),
     history: list({ unreadable: true }), view: rule(isRecord, { optional: true }), inbox: list({ optional: true }), assignments: rule(value => isRecord(value) && (newer(value) || (value.version === 1 && Array.isArray(value.items))), { code: 'invalid-assignments', optional: true, unreadable: true }),
@@ -134,19 +139,20 @@ const shapes = {
     discussions: rule(value => isRecord(value) && (newer(value) || (value.version === 1 && Array.isArray(value.threads))), { code: 'invalid-discussions', optional: true, unreadable: true }),
     mode: oneOf(new Set(Object.keys(modes)), { optional: true }), objective: rule(value => isText(value) && value.length <= goalMax, { optional: true }), successCriteria: rule(value => isText(value) && value.length <= goalMax, { optional: true }), guidanceUpdatedAt: text({ optional: true }), glossary: list({ optional: true, unreadable: true }), growth: rule(isGrowth, { code: 'invalid-growth', optional: true }) },
   // Generated views read every idea's title and summary and every source's title, so those must be text too.
-  node: { id: anId({ unreadable: true }), title: text({ unreadable: true }), kind: oneOf(nodeKinds), status: oneOf(workStates), reviewState: oneOf(reviewStates),
+  node: { id: anId(), title: text({ unreadable: true }), kind: oneOf(nodeKinds), status: oneOf(workStates), reviewState: oneOf(reviewStates),
     prompt: text({ optional: true }), doneWhen: text({ optional: true }), summary: text({ unreadable: true }), body: text({ optional: true }), parentId: anId({ optional: true, nullable: true }),
     stale: rule(value => typeof value === 'boolean', { optional: true }), questions: list({ unreadable: true }), sources: list({ unreadable: true }), assumptions: list({ optional: true }), hypothesis: rule(isRecord, { optional: true }), notes: list({ optional: true }),
     // What-if alternatives (E3): read through alternativeOf() in assets/alternatives.js, which ignores a malformed one.
     alternativeOf: rule(value => isRecord(value) && isText(value.nodeId) && isText(value.questionId), { optional: true }), scenarioPreference: rule(value => isRecord(value) && (value.preferred === null || isText(value.preferred)) && isText(value.at), { optional: true }) },
-  thought: { id: anId(), text: text(), state: oneOf(new Set(['open', 'placed', 'discarded'])) },
+  // The inbox is read leniently, as a whole: a malformed thought, its ID included, is reported but the map opens.
+  thought: { id: anId({ unreadable: false }), text: text(), state: oneOf(new Set(['open', 'placed', 'discarded'])) },
   // An idea's Markdown view reads its open request: who it is for, its note, who took it and its events.
-  assignment: { id: anId({ unreadable: true }), nodeId: anId({ unreadable: true }), requestedFor: text({ unreadable: true }), note: text({ optional: true, unreadable: true }), status: oneOf(new Set(['requested', 'taken', 'done'])),
+  assignment: { id: anId(), nodeId: anId(), requestedFor: text({ unreadable: true }), note: text({ optional: true, unreadable: true }), status: oneOf(new Set(['requested', 'taken', 'done'])),
     takenBy: rule(value => isRecord(value) && isText(value.name), { optional: true, unreadable: true }), events: list({ unreadable: true }) },
   // An idea's Markdown view reads its threads: their status, their messages, who wrote each and when.
-  thread: { id: anId({ unreadable: true }), nodeId: anId({ unreadable: true }), createdAt: text(), status: oneOf(new Set(['open', 'resolved'])), resolvedAt: text({ optional: true }),
+  thread: { id: anId(), nodeId: anId(), createdAt: text(), status: oneOf(new Set(['open', 'resolved'])), resolvedAt: text({ optional: true }),
     resolvedBy: rule(value => isRecord(value) && isText(value.name), { optional: true, unreadable: true }), messages: list({ unreadable: true }) },
-  message: { id: anId({ unreadable: true }), at: text(), by: rule(value => isRecord(value) && isText(value.name), { optional: true, unreadable: true }), text: text({ unreadable: true }) },
+  message: { id: anId(), at: text(), by: rule(value => isRecord(value) && isText(value.name), { optional: true, unreadable: true }), text: text({ unreadable: true }) },
   assignmentEvent: { at: text(), type: text(), by: rule(value => isRecord(value) && isText(value.name), { optional: true, unreadable: true }), to: text({ optional: true }), note: text({ optional: true }) },
   note: { text: text() },
   hypothesis: { test: text(), outcome: oneOf(new Set(hypothesisOutcomes), { nullable: true }), history: list() },
@@ -155,7 +161,7 @@ const shapes = {
   term: { id: anId(), term: text({ unreadable: true }), definition: text({ unreadable: true }), status: oneOf(new Set(['agreed', 'proposed'])) },
   source: { title: text({ unreadable: true }), url: rule(httpUrl, { code: 'source-url' }), stance: oneOf(new Set(Object.keys(stanceWords)), { optional: true, nullable: true }) },
   edge: { from: anId(), to: anId(), type: oneOf(edgeTypes), addedBy: oneOf(new Set(['user']), { optional: true }), note: text({ optional: true }) },
-  job: { id: anId(), status: oneOf(jobStates), nodeId: anId({ optional: true, nullable: true }) },
+  job: { id: anId({ code: 'invalid-job-id' }, validJobId), status: oneOf(jobStates), nodeId: anId({ optional: true, nullable: true }) },
   batch: { sequence: rule(Number.isSafeInteger, { code: 'invalid-growth' }), at: text({ code: 'invalid-growth' }), nodeIds: list({ code: 'invalid-growth' }), edges: list({ code: 'invalid-growth' }) },
 };
 
@@ -176,7 +182,7 @@ export function validateMap(map, { folderId } = {}) {
     for (const [key, spec] of Object.entries(shape)) {
       const item = value[key];
       if ((item === undefined && spec.optional) || (item === null && spec.nullable) || spec.test(item)) continue;
-      report(spec.code, field(where, key), typeof spec.unreadable === 'function' ? spec.unreadable(item) : spec.unreadable);
+      report(spec.code, field(where, key), spec.unreadable);
     }
     return true;
   };
@@ -274,7 +280,7 @@ export function validateMap(map, { folderId } = {}) {
   const positions = map.view?.positions;
   if (isRecord(map.view) && positions !== undefined && !isRecord(positions)) report('invalid-field', top('view.positions'));
   for (const [key, point] of Object.entries(isRecord(positions) ? positions : {})) {
-    if (!validId(key)) report('invalid-id', top('view.positions'));
+    if (!validId(key)) report('invalid-id', top('view.positions'), true);
     else if (!isRecord(point) || !Number.isFinite(point.x) || !Number.isFinite(point.y)) report('invalid-position', top(`view.positions.${key}`));
   }
   return { errors, warnings };

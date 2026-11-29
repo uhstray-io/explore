@@ -59,6 +59,6 @@ export function projectBriefHtml({ map, esc, listening, live = true, status = nu
   const files = paths ?? (shown?.files ?? []).map(file => file.path).join('\n');
   const refused = errors.length ? `<ul class="state-note warning" id="project-brief-errors" role="alert">${errors.map(error => `<li><code>${esc(error.path)}</code>: ${esc(error.message)}</li>`).join('')}</ul>` : '';
   const ask = live && !drafts.pending && !brief.draft ? `<h3 class="section-label">${brief.approved ? 'Ask for a new brief' : 'Ask for a brief'}</h3><label for="project-brief-paths">Files in this workspace, one path per line (up to ${briefLimits.files})</label>`
-    + `<textarea id="project-brief-paths" rows="4" placeholder="README.md&#10;package.json">${esc(files)}</textarea>${refused}<p class="form-note">Never your secrets: Explore refuses .env files, keys and anything named like a password or token, and anything outside the workspace.</p><button type="button" class="primary" data-brief-ask>Ask your agent</button>` : '';
+    + `<textarea id="project-brief-paths" rows="4" placeholder="README.md&#10;package.json">${esc(files)}</textarea>${refused}<p class="form-note">Never your secrets: Explore refuses .env files, keys, anything named like a password or token, any file whose text looks like a key, token or password, and anything outside the workspace.</p><button type="button" class="primary" data-brief-ask>Ask your agent</button>` : '';
   return banner + check + progress + review + approved + ask;
 }
