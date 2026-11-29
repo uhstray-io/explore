@@ -288,15 +288,30 @@ export function validateMap(map, { folderId } = {}) {
   });
   const missing = id => isText(id) && !ids.has(id);
   if (nodes.length && missing(map.rootId)) report('missing-node', top('rootId'));
+  // Whether walking up from an idea ends at the top, or goes round a loop forever (an idea on the loop, or one
+  // whose parents lead into it). Each idea's answer is remembered, so the whole map takes one pass (#206).
+  const endsAtTop = new Map();
+  const reachesTop = start => {
+    const path = [], onPath = new Set();
+    let at = start, result;
+    for (;;) {
+      if (endsAtTop.has(at)) { result = endsAtTop.get(at); break; }
+      if (onPath.has(at)) { result = false; break; }
+      path.push(at); onPath.add(at);
+      const parent = isText(at.parentId) ? ids.get(at.parentId) : undefined;
+      if (!parent) { result = true; break; }
+      at = parent;
+    }
+    for (const visited of path) endsAtTop.set(visited, result);
+    return result;
+  };
   nodes.forEach((node, i) => {
     if (!isRecord(node) || !isText(node.parentId)) return;
     const where = place('nodes', i, node);
     if (isRecord(node.alternativeOf) && isText(node.alternativeOf.nodeId) && !ids.has(node.alternativeOf.nodeId)) warnings.push({ code: 'missing-original', at: `nodes[${i}].alternativeOf`, message: messages['missing-original'] });
     if (missing(node.parentId)) { report('missing-node', field(where, 'parentId')); return; }
-    // Walking up must reach the top; meeting this idea again means its parents form a loop.
-    for (let at = ids.get(node.parentId), steps = 0; at; at = isText(at.parentId) ? ids.get(at.parentId) : null) {
-      if (at === node || ++steps > nodes.length) { report('parent-cycle', field(where, 'parentId')); break; }
-    }
+    // Walking up must reach the top; otherwise its parents form a loop.
+    if (!reachesTop(ids.get(node.parentId))) report('parent-cycle', field(where, 'parentId'));
   });
   edges.forEach((edge, i) => {
     if (!isRecord(edge)) return;

@@ -30,6 +30,7 @@ Fixes
 - Queued work is claimed oldest first (#394); a stale server lock is detected even when its process ID was reused (#413); temp files from an interrupted save are cleaned up and ignored (#410); one map's failing views no longer stop the server (#405).
 - Map search matches every word, not the whole phrase (#397); the installed skill loads in CommonJS repositories (#415).
 - Committed maps no longer hold plaintext claim keys, and the demo maps are gone from `ideas/` (#411, #404).
+- Opening and checking a very deep map is faster: the parent-loop check takes one pass (#PR).
 
 Project
 - The repository is licensed under MIT, with a copy of the license in the skill package (#440).

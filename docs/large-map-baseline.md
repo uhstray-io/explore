@@ -137,3 +137,14 @@ Node views no longer carry the map revision, and a save writes a node view only 
 - **What is left of a `position` save** at 2,000 ideas is reading, checking, hashing and writing `map.json`, outside this issue.
 
 These are local timings, recorded rather than asserted, as the issue asks.
+
+## Checking for parent loops (CORE-16, #206)
+
+`validateMap` runs on every map read. Its parent-loop check walked every idea's ancestors to the top, so a deep map cost ideas × depth. It now remembers, for each idea, whether walking up ends at the top, so every idea is visited once. Measured 2026-11-29 with Node v24.22.1 on Windows: the median of seven `validateMap` calls on a straight chain of ideas, "before" being `main` at `2a68fe5`.
+
+| Ideas in one chain | Before | After |
+| ---: | ---: | ---: |
+| 1,000 | 12.5 ms | 2.8 ms |
+| 5,000 (the import limit) | 335.0 ms | 15.8 ms |
+
+The 5,000-idea figure after the change is the whole validation, not only the loop check. `tests/validate.test.mjs` asserts a generous 200 ms so a slow CI runner does not fail it.
