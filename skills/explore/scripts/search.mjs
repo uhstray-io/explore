@@ -34,7 +34,7 @@ function texts(map) {
 export async function searchMaps(store, { query, offset = 0, limit = 20, revision } = {}) {
   const raw = String(query ?? '').trim(), terms = searchTerms(raw);
   need(raw.length >= 2 && raw.length <= 200, 'Search for 2 to 200 characters.');
-  need(terms.length > 0, 'Search for at least one word.');
+  need(terms.some(term => term.length >= 2), 'Search for at least one word of 2 or more characters.');
   offset = Number(offset); limit = Number(limit);
   need(Number.isSafeInteger(offset) && offset >= 0 && Number.isSafeInteger(limit) && limit >= 1 && limit <= 40, 'Use a non-negative offset and a limit from 1 to 40.');
   const all = await store.eachMap();
@@ -47,10 +47,9 @@ export async function searchMaps(store, { query, offset = 0, limit = 20, revisio
     // The same sentence can be a new idea's premise, summary and original idea: what each idea shows counts once.
     const seen = new Set(), matches = [];
     for (const { nodeId, field, text } of texts(map)) {
-      const value = String(text ?? '');
-      if (!matchesTerms([value], terms)) continue;
-      const lower = value.toLowerCase(), at = Math.min(...terms.map(term => lower.indexOf(term)));
-      const shown = excerpt(value, at), key = `${nodeId} ${shown.toLowerCase()}`;
+      const value = String(text ?? ''), lower = value.toLowerCase(), at = terms.map(term => lower.indexOf(term));
+      if (at.includes(-1)) continue;
+      const shown = excerpt(value, Math.min(...at)), key = `${nodeId} ${shown.toLowerCase()}`;
       if (seen.has(key)) continue;
       seen.add(key); matches.push({ nodeId, field, excerpt: shown });
     }

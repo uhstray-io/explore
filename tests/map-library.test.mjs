@@ -92,6 +92,8 @@ test('content search matches a record holding every word, in any order; a quoted
   assert.equal((await searchMaps(store, { query: '"one volunteer" record' })).total, 1);
   assert.equal((await searchMaps(store, { query: 'volunteer offline' })).total, 0, 'every word must be in the same record');
   await assert.rejects(searchMaps(store, { query: '""' }), error => error.status === 400, 'a query with no words is refused');
+  for (const query of ['"x"', 'a b']) await assert.rejects(searchMaps(store, { query }), error => error.status === 400, `${query} has no word of 2 characters`);
+  assert.equal((await searchMaps(store, { query: 'a volunteer' })).total, 1, 'a short word beside a longer one is kept');
 });
 
 test('a pull that only changes pin or archive state is not an outside change', async () => {
@@ -165,6 +167,11 @@ test('a search page holds 20 maps unless a limit is given, from the server and t
     const { token } = await (await fetch(`${app.address}/api/session`)).json();
     const page = await (await fetch(`${app.address}/api/search?query=allotment`, { headers: { Authorization: `Bearer ${token}` } })).json();
     assert.equal(page.hits.length, 20); assert.equal(page.nextOffset, 20);
+    // The browser's Search all maps box calls this route: its words need not be adjacent either.
+    const words = await (await fetch(`${app.address}/api/search?query=${encodeURIComponent('notes allotment')}`, { headers: { Authorization: `Bearer ${token}` } })).json();
+    assert.equal(words.total, 21);
+    const phrase = await (await fetch(`${app.address}/api/search?query=${encodeURIComponent('"notes allotment"')}`, { headers: { Authorization: `Bearer ${token}` } })).json();
+    assert.equal(phrase.total, 0);
     const cli = JSON.parse((await promisify(execFile)(process.execPath, [path.resolve('skills/explore/scripts/cli.mjs'), 'maps', '--query', 'allotment', '--content', '--workspace', dir])).stdout);
     assert.equal(cli.hits.length, 20);
   } finally { await app.close(); }

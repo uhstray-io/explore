@@ -174,6 +174,8 @@ test('CLI search matches every word of a query in any order, and a quoted phrase
     assert.deepEqual(await titles('"field sync"'), [], 'a quoted phrase still needs adjacency');
     assert.deepEqual(await titles('"notebook sync"'), ['Field notebook sync']);
     assert.deepEqual(await titles('field garden'), [], 'every word must match');
+    assert.deepEqual(await titles('map sync'), [], 'a word is never matched inside a map ID');
+    assert.deepEqual(await titles(map.id.toUpperCase()), ['Field notebook sync'], 'the whole query still finds a map by its ID');
     const content = await cli(['maps', '--query', 'volunteer record', '--content']);
     assert.equal(content.total, 1); assert.equal(content.hits[0].mapId, map.id);
     assert.deepEqual(content.hits[0].matches[0], { nodeId: map.rootId, field: 'answer', excerpt: 'Rarely; usually one volunteer per record.' });
@@ -181,6 +183,8 @@ test('CLI search matches every word of a query in any order, and a quoted phrase
     const nodes = await cli(['read', '--map', map.id, '--query', 'merging notebook']);
     assert.equal(nodes.matching, 1, 'read --map --query matches words across the title and findings of one idea');
     assert.equal((await cli(['read', '--map', map.id, '--query', '"merging notebook"'])).matching, 0);
+    assert.equal((await cli(['read', '--map', map.id, '--query', 'node merging'])).matching, 0, 'nor inside an idea ID');
+    assert.equal((await cli(['read', '--map', map.id, '--query', map.rootId])).matching, 1);
   } finally { await app.close(); }
 });
 
@@ -196,8 +200,7 @@ test('CLI discovers a large saved-map catalog and invalidates changed catalog pa
     const last = await cli(['maps', '--offset', '40', '--revision', first.revision]);
     assert.equal(last.maps.length, 3); assert.equal(last.nextOffset, null);
     assert.equal(new Set([...first.maps, ...last.maps].map(m => m.id)).size, 43);
-    // Quoted, so "42" cannot match a random map ID on its own: unquoted words may match in any searched field.
-    const found = await cli(['maps', '--query', '"WORKSHOP 42"']); assert.equal(found.matching, 1);
+    const found = await cli(['maps', '--query', 'WORKSHOP 42']); assert.equal(found.matching, 1);
     await app.store.create({ title: 'Newest fixture', idea: 'Invalidates the catalog revision.' });
     await assert.rejects(cli(['maps', '--offset', '40', '--revision', first.revision]), /list changed/);
     assert.equal((await cli(['status'])).maps.length, 20);
