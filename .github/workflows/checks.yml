@@ -24,23 +24,29 @@ jobs:
         os: [ubuntu-latest, windows-latest]
         # package.json engines is ">=20": the floor, every later LTS line, and the current Active LTS (26).
         node: [20, 22, 24, 26]
+    # Each check after setup runs even when an earlier one failed, so one run reports them all.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - id: setup-node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ matrix.node }}
       - name: Syntax, skill metadata, version and reference links
         run: node scripts/check.mjs
       - name: Prototype snapshots
+        if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: node scripts/verify-prototypes.mjs
       - name: Tests
+        if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: node scripts/test.mjs
       # Read-only: validate.mjs writes nothing, and the next step proves ideas/ is untouched.
       - name: Committed maps
+        if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: node skills/explore/scripts/validate.mjs --workspace . --strict
       - name: Nothing wrote into ideas/
+        if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         shell: bash
         run: |
           changes="$(git status --porcelain --untracked-files=all -- ideas)"
