@@ -54,7 +54,7 @@ test('the packet names only the chosen files and how to treat them; nothing else
   assert.equal(JSON.stringify(packet).includes('Notes that work offline'), false, 'the agent reads the files itself; their text is never in the packet');
 });
 
-test('a brief job pulled with a path Explore never reads fails when claimed, before the agent sees the path', async () => {
+test('a brief job pulled with a path Explore never reads waits for Run here, then fails when claimed, before the agent sees the path', async () => {
   const ctx = await setup();
   await ctx.ask(['README.md']);
   const file = ctx.store.file(ctx.map.id), saved = JSON.parse(await readFile(file, 'utf8'));
@@ -62,6 +62,9 @@ test('a brief job pulled with a path Explore never reads fails when claimed, bef
   await writeFile(file, JSON.stringify(saved, null, 2));
   const store = new Store(ctx.store.directory);
   assert.ok(!(await store.claim('agent', ctx.map.id)), 'nothing reaches the agent');
+  assert.equal((await store.get(ctx.map.id)).jobs.at(-1).status, 'queued', 'the changed job is work from another copy (SEC-5)');
+  await store.action(ctx.map.id, { type: 'run-here', jobId: saved.jobs.at(-1).id, expectedRevision: saved.revision });
+  assert.ok(!(await store.claim('agent', ctx.map.id)), 'chosen here, the paths are still checked before the agent sees them');
   const job = (await store.get(ctx.map.id)).jobs.at(-1);
   assert.equal(job.status, 'failed');
   assert.match(job.error, /\.explore\/connection\.json: Explore never reads its own runtime[\s\S]*\.\.\/outside\.txt: A path cannot leave the workspace/);
@@ -74,7 +77,7 @@ test('a path that is outside, Explore\'s own, secret-looking, too large, binary 
   await writeFile(path.join(ctx.workspace, 'edge.txt'), 'x'.repeat(briefLimits.fileBytes));
   await writeFile(path.join(ctx.workspace, 'image.bin'), Buffer.from([0x50, 0x00, 0x51]));
   await mkdir(path.join(ctx.workspace, 'docs'));
-  await mkdir(path.join(ctx.workspace, '.explore')); await writeFile(path.join(ctx.workspace, '.explore', 'notes.txt'), 'A fixture in a test workspace.');
+  await mkdir(path.join(ctx.workspace, '.explore'), { recursive: true }); await writeFile(path.join(ctx.workspace, '.explore', 'notes.txt'), 'A fixture in a test workspace.');
   await writeFile(path.join(ctx.workspace, 'notes.md'), 'Two names.');
   const linked = await tryLink(() => symlink(outside, path.join(ctx.workspace, 'link'), 'junction'));
   const aliased = await tryLink(() => symlink(path.join(ctx.workspace, '.explore'), path.join(ctx.workspace, 'alias'), 'junction'));
@@ -153,7 +156,7 @@ test('a brief job whose file gained a secret before it was claimed fails when cl
 test('the files\' state is found the way a read finds them: what Explore never reads is missing, never hashed', async () => {
   const ctx = await setup(), outside = await mkdtemp(path.join(path.resolve('.test-output'), 'brief-outside-'));
   await writeFile(path.join(outside, 'inside.txt'), 'Outside.');
-  await mkdir(path.join(ctx.workspace, '.explore')); await writeFile(path.join(ctx.workspace, '.explore', 'notes.txt'), 'Runtime.');
+  await mkdir(path.join(ctx.workspace, '.explore'), { recursive: true }); await writeFile(path.join(ctx.workspace, '.explore', 'notes.txt'), 'Runtime.');
   const aliased = await tryLink(() => symlink(path.join(ctx.workspace, '.explore'), path.join(ctx.workspace, 'alias'), 'junction'));
   const linked = await tryLink(() => symlink(outside, path.join(ctx.workspace, 'out'), 'junction'));
   const as = (file, text) => ({ path: file, bytes: Buffer.byteLength(text), sha256: sha(text) });
