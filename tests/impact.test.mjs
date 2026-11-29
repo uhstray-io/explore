@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { Store } from '../skills/explore/scripts/store.mjs';
-import { downstreamOf } from '../skills/explore/assets/graph.js';
+import { branchIds, downstreamOf } from '../skills/explore/assets/graph.js';
 import { impactIndex, impactOf, impactPath, impactContext, impactBands, impactHtml, impactFilter } from '../skills/explore/assets/impact.js';
 import { mapOverview } from '../skills/explore/assets/workspace-view.js';
 
@@ -43,6 +43,10 @@ test('the branch and the dependencies are counted apart, each idea once, and the
   assert.deepEqual(impactOf(map, 'x').affected, []);
   for (const node of map.nodes) assert.deepEqual(sorted(impactOf(map, node.id).affected), sorted([...downstreamOf(map, node.id)].filter(id => id !== node.id)), `${node.id} matches downstreamOf`);
   assert.deepEqual(map, before, 'reading impact never changes the map');
+});
+
+test('a branch can start from several ideas, skipping ones not in the map', () => {
+  assert.deepEqual(sorted(branchIds(fixture(), ['a1', 'b', 'gone'])), ['a1', 'a2', 'b']);
 });
 
 test('a change passes through an idea missing from the map, as the Store does, and lists only ideas that exist', () => {
