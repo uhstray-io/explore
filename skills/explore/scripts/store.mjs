@@ -58,6 +58,37 @@ function validTopicProfile(value) {
   need(topicProfileLabel(value), `topicProfile must be one of: ${Object.keys(topicProfiles).join(', ')}.`);
   return { topicProfile: value };
 }
+// Every top-level field an investigation result may carry. Any other one, such as a misspelt `suggestion`, would
+// otherwise be dropped in silence, and a dropped question completes a branch that should have waited for the user.
+const investigationResultFields = ['summary', 'body', 'questions', 'suggestions', 'sources', 'links', 'topicProfile', 'options', 'optionsLimit',
+  'recommendation', 'limitations', 'claims', 'assumptions', 'glossary', 'hypothesis', 'execution'];
+const knownResultFields = new Set(investigationResultFields);
+// Levenshtein distance, stopping early once it passes `limit`.
+function editDistance(a, b, limit) {
+  if (Math.abs(a.length - b.length) > limit) return limit + 1;
+  let previous = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) row[j] = Math.min(previous[j] + 1, row[j - 1] + 1, previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    if (Math.min(...row) > limit) return limit + 1;
+    previous = row;
+  }
+  return previous[b.length];
+}
+// Rejects a result with any field outside the known ones, naming each and the nearest known field within two edits.
+function rejectUnknownResultFields(result) {
+  const unknown = Object.keys(result).filter(key => !knownResultFields.has(key));
+  if (!unknown.length) return;
+  const named = unknown.map(key => {
+    let best = null, bestDistance = 3;
+    for (const known of investigationResultFields) {
+      const distance = editDistance(key.toLowerCase(), known.toLowerCase(), 2);
+      if (distance < bestDistance) { best = known; bestDistance = distance; }
+    }
+    return `\`${key}\`${best ? ` (did you mean \`${best}\`?)` : ''}`;
+  });
+  throw new Problem(`Unknown field${unknown.length > 1 ? 's' : ''} ${named.join(', ')}. Nothing was saved; fix the result and send the same result command again.`);
+}
 // Ends every work packet's instruction (C12). Guidance only: Explore cannot see or filter what a host's search tool sends.
 export const searchPrivacy = 'Keep names, private figures and personal details out of search queries and URLs; if a search needs them, skip it and say so.';
 const changedOutside = 'This map changed outside Explore, for example after a pull. Read the updated map, then try again; your text has been kept.';
@@ -682,6 +713,7 @@ export class Store {
   // claims to passages of its sources (C2); that stays the agent's judgement.
   validateResult(result, map, node) {
     object(result, 'Result');
+    rejectUnknownResultFields(result);
     need(JSON.stringify(result).length <= 150000, 'This result is too large. Shorten the findings, the options, the limitations, the claims or the assumptions.');
     const fail = message => { throw new Problem(message); };
     const checked = { ...this.validateResultFields(result, map, node), ...normalizeComparison(result, fail), ...normalizeGlossaryProposals(result, fail), ...normalizeAssumptions(result, fail) };

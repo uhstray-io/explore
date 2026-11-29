@@ -76,6 +76,20 @@ test('a rejected result changes nothing and the same claim can deliver a correct
   assert.deepEqual(done.resultWarnings, [{ code: 'existing-branch', field: 'suggestions[0]' }, { code: 'weak-source-note', field: 'sources[0]' }], 'codes only, no text');
 });
 
+test('a result with an unknown top-level field is rejected, naming the field and the likely intended one', async () => {
+  const { store, mapId, job } = await running();
+  const before = await store.get(mapId);
+  await assert.rejects(store.complete(mapId, job.jobId, job.claimKey, { summary: 'Done.', body: 'b', suggestion: [{ title: 'Typo field', body: 'Would be lost.' }] }),
+    error => error.status === 400 && /`suggestion`/.test(error.message) && /did you mean `suggestions`\?/.test(error.message) && /Nothing was saved/.test(error.message));
+  await assert.rejects(store.checkResult(mapId, job.jobId, job.claimKey, { summary: 'x', body: 'b', question: ['Lost?'], source: [], notes: 'x' }),
+    error => error.status === 400 && /Unknown fields `question` \(did you mean `questions`\?\), `source` \(did you mean `sources`\?\), `notes`\./.test(error.message),
+    'every unknown field is named; one with no close match gets no guess');
+  const after = await store.get(mapId);
+  assert.equal(after.revision, before.revision); assert.equal(after.jobs.find(j => j.id === job.jobId).status, 'running', 'the claim stays valid');
+  const saved = await store.complete(mapId, job.jobId, job.claimKey, { summary: 'Done.', body: 'b', suggestions: [{ title: 'Typo field', body: 'Kept.' }], execution: { delegated: false, model: 'm' } });
+  assert.equal(saved.jobs.find(j => j.id === job.jobId).status, 'completed', 'every known field, execution included, is accepted');
+});
+
 test('a suggestion matching an existing child is skipped and reported, never duplicated', async () => {
   const { store, mapId, rootId, job } = await running();
   await store.action(mapId, { expectedRevision: (await store.get(mapId)).revision, nodeId: rootId, type: 'suggest', title: 'Offline maps', body: 'x' });
@@ -120,6 +134,10 @@ test('the CLI checks with --check, prints warnings on delivery and exits non-zer
     const failedCheck = await run(['result', '--job', job.jobId, '--file', file, '--check']).then(() => null, error => error);
     assert.ok(failedCheck, 'a failed check exits non-zero'); const checked = JSON.parse(failedCheck.stdout);
     assert.equal(checked.ok, false); assert.equal(checked.errors[0].code, 'answered-question');
+    await writeFile(file, JSON.stringify({ summary: 'Done.', body: 'b', suggestion: [{ title: 'Typo field', body: 'Would be lost.' }] }));
+    const unknownField = await run(['result', '--job', job.jobId, '--file', file, '--check']).then(() => null, error => error);
+    assert.equal(unknownField?.code, 1, 'an unknown field fails the check'); assert.match(unknownField.stderr, /`suggestion` \(did you mean `suggestions`\?\)/);
+    await writeFile(file, JSON.stringify({ summary: 'Again.', body: 'b', questions: ['Who edits the notes?'] }));
     const rejected = await run(['result', '--job', job.jobId, '--file', file]).then(() => null, error => error);
     assert.ok(rejected, 'exits non-zero'); assert.match(rejected.stderr, /answered-question/); assert.match(rejected.stderr, /questions\[0\]/);
     await writeFile(file, JSON.stringify({ summary: 'Done.', body: 'b', sources: [{ title: 'Guide', url: 'https://example.org/guide', note: 'Guide' }] }));
