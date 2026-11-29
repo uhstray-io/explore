@@ -1,8 +1,7 @@
 import { presentation, reviewWord, branchIds, constellationLayout, minimumSpacing } from './graph.js';
 import { isWaiting, hasCurrentAnswer, certaintyText } from './questions.js';
-import { markdownText } from './text.js';
+import { markdownText, downloadName } from './text.js';
 import { outgoing } from './workspace-view.js';
-import { downloadName } from './text.js';
 
 // Diagram and document exports (I3): the whole map, or one idea and everything below it, as Mermaid, JSON Canvas,
 // SVG or a printable page. Pure, so the browser and the CLI make the same file from the same map. Every format shows

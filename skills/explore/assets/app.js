@@ -66,6 +66,9 @@ const home = homeView({ $ }); // Loading, Continue exploring or the hero (UX-13,
 const dialogs = dialogRegistry(); // The parts that follow the open map: Map tools and its dialogs (#223).
 // A canvas node by idea ID. IDs come from map.json, which anyone sharing the repo can edit, so they are quoted.
 const nodeCard = id => $(`[data-node="${cssQuote(id)}"]`);
+// The open map as saved in the workspace, or null for none or the example, which lives in this tab only (#367). Every
+// feature that reads or writes the server's copy (Git status, the address, History, Map brief, Map tools) asks this.
+const savedMap = () => (state.example ? null : state.map);
 let toastTimer, gesture, suppressClick = false, openVersion = 0, actionTail = Promise.resolve();
 const accents = ['var(--teal)', 'var(--blue)', 'var(--orange)'];
 const drawer = railDrawer({ $ }), navigation = open => drawer.set(open); // ☷ Maps; Escape keeps focus (UX-5).
@@ -122,7 +125,7 @@ async function refreshOnce() {
     const data = await api('/maps?archived=include'); state.maps = data.maps; state.mapsLoaded = true; state.bridge = data.bridge; renderRail(); connectionView();
     if (!state.map && home.shown()) home.show(state.maps); // Loading ends, or the cards follow the list (UX-13, UX-14).
     // A list requested before another map opened says nothing about the map open now.
-    const current = version === openVersion && !state.example ? state.map : null;
+    const current = version === openVersion ? savedMap() : null;
     const listed = current && data.maps.find(m => m.id === current.id), change = openMapChange(listed, current);
     if (change === 'removed' || change === 'unreadable') {
       toast(change === 'removed' ? 'This map is no longer in the workspace, for example after a branch switch.' : `${unreadableLabel(listed.problem)}. It opens again once its file is fixed, or recover an earlier version from Maps.`);
@@ -180,7 +183,7 @@ function renderMap(fit = false, preserveView = false) {
   $('#workspace').classList.toggle('history-mode', historic);
   $('#canvas').setAttribute('aria-label', historic ? (state.example ? 'An example map. Read-only: nothing here is saved. Drag the background to pan; select an idea to read it.' : state.versionPreview ? 'A saved version. Read-only. Drag the background to pan; select an idea to view its findings as they were.' : 'Map growth history. Read-only. Drag the background to pan; select an idea to view today’s findings.') : 'Map canvas. Drag an idea to move it or the background to pan. Focus an idea and use Alt plus arrow keys to move it.');
   $('#canvas-instruction').textContent = state.example ? 'Example · read-only · nothing here is saved' : historic ? 'Read-only history · pan or zoom to inspect · return to live to arrange ideas' : 'Drag ideas to arrange · Alt + arrow keys moves a focused idea · / finds an idea';
-  $('#focus-selected').disabled = !state.selected; $('#show-brief').disabled = $('#show-tools').disabled = !!state.example; // The example has no server copy.
+  $('#focus-selected').disabled = !state.selected; $('#show-brief').disabled = $('#show-tools').disabled = !savedMap();
   layout();
   state.view = folds.render(); // Which ideas are shown (Z6); a selection a fold hid moves to the folded idea.
   renderElsewhereBar($('#elsewhere-bar'), state.map, { live: !historic }); // SEC-5: work queued in another copy, with Run here.
@@ -237,7 +240,7 @@ function showGitStatus() {
   label.classList.toggle('git-conflict', !historic && status?.state === 'conflict');
 }
 async function checkGitStatus({ force = false } = {}) {
-  const mapId = state.map?.id; if (!mapId || state.example) return;
+  const mapId = savedMap()?.id; if (!mapId) return;
   clearTimeout(state.gitTimer);
   const wait = gitCheckDelay({ last: state.gitStatus, mapId, now: Date.now(), force });
   if (wait) { state.gitTimer = setTimeout(() => { if (state.map?.id === mapId) checkGitStatus({ force: true }); }, wait); return; }
@@ -267,7 +270,7 @@ async function openMap(id, { nodeId = null, push = true } = {}) {
 // Address routing (H2). The address bar always names the open map and the selected idea, so it can be copied as
 // a link. This is its only writer: a new map pushes a history entry, a new selection replaces it.
 function showAddress({ push = false } = {}) {
-  if (!state.map || state.example) return; // The example has no address: it is not saved.
+  if (!savedMap()) return;
   const address = `#${nodeAddress(state.map.id, state.selected)}`;
   if (location.hash !== address) history[push ? 'pushState' : 'replaceState'](null, '', address);
 }
@@ -401,7 +404,7 @@ $('#overview-panel').addEventListener('keydown', event => {
 });
 
 // History (#361): one panel over the saved versions, with the growth steps from before the first one; see history-panel.js.
-const historyView = dialogs.register(historyPanel({ $, state, api, act, toast, redraw: () => renderMap(false, true), busy: () => Boolean(gesture || state.mutating) }));
+const historyView = dialogs.register(historyPanel({ $, state, api, act, toast, redraw: () => renderMap(false, true), busy: () => Boolean(gesture || state.mutating), savedMap }));
 // Loads the restart preview, or its next page of ideas to delete. If the branch changed meanwhile, the
 // preview starts again from the first page so it always matches what would be deleted.
 async function loadRestartPreview({ nodeId, questionId }, offset = 0) {
@@ -649,7 +652,7 @@ const outline = outlinePanel({ $, $$: selector => [...document.querySelectorAll(
 } });
 skipLinks({ $, focusSelected: () => { if (!state.map || !state.selected) return false; focusNode(state.selected); return true; } }); // UX-19
 const jot = jotField({ $, act, toast, map: () => state.visibleMap, selected: () => state.selected, live: () => state.historyStep === null }); // Jot a direction (#371).
-const tools = dialogs.register(mapToolsLauncher({ $, map: () => state.visibleMap })); // Map tools (#351): grouped rows, each opening its own dialog.
+const tools = dialogs.register(mapToolsLauncher({ $, map: () => (savedMap() ? state.visibleMap : null) })); // Map tools (#351): grouped rows, each opening its own dialog; none, so none in the palette, for the example.
 $('#show-tools').addEventListener('click', () => tools.show());
 // Map tools' dialogs load on first use (#229): a module that fails to load leaves the map working and says so.
 const live = () => state.historyStep === null;

@@ -366,7 +366,7 @@ test('agent coverage changes refresh queued guidance even without a map revision
     const bridge = covered => ({ listening: true, scopes: [{ mapId: covered ? 'map-a' : 'map-b', listening: true }] });
     const state = { map: { id: 'map-a', revision: 2 }, bridge: bridge(before) };
     let renders = 0;
-    const context = vm.createContext({ state, document: { hidden: false }, openVersion: 0, gesture: null, ...viewHelpers, alerts: { notice() {} },
+    const context = vm.createContext({ state, savedMap: () => state.map, document: { hidden: false }, openVersion: 0, gesture: null, ...viewHelpers, alerts: { notice() {} },
       api: async () => ({ maps: [{ id: 'map-a', revision: 2 }], bridge: bridge(after) }),
       renderRail() {}, connectionView() {}, renderDetail() { renders++; } });
     vm.runInContext(between('function agentListening(', '\nfunction connectionView(') + '\n' + between('function refresh(', '\nfunction layout('), context);
@@ -378,7 +378,7 @@ test('agent coverage changes refresh queued guidance even without a map revision
 function refreshHarness({ listed, fetched, mutateDuringFetch = false }) {
   const state = { map: { id: 'map-a', revision: 5, fingerprint: 'f1', title: 'Shown' }, bridge: {}, mutations: 0, outsideSeen: {} };
   const events = { renders: 0, toasts: [], welcome: 0, noticed: [] };
-  const context = vm.createContext({ state, document: { hidden: false }, openVersion: 0, gesture: null, ...viewHelpers, alerts: { notice: (before, after) => events.noticed.push([before.title, after.title]) },
+  const context = vm.createContext({ state, savedMap: () => state.map, document: { hidden: false }, openVersion: 0, gesture: null, ...viewHelpers, alerts: { notice: (before, after) => events.noticed.push([before.title, after.title]) },
     api: async route => {
       if (route.startsWith('/maps?')) return { maps: listed ? [listed] : [], bridge: {} };
       if (mutateDuringFetch) state.mutations++;
@@ -507,7 +507,7 @@ test('creation errors attach only to the unchanged submitted dialog', async () =
 test('a map list that was requested before another map opened never closes the new map', async () => {
   const state = { map: { id: 'map-a', revision: 5, fingerprint: 'f1' }, bridge: {}, mutations: 0, outsideSeen: {} };
   const events = { welcome: 0, toasts: [] };
-  const context = vm.createContext({ state, document: { hidden: false }, openVersion: 0, gesture: null, ...viewHelpers, alerts: { notice() {} },
+  const context = vm.createContext({ state, savedMap: () => state.map, document: { hidden: false }, openVersion: 0, gesture: null, ...viewHelpers, alerts: { notice() {} },
     api: async () => {
       // While this list is in flight the user creates and opens a new map.
       context.openVersion++; state.map = { id: 'map-new', revision: 1, fingerprint: 'f9' };

@@ -93,6 +93,15 @@ test('History opens on the newest step, previews versions and growth read-only, 
   assert.ok(calls.every(call => typeof call === 'string'), 'only reads'); assert.deepEqual(calls, ['/maps/map-1/versions', '/maps/map-1/versions/v2', '/maps/map-1/versions/v1']);
 });
 
+test('History escapes a version\'s name and author (#226)', async () => {
+  const bad = '<img src=x onerror=alert(1)>';
+  const { io } = panel({ list: [{ id: 'v2', at: '2026-03-02T10:00:00.000Z', labels: ['result'], revision: 8, name: `x" onmouseover="${bad}`, author: bad }] });
+  await io.$('#show-history').fire('click'); await tick();
+  const html = io.$('#history-version').innerHTML;
+  assert.ok(!html.includes('<img') && !html.includes('" onmouseover="'), html);
+  assert.match(html, /value="x&quot; onmouseover=&quot;&lt;img/);
+});
+
 test('Escape, Close or Return to live close History, with or without a preview, and focus the History button', async () => {
   const { io, state } = panel();
   await io.$('#show-history').fire('click'); await tick();

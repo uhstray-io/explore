@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { exampleMap, exampleView, examplePointers, exampleIds, exampleBar, exampleBarHtml, pointersSeen } from '../skills/explore/assets/example-map.js';
 import { readOnlyNote } from '../skills/explore/assets/history.js';
@@ -8,6 +8,8 @@ import { presentation } from '../skills/explore/assets/graph.js';
 import { validateMap } from '../skills/explore/scripts/map-validation.mjs';
 import { serverFixture, apiClient } from './helpers/server.mjs';
 import { browserToken } from './helpers/browser.mjs';
+import { testDirectory } from './helpers/temp.mjs';
+import { Store } from '../skills/explore/scripts/store.mjs';
 
 // PRODUCT-24 (#367): the example map is a read-only fixture in the browser; nothing is saved.
 const memoryStorage = () => { const items = new Map(); return { getItem: key => items.get(key) ?? null, setItem: (key, value) => items.set(key, String(value)), removeItem: key => items.delete(key) }; };
@@ -24,6 +26,10 @@ test('opening the example writes nothing: the route that saved it is gone and id
   const from = source.indexOf('function openExample('), open = source.slice(from, source.indexOf('\n}', from));
   assert.ok(from > 0);
   assert.doesNotMatch(open, /api\(/, 'the app builds the example in the tab and never asks the server');
+  // One predicate turns off every feature that reads the server's copy, Map tools (and so its palette rows) included.
+  assert.match(source, /const savedMap = \(\) => \(state\.example \? null : state\.map\);/);
+  assert.match(source, /mapToolsLauncher\(\{ \$, map: \(\) => \(savedMap\(\) \? state\.visibleMap : null\) \}\)/);
+  assert.match(source, /historyPanel\(\{[^}]*savedMap \}\)/);
 });
 
 test('the example shows each moment of the loop once, and is a valid map', () => {
@@ -62,6 +68,20 @@ test('the banner offers Start your own, and the three pointers show in order on 
 });
 
 test('saved example maps from before stay ordinary maps', async () => {
+  // A map in the shape the removed Store.demo() saved: `demo: true`, revision 0, and an `example-created` event.
+  const workspace = await testDirectory('example-saved-'), ideas = path.join(workspace, 'ideas');
+  const created = await new Store(ideas).create({ title: 'An app that works offline', idea: 'A shared field notebook.' });
+  const file = path.join(ideas, created.id, 'map.json'), saved = JSON.parse(await readFile(file, 'utf8'));
+  const first = saved.history[0];
+  Object.assign(saved, { demo: true, revision: 0, jobs: [], history: [{ ...first, type: 'example-created', detail: 'Illustrative content, not agent research.' }] });
+  saved.nodes[0].status = 'explored';
+  await writeFile(file, JSON.stringify(saved, null, 2));
+  const store = new Store(ideas);
+  const listed = (await store.list()).find(entry => entry.id === created.id);
+  assert.equal(listed.demo, true, 'listed as an example map');
+  const map = await store.get(created.id);
+  assert.equal(map.demo, true); assert.equal(map.history.at(-1).type, 'example-created');
+  assert.deepEqual(validateMap(saved).errors, []);
   const rail = await readFile(new URL('../skills/explore/assets/rail.js', import.meta.url), 'utf8');
   assert.match(rail, /map\.demo \? 'Example map'/, 'the rail still labels them');
 });

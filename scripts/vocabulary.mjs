@@ -16,6 +16,8 @@ export const retiredWords = [
   [/\bcommand bridge\b/, 'command bridge (say your agent)'],
   [/\bA possible direction\b|\bsuggested branch\b/i, 'suggested branch (say suggested idea)'],
   [/\bCheck answers\b|\bChallenge decisions\b/, 'Check answers, Challenge decisions (say Review my answers)'],
+  // Case-sensitive, so identifiers such as isInvestigationJob still pass.
+  [/\binvestigations?\b/, 'investigation (say exploration)'],
 ];
 
 // A JavaScript source without its comments: whole-line `//` comments, trailing ` // ` comments and block comments.
