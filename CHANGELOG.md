@@ -1,0 +1,74 @@
+# Changelog
+
+What changed for people who update an installed copy (`install.mjs --update`), newest first. One line per user-visible change, linking its pull request; lines describe what you see, not how it is built. Add a line here with every merged pull request. This file stays outside `skills/explore/` so it is not copied into your projects.
+
+PR links are `https://github.com/uhstray-io/explore/pull/N`, written below as `#N`.
+
+## Unreleased (after 0.2.0)
+
+Security and safety
+- Only work queued in your own copy is handed to your agent; work that arrives queued in a pulled map shows "Queued in another copy" with a **Run here** button (#428).
+- Map text in work packets is marked untrusted and stored reasons are no longer echoed (#421); generated views and versions are written without following links (#420); maps with record IDs that are not Explore IDs are refused (#417); IDs, kind and status are escaped in the Constellation (#430); generated Markdown keeps its structure whatever the map says (#409); node views stay inside `nodes/` (#386); the runtime folder is readable only by its owner (#399); a foreign `.explore/.gitignore` is rewritten so the token stays out of Git (#393).
+- Secret-bearing project-brief files are refused by content, not only by name (#416).
+- A one-time launch link carries the browser token, and the offline state clears properly (#431); the browser reconnects automatically after the server restarts (#418).
+
+Removed or simplified
+- **Merge from a branch** is removed; `git merge` and **Resolve the Git conflict** remain (#432).
+- The Storage dialog and the shared research-model hint are removed; automatic version pruning is the only retention control (#427, #426).
+- A node's premise is no longer printed three times in its Markdown (#395).
+
+Fixes
+- A result that differs from the one already saved for a completed job is refused instead of reporting `saved: true` (#412); unknown top-level fields in a result are rejected (#401); the question limit per result is one number (#396).
+- Queued work is claimed oldest first (#394); a stale server lock is detected even when its process ID was reused (#413); temp files from an interrupted save are cleaned up and ignored (#410); one map's failing views no longer stop the server (#405).
+- Map search matches every word, not the whole phrase (#397); the installed skill loads in CommonJS repositories (#415).
+- Committed maps no longer hold plaintext claim keys, and the demo maps are gone from `ideas/` (#411, #404).
+
+Project
+- The guidance benchmark is optional tooling (#382); continuous integration runs on Linux and Windows (#383); `SECURITY.md` points to private vulnerability reporting (#384).
+
+## 0.2.0 (pull requests #72 to #144)
+
+Sharing a map through Git
+- Outside changes from `git pull` are adopted safely, and one unreadable map no longer stops the server (#74).
+- Answers and acceptances carry the Git name of who made them (#75); claim keys stay out of shared map files (#85).
+- Map files merge across Git branches record by record (#143).
+- The heading of an open map says whether it is committed in Git (#94).
+- Share chosen ideas as a read-only viewer file (#107).
+- Export a complete map and import it elsewhere without overwriting anything (#91); export as Mermaid, JSON Canvas, SVG or a printable page (#105).
+- Validate map files without the server, with a CI example (#88).
+
+Versions and recovery
+- Version history in the repo, with undo, restore and checkpoints (#76); restore one branch from a saved version (#106); restart a finished branch from a changed answer (#84).
+- Recover a damaged map from its saved versions (#109).
+- Summarise what changed since a Git commit (#104).
+- Storage overview and history cleanup (#101).
+
+Installing and diagnosing
+- The skill has a version and `install.mjs --update` swaps safely, keeping a backup (#90).
+- `doctor` produces a redacted support report (#92); usage across all saved maps (#108).
+
+Questions and answers
+- One question at a time (#81); rate, regenerate or dismiss a question (#80); how sure you are of an answer, and questions that can wait (#77); change a saved answer, with changes explored on finished branches (#82).
+- **Help me answer** researches a question into options (#95); the earlier result is offered again when nothing it used changed (#131); explain a question without answering it (#93).
+- How much each question matters, and why (#87); suggest the next question (#117); answer open questions in a Markdown file and import them (#129); relevant answers from elsewhere on the map (#137).
+- Check saved answers for tensions as a map-wide review (#79); challenge decisions with hypotheses you keep or dismiss (#135).
+
+Evidence and analysis
+- Claims linked to evidence (#121); conflicts and evidence gaps (#115); a map-wide source library (#127); an assumptions register (#128); hypothesis ideas (#130); a map glossary (#118).
+- Compare options and get a recommendation (#78), or with your own criteria (#132); review flagged findings one at a time (#83).
+- Dependencies you add yourself (#102); impact level and critical paths (#126); mode, objective and success criteria (#124).
+- Topic profiles for research guidance (#111); private details kept out of web searches (#113); results are checked against the exploration rules (#96).
+- What-if alternatives beside the original (#142); a reviewed project brief (#141).
+
+Working with others
+- Comment threads (#140); assign a branch to someone (#139).
+- An implementation handoff (#138); a lightweight ADR saved only when you save it (#134), and the full ADR process (#144).
+
+Navigating and tidying
+- Link to an idea from anywhere and open such links (#89); outline view (#122); command palette (#120); collapse and focus branches (#125); minimap and zoom detail levels (#123); more map filters (#114); pin reference answers (#112); pin, archive and search all maps (#103).
+- Show what happened since you were last here (#99); alert when a result arrives in the background (#100); choose how long the agent keeps listening (#97); tidy my wording (#98); a thought inbox (#133); let the user say when a branch is done (#110); a separate research model (#116).
+
+Foundations and project
+- Job types, map-level work and shared settings (#73); the roadmap decisions and agent rules (#72); agents merge reviewed work into `main` (#86).
+- An exploration benchmark with fixed cases, a rubric and prepare, collect and compare commands (#136).
+- The brief dialog and map import moved out of `app.js` (#119); no change you see.

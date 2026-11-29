@@ -86,7 +86,7 @@ Choose the host you use. These copy to `.agents/skills`, `.claude/skills`, or `.
 To update an installation, run the same command from a newer copy with `--update`. It does the following:
 - **Checks before it starts.** It refuses while that project's Explore server is running, and refuses to install an older version unless you add `--allow-downgrade`. If the copy is already identical, it changes nothing.
 - **Swaps safely.** It stages the new copy, moves the old one to `.explore/skill-backups/<host>-<version>-<time>/`, then moves the new one into place. If that last move fails, the old copy goes back. Nothing is ever placed inside a discovery folder, so your agent never sees two copies.
-- **Reports what changed.** It prints both versions, the backup's location, and any files that only the old copy had.
+- **Reports what changed.** It prints both versions, the backup's location, and any files that only the old copy had. [CHANGELOG.md](CHANGELOG.md) lists what is new between versions.
 - **Leaves your maps alone.** It never touches `ideas/`.
 
 To go back, stop the server and move the backup folder back to `explore/` in the discovery folder. The installed version is in `explore/version.json`. `doctor` and the app's sidebar show it, and `doctor` warns when the running server is from a different version. Quote paths containing spaces. Reload the host's skill discovery if necessary. The host must support local shell commands and a persistent server process; a cloud agent's localhost is not your workstation.
