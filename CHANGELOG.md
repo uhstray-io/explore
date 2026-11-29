@@ -72,6 +72,8 @@ Small fixes around the map
 - The home screen shows **Continue exploring** with up to six of your maps (pinned first, then the most recently changed), each with its ideas, answers waiting and last change; the "Give an idea room to grow" hero is for an empty workspace. While maps load, the page says "Opening your workspace…" instead of showing the hero (#455).
 
 Canvas and appearance
+- The canvas is taller: the top bar is slimmer, a two-line map title sits beside Jot a direction, and the legend, the keys and the zoom with Focus selected (◎) share one bar under the canvas. Disabled buttons show a not-allowed cursor instead of a busy one, and Project brief items no longer restyle the Map brief (#TBD).
+- Workspace tool buttons keep their label on one line at tablet widths (#TBD).
 - Large maps lay out about ten times faster: 2,000 ideas take under 200 ms instead of over 2 seconds, so the page no longer freezes when a result arrives (#459).
 - Ideas already on the canvas stay where they are when a result adds new ones; only the new ideas are placed. Reopening a map can show a different arrangement once (#459).
 - The app loads one stylesheet, `app.css`, instead of two that overrode each other; nothing looks different (#459).

@@ -67,3 +67,19 @@ const ruleBody = async selector => cssRules(await stylesheet()).find(rule => rul
 test('workspace tool buttons keep their label on one line at every width (#157)', async () => {
   assert.match(await ruleBody('.workspace-tools>.secondary'), /white-space:nowrap/);
 });
+
+// #156: one bar under the canvas, a disabled button that does not look busy, and each brief keeping its own items.
+test('the canvas has one footer bar, with Focus selected beside the zoom', async () => {
+  const html = await readFile(path.join(assetsDirectory, 'index.html'), 'utf8');
+  const toolbar = html.split('\n').find(line => line.includes('<div class="canvas-toolbar">')) ?? '';
+  assert.match(toolbar, /<div class="canvas-key"><div class="legend">[\s\S]*<div id="canvas-instruction" class="canvas-instruction">/);
+  assert.match(toolbar, /<div class="zoom-controls"><button id="focus-selected" aria-label="Focus selected idea"[^>]*data-command-label="Focus selected idea">/);
+  assert.equal(html.match(/id="canvas-instruction"/g).length, 1);
+});
+test('a disabled button shows not-allowed, and the Project brief and Map brief style their items apart', async () => {
+  assert.match(await ruleBody('button:disabled'), /cursor:not-allowed/);
+  const rules = cssRules(await stylesheet()).filter(rule => /(^|[\s,])\.brief-item(\s|$|,)/.test(rule.selector));
+  assert.ok(rules.every(rule => !/border/.test(rule.body)), 'the Map brief item is not boxed like the Project brief one');
+  const projectBrief = await readFile(path.join(assetsDirectory, 'project-brief.js'), 'utf8');
+  assert.match(projectBrief, /<li class="pb-item">/); assert.doesNotMatch(projectBrief, /brief-item/);
+});
