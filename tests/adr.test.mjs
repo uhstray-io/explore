@@ -6,8 +6,7 @@ import { createRequire, syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { mapBrief } from '../skills/explore/scripts/brief.mjs';
-import { adrFileText, adrSlug, adrName, adrToday, renderAdr, ADR_DRAFT } from '../skills/explore/assets/adr.js';
-import { adrDialogHtml } from '../skills/explore/assets/adr-view.js';
+import { adrDialogHtml, adrFileText, adrSlug, adrName, adrToday, renderAdr, ADR_DRAFT } from '../skills/explore/assets/adr.js';
 import { adrDialog } from '../skills/explore/assets/adr-dialog.js';
 import { controlKey } from '../skills/explore/assets/dialog-focus.js';
 
@@ -263,7 +262,7 @@ test('an existing Docs folder in another case is used; 64 KiB counts bytes, on a
     const { proposal, item } = await drafted(ctx);
     await assert.rejects(accept(ctx, proposal, item, `# T\n${'€'.repeat(21846)}`), /64 KiB/, '21,850 characters, 65,542 bytes');
     await ctx.act({ type: 'review-proposal', proposalId: proposal.id, itemId: item.id, decision: 'dismissed' });
-    ready = await readyToSave(ctx, `# T\n\n## Context\n\nC\n\n## Decision\n\nD\n\n## Consequences\n\n${'€'.repeat(21825)}`); // 65,528 bytes accepted, every required section there; the file's header makes it larger.
+    ready = await readyToSave(ctx, `# T\n${'€'.repeat(21842)}`); // 65,530 bytes accepted; the file's header makes it larger.
     const answer = await ready.save();
     assert.equal(answer.status, 400); assert.match(answer.body.error, /at most 64 KiB/);
     assert.equal(await exists(path.join(workspace, ready.preview.path)), false); assert.equal(store.view(await store.get(map.id)).proposals.at(-1).items[0].file, undefined);
