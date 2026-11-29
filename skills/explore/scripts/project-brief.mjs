@@ -18,8 +18,13 @@ const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
 // Why a path the user typed cannot be read, before touching the disk, or null. Only relative paths inside the
 // workspace, with no drive or stream; never Explore's runtime (credentials, under either name it has had) or Git's
-// folder, and never a name that looks like a secret.
-const secretName = /^\.env|\.(pem|key|p12|pfx|jks|keystore)$|^id_(rsa|dsa|ecdsa|ed25519)|^\.(npmrc|netrc|pypirc|pgpass|htpasswd|ssh|aws|gnupg|docker|kube)$|secret|credential|password|(^|[^a-z])tokens?([^a-z]|$)/i; // A token file, never a tokenizer.
+// folder, and never a name that looks like a secret. No list of names is complete, so a file's text is checked too.
+const secretName = /^\.env|(^|\.)env(\.[a-z]+)*$|\.(pem|key|p12|pfx|jks|keystore|kdbx|ovpn|tfvars)$|\.tfstate(\.backup)?$|^id_(rsa|dsa|ecdsa|ed25519)|^\.(npmrc|netrc|pypirc|pgpass|htpasswd|ssh|aws|gnupg|docker|kube|dev\.vars)$|^local\.settings\.json$|kubeconfig|secret|credential|password|(^|[^a-z])tokens?([^a-z]|$)/i; // A token file, never a tokenizer.
+// Text that holds a secret whatever its file is called: a private key, a cloud, chat or API token, credentials in a URL,
+// or a password or key given a value. A file with any of them is never read, and a brief's quote with one is refused.
+export const secretPatterns = [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, /AKIA[0-9A-Z]{16}/, /AccountKey=/, /xox[abprs]-/, /gh[pousr]_[A-Za-z0-9]{36}/, /sk-[A-Za-z0-9_-]{20,}/,
+  /:\/\/[^/\s:@]+:[^/@\s]+@/, /(password|passwd|secret|api[_-]?key)\s*[:=]\s*\S{6,}/i];
+export const looksLikeSecret = text => secretPatterns.some(pattern => pattern.test(text));
 const neverRead = new Set([...runtimeFolders, '.git']);
 export function pathProblem(value) {
   if (typeof value !== 'string' || !value.trim()) return 'Give a path.';
@@ -44,7 +49,9 @@ const readResolved = found => readFound(found, briefFile);
 export async function readBriefFile(workspace, relative) {
   const file = await resolveBriefFile(workspace, relative), bytes = await readResolved(file);
   if (bytes.includes(0)) throw new Error('This looks like a binary file, not text.');
-  return { path: file.path, bytes: bytes.length, sha256: sha256(bytes), text: bytes.toString('utf8') };
+  const text = bytes.toString('utf8');
+  if (looksLikeSecret(text)) throw new Error('This file looks like it holds a secret, so it is never read.');
+  return { path: file.path, bytes: bytes.length, sha256: sha256(bytes), text };
 }
 // The files a request names: 1–8, each checked; every refusal is listed by path and nothing is queued.
 export async function checkFiles(workspace, value) {
@@ -109,6 +116,7 @@ async function validateBrief(result, { job, store }) {
     const file = files.get(fact.file);
     need(file, `A fact's file must be one of the listed paths: ${fact.file} is not.`);
     const quote = textField(fact.quote, 'A quote', briefLimits.quote, fail);
+    need(!looksLikeSecret(quote) && !looksLikeSecret(squash(quote)), `The quote for ${fact.id} looks like it holds a secret, so it is refused.`);
     need(squash(quote).length >= briefLimits.quoteMin, `The quote for ${fact.id} is too short to show where it comes from: quote at least ${briefLimits.quoteMin} characters.`);
     need(squash(file.text).includes(squash(quote)), `The quote for ${fact.id} is not in ${fact.file}, word for word.`);
     return { id: unique(briefId(fact.id, 'Fact')), section: sectionOf(fact.section), text: textField(fact.text, 'A fact', briefLimits.text, fail), file: fact.file, quote };
