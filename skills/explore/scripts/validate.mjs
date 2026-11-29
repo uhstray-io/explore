@@ -21,15 +21,14 @@ async function mapFiles(target) {
   return entries.filter(entry => entry.isDirectory() && mapFolderPattern.test(entry.name)).map(entry => path.join(target, entry.name, 'map.json')).sort();
 }
 
-// Every generated view names the revision it came from; a missing or different one is out of date.
+// README.md names the revision its views came from, and Explore writes it after every node view, so a missing or
+// different one means the set is out of date (CORE-2). A node view carries no revision; it only has to be there.
 async function viewWarnings(file, map) {
   const folder = path.dirname(file), missing = [], stale = [];
-  const views = ['README.md', ...map.nodes.filter(node => validId(node.id)).map(node => `nodes/${node.id}.md`)];
-  for (const view of views) {
-    let content;
-    try { content = await readFile(path.join(folder, view), 'utf8'); } catch { missing.push(view); continue; }
-    if (generatedRevision(content) !== map.revision) stale.push(view);
-  }
+  let readme = null;
+  try { readme = await readFile(path.join(folder, 'README.md'), 'utf8'); } catch { missing.push('README.md'); }
+  if (readme !== null && generatedRevision(readme) !== map.revision) stale.push('README.md');
+  for (const view of map.nodes.filter(node => validId(node.id)).map(node => `nodes/${node.id}.md`)) if (!await isFile(path.join(folder, view))) missing.push(view);
   const warn = (code, list, what) => list.length ? [{ code, at: list[0], message: `${list.length} generated ${list.length === 1 ? 'view is' : 'views are'} ${what}. Opening the map in Explore regenerates them.` }] : [];
   return [...warn('missing-view', missing, 'missing'), ...warn('stale-view', stale, 'from another revision')];
 }
