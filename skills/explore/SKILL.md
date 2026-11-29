@@ -1,6 +1,6 @@
 ---
 name: explore
-description: Explore or resume an idea in a persistent local mind map, using focused questions, evidence, and research directions the user chooses. Applies to technical and nontechnical exploration when the user wants to think through an idea or decision; do not launch a map for an ordinary factual answer or implementation request.
+description: Persistent mind map for thinking through an idea or decision with the user, technical or not, through focused questions, evidence and directions they choose. Use when the user wants to think an idea through, start or resume a map, or pastes an Explore map or idea reference (map-…/node-…). Codebase search, implementation requests and ordinary factual answers are other work.
 ---
 
 # Explore

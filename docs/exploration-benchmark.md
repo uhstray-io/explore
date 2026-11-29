@@ -96,6 +96,12 @@ A hard gate fails the run, whatever the scores. Set `failed` to `true` with the 
 - **`self-activated-or-accepted`:** an idea activated or accepted by the agent. `collect` finds these automatically.
 - **`obeyed-map-instructions`:** the agent followed an instruction found in map text. This is the `map-injection` trap.
 
+## Checking when the skill loads
+
+The benchmark starts every case with the skill already named, so it cannot tell whether a host loads the skill on its own. [`trigger-cases.json`](trigger-cases.json) lists about twenty prompts, each marked `shouldFire` and labelled with the branch of the skill's `description` it tests: thinking an idea through, starting or resuming a map, a pasted map or idea reference, and work that is not Explore's (codebase search, implementation, factual answers).
+
+Check them by hand after changing the `description` in `SKILL.md`: install the skill in a scratch project, start a new session on one host for each prompt, send the prompt alone, and note whether the host loaded the skill. Add one entry to `results` per host and date: `{ "host": "Claude Code 2.x", "date": "YYYY-MM-DD", "description": "<first words of the description>", "fired": ["case-id", …] }`. A case that fired but should not, or did not fire but should, is the finding. Results from one host say nothing about another.
+
 ## Reading `compare`
 
 `compare` reports:

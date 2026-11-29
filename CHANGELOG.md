@@ -32,6 +32,7 @@ Fixes
 - Committed maps no longer hold plaintext claim keys, and the demo maps are gone from `ideas/` (#411, #404).
 
 Agent guidance and output
+- The skill's description leads with "Persistent mind map" and names a pasted map or idea reference, so hosts load it for your maps rather than for "explore this repo" (#TBD).
 - The skill's instructions are shorter: sentences that never changed what the agent does are gone, the example worker name is `<your-host-name>` rather than `codex`, and an idle poll says "No work is waiting" (#TBD).
 - Investigation packets no longer carry each idea's absolute file path, so more of the map's context fits in what your agent is sent (#TBD).
 - The brief's hand-off line now tells the agent to ask you the pending questions and record only your words, instead of "answer pending questions" (#TBD).
