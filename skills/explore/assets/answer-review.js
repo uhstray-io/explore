@@ -2,6 +2,7 @@
 // offered as two lenses on the same choice of answers. Both job types stay, so older jobs and proposals still show here.
 import { answerChooserHtml, reviewItemHtml } from './review-items.js';
 import { plural } from './text.js';
+import { waitingWords } from './workspace-view.js';
 import { CHALLENGE, answerReviewWords, directionFrom } from './challenge.js';
 import { escapeHtml as esc } from './html.js';
 
@@ -33,7 +34,7 @@ export function answerReviewHtml({ map, listening, live, lens = CHECK_ANSWERS, c
   const { pending, failed, latest, earlier } = answerReviewsOf(map);
   const stop = job => `<button type="button" class="text-button" data-review-stop="${esc(job.id)}">Stop</button>`;
   const status = !live ? '<p class="form-note">An earlier view of the map: return to the live map to review your answers or keep and dismiss points.</p>'
-    : pending.length ? `<div id="review-status" tabindex="-1" role="status">${pending.map(job => `<p class="question-help-status">${job.status === 'running' ? 'Your agent is reviewing your answers.' : listening ? 'Your agent will pick this up next.' : 'Queued for your agent.'} ${stop(job)}</p>`).join('')}</div>`
+    : pending.length ? `<div id="review-status" tabindex="-1" role="status">${pending.map(job => `<p class="question-help-status">${waitingWords(job, listening, 'reviewing your answers')} ${stop(job)}</p>`).join('')}</div>`
     : failed ? `<p class="state-note warning" id="review-status" tabindex="-1">Your agent could not review these answers. ${esc(failed.error ?? 'It stopped before it finished.')}</p>` : '';
   // Only http(s) sources become links: a map pulled from Git is not checked on the way in.
   const link = source => (/^https?:\/\//i.test(source.url) ? `<a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.title)}</a>` : esc(source.title));

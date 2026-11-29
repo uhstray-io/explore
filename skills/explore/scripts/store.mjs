@@ -101,6 +101,7 @@ function checkClaim(map, job, claimKey) {
 // that state could refuse.
 const alreadyCompleted = 'This job was already completed with a different result; this one was not saved.';
 const keepsSavedResult = ' The saved result stays; for new scope, propose a child.';
+const rejectionHintAfter = 3, maxRejectedResults = 10;
 // Reading follows the validator's rules (H1): only the problems it marks unreadable stop a map from opening,
 // so listing, recovery and the views can rely on what they get. Explanations never quote the file.
 function parseMap(mapId, bytes) {
@@ -172,6 +173,9 @@ export class Store {
     this.versions = new Versions(this.directory, versionLimits);
     // Which queued work this copy queued (SEC-5): only that is handed to an agent.
     this.queued = createQueuedLedger(this.workspace);
+    // Results refused in a row for each running job (#167), in memory only: a restart starts the count again, and in
+    // direct mode (no server running) each command builds a new Store, so there the hint and the cap never trigger.
+    this.rejections = new Map();
     // A preview compares a version with the map as it is now; it writes nothing.
     this.versions.preview = async (mapId, id) => {
       const { version, map } = await this.versions.get(mapId, id);
@@ -919,8 +923,23 @@ export class Store {
         need(!job.resultSha256 || job.resultSha256 === resultSha256, alreadyCompleted + (isInvestigation(job) ? keepsSavedResult : ''), 409, 'already-completed');
         return { map, warnings: job.resultWarnings ?? [], created: createdByJob(map, job), ...(job.resultSha256 ? { repeat: true } : {}) };
       }
-      const { definition, node: n, normalized, errors, warnings } = await this.prepareDelivery(map, job, result);
-      if (errors.length) throw new Problem('This result breaks the exploration rules. Fix the listed items and send it again with the same claim.', 400, 'result-checks', errors);
+      // Results refused in a row (#167): a hint from the third, and none taken after the tenth, so a confused agent
+      // stops resending. The job itself is neither failed nor re-queued (#273); `fail` still works.
+      const refused = this.rejections.get(job.id) ?? 0;
+      need(refused < maxRejectedResults, `This job's results were refused ${refused} times in a row, so no more are taken for this claim. Run fail with what prevents a valid result; the user can Retry it.`, 429, 'too-many-rejections');
+      let prepared;
+      try {
+        prepared = await this.prepareDelivery(map, job, result);
+        if (prepared.errors.length) throw new Problem('This result breaks the exploration rules. Fix the listed items and send it again with the same claim.', 400, 'result-checks', prepared.errors);
+      } catch (error) {
+        if (error instanceof Problem && error.status === 400) {
+          this.rejections.set(job.id, refused + 1);
+          if (refused + 1 >= rejectionHintAfter) error.message += ` This is refusal ${refused + 1} in a row; after ${maxRejectedResults} no more results are taken. Check the result with result --check, or run fail if the work cannot meet the rules.`;
+        }
+        throw error;
+      }
+      this.rejections.delete(job.id);
+      const { definition, node: n, normalized, warnings } = prepared;
       if (!isInvestigation(job)) {
         // The result stays on the job record: only investigations change an idea, except that a
         // regenerate-question job's store hook adds its new question to the idea.
@@ -999,10 +1018,31 @@ export class Store {
       checkClaim(map, j, claimKey);
       need(j.status !== 'completed', 'This job was already completed; its saved result stays.', 409, 'already-completed');
       j.status = 'failed'; delete j.interruptedBy; j.error = text(reason, 'Reason', 2000); j.finishedAt = now();
+      this.rejections.delete(j.id);
       const node = isInvestigation(j) ? map.nodes.find(n => n.id === j.nodeId) : null;
       if (node) node.status = 'interrupted';
       if (!isInvestigation(j)) this.jobType(j.type)?.release?.({ map, job: j });
       this.event(map, 'failed', j.nodeId, j.error);
+      return this.save(map);
+    });
+  }
+  // `release` (#167): an agent that must stop before delivering hands the job back. It is queued again in this copy,
+  // its claim and what the claim recorded cleared, so the next `next` takes it; nothing is marked failed. Only a running
+  // job: an interrupted one stays the user's to Retry (#273). checkClaim refuses every other interrupted job, so one
+  // that reaches the status check can still deliver after a restart, and is told so rather than to discard its work.
+  release(mapId, jobId, claimKey) {
+    return this.serial(async () => {
+      const map = await this.get(mapId), job = map.jobs.find(j => j.id === jobId);
+      checkClaim(map, job, claimKey);
+      need(job.status !== 'completed', 'This job was already completed; its saved result stays.', 409, 'already-completed');
+      need(job.status === 'running', 'This work was interrupted by a server restart, so it cannot be released, but it can still deliver: run result with its findings, or fail to stop it.', 409, 'job-interrupted');
+      const worker = job.worker;
+      for (const key of ['worker', 'claimHash', 'startedAt', 'inputSignature', 'reuseKey', 'included', 'contextSelection', 'contextCharacters', 'guidanceUpdatedAt']) delete job[key];
+      job.status = 'queued';
+      if (isInvestigation(job)) map.nodes.find(n => n.id === job.nodeId).status = 'queued';
+      this.queued.add(map.id, job);
+      this.rejections.delete(job.id);
+      this.event(map, 'released', job.nodeId, `${worker}; ${job.id}`);
       return this.save(map);
     });
   }

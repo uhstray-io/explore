@@ -104,6 +104,7 @@ test('results are checked: four categories, refs from what was read, at most 12,
     [{ findings: [{ ...good, explanation: 'x'.repeat(1001) }] }, /explanation must be at most 1000/], [{ findings: [{ ...good, resolution: 'x'.repeat(1001) }] }, /settle it must be at most 1000/],
     [{ findings: [{ ...good, severity: 'high' }] }, /does not take: severity/], [{ findings: [], summary: 'S' }, /remove summary/]]) {
     await assert.rejects(store.complete(map.id, packet.jobId, packet.claimKey, bad), error => error.status === 400 && message.test(error.message), message.source);
+    store.rejections.clear(); // Each probe on its own: more than ten in a row would stop being taken (#167).
   }
   assert.equal(await readFile(store.file(map.id), 'utf8'), before, 'nothing saved');
   const saved = await store.complete(map.id, packet.jobId, packet.claimKey, { findings: [good, { ...good, category: 'evidence-gap', sources: [{ title: 'Field survey', url: 'https://example.org/survey', note: 'Teams share notebooks.' }] }] });

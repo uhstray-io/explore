@@ -48,7 +48,7 @@ import { outlinePanel } from './outline.js';
 import { foldsPanel, foldMenuItems, hiddenLabel } from './folds.js';
 import { nextQuestionPanel } from './next-question.js';
 import { answerStates, answerStateLabels, isBlocking, canContinue, isSavedForLater, effectiveAnswerState, certaintyText, answeredSince, importanceLabel } from './questions.js';
-import { mapOverview, visibleSelection, optionsHtml, questionMenuHtml, menuFocusIndex, questionSequence, reviewQueue, reviewStepHtml, importanceHtml, nodeMenuHtml, earlierExplanationHtml, questionResearchHtml, connectionsHtml, linkEditorHtml, runNoteHtml } from './workspace-view.js';
+import { claimedWords, mapOverview, visibleSelection, optionsHtml, questionMenuHtml, menuFocusIndex, questionSequence, reviewQueue, reviewStepHtml, importanceHtml, nodeMenuHtml, earlierExplanationHtml, questionResearchHtml, connectionsHtml, linkEditorHtml, runNoteHtml } from './workspace-view.js';
 import { openMapChange, unreadableLabel, outsideChangeNote } from './map-changes.js';
 import { ideaSearch } from './idea-search.js';
 import { starterIdeas } from './starter-ideas.js';
@@ -562,7 +562,7 @@ function renderDetail(force = false) {
     ${completed && !historic ? '<p class="state-note">This branch is complete. Add a new direction to keep exploring; these findings stay here.</p>' : ''}
     ${n.status === 'suggested' && !historic ? '<p class="state-note">A suggested idea. Nothing runs until you choose to explore it.</p>' : ''}
     ${n.status === 'queued' && !historic ? `<p class="state-note">${elsewhere.note ?? (agentListening() ? 'Your agent will pick up this branch next.' : 'Saved in the queue. Connect your agent to start exploring it.')}</p>` : ''}
-    ${n.status === 'running' && !historic ? '<p class="state-note">Your agent is exploring this direction. New questions and findings will appear here.</p>' : ''}
+    ${n.status === 'running' && !historic ? `<p class="state-note">Your agent is exploring this direction. New questions and findings will appear here. ${claimedWords(job)}</p>` : ''}
     ${job?.error ? `<p class="state-note warning">${esc(job.error)}</p>` : ''}
     ${!historic ? `<div class="detail-actions">${elsewhere.action}${canExplore(n, completed) ? `<button class="primary" data-explore="${esc(n.id)}" data-command="explore" data-node-id="${esc(n.id)}">${n.status === 'suggested' ? 'Explore this branch' : 'Retry exploration'}</button>` : ''}${!completed && ['queued', 'running'].includes(n.status) ? `<button class="secondary" data-cancel="${esc(n.id)}" data-command="cancel" data-node-id="${esc(n.id)}">Stop exploration</button>` : ''}${n.status === 'explored' && n.reviewState !== 'accepted' && !n.stale ? `<button class="secondary" data-accept="${esc(n.id)}" data-command="accept" data-node-id="${esc(n.id)}">Accept finding</button>` : ''}<button class="secondary" data-branch-brief="${esc(n.id)}" data-command="branch-brief" data-node-id="${esc(n.id)}">Branch brief</button></div>` : ''}
     ${doneWhenSection(n, { completed, live: !historic, editing: state.doneWhenEditing === n.id, drafts: state.drafts })}

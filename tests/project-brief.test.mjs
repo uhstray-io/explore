@@ -194,6 +194,7 @@ test('a fact whose quote is not in its file, or that names another file, is refu
   for (const [spoil, message] of bad) {
     const result = good(); spoil(result);
     await assert.rejects(ctx.store.complete(ctx.map.id, packet.jobId, packet.claimKey, result), message, message.source);
+    ctx.store.rejections.clear(); // Each probe on its own: more than ten refused in a row would stop being taken (#167).
   }
   assert.equal(await readFile(ctx.store.file(ctx.map.id), 'utf8'), before, 'the map is unchanged');
   const saved = await ctx.store.complete(ctx.map.id, packet.jobId, packet.claimKey, good()); // The claim still holds.

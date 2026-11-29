@@ -99,13 +99,13 @@ function contextSentHtml(sent, map) {
   return `<details class="context-sent" data-editor="context-sent"><summary>Context sent with the last run</summary>${included ? `<ul>${included}</ul>` : '<p class="form-note">Nothing else from the map: no other idea was linked or had answers.</p>'}`
     + `${total > 0 ? `<p class="form-note">Left out, so your agent did not read them:</p><ul>${omitted}</ul>${total > left.length ? `<p class="form-note">And ${total - left.length} more.</p>` : ''}` : ''}</details>`;
 }
-// Under an idea's findings: how much map context its last investigation used, which guidance it followed, and what
+// Under an idea's findings: how much map context its last exploration used, which guidance it followed, and what
 // context it was sent.
 export function runNoteHtml(job, map) {
   if (!job) return '';
   // Numbers, fixed labels and the agent's escaped report: nothing from the file reaches the page as markup.
   const characters = Number.isFinite(job.contextCharacters) ? job.contextCharacters : 0, guidance = topicProfileLabel(job.result?.topicProfile);
-  const parts = [characters ? `Last investigation used ${characters.toLocaleString()} characters of map context. Only relevant context is sent.` : '', guidance ? `Guidance: ${guidance}.` : '',
+  const parts = [characters ? `The last exploration used ${characters.toLocaleString()} characters of map context. Only relevant context is sent.` : '', guidance ? `Guidance: ${guidance}.` : '',
     // The agent's own report of how it ran, kept on jobs from before #372 and shown only when it has the expected shape.
     typeof job.execution?.model === 'string' && typeof job.execution.delegated === 'boolean' ? `Your agent reported: ${esc(job.execution.model)}, ${job.execution.delegated ? 'delegated' : 'not delegated'}.` : ''].filter(Boolean);
   return `${parts.length ? `<p class="run-note">${parts.join(' ')}</p>` : ''}${job.contextSelection && typeof job.contextSelection === 'object' ? contextSentHtml(job.contextSelection, map) : ''}`;
@@ -186,8 +186,16 @@ export function earlierExplanationHtml({ question, jobs, seen }) {
   const help = (jobs || []).filter(job => job.type === earlierExplanation && job.subjectId === question.id && job.status === 'completed' && typeof job.result?.help === 'string').at(-1);
   return help && !help.stale ? `<details class="question-help" data-help="${esc(help.id)}" data-editor="help-${esc(help.id)}"${seen.has(help.id) ? '' : ' open'}><summary>Help from your agent, not an answer${esc(dated(help))}</summary><p class="question-help-text">${esc(help.result.help)}</p></details>` : '';
 }
+// How long a running job has been claimed, and by which worker (#167), so a job whose agent went silent is visible.
+// Only shown: nothing is re-queued, and Stop and Retry stay the user's. Empty for a job that is not running.
+export function claimedWords(job, { at = Date.now() } = {}) {
+  const minutes = job?.status === 'running' && typeof job.startedAt === 'string' ? Math.floor((at - Date.parse(job.startedAt)) / 60000) : NaN;
+  if (!Number.isFinite(minutes)) return '';
+  const span = minutes < 1 ? 'less than a minute' : minutes < 120 ? plural(minutes, 'minute') : minutes < 2880 ? plural(Math.floor(minutes / 60), 'hour') : plural(Math.floor(minutes / 1440), 'day');
+  return `Claimed by ${esc(typeof job.worker === 'string' && job.worker ? job.worker : 'an agent')} for ${span}.`;
+}
 // What a queued or running question job is doing, promising nothing while no agent is listening.
-export const waitingWords = (job, listening, doing) => job.status === 'running' ? `Your agent is ${doing}.` : listening ? 'Your agent will pick this up next.' : 'Queued for your agent.';
+export const waitingWords = (job, listening, doing) => job.status === 'running' ? `Your agent is ${doing}. ${claimedWords(job)}`.trim() : listening ? 'Your agent will pick this up next.' : 'Queued for your agent.';
 // Help me answer (B9): what the agent is doing about it, or its latest research, under the question. Research
 // is never an answer: an option's suggested answer is only copied into the user's draft when they ask, and
 // research from before the question or its context changed stays visible as earlier research, without copy.
