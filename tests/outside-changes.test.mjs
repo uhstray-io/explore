@@ -93,11 +93,20 @@ test('a read that saw the old file just before a save never mistakes that save f
   let release, paused = true;
   const gate = new Promise(resolve => { release = resolve; });
   store.read = async mapId => { const result = await read(mapId); if (paused) { paused = false; await gate; } return result; };
+  // The map's lock keeps a save from writing while a read holds old bytes, so awaiting the save before releasing
+  // the read would deadlock. Record when the write happens instead, and prove it came after the old read returned.
+  const save = store.save.bind(store);
+  let wrote = false;
+  store.save = async (...args) => { const result = await save(...args); wrote = true; return result; };
   const slowRead = store.get(map.id);
   const saving = store.action(map.id, { expectedRevision: map.revision, nodeId: map.rootId, type: 'position', x: 4, y: 2 });
-  await new Promise(resolve => setTimeout(resolve, 50));
+  for (let turn = 0; turn < 20; turn++) await new Promise(resolve => setImmediate(resolve)); // Let the save try to run.
+  assert.equal(wrote, false, 'no save is written while a read holds the old bytes');
   release();
-  await Promise.all([slowRead, saving]);
+  const written = await saving;
+  const stale = await slowRead;
+  assert.equal(wrote, true);
+  assert.ok(stale.revision < written.revision, 'the slow read returned an older revision than the one saved, so the interleaving was exercised');
   await store.get(map.id);
   assert.equal(store.tracking(map.id).outsideChange, null);
   const saved = await store.action(map.id, { expectedRevision: map.revision + 1, nodeId: map.rootId, type: 'position', x: 5, y: 2 });
