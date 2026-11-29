@@ -303,7 +303,7 @@ try {
     assert.equal(await page.locator('[data-view="map"]').getAttribute('aria-pressed'), 'true');
   });
   await check('the command palette opens with Ctrl+K, finds a command, and closes on Escape', async () => {
-    await page.locator('#find-node').focus(); // A known element, so the return of focus can be checked exactly.
+    await page.locator('#theme-toggle').focus(); // A known button (Ctrl+K is ignored in inputs), so the return of focus can be checked exactly.
     await page.keyboard.press('Control+k');
     await page.locator('#command-dialog[open]').waitFor();
     await page.locator('#command-input').fill('outline');
@@ -311,7 +311,7 @@ try {
     assert.match(await page.locator('#command-list [role="option"]').first().innerText(), /Outline/i);
     await page.keyboard.press('Escape');
     await until(() => !document.querySelector('#command-dialog').open);
-    assert.equal(await page.locator('#find-node').evaluate(element => document.activeElement === element), true, 'focus returns to the element that had it');
+    assert.equal(await page.locator('#theme-toggle').evaluate(element => document.activeElement === element), true, 'focus returns to the element that had it');
   });
   await check('Map tools opens a tool and returns to the map', async () => {
     const before = await current();
