@@ -12,6 +12,7 @@ import { mergeHtml, mergeDialog } from '../skills/explore/assets/merge-dialog.js
 import { recoverHtml, recoverDialog } from '../skills/explore/assets/recover-dialog.js';
 import { versionLabel, reviewStepHtml } from '../skills/explore/assets/workspace-view.js';
 import { testRoot } from './helpers/temp.mjs';
+import { browserToken } from './helpers/browser.mjs';
 
 // Resolving a Git conflict on one map (H4, #33), in real repositories under .test-output; never ideas/.
 // The fixtures use Git write commands to build history and to start the merge; Explore itself only ever reads.
@@ -175,7 +176,7 @@ test('the server previews and applies a merge, and refuses one it did not previe
   await r.conflict();
   const app = await startServer({ workspace: r.workspace, port: 0 });
   try {
-    const { token } = app, headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+    const token = await browserToken(app), headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
     const post = (route, body) => fetch(`${app.address}/api/maps/${r.mapId}/merge/${route}`, { method: 'POST', headers, body: JSON.stringify(body) });
     let response = await post('preview', { ref: 'teammate' });
     assert.equal(response.status, 400, 'a branch name is no longer a merge');

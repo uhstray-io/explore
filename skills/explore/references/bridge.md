@@ -138,7 +138,7 @@ Diff the map's committed Markdown views: `git diff <commit> -- ideas/<map-id>/RE
 
 ### Connections the user records
 
-The user can record links themselves with the `link` action (`nodeId` is the dependent, `to` the other idea, `relation` one of `depends_on`, `supports`, `contradicts`, `related_to`, optional `note`) and remove any non-containment link with `unlink`. These edges carry `addedBy: "user"`. Use these actions only when the user explicitly asks; otherwise record links in a result.
+The user records links themselves in the browser (`link` and `unlink`); these edges carry `addedBy: "user"`. Both are the user's actions, which `act` refuses, so record your links in a result.
 
 ## Other kinds of work
 
@@ -246,7 +246,7 @@ Every other action is the user's, in the browser. `act` refuses one with code `u
 
 ## Shared settings
 
-Settings live in `ideas/settings.json` beside the maps and are meant to be committed, so everyone who opens the repo gets the same experience. The file is `{ "version": 1, "revision": N, ...fields }`. Each feature registers its own fields with a default and validation. A save names at least one field; unknown fields are rejected, and fields this version does not know are kept. The browser reads them with authenticated `GET /api/settings` and saves them with `POST /api/settings` carrying `expectedRevision`. A missing file means defaults. An unreadable one, for example with Git conflict markers, falls back to defaults with `unreadable: true` and is replaced only when the user saves. A file in a newer format falls back to defaults with `newer: true` and is never overwritten; update Explore to change it. Settings are the user's choice: never change them unless the user asks.
+Settings live in `ideas/settings.json` beside the maps and are meant to be committed, so everyone who opens the repo gets the same experience. The file is `{ "version": 1, "revision": N, ...fields }`. Each feature registers its own fields with a default and validation. A save names at least one field; unknown fields are rejected, and fields this version does not know are kept. The browser reads them with authenticated `GET /api/settings` and saves them with `POST /api/settings` carrying `expectedRevision`. A missing file means defaults. An unreadable one, for example with Git conflict markers, falls back to defaults with `unreadable: true` and is replaced only when the user saves. A file in a newer format falls back to defaults with `newer: true` and is never overwritten; update Explore to change it. Settings are the user's choice: the agent's token may read them, and only the browser saves them.
 
 ## Bounded discovery and reading
 
@@ -274,7 +274,7 @@ The user can answer open questions in a Markdown file, in any editor, and import
 
 - `answers export --map ID --out FILE` writes every open question (saved-for-later ones too) on unfinished branches; it refuses to overwrite a file.
 - `answers import --map ID --file FILE` prints a preview: each answer's question and a status (`ready`, `answered`, `superseded`, `dismissed`, `completed`, `unknown` or `too-long`). It changes nothing. A file for another map, with a question twice or with a marker out of place is rejected with its line number.
-- Add `--apply` to save each ready answer as its own `answer` action. It saves in two passes: first every answer that does not finish its idea, then each idea's last waiting answer, since that one queues the branch. Answers to an idea linked to a branch an agent has already claimed can still make that run stale, as answering them in the browser would. When an answer is refused (for instance because a listening agent claimed a branch and the map moved on), the map is read again and the answer, if still ready, is sent once more. The result lists `saved` and `failed`, and `notAttempted` if the server stopped. A failure never undoes an earlier save, and an already answered question keeps its saved answer.
+- Saving the answers is the user's: they import the file in the browser's **Answer in a file** dialog, which saves each ready answer. The CLI has no way to save them.
 
 ## Export and import
 

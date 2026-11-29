@@ -13,6 +13,7 @@ Security and safety
 - The read-only Git helper's environment filtering is fixed and hardened (#425, #385).
 - Every field the views and the app read is validated, so a damaged map is refused with a reason instead of breaking a view (#429).
 - A one-time launch link carries the browser token, and the offline state clears properly (#431); the browser reconnects automatically after the server restarts (#418).
+- The server refuses your actions (accepting, answering, activating, restoring, linking, settings and so on) when they come with the agent's token, with `403 user-only-action`, so they work only from the browser; `answers import --apply` is gone, and you save an answers file in the browser's **Answer in a file** dialog (#PR).
 
 Removed or simplified
 - **Merge from a branch** is removed; `git merge` and **Resolve the Git conflict** remain (#432).

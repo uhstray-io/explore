@@ -12,6 +12,7 @@ import { projectBriefDialog } from '../skills/explore/assets/project-brief-dialo
 import { versionLabel, restoreSummary } from '../skills/explore/assets/workspace-view.js';
 import { compareVersion } from '../skills/explore/scripts/versions.mjs';
 import { testRoot } from './helpers/temp.mjs';
+import { browserToken } from './helpers/browser.mjs';
 
 // Reviewed project brief (G2, #29). Every workspace and file is an illustrative fixture under .test-output, never ideas/.
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
@@ -380,7 +381,7 @@ test('an investigation keeps its own findings before the brief: the brief gives 
 test('the server gives how the brief\'s files stand, and names each refused path', async () => {
   const ctx = await setup(), app = await startServer({ workspace: ctx.workspace, port: 0 });
   try {
-    const { token } = app, headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+    const token = await browserToken(app), headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
     const map = await ctx.store.get(ctx.map.id);
     let response = await fetch(`${app.address}/api/maps/${map.id}/action`, { method: 'POST', headers, body: JSON.stringify({ type: 'request-map-job', jobType: PROJECT_BRIEF, options: { files: ['README.md', '.env'] }, expectedRevision: map.revision }) });
     assert.equal(response.status, 400); assert.deepEqual((await response.json()).errors, [{ path: '.env', message: 'This looks like a secret or credentials file, so it is never read.' }]);
