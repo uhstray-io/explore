@@ -2,6 +2,7 @@ import { presentation } from './graph.js';
 import { ideaSearch } from './idea-search.js';
 import { parseNodeReference } from './addresses.js';
 import { escapeHtml as esc } from './html.js';
+import { plural } from './text.js';
 
 // Find an idea (UICODE-9): the search field above the canvas and its results. A pasted link to an idea offers to open
 // it. `state` is the app's; `focusSelected()` is the ⌖ button. `document` is the page's.
@@ -17,7 +18,7 @@ export function nodeFinder({ $, state, focusSelected, document = globalThis.docu
     }
     const matches = ideaSearch(state.visibleMap.nodes, field.value); // Title first; other fields say which matched (UX-12).
     // Announced by #find-status, a live region that stays on the page; a new role=status node may go unread (#158).
-    const count = matches.length ? `${matches.length} ${matches.length === 1 ? 'idea' : 'ideas'}${matches.length > 12 ? ' · showing 12, type more to narrow' : ''}` : 'No matching ideas';
+    const count = matches.length ? `${plural(matches.length, 'idea')}${matches.length > 12 ? ' · showing 12, type more to narrow' : ''}` : 'No matching ideas';
     $('#find-status').textContent = count;
     results.innerHTML = `<p>${count}</p>` + matches.slice(0, 12).map(({ node, field: matched }) => `<button type="button" data-focus-node="${esc(node.id)}"><strong>${esc(node.title)}</strong>`
       + `<small>${esc(presentation(node).label)}${matched === 'title' ? '' : ` · ${esc(matched)}`}${state.view.shown.has(node.id) ? '' : ' · In a hidden branch'}</small></button>`).join('');

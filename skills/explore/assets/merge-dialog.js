@@ -44,7 +44,7 @@ export function mergeHtml(preview, { index = 0, choices = {} } = {}) {
   return `${summary}<h3 class="section-label" id="merge-conflict" tabindex="-1">Conflict ${at + 1} of ${conflicts.length}: ${esc(conflict.label)}${conflict.reason ? ` <span class="form-note">(${esc(conflict.reason)})</span>` : ''}</h3>`
     + `<p class="form-note">Both sides changed this. Keep one side's whole version; nothing is combined.</p><div class="compare-columns">${column('local')}${column('incoming')}</div>`
     + `<div class="brief-actions"><button type="button" class="text-button" data-merge-step="-1"${at === 0 ? ' disabled' : ''}>Previous</button><button type="button" class="text-button" data-merge-step="1"${at >= conflicts.length - 1 ? ' disabled' : ''}>Next</button>`
-    + `<button type="button" class="primary" data-merge-apply${left || problems.length ? ' disabled' : ''}>Apply the merge</button>${left ? `<span class="form-note">${left} conflict${left === 1 ? '' : 's'} left to choose.</span>` : ''}</div>`;
+    + `<button type="button" class="primary" data-merge-apply${left || problems.length ? ' disabled' : ''}>Apply the merge</button>${left ? `<span class="form-note">${plural(left, 'conflict')} left to choose.</span>` : ''}</div>`;
 }
 
 // The dialog in the page. `open({ mapId, title })` previews the conflict Git left in that map. The first preview pins

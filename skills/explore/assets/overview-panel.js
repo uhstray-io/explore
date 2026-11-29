@@ -5,6 +5,7 @@ import { impactFilter } from './impact.js';
 import { openDiscussionsFilter } from './discussions.js';
 import { mapOverview, progressChips } from './workspace-view.js';
 import { escapeHtml as esc } from './html.js';
+import { plural } from './text.js';
 
 // The overview above the canvas (UICODE-9): the progress buttons, More filters, and the list a filter opens, with the
 // ideas outside it dimmed on the canvas and in the outline. `state` is the app's: state.filter is the open filter.
@@ -39,7 +40,7 @@ export function overviewPanel({ $, state, nextQuestion, moreFilters, outline, hi
     // Live only: the suggested next question leads "Needs your answer", and flagged findings can be reviewed one at a time.
     const lead = state.historyStep !== null ? '' : group.id === 'answer' ? nextQuestion().html(state.map)
       : group.id === 'stale' && group.nodes.length ? `<button type="button" class="secondary review-all" data-review-start="">Review flagged (${group.nodes.length})</button>` : '';
-    const quieter = context.size ? `<p class="form-note">Also shown, more faintly: ${context.size === 1 ? '1 idea' : `${context.size} ideas`} on dependency chains between these.</p>` : '';
+    const quieter = context.size ? `<p class="form-note">Also shown, more faintly: ${plural(context.size, 'idea')} on dependency chains between these.</p>` : '';
     if (state.overviewList !== lead + list + quieter) $('#overview-list').innerHTML = state.overviewList = lead + list + quieter; // Never compare with innerHTML read back.
     if (focusedIdea) ([...$('#overview-list').querySelectorAll('[data-focus-node]')].find(button => button.dataset.focusNode === focusedIdea) || filterControl(state.filter))?.focus({ preventScroll: true });
   }

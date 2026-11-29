@@ -29,6 +29,7 @@ import { createApi, launchCode } from './api.js';
 import { readPreference, writePreference, removePreference } from './preferences.js';
 import { usageDialog } from './usage-dialog.js';
 import { listensFor } from './listening.js';
+import { plural } from './text.js';
 import { themeControl } from './theme.js';
 import { glyphs } from './glyphs.js';
 import { skipLinks } from './skip-links.js';
@@ -140,7 +141,7 @@ function renderMap(fit = false, preserveView = false) {
   home.hide(); $('#workspace').hidden = false;
   $('#map-title').textContent = state.map.title; $('#canvas-title').textContent = state.map.title;
   const overviewCounts = mapOverview(state.visibleMap);
-  $('#canvas-subtitle').textContent = `${state.map.library?.archived ? 'Archived · ' : ''}${modeLabel(state.visibleMap) ? `${modeLabel(state.visibleMap)} · ` : ''}${overviewCounts.total} ${overviewCounts.total === 1 ? 'idea' : 'ideas'} · ${overviewCounts.explored} explored · ${overviewCounts.accepted} accepted${overviewCounts.running ? ` · ${overviewCounts.running} researching` : ''}${state.map.demo ? ' · Example map' : ''}`;
+  $('#canvas-subtitle').textContent = `${state.map.library?.archived ? 'Archived · ' : ''}${modeLabel(state.visibleMap) ? `${modeLabel(state.visibleMap)} · ` : ''}${plural(overviewCounts.total, 'idea')} ·${overviewCounts.explored} explored · ${overviewCounts.accepted} accepted${overviewCounts.running ? ` · ${overviewCounts.running} researching` : ''}${state.map.demo ? ' · Example map' : ''}`;
   git.show();
   $('#workspace').classList.toggle('history-mode', historic);
   // A named group (UX-32, #262); what to do is its description, the line under the canvas and the keys (#246).

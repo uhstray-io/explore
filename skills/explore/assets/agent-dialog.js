@@ -1,4 +1,5 @@
 import { listenChoices } from './listening.js';
+import { plural } from './text.js';
 
 // The command that starts this workspace's server again on the port this tab uses, so the tab reconnects by
 // itself (UX-7, #236). Paths come from the session; before one is known, they are placeholders.
@@ -30,7 +31,7 @@ export function agentPrompt(session, map, { offline = false, port = '' } = {}) {
 // work will run.
 export function agentStatusText({ bridge, mapId = null, address, version = '' }) {
   const scopes = (bridge?.scopes || []).filter(scope => scope.listening && (scope.mapId === null || !mapId || scope.mapId === mapId));
-  const left = minutes => (Number.isFinite(minutes) ? `, about ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} left in its listening window` : '');
+  const left = minutes => (Number.isFinite(minutes) ? `, about ${plural(minutes, 'minute')} left in its listening window` : '');
   const who = scopes.length ? scopes.map(scope => `${scope.worker || 'An agent'} is listening${scope.mapId === null ? ' for every map' : ''}${left(scope.minutesLeft)}.`).join(' ')
     : `No agent is listening for ${mapId ? 'this map' : 'work'} now.`;
   return `${who} Server: ${address}${version ? ` · Explore ${version}` : ''}.`;
