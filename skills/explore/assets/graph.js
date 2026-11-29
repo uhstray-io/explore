@@ -319,5 +319,68 @@ export function detailLevel(scale, previous) {
   return detailLevels[level];
 }
 
+// Canvas captions (UX-1, #233). A caption shows at most `captionLength` characters, cut with an ellipsis; the full
+// title is in the tooltip and the inspector.
+export const captionLength = 28;
+export function captionText(title) {
+  const characters = [...String(title)];
+  return characters.length > captionLength ? `${characters.slice(0, captionLength - 1).join('').trimEnd()}…` : String(title);
+}
+// Which captions to hide so that no two visible captions overlap and no caption covers another idea's circle. Saved
+// positions are shared map content, so this hides captions and never moves ideas. `items` are
+// [{ id, circle: { x, y, r }, caption: { left, top, right, bottom } or null when it is not shown, rank }], all in one
+// coordinate space; a lower rank keeps its caption first (the selection, then ideas nearest to it). Returns a Set of
+// ids. Shapes that only touch do not overlap. A grid of cells as large as the largest shape keeps it linear.
+export function captionClashes(items) {
+  const hidden = new Set();
+  const boxOf = ({ circle }) => ({ left: circle.x - circle.r, top: circle.y - circle.r, right: circle.x + circle.r, bottom: circle.y + circle.r });
+  let size = 1;
+  for (const item of items) {
+    size = Math.max(size, item.circle.r * 2);
+    if (item.caption) size = Math.max(size, item.caption.right - item.caption.left, item.caption.bottom - item.caption.top);
+  }
+  const cellsOf = box => {
+    const cells = [];
+    for (let x = Math.floor(box.left / size); x <= Math.floor(box.right / size); x++) for (let y = Math.floor(box.top / size); y <= Math.floor(box.bottom / size); y++) cells.push(`${x},${y}`);
+    return cells;
+  };
+  const circles = new Map(), kept = new Map();
+  const add = (grid, box, value) => { for (const cell of cellsOf(box)) { if (!grid.has(cell)) grid.set(cell, []); grid.get(cell).push(value); } };
+  const near = (grid, box) => new Set(cellsOf(box).flatMap(cell => grid.get(cell) ?? []));
+  const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  const coversCircle = (box, { x, y, r }) => Math.hypot(x - Math.max(box.left, Math.min(x, box.right)), y - Math.max(box.top, Math.min(y, box.bottom))) < r;
+  for (const item of items) add(circles, boxOf(item), item);
+  for (const item of [...items].sort((a, b) => a.rank - b.rank)) {
+    const box = item.caption;
+    if (!box) continue;
+    const clash = [...near(circles, box)].some(other => other !== item && coversCircle(box, other.circle)) || [...near(kept, box)].some(other => overlaps(box, other));
+    if (clash) hidden.add(item.id); else add(kept, box, box);
+  }
+  return hidden;
+}
+
+// Arrow-key moves between ideas on the canvas (UX-18, #246): Up to the parent, Down to the first child, Left and Right
+// to the previous and next sibling, in map order, Home to the root. Only ideas in `shown` (not folded away) are
+// reached; a hidden parent is passed over for the nearest shown ancestor. Returns the idea's id, or null for none.
+export function canvasStep(map, shown, currentId, key) {
+  const nodes = new Map(map.nodes.map(node => [node.id, node])), current = nodes.get(currentId);
+  if (key === 'Home') return shown.has(map.rootId) && map.rootId !== currentId ? map.rootId : null;
+  if (!current) return null;
+  if (key === 'ArrowUp') {
+    const seen = new Set([current.id]);
+    for (let parent = nodes.get(current.parentId); parent && !seen.has(parent.id); parent = nodes.get(parent.parentId)) {
+      if (shown.has(parent.id)) return parent.id;
+      seen.add(parent.id);
+    }
+    return null;
+  }
+  if (key === 'ArrowDown') return map.nodes.find(node => node.parentId === current.id && node.id !== current.id && shown.has(node.id))?.id ?? null;
+  if (key === 'ArrowLeft' || key === 'ArrowRight') {
+    const siblings = map.nodes.filter(node => node.parentId === current.parentId && (node === current || shown.has(node.id)));
+    return siblings[siblings.indexOf(current) + (key === 'ArrowLeft' ? -1 : 1)]?.id ?? null;
+  }
+  return null;
+}
+
 // A finished branch: the server marks it complete, and an older map's explored idea counts too.
 export const branchComplete = node => !!node.completed || node.status === 'explored';
