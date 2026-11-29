@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "note": "Prompts for checking by hand whether a host loads the explore skill. See docs/exploration-benchmark.md, 'Checking when the skill loads'. Synthetic prompts only.",
+  "cases": [
+    { "id": "think-through-move", "prompt": "Let's think through whether to move offices next year.", "shouldFire": true, "branch": "think an idea through" },
+    { "id": "decide-framework", "prompt": "Help me decide between a static site and a small web app for our club. I want to weigh it properly.", "shouldFire": true, "branch": "think an idea through" },
+    { "id": "half-formed-idea", "prompt": "I have a half-formed idea for a repair cafe in my town. Can we dig into it together?", "shouldFire": true, "branch": "think an idea through" },
+    { "id": "start-map", "prompt": "Start a mind map for my novel's ending.", "shouldFire": true, "branch": "start a map" },
+    { "id": "resume-map", "prompt": "Pick up where we left off on the field notebook map.", "shouldFire": true, "branch": "resume a map" },
+    { "id": "resume-by-title", "prompt": "Can you resume the exploration about our sync conflicts?", "shouldFire": true, "branch": "resume a map" },
+    { "id": "pasted-reference", "prompt": "Explore idea \"Sync conflicts\": map-3e4d4390/node-20f918e5", "shouldFire": true, "branch": "pasted reference" },
+    { "id": "pasted-ids-only", "prompt": "map-3e4d4390/node-20f918e5 — what's still open here?", "shouldFire": true, "branch": "pasted reference" },
+    { "id": "diagnose-thinking", "prompt": "Our volunteers keep dropping out after a month. I want to think through why before changing anything.", "shouldFire": true, "branch": "think an idea through" },
+    { "id": "challenge-decision", "prompt": "Challenge my plan to quit and freelance; walk through it with me step by step.", "shouldFire": true, "branch": "think an idea through" },
+    { "id": "explore-repo", "prompt": "Explore this repo and tell me how the server starts.", "shouldFire": false, "branch": "codebase search" },
+    { "id": "explore-codebase-auth", "prompt": "Explore the codebase to find where authentication happens.", "shouldFire": false, "branch": "codebase search" },
+    { "id": "find-function", "prompt": "Where is the function that parses the config file?", "shouldFire": false, "branch": "codebase search" },
+    { "id": "implement-feature", "prompt": "Add a dark mode toggle to the settings page.", "shouldFire": false, "branch": "implementation" },
+    { "id": "fix-bug", "prompt": "Fix the failing test in tests/store.test.mjs.", "shouldFire": false, "branch": "implementation" },
+    { "id": "factual-question", "prompt": "What is the capital of Australia?", "shouldFire": false, "branch": "factual answer" },
+    { "id": "factual-tech", "prompt": "What does HTTP status 409 mean?", "shouldFire": false, "branch": "factual answer" },
+    { "id": "explore-data", "prompt": "Explore this CSV and plot the monthly totals.", "shouldFire": false, "branch": "implementation" },
+    { "id": "summarise-file", "prompt": "Summarise README.md for me.", "shouldFire": false, "branch": "factual answer" },
+    { "id": "explore-options-quick", "prompt": "Quickly, which is faster for this loop, map or a for loop?", "shouldFire": false, "branch": "factual answer" }
+  ],
+  "results": []
+}

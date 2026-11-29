@@ -256,8 +256,10 @@ test('the doctor checks every module the browser app imports', async () => {
   const assets = path.resolve('skills/explore/assets'), seen = new Set(), queue = ['app.js'];
   while (queue.length) {
     const file = queue.shift(); if (seen.has(file)) continue; seen.add(file);
-    for (const [, imported] of (await readFile(path.join(assets, file), 'utf8')).matchAll(/from '\.\/([\w-]+\.js)'/g)) queue.push(imported);
+    // Static imports, and the dialogs loaded on first use (#229).
+    for (const [, imported] of (await readFile(path.join(assets, file), 'utf8')).matchAll(/(?:from |import\()'\.\/([\w-]+\.js)'/g)) queue.push(imported);
   }
+  assert.ok(seen.has('glossary-dialog.js') && seen.has('merge-dialog.js'), 'dynamic imports are followed');
   assert.deepEqual([...seen].map(file => `assets/${file}`).filter(file => !packageFiles.includes(file)), []);
 });
 

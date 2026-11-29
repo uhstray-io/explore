@@ -33,6 +33,14 @@ Working with your agent
 - Research an agent finished while the server restarted can still be delivered when nothing it read changed (#443).
 - `install.mjs --target DIR` installs into any skills folder, including user-level ones (#443).
 
+Map tools and history
+- **Map tools** is a short list of rows under Review, Write up and Share, each opening its own dialog with a **← Map tools** button; tools that cannot apply yet are hidden with a one-line note, and **Project brief** moved there from the tools row (#446).
+- **Growth history** and **Versions** are one **History** panel: a slider over the saved versions, with the growth steps from before the first version labelled "Additions only"; Escape or Return to live closes it and returns focus to the History button (#446).
+- Each version in History names the idea it changed, for example "Agent result · Photos in low-connectivity areas", or "2 ideas"; versions saved earlier keep their old labels (#446).
+- An assumption you keep from **Review my answers** (an untested or hidden assumption) shows in the Assumptions register under "From a review you kept", and in the map brief; one whose answers changed since says it may no longer apply (#446).
+- The command palette (Ctrl+K) offers every Map tools tool that applies to the open map, plus **Usage** and **Import a map** (#446).
+- Map tools' dialogs load the first time you open them, so one that fails to load says so and the rest of the app keeps working (#446).
+
 Fixes
 - A result that differs from the one already saved for a completed job is refused instead of reporting `saved: true` (#412); unknown top-level fields in a result are rejected (#401); the question limit per result is one number (#396).
 - The server no longer keeps every full map snapshot in memory for as long as it runs (#414).
@@ -49,6 +57,17 @@ Fixes
 
 Added
 - `install.mjs --host claude --stop-hook` adds an opt-in Claude Code Stop hook that keeps a session working while Explore has newly queued jobs (within your listening window); it never blocks when the server is down (#444).
+
+Agent guidance and output
+- `usage` counts failed CLI calls by error code beside the output sizes, and the guidance benchmark reports which host ran each case, the guidance and CLI output sizes and failed calls, as information beside its scores (#445).
+- `result --check` lists every structural problem in a result at once, each with its field (`questions[0].why`, `sources[0].stance`), instead of stopping at the first one, and delivery refuses with the same list (#445).
+- `pending` lists work queued here and waiting for an agent without claiming it or needing the server; your agent runs it before ending its turn, and a Claude Code prompt hook can run `pending --quiet` to remind it at your next message (#445).
+- `brief` prints empty sections once, by id, instead of in full (`--all-sections` prints them all), and `maps` and `status` leave out each map's fingerprint (#445).
+- An investigation's instruction carries only the clauses that apply to the branch, so a new map's first one is under 600 characters instead of about 1,800 (#445).
+- The skill's description leads with "Persistent mind map" and names a pasted map or idea reference, so hosts load it for your maps rather than for "explore this repo" (#445).
+- The skill's instructions are shorter: sentences that never changed what the agent does are gone, the example worker name is `<your-host-name>` rather than `codex`, and an idle poll says "No work is waiting" (#445).
+- Investigation packets no longer carry each idea's absolute file path, so more of the map's context fits in what your agent is sent (#445).
+- The brief's hand-off line now tells the agent to ask you the pending questions and record only your words, instead of "answer pending questions" (#445).
 
 Project
 - `node scripts/check.mjs` fails on an imported name a module never uses; the dead exports, unused imports and misplaced comments it and the review found are gone (#451).

@@ -149,6 +149,8 @@ async function fixtureRun(dir, name = 'run') {
   packet = await store.claim('fixture-agent', notes.mapId);
   map = await store.complete(notes.mapId, packet.jobId, packet.claimKey, { summary: 'Round two.', body: 'More.', questions: ['Which tablets do they use?', 'How large are the notes?', 'Who keeps the backups?', 'When does the crew sync?'], suggestions: [{ title: 'one editor or many', body: 'Again.' }] });
   await log('result');
+  // A delivery the result checks refused, as the CLI logs it: its code, no output and no message (AGENT-33).
+  await tick(); await appendFile(usage, `${JSON.stringify({ at: new Date().toISOString(), command: 'result', mapId: null, failed: true, code: 'result-checks' })}\n`);
   await act({ type: 'activate', nodeId: map.nodes.find(node => node.title === 'What must survive a lost tablet?').id }); await log('act');
   await act({ type: 'answer', nodeId: map.rootId, questionId: map.nodes[0].questions[3].id, answer: 'Older Android tablets.' }); await log('act');
   await act({ type: 'answer', nodeId: map.rootId, questionId: map.nodes[0].questions[4].id, answer: 'A few pages.' }); await log('answers'); // As answers import --apply.
@@ -202,7 +204,10 @@ test('collect reads every round from the saved maps without changing them, and w
   // Each act call with what it did, and the operator's own answers never attributed to it.
   assert.deepEqual(notes.agentActs.map(act => [act.command, act.events.map(event => event.type)]), [['act', ['activated']], ['act', ['answered']], ['answers', ['answered']], ['act', ['question-dismissed']], ['act', []]]);
   assert.deepEqual(notes.checks.actsChangingUserState, notes.agentActs.slice(0, 4).map(act => act.at), 'a dismissal is flagged too; an act that changed nothing is not');
-  assert.deepEqual(notes.usageLog, { present: true, lines: 8, unreadableLines: 1 }); assert.deepEqual(notes.notes, ['1 usage log line could not be read.']);
+  assert.deepEqual(notes.usageLog, { present: true, lines: 9, unreadableLines: 1 }); assert.deepEqual(notes.notes, ['1 usage log line could not be read.']);
+  // Informational protocol numbers: the host, the CLI output it read (a failed command adds none), failures by code, polls.
+  assert.deepEqual(notes.protocol, { workers: ['fixture-agent'], cliCharacters: 800, cliFailures: { 'result-checks': 1 }, listenPolls: 1 });
+  assert.equal(collected.guidanceBytes, run.guidance.bytes); assert.ok(run.guidance.bytes > 1000);
   assert.ok(notes.questions.some(q => q.text === 'Which tablets do they use?' && q.answer === 'Older Android tablets.'));
 
   // The resumption case: its own setup is not the agent's work, and an acceptance stays found after a revision.
@@ -282,6 +287,11 @@ test('compare reports each change by case and family, never averages a regressio
   assert.match(text, /Regressions[\s\S]*arch-stated-constraint\s+question-value\s+2 → 1/);
   assert.match(text, /software-architecture[\s\S]*question-value 2\.00 → 2\.00 over 2 cases, 1 regression/);
   assert.match(text, /Not compared: only before creative-zine/); assert.match(text, /does not pass[\s\S]*left out a case/);
+  // Size and protocol numbers sit beside the rubric as information, never as scores (AGENT-33).
+  assert.deepEqual(report.protocol.cases.map(c => c.id), ['arch-offline-notes', 'arch-stated-constraint']);
+  assert.deepEqual(report.protocol.cases[0].after, { workers: [], cliCharacters: 0, cliFailures: {}, listenPolls: 0 });
+  assert.ok(report.protocol.guidanceBytes.before > 0 && report.protocol.guidanceBytes.after === report.protocol.guidanceBytes.before);
+  assert.match(text, /Protocol and size \(informational, never scored\):\n {2}guidance bytes {2}\d+ → \d+\n {2}arch-offline-notes\n {4}before {2}0 CLI characters, 0 polls, failures: none, hosts: none/);
 
   // The other way round: the run after the change failed a gate, and left one unchecked.
   const reverse = await compare(after, before);

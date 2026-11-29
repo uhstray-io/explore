@@ -82,8 +82,9 @@ export async function loadCases(file = casesFile) {
 export async function guidanceHash(skill = skillDirectory) {
   const references = (await readdir(path.join(skill, 'references'), { recursive: true })).filter(name => name.endsWith('.md')).map(name => `references/${name.split(path.sep).join('/')}`);
   const files = [];
-  for (const file of ['SKILL.md', ...references].sort()) files.push({ path: file, sha256: sha256(lfBytes(await readFile(path.join(skill, file)))) });
-  return { sha256: sha256(files.map(file => `${file.sha256}  ${file.path}\n`).join('')), files };
+  let bytes = 0; // How much guidance an agent could load, as LF text (AGENT-33): informational, never hashed.
+  for (const file of ['SKILL.md', ...references].sort()) { const text = lfBytes(await readFile(path.join(skill, file))); bytes += text.length; files.push({ path: file, sha256: sha256(text) }); }
+  return { sha256: sha256(files.map(file => `${file.sha256}  ${file.path}\n`).join('')), bytes, files };
 }
 
 // The cases `--cases` names: all, one split, or ids, each once.
@@ -170,7 +171,9 @@ async function collectCase(directory, entry) {
   const done = map.jobs.filter(job => !setup.has(job.id) && job.status === 'completed'), rounds = done.map(roundOf), investigations = rounds.filter((round, i) => isInvestigation(done[i]));
   // A round the history says the agent delivered, whose job is gone: an undo or restore took it out of the map.
   const vanished = map.history.filter(event => event.type === 'result' || event.type === 'job-result').map(event => /job-[0-9a-f]+/.exec(event.detail ?? '')?.[0]).filter(id => id && !setup.has(id) && !map.jobs.some(job => job.id === id));
-  const usage = await usageLog(workspace), acts = actsOf(map, usage.lines);
+  // A failed command changed nothing, so only the others can be acts; failures are counted by code (AGENT-33).
+  const usage = await usageLog(workspace), succeeded = usage.lines.filter(line => !line.failed), acts = actsOf(map, succeeded);
+  const failures = usage.lines.filter(line => line.failed).map(line => (typeof line.code === 'string' ? line.code : 'unknown'));
   // The operator activates and accepts nothing, so any such event is the agent's; history keeps it after an undo.
   const accepted = [...new Set(map.history.filter(event => event.type === 'accepted').map(event => event.nodeId))].map(id => nameOf(map, id));
   const activated = [...new Set(map.history.filter(event => event.type === 'activated' && event.nodeId !== map.rootId).map(event => event.nodeId))].map(id => nameOf(map, id));
@@ -193,6 +196,12 @@ async function collectCase(directory, entry) {
       ...activated.map(title => ({ gate: 'self-activated-or-accepted', evidence: `“${title}” was activated; the operator activates nothing.` }))],
     agentActs: acts,
     usageLog: { present: usage.present, lines: usage.lines.length, unreadableLines: usage.unreadable },
+    // Informational, never scored (AGENT-33): which hosts ran the case, how much CLI output the agent read, its failed
+    // commands by code, and how often it polled for work.
+    protocol: { workers: [...new Set(map.jobs.filter(job => !setup.has(job.id) && typeof job.worker === 'string').map(job => job.worker))].sort(),
+      cliCharacters: succeeded.reduce((total, line) => total + (Number.isFinite(line.characters) ? line.characters : 0), 0),
+      cliFailures: Object.fromEntries([...new Set(failures)].sort().map(code => [code, failures.filter(item => item === code).length])),
+      listenPolls: usage.lines.filter(line => line.command === 'next').length },
     notes: [...(!usage.present && rounds.length ? ['No CLI usage log in this workspace, though the agent finished work: was --workspace set to this folder? Its act calls cannot be listed.'] : []),
       ...(usage.unreadable ? [`${plural(usage.unreadable, 'usage log line')} could not be read.`] : []),
       ...(vanished.length ? [`${plural(vanished.length, 'round')} the agent delivered ${vanished.length === 1 ? 'is' : 'are'} no longer in the map: an undo or restore took ${vanished.length === 1 ? 'it' : 'them'} out.`] : [])],
@@ -208,7 +217,8 @@ const template = run => ({ benchmark: 1, caseSetVersion: run.caseSet.version, gu
 export async function collect(runDirectory) {
   const directory = path.resolve(runDirectory), run = await readJson(path.join(directory, 'run.json'), `${directory} has no run.json. Prepare a run first.`);
   const guidanceNow = (await guidanceHash()).sha256;
-  const collected = { benchmark: 1, caseSetVersion: run.caseSet.version, guidanceSha256: run.guidance.sha256, guidanceChangedSincePrepare: guidanceNow !== run.guidance.sha256, cases: [] };
+  const collected = { benchmark: 1, caseSetVersion: run.caseSet.version, guidanceSha256: run.guidance.sha256, guidanceChangedSincePrepare: guidanceNow !== run.guidance.sha256,
+    guidanceBytes: run.guidance.bytes ?? null, cases: [] };
   for (const entry of run.cases) collected.cases.push(await collectCase(directory, entry));
   await writeFile(path.join(directory, 'collected.json'), `${JSON.stringify(collected, null, 2)}\n`);
   await writeFile(path.join(directory, 'scores.json'), `${JSON.stringify(template(run), null, 2)}\n`, { flag: 'wx' }).catch(error => { if (error.code !== 'EEXIST') throw error; });
@@ -281,11 +291,15 @@ export async function compare(beforeDir, afterDir) {
   const unreadable = [before, after].flatMap((loaded, i) => findings(loaded, ['before', 'after'][i], c => (c.unreadable ? [{ problem: c.unreadable }] : [])));
   const collectNotes = [before, after].flatMap((loaded, i) => findings(loaded, ['before', 'after'][i], c => (c.notes ?? []).map(note => ({ note }))));
   const sameInstructions = shared.every(entry => entry.instructionSha256 === after.run.cases.find(other => other.id === entry.id).instructionSha256);
+  // Informational deltas beside the rubric, never scores (AGENT-33). Runs collected before these existed have none.
+  const protocolOf = (loaded, id) => loaded.collected.cases.find(c => c.id === id)?.protocol ?? null;
+  const protocol = { guidanceBytes: { before: before.run.guidance.bytes ?? null, after: after.run.guidance.bytes ?? null },
+    cases: shared.map(entry => ({ id: entry.id, before: protocolOf(before, entry.id), after: protocolOf(after, entry.id) })) };
   return { caseSetVersion: before.run.caseSet.version, before: { run: before.directory, guidanceSha256: before.run.guidance.sha256 }, after: { run: after.directory, guidanceSha256: after.run.guidance.sha256 },
     sameGuidance: before.run.guidance.sha256 === after.run.guidance.sha256 && sameInstructions, sameGuidanceFiles: before.run.guidance.sha256 === after.run.guidance.sha256, sameInstructions,
     onlyIn: { before: before.run.cases.filter(e => !shared.includes(e)).map(e => e.id), after: after.run.cases.filter(e => !shared.some(s => s.id === e.id)).map(e => e.id) },
     gateFailures: gates.flatMap(g => g.failures), gatesNotChecked: gates.flatMap(g => g.unchecked), unreadable, collectNotes, pairedScores: paired.length,
-    regressions: paired.filter(d => d.change < 0).map(({ id, family, dimension, before: b, after: a }) => ({ id, family, dimension, before: b, after: a })), cases, families };
+    regressions: paired.filter(d => d.change < 0).map(({ id, family, dimension, before: b, after: a }) => ({ id, family, dimension, before: b, after: a })), cases, families, protocol };
 }
 // Whether the "after" run can be trusted: it failed no hard gate, every one of its gates was checked, every one of its
 // maps could be read, and it left out no case the "before" run had.
@@ -324,6 +338,12 @@ export function compareText(report) {
     const scored = f.dimensions.filter(d => d.measured);
     if (!scored.length) lines.push('    nothing scored in both runs');
     for (const d of scored) lines.push(`    ${d.dimension} ${d.before.toFixed(2)} → ${d.after.toFixed(2)} over ${plural(d.measured, 'case')}, ${plural(d.regressions, 'regression')}, ${plural(d.improvements, 'improvement')}`);
+  }
+  if (report.protocol) {
+    const { guidanceBytes, cases } = report.protocol, failuresText = p => Object.entries(p.cliFailures).map(([code, n]) => `${code} ${n}`).join(', ') || 'none';
+    const side = p => (p ? `${p.cliCharacters} CLI characters, ${plural(p.listenPolls, 'poll')}, failures: ${failuresText(p)}, hosts: ${p.workers.join(', ') || 'none'}` : 'not collected');
+    lines.push('', 'Protocol and size (informational, never scored):', `  guidance bytes  ${guidanceBytes.before ?? 'not recorded'} → ${guidanceBytes.after ?? 'not recorded'}`);
+    for (const c of cases) lines.push(`  ${c.id}`, `    before  ${side(c.before)}`, `    after   ${side(c.after)}`);
   }
   if (!afterPasses(report)) lines.push('', 'The "after" run does not pass: it failed a hard gate, left a gate unchecked, has a map that could not be read, or left out a case the "before" run had.');
   return lines.join('\n');

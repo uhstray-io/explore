@@ -84,7 +84,7 @@ try {
   await check('history scrubbing is read-only and returning to live preserves drafts', async () => {
     const before = await current();
     await page.locator('#show-history').click();
-    await page.locator('#history-slider').focus(); await page.locator('#history-slider').press('Home');
+    await page.locator('#history-description', { hasText: 'Step' }).waitFor(); await page.locator('#history-slider').focus(); await page.locator('#history-slider').press('Home');
     assert.equal(await page.locator('#nodes .node').count(), 1);
     assert.equal(await page.locator('#detail form').count(), 0);
     await page.locator('#nodes .node').press('Alt+ArrowRight');
@@ -286,7 +286,7 @@ try {
       await page.setViewportSize({ width, height: 844 }); await page.waitForTimeout(100);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `horizontal overflow at ${width}`);
       await page.screenshot({ path: path.join(workspace, `layout-${width}.png`), fullPage: true });
-      await page.locator('#show-history').click(); await page.locator('#history-slider').press('Home');
+      await page.locator('#show-history').click(); await page.locator('#history-description', { hasText: 'Step' }).waitFor(); await page.locator('#history-slider').press('Home');
       assert.equal(await page.locator('#nodes .node').count(), 1);
       await page.screenshot({ path: path.join(workspace, `history-${width}.png`), fullPage: true });
       await page.locator('#return-live').click();

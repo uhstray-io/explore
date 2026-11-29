@@ -1,12 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { rankContext, admitContext, terms, selectionKey, contextLimit } from '../skills/explore/scripts/relevance.mjs';
 import { runNoteHtml } from '../skills/explore/assets/workspace-view.js';
-import { rm } from 'node:fs/promises';
-import { repoRoot } from './helpers/temp.mjs';
+import { testDirectory } from './helpers/temp.mjs';
 
 // Relevant answers from elsewhere on the map (C13, #16). Illustrative fixtures only, never ideas/.
 const node = (id, parentId, { title = id, prompt = `Premise of ${id}.`, questions = [], stale = false } = {}) =>
@@ -62,27 +61,10 @@ test('matching words are NFKC, lower case, letters and digits of three or more, 
   assert.deepEqual([...terms('Équipe de terrain')], ['équipe', 'terrain'], 'letters beyond English');
 });
 
-// A saved map with the selected idea's investigation queued, through the Store.
-// Packets carry each idea's absolute file path, so what fits a budget would depend on where the repository is checked
-// out and on the platform's separator. The store sits under a padded folder that gives every such path the same JSON
-// length everywhere. The budgets below are sized for this length: the 'path too long' test leaves room to list what it
-// left out only for some lengths (199 to 219 here), and 209 is the middle of that range.
-const fileJsonLength = 209;
-const shortRoot = path.join(repoRoot, '.test-output', `r${process.pid}`);
-// Deliberately outside the run folder, so removed after this file whatever the outcome; KEEP_TEST_OUTPUT=1 keeps it.
-test.after(() => { if (process.env.KEEP_TEST_OUTPUT !== '1') return rm(shortRoot, { recursive: true, force: true, maxRetries: 5 }); });
-async function fixedLengthParent() {
-  // A short folder of its own, removed when this file finishes: the run folder's long name would leave no room to pad.
-  const root = shortRoot;
-  const length = parent => JSON.stringify(path.join(parent, 'relevance-XXXXXX', 'ideas', 'map-00000000', 'nodes', 'node-00000000.md')).length;
-  const separator = JSON.stringify(path.sep).length - 2, pad = fileJsonLength - length(root) - separator;
-  assert.ok(pad >= 1, `the checkout path is too long for ${fileJsonLength}-character file paths in packets`);
-  const parent = path.join(root, 'p'.repeat(pad));
-  assert.equal(length(parent), fileJsonLength);
-  await mkdir(parent, { recursive: true }); return parent;
-}
+// A saved map with the selected idea's investigation queued, through the Store. Packets carry no file paths
+// (AGENT-23), so what fits a budget does not depend on where the repository is checked out.
 async function storeWith(change) {
-  const store = new Store(path.join(await mkdtemp(path.join(await fixedLengthParent(), 'relevance-')), 'ideas'));
+  const store = new Store(path.join(await testDirectory('relevance-'), 'ideas'));
   let map = await store.create({ title: 'Field notebook', idea: 'An offline field notebook for survey crews.' });
   const first = await store.claim('agent', map.id);
   await store.complete(map.id, first.jobId, first.claimKey, { summary: 'Started.', body: 'Findings.' });
@@ -133,7 +115,7 @@ test('over budget the lowest-ranked whole entries are left out and listed, a sma
   const packet = store.packet(map, job, { budget: JSON.stringify(full).length - sizeOf(lower.id) + 150 });
   assert.deepEqual(packet.context.map(entry => entry.id), [...ancestors, higher.id, small.id], 'the second big entry is skipped and the smaller one after it still fits');
   assert.deepEqual(packet.omitted, [{ id: lower.id, title: lower.title, reason: 'budget' }]);
-  const squeezed = store.packet(map, job, { budget: 6000 });
+  const squeezed = store.packet(map, job, { budget: Math.floor(JSON.stringify(full).length / 2) });
   assert.deepEqual(squeezed.context.slice(0, 2).map(entry => entry.id), ancestors, 'even a budget too small for much keeps the path, shortened');
   assert.ok(squeezed.omittedTotal >= 1); assert.ok(squeezed.omitted.every(entry => entry.reason === 'budget'));
   assert.ok(store.packet(map, job).contextCharacters < 16000);
@@ -158,6 +140,19 @@ test('past the most ideas one packet carries, the rest are listed as over the li
   const packet = store.packet(map, job, { budget: 100000 }); // Room for all of them: only the limit stops them.
   assert.equal(packet.context.length, contextLimit); assert.equal(packet.omittedTotal, 31); assert.equal(packet.omitted.length, 20, 'at most 20 listed');
   assert.deepEqual([...new Set(packet.omitted.map(entry => entry.reason))], ['limit']);
+});
+
+test('without a file path per entry, more of 40 answered ideas fit the same budget (AGENT-23)', async () => {
+  const { store, map, job } = await storeWith(({ make }) => { for (let i = 0; i < 40; i++) answered(make(`Idea ${i}`, 'p'.repeat(120)), `Question ${i}?`, 'a'.repeat(160)); });
+  const packet = store.packet(map, job);
+  assert.equal(JSON.stringify(packet).includes('"file"'), false);
+  // The same ranking admitted into the same room, once with entries as sent now and once with the 105-character path each used to carry.
+  const node = map.nodes.find(n => n.id === job.nodeId), ranked = rankContext(map, node), base = { instruction: packet.instruction, omittedFeedback: 0 };
+  const sent = Object.fromEntries(packet.context.map(entry => [entry.id, entry]));
+  const entry = ({ node: n, reasons }) => sent[n.id] ?? { id: n.id, title: n.title, reasons, summary: n.summary, answers: n.questions.map(q => ({ question: q.text, answer: q.answer })) };
+  const admitted = extra => admitContext(base, ranked, { budget: 9000, entry: c => ({ ...entry(c), ...extra }), feedback: [], clipRequired: e => e, bareRequired: e => e }).context.length;
+  const before = admitted({ file: 'C:\\Users\\someone\\projects\\repository\\ideas\\map-00000000\\nodes\\node-00000000.md'.padEnd(103, 'x') }), after = admitted({});
+  assert.ok(after > before, `${after} entries now, ${before} with paths`);
 });
 
 test('the claimed job keeps what it was sent; a new answer elsewhere leaves the result current, a changed dependency does not', async () => {
@@ -278,7 +273,9 @@ test('a path too long even as bare ideas loses its ideas farthest from here, lis
     answered(make('Lunch menu', 'Soup.'), 'Soup?', 'Tomato.');
     return { chain };
   });
-  const packet = store.packet(map, job, { budget: 9000 });
+  // Room to list what it left out recurs only in narrow bands (about 7,560 to 7,660 here, with the instruction's answer
+  // clause, since Lunch menu's answer is in the context): 7,610 is the middle of one.
+  const packet = store.packet(map, job, { budget: 7610 });
   assert.equal(packet.context[0].id, map.rootId); assert.equal(packet.context.at(-1).id, chain.at(-1), 'the parent stays');
   const kept = packet.context.slice(1).map(entry => chain.indexOf(entry.id));
   assert.deepEqual(kept, kept.toSorted((a, b) => a - b)); assert.ok(!packet.context.some(entry => entry.id === chain[0]), 'the farthest go first');
