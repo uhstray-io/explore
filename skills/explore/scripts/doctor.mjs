@@ -29,7 +29,9 @@ export async function readConnection(workspace, { uid = posix ? process.getuid()
   }
   let address;
   try { address = new URL(value.address); } catch { /* The safe validation error below replaces raw input. */ }
-  if (!address || address.protocol !== 'http:' || address.hostname !== '127.0.0.1' || !address.port || address.username || address.password || address.search || address.hash || address.pathname !== '/' || typeof value.token !== 'string' || !/^[a-f0-9]{64}$/.test(value.token) || typeof value.workspace !== 'string' || !path.isAbsolute(value.workspace)) {
+  if (!address || address.protocol !== 'http:' || address.hostname !== '127.0.0.1' || !address.port
+    || address.username || address.password || address.search || address.hash || address.pathname !== '/'
+    || typeof value.token !== 'string' || !/^[a-f0-9]{64}$/.test(value.token) || typeof value.workspace !== 'string' || !path.isAbsolute(value.workspace)) {
     throw Object.assign(new Error('Invalid local connection settings. Run doctor; connection credentials were not sent.'), { code: 'invalid' });
   }
   if (!sameWorkspace(value.workspace, workspace)) throw Object.assign(new Error('This connection belongs to another workspace location. Start the server from the current workspace; copied runtime files cannot reconnect it.'), { code: 'workspace-mismatch' });
@@ -88,7 +90,9 @@ async function inspect({ workspace = process.cwd(), timeout = 2500 } = {}) {
   const found = await unreadableMaps(workspace), damagedMaps = Array.isArray(found) && found.length ? found : null;
   if (damagedMaps) add('damaged-maps', 'warning', `These maps cannot be opened: ${damagedMaps.map(map => `${map.id} (${map.problem})`).join(', ')}. In Explore, choose one under Maps to copy an earlier version out as a new map.`);
   const claimed = await claimedJobs(workspace);
-  if (claimed.length) add('claimed-jobs', 'info', `Claimed and not finished: ${claimed.map(job => `${job.jobId} on ${job.mapId}, by ${job.worker ?? 'an unnamed worker'}${job.claimedMinutes === null ? '' : ` for ${job.claimedMinutes} minutes`}`).join('; ')}. If its agent has stopped, Stop or Retry it in Explore in the browser; an agent that must stop runs release.`);
+  if (claimed.length) add('claimed-jobs', 'info', `Claimed and not finished: ${
+    claimed.map(job => `${job.jobId} on ${job.mapId}, by ${job.worker ?? 'an unnamed worker'}${job.claimedMinutes === null ? '' : ` for ${job.claimedMinutes} minutes`}`).join('; ')
+  }. If its agent has stopped, Stop or Retry it in Explore in the browser; an agent that must stop runs release.`);
   const lock = await inspectLock(workspace);
   const version = await packageVersion();
   const result = { ready: false, state: 'not-started', version: version ?? 'unversioned', workspace, skillDirectory, savedMaps, ...(damagedMaps ? { damagedMaps } : {}), ...(claimed.length ? { claimedJobs: claimed } : {}), lock, checks,
@@ -99,7 +103,9 @@ async function inspect({ workspace = process.cwd(), timeout = 2500 } = {}) {
     result.state = error.code === 'missing' ? 'not-started' : error.code;
     // The CLI's own message points to doctor; doctor itself says what it found.
     add('connection', error.code === 'missing' ? 'info' : 'error', error.code === 'missing' ? 'No server is running for this workspace.' : error.message);
-    result.nextStep = error.code === 'missing' ? 'Run the start command; it returns once the server is ready and leaves it running.' : 'Use the current workspace path. If its runtime files were copied or became invalid, stop the owning workspace server and resolve those local runtime files before restarting; saved ideas do not need replacement.';
+    result.nextStep = error.code === 'missing'
+      ? 'Run the start command; it returns once the server is ready and leaves it running.'
+      : 'Use the current workspace path. If its runtime files were copied or became invalid, stop the owning workspace server and resolve those local runtime files before restarting; saved ideas do not need replacement.';
   }
   if (connection) {
     result.address = connection.address; result.serverVersion = connection.version ?? 'unversioned';
@@ -153,7 +159,8 @@ async function inspect({ workspace = process.cwd(), timeout = 2500 } = {}) {
   // a repository that answers "not ignored" warns (check-ignore exits 1; outside a repository it exits 128).
   if (workspaceExists && await access(runtimePath(workspace)).then(() => true, () => false)) {
     const ignored = await git(['check-ignore', '-q', '--', `${runtimeFolder}/connection.json`], { cwd: workspace });
-    if (ignored.outcome === 'exit' && ignored.code === 1) add('git-ignore', 'warning', `Git does not ignore ${runtimeFolder}/connection.json, which holds the local server token, so committing everything would include it. Restarting the server restores ${runtimeFolder}/.gitignore; if Git already tracks files in ${runtimeFolder}/, remove them from the index with git rm -r --cached ${runtimeFolder}.`);
+    if (ignored.outcome === 'exit' && ignored.code === 1) add('git-ignore', 'warning', `Git does not ignore ${runtimeFolder}/connection.json, which holds the local server token, so committing everything would include it. Restarting the server restores ${
+      runtimeFolder}/.gitignore; if Git already tracks files in ${runtimeFolder}/, remove them from the index with git rm -r --cached ${runtimeFolder}.`);
   }
   // The runtime folder holds the token and claim keys, so on POSIX only its owner should reach it. The server
   // tightens it when it starts; Windows ignores these modes (see references/reading.md).

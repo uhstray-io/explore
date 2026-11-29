@@ -255,7 +255,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       const unchecked = ['updated', 'would-update', 'uninstalled'].includes(result.action) && !result.lockChecked ? ['No --project was given, so whether an Explore server uses this copy was not checked.'] : [];
       const hookLine = dryRun
         ? { added: 'Would add the Explore Stop hook to .claude/settings.json.', updated: 'Would point the Explore Stop hook in .claude/settings.json at this copy.' }[result.stopHook]
-        : { added: 'Added the Explore Stop hook to .claude/settings.json: Claude Code keeps working while Explore has queued jobs.', updated: 'The Explore Stop hook in .claude/settings.json now points at this copy.', unchanged: 'The Explore Stop hook in .claude/settings.json is already set.', removed: 'Removed the Explore Stop hook from .claude/settings.json.' }[result.stopHook];
+        : {
+          added: 'Added the Explore Stop hook to .claude/settings.json: Claude Code keeps working while Explore has queued jobs.',
+          updated: 'The Explore Stop hook in .claude/settings.json now points at this copy.',
+          unchanged: 'The Explore Stop hook in .claude/settings.json is already set.',
+          removed: 'Removed the Explore Stop hook from .claude/settings.json.' }[result.stopHook];
       const listed = (label, files) => (files.length ? [`${label} (${files.length}): ${files.join(', ')}`] : []);
       if (args.includes('--json')) console.log(JSON.stringify(result, null, 2));
       else {
