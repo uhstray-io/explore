@@ -23,6 +23,7 @@ import { briefDialog } from './brief-dialog.js';
 import { importDialog } from './import-dialog.js';
 import { pinsOf, pinnedAnswersHtml, pinMenuItem, pinnedLabel, pinClick } from './pinned-answers.js';
 import { doneWhenSection, doneWhenClick, doneWhenKey, doneWhenMenuItem, canExplore } from './done-when.js';
+import { isQueuedElsewhere, renderElsewhereBar, inspectorElsewhere, runHereClick } from './queued-elsewhere.js';
 import { assignmentCardHtml, assignFormHtml, assignmentRequest, assignmentClick, assignedFilter } from './assignments.js';
 import { discussionHtml, discussionRequest, discussionClick, discussionFocus, openDiscussionsFilter } from './discussions.js';
 import { branchRestorePanel } from './branch-restore.js';
@@ -99,7 +100,7 @@ function connectionView(offline = false) {
   $('#bridge-status span').textContent = bridgeLabel({ stale: client.stale, reconnecting: client.reconnecting, offline, connected, listening: state.bridge.listening });
   $('#bridge-status').title = client.stale;
   const hint = $('#empty-hint');
-  hint.classList.toggle('hidden', !state.map || state.historyStep !== null || connected || !state.map.jobs.some(j => j.status === 'queued' && !j.unsupported));
+  hint.classList.toggle('hidden', !state.map || state.historyStep !== null || connected || !state.map.jobs.some(j => j.status === 'queued' && !j.unsupported && !isQueuedElsewhere(j)));
   hint.textContent = 'Queued safely. Use the agent button above to continue.';
 }
 function renderRail() { rail.render(); }
@@ -185,6 +186,7 @@ function renderMap(fit = false, preserveView = false) {
   $('#focus-selected').disabled = !state.selected;
   layout();
   state.view = folds.render(); // Which ideas are shown (Z6); a selection a fold hid moves to the folded idea.
+  renderElsewhereBar($('#elsewhere-bar'), state.map, { esc, live: !historic }); // SEC-5: work queued in another copy, with Run here.
   const focusedNode = document.activeElement?.dataset.node;
   $('#nodes').innerHTML = state.visibleMap.nodes.filter(n => state.view.shown.has(n.id)).map(n => {
     const pos = state.positions[n.id], hidden = state.view.hiddenBelow.get(n.id);
@@ -599,7 +601,7 @@ function renderDetail(force = false) {
   if (!n) { detail.innerHTML = `<div class="detail-empty"><span>◇</span>${historic ? 'Select an idea visible at this growth step to read today’s findings.' : 'Select an idea to look closer.'}</div>`; return; }
   const completed = branchComplete(n), kind = kindOf(n);
   const pending = ['suggested', 'queued', 'running', 'awaiting-answer', 'interrupted'].includes(n.status);
-  const job = state.visibleMap.jobs.filter(j => j.nodeId === n.id && isInvestigationJob(j)).at(-1);
+  const job = state.visibleMap.jobs.filter(j => j.nodeId === n.id && isInvestigationJob(j)).at(-1), elsewhere = inspectorElsewhere(job, { esc }); // SEC-5
   const nearby = state.visibleMap.nodes.filter(node => node.id === n.parentId || node.parentId === n.id);
   // Answered questions show how sure the answer is; open ones can wait; waiting ones collapse together.
   const answeredBy = q => q.answeredBy?.name ? `<small class="answered-by">Answered by ${esc(q.answeredBy.name)}${answeredSince(q) ? ` · ${esc(new Date(answeredSince(q)).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }))}` : ''}</small>` : '';
@@ -618,8 +620,7 @@ function renderDetail(force = false) {
   const questions = state.pendingAnswers ? n.questions.map(q => !q.answer && state.pendingAnswers[q.id] !== undefined ? { ...q, answer: state.pendingAnswers[q.id], answerState: 'tentative' } : q) : n.questions;
   const live = !completed && !historic, blockingCount = questions.filter(isBlocking).length, pins = pinsOf(state.map);
   const pinItems = q => [pinMenuItem({ nodeId: n.id, questionId: q.id, pins, esc })];
-  // Change answer: on an unfinished branch the branch continues from the new answer; on a finished one it
-  // is tried beside the original (fork-alternative, #353), started straight away. Nothing is promised in the background.
+  // Change answer: an unfinished branch continues from the new answer; a finished one offers tryBesideHtml (#353).
   const restarting = q => completed && state.restartPreview?.nodeId === n.id && state.restartPreview.questionId === q.id;
   const changeEditor = q => `<div class="change-answer" data-change-for="${esc(q.id)}"${restarting(q) ? '' : ' hidden'}><label class="visually-hidden" for="change-${esc(q.id)}">Your changed answer</label><textarea id="change-${esc(q.id)}" rows="3" maxlength="12000" data-draft="change-${esc(q.id)}">${esc(state.drafts[`change-${q.id}`] ?? q.answer)}</textarea>${completed
     ? `${tryBesideHtml(n, q, { esc })}${restarting(q) ? restartPreviewHtml(state.restartPreview.preview, { esc, expanded: state.restartPreview.expanded }) : ''}`
@@ -660,10 +661,10 @@ function renderDetail(force = false) {
     ${n.stale ? `<p class="state-note warning">An earlier premise changed. These findings need another look before you rely on them.${!historic && !reviewHtml ? ` <button type="button" class="text-button" data-review-start="${esc(n.id)}">Review this</button>` : ''}</p>` : ''}
     ${completed && !historic ? '<p class="state-note">This branch is complete. Add a new direction to keep exploring; these findings stay here.</p>' : ''}
     ${n.status === 'suggested' && !historic ? '<p class="state-note">A possible direction. Nothing runs until you choose to explore it.</p>' : ''}
-    ${n.status === 'queued' && !historic ? `<p class="state-note">${agentListening() ? 'Your agent will pick up this branch next.' : 'Saved in the queue. Connect your agent to start this investigation.'}</p>` : ''}
+    ${n.status === 'queued' && !historic ? `<p class="state-note">${elsewhere.note ?? (agentListening() ? 'Your agent will pick up this branch next.' : 'Saved in the queue. Connect your agent to start this investigation.')}</p>` : ''}
     ${n.status === 'running' && !historic ? '<p class="state-note">Your agent is exploring this direction. New questions and findings will appear here.</p>' : ''}
     ${job?.error ? `<p class="state-note warning">${esc(job.error)}</p>` : ''}
-    ${!historic ? `<div class="detail-actions">${canExplore(n, completed) ? `<button class="primary" data-explore="${esc(n.id)}" data-command="explore" data-node-id="${esc(n.id)}">${n.status === 'suggested' ? 'Explore this branch' : 'Retry exploration'}</button>` : ''}${!completed && ['queued', 'running'].includes(n.status) ? `<button class="secondary" data-cancel="${esc(n.id)}" data-command="cancel" data-node-id="${esc(n.id)}">Stop exploration</button>` : ''}${n.status === 'explored' && n.reviewState !== 'accepted' && !n.stale ? `<button class="secondary" data-accept="${esc(n.id)}" data-command="accept" data-node-id="${esc(n.id)}">Accept finding</button>` : ''}<button class="secondary" data-branch-brief="${esc(n.id)}" data-command="branch-brief" data-node-id="${esc(n.id)}">Branch brief</button></div>` : ''}
+    ${!historic ? `<div class="detail-actions">${elsewhere.action}${canExplore(n, completed) ? `<button class="primary" data-explore="${esc(n.id)}" data-command="explore" data-node-id="${esc(n.id)}">${n.status === 'suggested' ? 'Explore this branch' : 'Retry exploration'}</button>` : ''}${!completed && ['queued', 'running'].includes(n.status) ? `<button class="secondary" data-cancel="${esc(n.id)}" data-command="cancel" data-node-id="${esc(n.id)}">Stop exploration</button>` : ''}${n.status === 'explored' && n.reviewState !== 'accepted' && !n.stale ? `<button class="secondary" data-accept="${esc(n.id)}" data-command="accept" data-node-id="${esc(n.id)}">Accept finding</button>` : ''}<button class="secondary" data-branch-brief="${esc(n.id)}" data-command="branch-brief" data-node-id="${esc(n.id)}">Branch brief</button></div>` : ''}
     ${doneWhenSection(n, { esc, completed, live: !historic, editing: state.doneWhenEditing === n.id, drafts: state.drafts })}
     ${assignmentCardHtml(state.visibleMap, n, { esc, live: !historic, drafts: state.drafts, passing: state.assignmentPassing })}${pinnedAnswersHtml(state.visibleMap, pins, { esc, selectedId: n.id, open: questions.some(isBlocking), live: !historic })}
     ${questionHtml}${discussionHtml(state.visibleMap, n, { esc, live: !historic, drafts: state.drafts })}
@@ -879,6 +880,7 @@ document.addEventListener('click', async event => {
   if (await pinClick(event, { act, focusNode, toast, closeMenus })) return;
   if (await folds.click(event)) return; // The idea's ⋯ menu and the branch bar.
   if (await doneWhenClick(event, { state, act, toast, renderDetail })) { closeMenus(); return; } // Also Explore and Retry.
+  if (await runHereClick(event, { act, toast, agentListening })) return; // SEC-5
   if (await assignmentClick(event, { state, act, toast, renderDetail }) || await discussionClick(event, { act, toast, renderDetail }) || await alternativeClick(event, { state, act, toast, renderDetail, compare: showCompare })) { closeMenus(); return; } // Take it, Pass on, Mark done (H7); Resolve, Reopen (H6); What if (E3).
   for (const [attribute, action, message] of [['cancel', 'cancel', 'Cancelled. An active agent may finish its current step.'], ['accept', 'accept', 'Finding accepted.']]) {
     const button = event.target.closest(`[data-${attribute}]`);
@@ -905,10 +907,8 @@ $('#detail').addEventListener('submit', async event => {
       const questionId = form.dataset.question;
       state.pendingAnswers = { ...(state.pendingAnswers || {}), [questionId]: data.answer };
       if (!state.showAllQuestions) { renderDetail(true); document.querySelector?.('#detail form.question-box textarea')?.focus(); }
-      try { success = await act(node, 'answer', { questionId, answer: data.answer }); }
-      finally { delete state.pendingAnswers[questionId]; }
-      if (success) delete state.tidyRestore?.[questionId]; // Saved: nothing left to restore.
-      if (!success) renderDetail(true);
+      try { success = await act(node, 'answer', { questionId, answer: data.answer }); } finally { delete state.pendingAnswers[questionId]; }
+      if (success) delete state.tidyRestore?.[questionId]; else renderDetail(true); // Saved: nothing left to restore.
     }
     if (form.id === 'suggest-form') success = await act(node, 'suggest', suggestPayload(data));
     const asked = assignmentRequest(form, data) ?? discussionRequest(form, data) ?? whatIfRequest(form, data); if (asked) success = await act(node, asked.type, asked.input); // Ask someone or pass it on (H7), comment (H6), or what if (E3).

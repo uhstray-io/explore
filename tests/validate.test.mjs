@@ -114,6 +114,7 @@ test('the command checks every map, reports problems without content, and change
   const bad = await store.create({ title: 'Secret strategy', idea: 'Private details here.' });
   const file = store.file(bad.id), raw = await readFile(file, 'utf8');
   await writeFile(file, raw.replace('"title": "Secret strategy"', '<<<<<<< HEAD\n"title": "Secret strategy"\n=======\n"title": "Other"\n>>>>>>> theirs'));
+  await rm(path.join(dir, '.explore'), { recursive: true, force: true }); // The Store's ledger of queued work (SEC-5); validate must not recreate it.
   const before = await snapshot(dir);
   const result = await run(['--workspace', dir], dir);
   assert.equal(result.code, 1);

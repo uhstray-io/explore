@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, readdir, writeFile, rm, symlink } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { Store } from '../skills/explore/scripts/store.mjs';
@@ -72,4 +72,30 @@ test('a new workspace ignores temporary files in Git, and an existing ignore fil
   const stale = path.join(folder, leftover('map.json')); await writeFile(stale, '{');
   await new Store(blocked).recover();
   assert.deepEqual(await readdir(folder), []);
+});
+
+// Views are replaced the same way (SEC-2), so an interrupted view write leaves `README.md.<uuid>.tmp` or
+// `nodes/node-….md.<uuid>.tmp`.
+test('restarting removes the temporary files interrupted view writes left, and nothing else in nodes/', async () => {
+  const store = new Store(await workspace());
+  const map = await store.create({ title: 'Views', idea: 'A view write stopped halfway.' });
+  const folder = path.join(store.directory, map.id), nodes = path.join(folder, 'nodes');
+  const stale = [path.join(folder, leftover('README.md')), path.join(nodes, leftover(`${map.rootId}.md`)), path.join(nodes, leftover('node-0000dead.md'))];
+  const kept = [path.join(nodes, leftover('notes.md')), path.join(nodes, `${map.rootId}.md.notes.tmp`), path.join(folder, leftover('notes.md')), path.join(nodes, leftover('README.md'))];
+  for (const file of [...stale, ...kept]) await writeFile(file, 'half');
+  await new Store(store.directory).recover();
+  for (const file of stale) assert.ok(!(await readdir(path.dirname(file))).includes(path.basename(file)), `${path.basename(file)} was not removed`);
+  for (const file of kept) assert.equal(await readFile(file, 'utf8'), 'half', `${path.basename(file)} was removed`);
+  assert.match(await readFile(path.join(folder, 'README.md'), 'utf8'), /Views/);
+});
+
+test('a nodes folder that is a link is never swept', async t => {
+  const store = new Store(await workspace());
+  const map = await store.create({ title: 'Linked views', idea: 'Nothing behind a link is removed.' });
+  const nodes = path.join(store.directory, map.id, 'nodes'), outside = path.join(path.dirname(store.directory), 'outside');
+  await mkdir(outside); const behind = path.join(outside, leftover(`${map.rootId}.md`)); await writeFile(behind, 'mine');
+  await rm(nodes, { recursive: true });
+  try { await symlink(outside, nodes, 'junction'); } catch (error) { t.skip(`links cannot be made here (${error.code})`); return; }
+  await new Store(store.directory).recover();
+  assert.equal(await readFile(behind, 'utf8'), 'mine');
 });
