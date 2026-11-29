@@ -26,6 +26,7 @@ import { createApi, launchCode } from './api.js';
 import { readPreference, writePreference, removePreference } from './preferences.js';
 import { usageDialog } from './usage-dialog.js';
 import { answerSavedText, continueText } from './listening.js';
+import { themeControl } from './theme.js';
 import { recoverDialog } from './recover-dialog.js';
 import { questionClick } from './question-clicks.js';
 import { limitationsHtml, optionLimitationNotes, limitationClick } from './limitations.js';
@@ -61,10 +62,8 @@ document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && !event.target.closest?.('dialog')) { navigation(false); closeOverview(); }
   if (event.key === '/' && state.map && !event.ctrlKey && !event.metaKey && !event.altKey && !document.querySelector('dialog[open]') && !['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) { event.preventDefault(); $('#find-node').focus(); }
 });
-const themeQuery = new URL(location.href).searchParams.get('theme');
-let dark = (themeQuery || readPreference('explore-theme', 'light')) === 'dark';
-function theme() { document.documentElement.dataset.theme = dark ? 'dark' : 'light'; $('#theme-toggle').setAttribute('aria-pressed', String(dark)); $('#theme-toggle').dataset.commandLabel = dark ? 'Light mode' : 'Dark mode'; writePreference('explore-theme', dark ? 'dark' : 'light'); }
-$('#theme-toggle').onclick = () => { dark = !dark; theme(); }; theme();
+// Follows the operating system until the user presses Dark mode (UX-21); see theme.js.
+themeControl({ button: $('#theme-toggle'), root: document.documentElement, query: new URL(location.href).searchParams.get('theme'), media: globalThis.matchMedia?.('(prefers-color-scheme: dark)') });
 // Legacy prototype links now open the real workspace; theme is a preference, not a route.
 // The launch link's one-time code (SEC-9) leaves the address bar here, before anything reads the fragment.
 const launch = launchFragment(location.hash, launchCode);

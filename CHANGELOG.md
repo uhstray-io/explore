@@ -43,6 +43,7 @@ Map tools and history
 Small fixes around the map
 - The Maps rail no longer says "Saved in this repo" for every map; the map heading's Git label is the one place that says where a map is saved (#PR).
 - After the last answer, a dismissal or Save for later, Explore says the branch will continue only when an agent is listening; otherwise it says the branch is queued until you connect one (#PR).
+- Explore follows your system's light or dark setting until you press **Dark mode**, and only that press is remembered; the button and the command palette now both call it Dark mode, with its state (#PR).
 
 Fixes
 - A result that differs from the one already saved for a completed job is refused instead of reporting `saved: true` (#412); unknown top-level fields in a result are rejected (#401); the question limit per result is one number (#396).
