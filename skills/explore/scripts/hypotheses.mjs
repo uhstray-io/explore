@@ -34,8 +34,18 @@ export function applyHypothesisResult(node, result, jobId, at) {
 }
 
 // What the packet adds for a hypothesis, the test shortened like the premise. `outcome` is the user's (see currentOutcome).
-export const hypothesisPacket = (node, clip) => { const record = hypothesisOf(node); return record ? { test: clip(typeof record.test === 'string' ? record.test : '', 600), outcome: outcomeNow(node), proposed: outcomeOf(record.proposed?.outcome) } : null; };
-export const hypothesisInstruction = `This idea is a hypothesis: its premise is the claim. Design the smallest test that could refute it, then gather evidence for and against, and return hypothesis: { test, outcome, rationale }, with outcome supported, refuted, inconclusive, or null when the test needs something only the user can do. A result without hypothesis clears your earlier proposal, so resend it if it still holds. The user's outcome is their answer to one question: until "${outcomeQuestionText}" has been asked on this idea, end with exactly that question, with options supported, refuted and inconclusive whose suggestedAnswer starts with Supported, Refuted or Inconclusive, and a recommendation with optionId null and missing naming the test, unless the evidence already settles it. They may answer it later, once they have run the test. Never answer it for them.`;
+export const hypothesisPacket = (node, clip) => {
+  const record = hypothesisOf(node);
+  return record ? { test: clip(typeof record.test === 'string' ? record.test : '', 600), outcome: outcomeNow(node), proposed: outcomeOf(record.proposed?.outcome) } : null;
+};
+export const hypothesisInstruction = `This idea is a hypothesis: its premise is the claim. ` +
+  `Design the smallest test that could refute it, then gather evidence for and against, and return hypothesis: { test, outcome, rationale }, ` +
+  `with outcome supported, refuted, inconclusive, or null when the test needs something only the user can do. ` +
+  `A result without hypothesis clears your earlier proposal, so resend it if it still holds. ` +
+  `The user's outcome is their answer to one question: until "${outcomeQuestionText}" has been asked on this idea, ` +
+  `end with exactly that question, with options supported, refuted and inconclusive whose suggestedAnswer starts with ` +
+  `Supported, Refuted or Inconclusive, and a recommendation with optionId null and missing naming the test, ` +
+  `unless the evidence already settles it. They may answer it later, once they have run the test. Never answer it for them.`;
 
 // Node Markdown: the test, the outcome (the user's answer, or one recorded on an older map, with earlier ones), and the
 // agent's proposal apart.
@@ -52,5 +62,7 @@ export function hypothesisLines(node) {
 // test, each shortened on its own so a long claim never hides the outcome.
 export function hypothesisBriefText(node, clip) {
   const record = hypothesisOf(node) ?? {}, current = currentOutcome(node), proposed = outcomeOf(record.proposed?.outcome);
-  return `Outcome: ${current ? `${outcomeWords[current.outcome]} (${day(current.at)})` : 'none'}${proposed ? ` — Proposed by the agent, not the user's answer: ${outcomeWords[proposed]}` : ''} — Claim: ${clip(node.prompt || node.summary, 160)} — Test: ${record.test ? clip(record.test, 100) : 'not designed yet'}`;
+  return `Outcome: ${current ? `${outcomeWords[current.outcome]} (${day(current.at)})` : 'none'}` +
+    `${proposed ? ` — Proposed by the agent, not the user's answer: ${outcomeWords[proposed]}` : ''}` +
+    ` — Claim: ${clip(node.prompt || node.summary, 160)} — Test: ${record.test ? clip(record.test, 100) : 'not designed yet'}`;
 }
