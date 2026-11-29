@@ -61,3 +61,9 @@ test('the parser sees media queries and repeated selectors', () => {
   const rules = cssRules('@charset "UTF-8";\na{color:red}\n@media(max-width:700px){\n  a{color:blue}\n}\n@keyframes x{0%{opacity:0}to{opacity:1}}\nb{x:y}');
   assert.deepEqual(rules.map(rule => `${rule.media}|${rule.selector}`), ['|a', '@media(max-width:700px)|a', '|b']);
 });
+
+// The body of the rule for `selector` outside any media query.
+const ruleBody = async selector => cssRules(await stylesheet()).find(rule => rule.selector === selector && !rule.media)?.body ?? '';
+test('workspace tool buttons keep their label on one line at every width (#157)', async () => {
+  assert.match(await ruleBody('.workspace-tools>.secondary'), /white-space:nowrap/);
+});

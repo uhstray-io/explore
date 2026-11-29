@@ -464,7 +464,7 @@ dialog::backdrop{background:#09121c66}
 .workspace-tools{display:flex;align-items:center;gap:8px;flex:1 1 380px;min-width:0}
 .workspace-tools .node-finder{flex:1;min-width:140px;max-width:none;margin:0}
 .workspace-tools .node-finder input{padding:8px 11px;font-size:var(--text-sm);min-height:37px}
-.workspace-tools>.secondary{flex-shrink:0;padding:8px 11px;font-size:var(--text-xs);min-height:37px}
+.workspace-tools>.secondary{flex-shrink:0;padding:8px 11px;font-size:var(--text-xs);min-height:37px;white-space:nowrap}
 .node-results{z-index:9}
 .workspace-tools:focus-within{position:relative;z-index:9}
 .map-overview{position:relative;z-index:6;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:0 22px 8px;flex-shrink:0}
