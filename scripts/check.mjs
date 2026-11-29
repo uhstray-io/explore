@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readVersionFile } from '../skills/explore/scripts/package-version.mjs';
 import { versionProblems } from './version-check.mjs';
-import { brokenReferenceLinks } from './reference-links.mjs';
+import { brokenReferenceLinks, brokenRepositoryLinks } from './reference-links.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 async function walk(directory) {
@@ -22,6 +22,9 @@ if (!/^---\r?\nname: explore\r?\ndescription: [^\r\n]+\r?\n---/.test(skill)) thr
 // Links in SKILL.md and inside references/ (topic profiles included) must all resolve.
 const broken = await brokenReferenceLinks(path.dirname(skillFile));
 if (broken.length) throw new Error(`Broken reference links: ${broken.join('; ')}`);
+// Links in every other Markdown file may point anywhere inside the repository.
+const brokenElsewhere = await brokenRepositoryLinks(root);
+if (brokenElsewhere.length) throw new Error(`Broken repository links: ${brokenElsewhere.join('; ')}`);
 const versionErrors = versionProblems({ packageJson: JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')), versionJson: await readVersionFile(path.join(root, 'skills/explore')) });
 if (versionErrors.length) throw new Error(versionErrors.join(' '));
-console.log('JavaScript syntax, skill metadata, package version, and reference links in SKILL.md and references/ passed.');
+console.log('JavaScript syntax, skill metadata, package version, and reference links in SKILL.md and references/, and links in every other Markdown file passed.');

@@ -9,6 +9,19 @@ export async function brokenReferenceLinks(skillDirectory) {
   const root = path.resolve(skillDirectory);
   const walk = async folder => (await Promise.all((await readdir(folder, { withFileTypes: true })).map(entry => entry.isDirectory() ? walk(path.join(folder, entry.name)) : [path.join(folder, entry.name)]))).flat();
   const files = [path.join(root, 'SKILL.md'), ...(await walk(path.join(root, 'references'))).filter(file => file.endsWith('.md'))];
+  return brokenLinksIn(files, root);
+}
+
+// The same check over every Markdown file in the repository (links may point anywhere inside `repository`). It skips
+// the top-level .git, .claude (agent worktrees), node_modules, .test-output, .explore and ideas/ (the Store generates those views).
+export async function brokenRepositoryLinks(repository) {
+  const root = path.resolve(repository);
+  const skipped = new Set(['.git', '.claude', 'node_modules', '.test-output', 'ideas', '.explore']);
+  const walk = async folder => (await Promise.all((await readdir(folder, { withFileTypes: true })).map(entry => entry.isDirectory() ? (folder === root && skipped.has(entry.name) ? [] : walk(path.join(folder, entry.name))) : [path.join(folder, entry.name)]))).flat();
+  return brokenLinksIn((await walk(root)).filter(file => file.endsWith('.md')), root);
+}
+
+async function brokenLinksIn(files, root) {
   const broken = [];
   for (const file of files) {
     const prose = (await readFile(file, 'utf8')).replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1[^\n]*$/gm, '').replace(/`[^`\n]*`/g, '');
