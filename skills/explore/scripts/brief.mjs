@@ -27,6 +27,17 @@ const clip = (value, limit) => {
   return text.length > limit ? text.slice(0, limit - 1) + '…' : text;
 };
 
+// The JSON brief as the CLI prints it for an agent (AGENT-28): sections with nothing in them, the glossary included,
+// are named once in `emptySections` instead of repeated with their labels and notes; a section's `omitted` and an
+// item's `stale` are given only when set, as the Markdown brief does. The browser's dialog keeps every section.
+export function agentBrief({ markdown, sections, glossary, ...brief }) {
+  const glossaryEmpty = !glossary.agreed.total && !glossary.proposed.total;
+  return { ...brief, ...(glossaryEmpty ? {} : { glossary }),
+    sections: sections.filter(section => section.total).map(({ empty, omitted, items, ...section }) => ({ ...section, ...(omitted ? { omitted } : {}),
+      items: items.map(({ stale, ...item }) => ({ ...item, ...(stale ? { stale } : {}) })) })),
+    emptySections: [...sections.filter(section => !section.total).map(section => section.id), ...(glossaryEmpty ? ['glossary'] : [])] };
+}
+
 // An extractive index: acceptance and freshness come from the map, never from a model.
 export function mapBrief(map, nodeId = null) {
   if (nodeId && !map.nodes.some(node => node.id === nodeId)) throw new Problem('Node not found.', 404);

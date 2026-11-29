@@ -146,6 +146,15 @@ test('CLI resumes a nontechnical exploration from a real saved answer without ac
     const brief = await cli(['brief', '--map', map.mapId]);
     assert.equal(brief.mapId, map.mapId); assert.equal(brief.counts.explored, 1); assert.equal(brief.counts.accepted, 0);
     assert.ok(JSON.stringify(brief).includes('two spare sets'));
+    // AGENT-28: empty sections are named once, not printed; --all-sections keeps the browser's shape.
+    const printed = (await run(['brief', '--map', map.mapId])).stdout;
+    assert.ok(Buffer.byteLength(printed) < 2500, `a two-idea brief stays small: ${Buffer.byteLength(printed)} bytes`);
+    const full = await cli(['brief', '--map', map.mapId, '--all-sections']);
+    assert.deepEqual([...brief.sections.map(s => s.id), ...brief.emptySections].sort(), [...full.sections.map(s => s.id), 'glossary'].sort());
+    assert.deepEqual(brief.emptySections, [...full.sections.filter(s => !s.total).map(s => s.id), 'glossary']);
+    assert.equal(brief.glossary, undefined); assert.equal(full.glossary.agreed.total, 0);
+    assert.ok(brief.sections.every(s => s.total > 0 && !('empty' in s))); assert.doesNotMatch(JSON.stringify(brief), /before this feature/);
+    for (const command of ['maps', 'status']) assert.ok((await cli([command])).maps.every(entry => !('fingerprint' in entry)), `${command} leaves out the fingerprint`);
     const rendered = (await run(['brief', '--map', map.mapId, '--format', 'markdown'])).stdout;
     assert.equal(brief.markdown, undefined, 'JSON output does not duplicate itself in Markdown');
     assert.equal(rendered, mapBrief(await app.store.get(map.mapId)).markdown + '\n');
