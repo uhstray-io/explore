@@ -30,6 +30,13 @@ function researchLines(job, stale) {
   return ['', stale ? '_Earlier agent research, from before the question or its context changed. Not your answer._' : '_Agent research to help you answer, not your answer._',
     ...(summary ? ['', summary] : []), '', ...comparisonLines(job.result, { level: 4 }), ...(sources.length ? ['', 'Sources:', ...sources.flatMap(evidenceLine)] : [])];
 }
+// An unresearched idea's summary and body normally repeat its premise (the summary clipped), so the view prints the
+// premise once and adds either text only when it says something more.
+function unresearchedText(n, premise) {
+  const summary = n.summary && !premise.startsWith(n.summary) ? n.summary : '';
+  const body = n.body && n.body !== premise && n.body !== summary ? n.body : '';
+  return [summary, body].filter(Boolean).flatMap(text => ['', text]);
+}
 // One source as the Markdown views list evidence.
 const evidenceLine = s => ['', `- [${s.title.replace(/[\[\]]/g, '')}](${s.url}) (${stanceOf(s) ? `${stanceOf(s)}; ` : ''}retrieved ${s.retrievedAt}): ${s.note}`];
 
@@ -39,10 +46,10 @@ export function renderViews(map, { resultIsStale }) {
     '', '> Read this overview, then only relevant node documents. Node files are generated; use the application or CLI to make changes.',
     '', '## Original idea', '', map.originalIdea || map.nodes[0].prompt || map.nodes[0].body, ...(goalLines(map).length ? ['', ...goalLines(map)] : []), '', '## Exploration', ''];
   for (const n of map.nodes) {
-    const findings = hasFindings(map, n);
+    const findings = hasFindings(map, n), premise = n.prompt || n.body || '';
     overview.push(`- [${n.title.replace(/[\[\]]/g, '')}](nodes/${n.id}.md): ${n.status}; ${n.reviewState}${n.stale ? '; needs review after a premise changed' : ''}. ${n.summary.replace(/\n/g, ' ')}`);
     const lines = [`# ${n.title}`, '', `Node: ${n.id} | Kind: ${n.kind} | Work: ${n.status} | Review: ${n.reviewState}`,
-      `${generatedFrom(map.revision)} Edit through Explore.`, ...(n.acceptedBy?.name ? [`Accepted by ${literal(n.acceptedBy.name)}.`] : []), '', '## Premise', '', n.prompt || n.body, ...(n.doneWhen ? ['', `Done when: ${literal(normalizeDoneWhen(n.doneWhen))}`] : []), '', findings ? '## Findings' : '## Current premise (not researched findings)', '', n.summary, '', n.body];
+      `${generatedFrom(map.revision)} Edit through Explore.`, ...(n.acceptedBy?.name ? [`Accepted by ${literal(n.acceptedBy.name)}.`] : []), '', '## Premise', '', premise, ...(findings ? [] : unresearchedText(n, premise)), ...(n.doneWhen ? ['', `Done when: ${literal(normalizeDoneWhen(n.doneWhen))}`] : []), ...(findings ? ['', '## Findings', '', n.summary, '', n.body] : [])];
     const guidance = topicProfileLabel(map.jobs.filter(j => currentRun(n, j)).at(-1)?.result?.topicProfile);
     if (findingsBasis(n, findings) === 'reasoning') lines.push('', `_${reasoningLabel}._`);
     if (guidance && findings) lines.push('', `_Guidance: ${guidance}_`);

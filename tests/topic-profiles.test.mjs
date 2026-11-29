@@ -77,7 +77,7 @@ test('only the run whose findings show names its guidance', async () => {
   await store.action(map.id, { expectedRevision: map.revision, type: 'revise', nodeId: map.rootId, body: 'Move to a different library.' });
   await store.complete(map.id, job.jobId, job.claimKey, { summary: 'Late.', body: 'Late findings.', topicProfile: 'software-versions' });
   const markdown = await view();
-  assert.match(markdown, /Current premise \(not researched findings\)/); assert.doesNotMatch(markdown, /Guidance/);
+  assert.match(markdown, /## Premise\n\nMove to a different library\.\n/); assert.doesNotMatch(markdown, /## Findings|Guidance/);
 });
 
 test('a result without a profile keeps no key', async () => {
