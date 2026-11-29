@@ -29,6 +29,7 @@ Working with your agent
 - CLI errors are JSON with a code and one recovery step; a stopped server, an invalid claim and a mistyped option each say what happened (#443).
 - `next` waits up to 300 seconds and 25 by default; `act` and `result` print the IDs they created; claim files are removed once their job is delivered (#443).
 - Research an agent finished while the server restarted can still be delivered when nothing it read changed (#443).
+- `next --until-work` keeps waiting silently until work arrives or your listening window closes, so a host that wakes on a finished background command (Claude Code) listens without idle turns (#PR).
 - `cli.mjs act` sends only the agent's own actions (suggest, fork-revision, cancel, cancel-job, position); anything else, such as accept, answer or activate, is refused with `user-only-action` and left to you in the browser (#PR).
 - `install.mjs --target DIR` installs into any skills folder, including user-level ones (#443).
 

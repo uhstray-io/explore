@@ -11,6 +11,7 @@ node scripts/cli.mjs maps --query "distinctive words" --workspace <repo>
 node scripts/cli.mjs maps --offset <nextOffset> --revision <revision> --workspace <repo>
 node scripts/cli.mjs create --file <idea.json> --workspace <repo>
 node scripts/cli.mjs next --wait 25 --worker codex --workspace <repo>
+node scripts/cli.mjs next --until-work --wait 25 --worker codex --workspace <repo>
 node scripts/cli.mjs result --job <job-id> --file <result.json> --workspace <repo>
 node scripts/cli.mjs fail --job <job-id> --reason "What prevented completion" --workspace <repo>
 node scripts/cli.mjs read --map <map-id> [--node <node-id>] --workspace <repo>
@@ -283,6 +284,8 @@ Only when the user asks: `export --map ID --out FILE` writes the complete map as
 ## Process lifetime
 
 The server lives independently of a worker's research result. The browser polls only for changed map revisions; this does not call an LLM. `next --wait N` waits up to N seconds, from 0 to 300 (25 when `--wait` is left out; any other value is a usage error), and returns a small idle response with `waitedSeconds` and `listen: { windowMinutes, idleSeconds, keepListening }`; a request the server shortened to its maximum also carries `clamped: true` and the `wait` it used. Use the longest wait your shell tool allows without timing out, up to 300; 25 is the safe default. The CLI gives the server `wait` plus 10 seconds to answer. Presence stays live for the whole of a long poll. The user chooses the window in the browser (2, 10, 30 or 60 minutes; `listenMinutes` in the shared `ideas/settings.json`, default 2), and it is read on every idle response. `idleSeconds` counts from this listener's last activity: the last job handed to it, or the last saved change to a map it covers (any map without `--map`). Keep polling while `keepListening` is true; when it is false, finish and say how to resume. The user can keep the app open after the agent session ends, but new research stays queued until an agent starts listening again.
+
+`next --until-work` does that polling itself, for a host that runs a command in the background and wakes the agent when it exits (verified in Claude Code; unverified elsewhere). It sends the same request as `next` (with `--wait`, `--worker` and `--map` as given) again and again, printing nothing in between, until a reply is a packet or an idle reply without `keepListening: true`. It then prints that reply exactly as `next` would, saves the claim of a packet, writes one usage line and exits 0. If the server stops it exits 1 with `server-unreachable`.
 
 `stop` shuts the server down cleanly: it asks the server to close (authenticated `POST /api/shutdown`, which only the agent's token may send), then waits up to 10 seconds until `connection.json` and the lock are gone, and prints `{ stopped, address }`. Prefer it to killing the process, which on Windows leaves both files behind.
 

@@ -200,6 +200,55 @@ test('act and result print the IDs of the ideas and questions they created, and 
   } finally { await app.close(); }
 });
 
+test('next --until-work polls silently until work is queued, then prints the packet and saves the claim (AGENT-13, #278)', async () => {
+  const workspace = await testDirectory('cli-until-work-');
+  const app = await startServer({ workspace, port: 0 });
+  try {
+    const waiting = exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), 'next', '--until-work', '--wait', '1', '--worker', 'background', '--workspace', workspace]);
+    await new Promise(resolve => setTimeout(resolve, 2500)); // At least two idle polls first.
+    const map = await app.store.create({ title: 'Queued later', idea: 'Work that arrives while the agent waits.' });
+    const { stdout } = await waiting;
+    const packet = JSON.parse(stdout);
+    assert.equal(packet.mapId, map.id); assert.equal(packet.jobType, 'investigate'); assert.equal(packet.claimKey, undefined);
+    const claim = JSON.parse(await readFile(path.join(workspace, '.explore/claims', `${packet.jobId}.json`), 'utf8'));
+    assert.equal(claim.jobId, packet.jobId); assert.equal(typeof claim.claimKey, 'string');
+    const log = (await readFile(path.join(workspace, '.explore/context-usage.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse);
+    assert.equal(log.filter(entry => entry.command === 'next').length, 1, 'one usage line for the final output, not one per poll');
+  } finally { await app.close(); }
+});
+
+test('next --until-work stops when the window closes or the server stops, and prints a packet exactly as next does (AGENT-13, #278)', async () => {
+  const workspace = await testDirectory('cli-until-work-fake-');
+  // A server whose replies the test chooses, one per poll.
+  let replies = [], polls = 0;
+  const server = http.createServer((req, res) => {
+    polls++;
+    const reply = replies.shift();
+    if (reply === 'drop') { req.socket.destroy(); return; }
+    res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(reply));
+  });
+  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
+  const address = `http://127.0.0.1:${server.address().port}`;
+  await mkdir(path.join(workspace, '.explore'), { recursive: true });
+  await writeFile(path.join(workspace, '.explore/connection.json'), JSON.stringify({ address, token: 'e'.repeat(64), workspace }), { mode: 0o600 });
+  const run = args => exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), ...args, '--wait', '0', '--workspace', workspace]).then(({ stdout }) => ({ code: 0, stdout }), error => error);
+  const idle = keepListening => ({ idle: true, message: 'No activated branches.', listen: { windowMinutes: 2, idleSeconds: keepListening ? 30 : 121, keepListening }, waitedSeconds: 0 });
+  try {
+    replies = [idle(true), idle(true), idle(false)]; polls = 0;
+    const closed = await run(['next', '--until-work']);
+    assert.equal(closed.code, 0); assert.equal(polls, 3); assert.deepEqual(JSON.parse(closed.stdout), idle(false), 'only the last reply is printed');
+    replies = [{ idle: true, message: 'No activated branches.', waitedSeconds: 0 }]; polls = 0; // An older server sends no window: stop, as by hand.
+    assert.equal((await run(['next', '--until-work'])).code, 0); assert.equal(polls, 1);
+    replies = [idle(true), 'drop']; polls = 0;
+    const stopped = await run(['next', '--until-work']);
+    assert.equal(stopped.code, 1); assert.equal(JSON.parse(stopped.stderr).code, 'server-unreachable'); assert.equal(stopped.stdout, '');
+    const packet = { mapId: 'map-00000001', jobId: 'job-0000beef', claimKey: 'k'.repeat(64), jobType: 'investigate', selected: { id: 'node-00000001', title: 'Same bytes' } };
+    replies = [packet]; const plain = await run(['next']);
+    replies = [idle(true), packet]; const looped = await run(['next', '--until-work']);
+    assert.equal(looped.stdout, plain.stdout, 'the packet is printed byte for byte as next prints it');
+  } finally { server.close(); }
+});
+
 test('act sends only the agent actions; a user action exits non-zero and changes nothing (PRODUCT-20, #357)', async () => {
   const workspace = await testDirectory('cli-agent-actions-');
   const app = await startServer({ workspace, port: 0 });
