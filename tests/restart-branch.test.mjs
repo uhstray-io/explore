@@ -192,12 +192,12 @@ test('a checkpoint that cannot be saved leaves the map unchanged', async () => {
 test('recovery tolerates running work whose idea no longer exists', async () => {
   const f = await fixture();
   const file = f.store.file(f.map.id), raw = JSON.parse(await readFile(file, 'utf8'));
-  raw.jobs.push({ id: 'job-gone0001', nodeId: 'node-gone0001', status: 'running', reason: 'Fixture.', createdAt: raw.updatedAt, startedAt: raw.updatedAt });
+  raw.jobs.push({ id: 'job-00000ae1', nodeId: 'node-gone0001', status: 'running', reason: 'Fixture.', createdAt: raw.updatedAt, startedAt: raw.updatedAt });
   await writeFile(file, JSON.stringify(raw, null, 2));
   const fresh = new Store(f.store.directory);
   await fresh.recover();
   const map = await fresh.get(f.map.id);
-  assert.equal(map.jobs.find(j => j.id === 'job-gone0001').status, 'interrupted');
+  assert.equal(map.jobs.find(j => j.id === 'job-00000ae1').status, 'interrupted');
 });
 
 test('a flag from a restart says so and shows the answer before and after', async () => {
