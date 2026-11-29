@@ -44,22 +44,22 @@ Map tools and history
 - Map tools' dialogs load the first time you open them, so one that fails to load says so and the rest of the app keeps working (#446).
 
 Small fixes around the map
-- Opening a map works again in the browser; it failed with "Illegal invocation" since History became one panel (#PR).
-- The Maps rail no longer says "Saved in this repo" for every map; the map heading's Git label is the one place that says where a map is saved (#PR).
-- After the last answer, a dismissal or Save for later, Explore says the branch will continue only when an agent is listening; otherwise it says the branch is queued until you connect one (#PR).
-- Explore follows your system's light or dark setting until you press **Dark mode**, and only that press is remembered; the button and the command palette now both call it Dark mode, with its state (#PR).
-- Decision ideas are drawn with ◆ instead of ✓, so ✓ only ever means an accepted finding (#PR).
-- An idea's Impact band says the count behind it and where the next band starts, for example "Low impact (4 ideas affected, not counting suggestions; medium starts at 5, or at 1 through dependencies)" (#PR).
-- In the Map brief and Branch brief, each item's title opens that idea; the raw record IDs are gone from the dialog and stay in the copied or downloaded Markdown (#PR).
-- Escape in the Maps rail closes it and puts focus back on **☷ Maps**; Escape in a map's ⋯ menu closes only the menu (#PR).
-- After you save the last open answer, focus moves to that saved answer instead of the whole inspector (#PR).
-- Screen readers hear when your agent's results arrive while the tab is open, for example "Battery has a question for you"; results a few seconds apart are one message (#PR).
-- **Find an idea** and the command palette also find words in an idea's findings, questions, answers and sources; title matches come first, and other matches say where they matched (#PR).
-- **Connect your agent** leads with the prompt and **Copy prompt**; how long the agent keeps listening and background notifications are folded under **Agent settings**, and the prompt uses the page's own words ("the branches I chose to explore", "the Explore CLI") (#PR).
-- A map opens showing all of its ideas when they fit at 60% or more; a larger map, or a link to a particular idea, still opens centred on that idea (#PR).
-- "Queued safely" no longer floats over the bottom of the map: it is a status line above the canvas with a **Connect your agent** button (#PR).
-- The first Tab shows **Skip to the map** and **Skip to the selected idea**, and the top bar is a banner landmark outside the main content (#PR).
-- The home screen shows **Continue exploring** with up to six of your maps (pinned first, then the most recently changed), each with its ideas, answers waiting and last change; the "Give an idea room to grow" hero is for an empty workspace. While maps load, the page says "Opening your workspace…" instead of showing the hero (#PR).
+- Opening a map works again in the browser; it failed with "Illegal invocation" since History became one panel (#455).
+- The Maps rail no longer says "Saved in this repo" for every map; the map heading's Git label is the one place that says where a map is saved (#455).
+- After the last answer, a dismissal or Save for later, Explore says the branch will continue only when an agent is listening; otherwise it says the branch is queued until you connect one (#455).
+- Explore follows your system's light or dark setting until you press **Dark mode**, and only that press is remembered; the button and the command palette now both call it Dark mode, with its state (#455).
+- Decision ideas are drawn with ◆ instead of ✓, so ✓ only ever means an accepted finding (#455).
+- An idea's Impact band says the count behind it and where the next band starts, for example "Low impact (4 ideas affected, not counting suggestions; medium starts at 5, or at 1 through dependencies)" (#455).
+- In the Map brief and Branch brief, each item's title opens that idea; the raw record IDs are gone from the dialog and stay in the copied or downloaded Markdown (#455).
+- Escape in the Maps rail closes it and puts focus back on **☷ Maps**; Escape in a map's ⋯ menu closes only the menu (#455).
+- After you save the last open answer, focus moves to that saved answer instead of the whole inspector (#455).
+- Screen readers hear when your agent's results arrive while the tab is open, for example "Battery has a question for you"; results a few seconds apart are one message (#455).
+- **Find an idea** and the command palette also find words in an idea's findings, questions, answers and sources; title matches come first, and other matches say where they matched (#455).
+- **Connect your agent** leads with the prompt and **Copy prompt**; how long the agent keeps listening and background notifications are folded under **Agent settings**, and the prompt uses the page's own words ("the branches I chose to explore", "the Explore CLI") (#455).
+- A map opens showing all of its ideas when they fit at 60% or more; a larger map, or a link to a particular idea, still opens centred on that idea (#455).
+- "Queued safely" no longer floats over the bottom of the map: it is a status line above the canvas with a **Connect your agent** button (#455).
+- The first Tab shows **Skip to the map** and **Skip to the selected idea**, and the top bar is a banner landmark outside the main content (#455).
+- The home screen shows **Continue exploring** with up to six of your maps (pinned first, then the most recently changed), each with its ideas, answers waiting and last change; the "Give an idea room to grow" hero is for an empty workspace. While maps load, the page says "Opening your workspace…" instead of showing the hero (#455).
 
 Fixes
 - A result that differs from the one already saved for a completed job is refused instead of reporting `saved: true` (#412); unknown top-level fields in a result are rejected (#401); the question limit per result is one number (#396).
