@@ -8,6 +8,7 @@ import { viewerFile, viewerData, viewerParts } from '../skills/explore/scripts/v
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { packageFiles } from '../skills/explore/scripts/doctor.mjs';
 import { previewCurrent, selectionKey } from '../skills/explore/assets/viewer-picker.js';
+import { testRoot } from './helpers/temp.mjs';
 
 // Read-only viewer file (I4, #42). Illustrative maps only, never ideas/.
 const node = (id, parentId, extra = {}) => ({ id, parentId, title: `Idea ${id}`, kind: 'research', prompt: `Premise ${id}.`, body: `Premise ${id}.`, summary: `Premise ${id}.`,
@@ -99,7 +100,7 @@ test('a stale revision, a bad selection and an oversized one are refused, never 
 });
 
 test('the server builds the file for the signed-in page only, checks the revision, and never includes its token', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const dir = await mkdtemp(path.join(root, 'viewer-'));
   const app = await startServer({ workspace: dir, port: 0 });
   try {

@@ -4,10 +4,11 @@ import { mkdtemp, mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { contextExcerpt } from '../skills/explore/scripts/context.mjs';
+import { testRoot } from './helpers/temp.mjs';
 
 // Root asks "Budget?" (answered), then a follow-up; a child branch depends on the root and has findings.
 async function scenario() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(root, 'change-')), 'ideas'));
   let map = await store.create({ title: 'Workshop', idea: 'Plan a workshop.' });
   const act = async input => { const current = await store.get(map.id); return store.action(map.id, { expectedRevision: current.revision, nodeId: map.rootId, ...input }); };
@@ -74,7 +75,7 @@ test('what cannot be changed is refused without changing the map', async () => {
 });
 
 test('on a finished branch the change becomes a new branch beside the original, started straight away', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const fresh = new Store(path.join(await mkdtemp(path.join(root, 'change-done-')), 'ideas'));
   let map = await fresh.create({ title: 'Done', idea: 'A finished branch.' });
   let job = await fresh.claim('test');
@@ -95,7 +96,7 @@ test('on a finished branch the change becomes a new branch beside the original, 
 });
 
 test('fork-revision without start behaves as before', async () => {
-  const root = path.resolve('.test-output');
+  const root = testRoot;
   const fresh = new Store(path.join(await mkdtemp(path.join(root, 'change-fork-')), 'ideas'));
   let map = await fresh.create({ title: 'Done', idea: 'Finished.' });
   const job = await fresh.claim('test');

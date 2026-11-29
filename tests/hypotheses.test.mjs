@@ -7,12 +7,13 @@ import { mapBrief } from '../skills/explore/scripts/brief.mjs';
 import { validateMap } from '../skills/explore/scripts/map-validation.mjs';
 import { hypothesisHtml, directionKindHtml, outcomeMarkHtml, outcomeLabel, suggestPayload, outcomePayload } from '../skills/explore/assets/hypothesis.js';
 import { nearbyBrief } from '../skills/explore/scripts/neighbourhood.mjs';
+import { testRoot } from './helpers/temp.mjs';
 
 // Hypothesis ideas (K13, #59). Illustrative fixtures only, never ideas/.
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 
 async function setup() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(root, 'hypotheses-')), 'ideas'));
   const map = await store.create({ title: 'Field notes', idea: 'Why do volunteers stop logging?' });
   const job = await store.claim('agent', map.id);

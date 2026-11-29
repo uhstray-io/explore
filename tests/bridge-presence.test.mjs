@@ -4,9 +4,10 @@ import { mkdtemp, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { diagnose } from '../skills/explore/scripts/doctor.mjs';
+import { testRoot } from './helpers/temp.mjs';
 
 async function fixture() {
-  const root = path.resolve('.test-output');
+  const root = testRoot;
   await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'bridge-presence-'));
   const app = await startServer({ workspace, port: 0 });

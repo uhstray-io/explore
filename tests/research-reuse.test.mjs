@@ -12,6 +12,7 @@ import { questionJobTypes } from '../skills/explore/scripts/question-actions.mjs
 import { RESEARCH, EXPLAIN } from '../skills/explore/assets/questions.js';
 import { questionResearchHtml, questionHelpHtml } from '../skills/explore/assets/workspace-view.js';
 import { questionClick } from '../skills/explore/assets/question-clicks.js';
+import { testRoot } from './helpers/temp.mjs';
 
 // Reuse earlier research answers (Z4, #62). Illustrative fixtures only, never ideas/.
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
@@ -20,7 +21,7 @@ const research = { summary: 'Two workable models.', options, recommendation: { o
 const help = { help: 'It asks how edits combine.' };
 
 async function setup() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(root, 'reuse-')), 'ideas'));
   const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
   const job = await store.claim('agent', map.id);
@@ -166,7 +167,7 @@ test('each question keeps its own result; only the newest is offered; waiting, s
 });
 
 test('the browser asks the server only when the user asks again, and the answer names a result or none', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const app = await startServer({ workspace: await mkdtemp(path.join(root, 'reuse-http-')), port: 0 });
   try {
     const map = await app.store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });

@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { testDirectory } from './helpers/temp.mjs';
 
 // scripts/module-check.mjs parses and links every module without running it (#303).
 const exec = promisify(execFile);
@@ -12,8 +13,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const checker = path.join(root, 'scripts', 'module-check.mjs');
 const run = folder => exec(process.execPath, ['--experimental-vm-modules', '--no-warnings', checker, folder], { cwd: root }).then(result => ({ code: 0, ...result }), error => error);
 async function scratch(files) {
-  await mkdir(path.join(root, '.test-output'), { recursive: true });
-  const folder = await mkdtemp(path.join(root, '.test-output', 'module-check-'));
+  const folder = await testDirectory('module-check-');
   for (const [name, text] of Object.entries(files)) await writeFile(path.join(folder, name), text);
   return folder;
 }

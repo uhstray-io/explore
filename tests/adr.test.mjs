@@ -10,6 +10,7 @@ import { adrFileText, adrSlug, adrName, adrToday, renderAdr, ADR_DRAFT } from '.
 import { adrDialogHtml } from '../skills/explore/assets/adr-view.js';
 import { adrDialog } from '../skills/explore/assets/adr-dialog.js';
 import { controlKey } from '../skills/explore/assets/dialog-focus.js';
+import { testRoot } from './helpers/temp.mjs';
 
 // Lightweight ADR (F5, #27). Illustrative fixtures only, never ideas/.
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
@@ -18,7 +19,7 @@ const exists = file => access(file).then(() => true, () => false); // Files and 
 
 // A server on a temporary workspace, with a map that has saved answers and an explored idea.
 async function setup() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'adr-'));
   const app = await startServer({ workspace, port: 0 }), { store } = app;
   const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
@@ -233,7 +234,7 @@ test('a write or open that fails, or a link swapped in before the write, leaves 
     answer = await withAdrOpen(async () => { throw Object.assign(new Error('denied'), { code: 'EACCES' }); }, ready.save);
     assert.equal(answer.status, 400); assert.match(answer.body.error, /could not be written \(EACCES\)\. Nothing was saved/);
     // docs/adr/ becomes a link between the check and the write: caught after it, and the file taken back.
-    const folder = path.join(workspace, 'docs', 'adr'), elsewhere = await mkdtemp(path.join(path.resolve('.test-output'), 'adr-swap-'));
+    const folder = path.join(workspace, 'docs', 'adr'), elsewhere = await mkdtemp(path.join(testRoot, 'adr-swap-'));
     answer = await withAdrOpen(async (open, file, flags) => { await rename(folder, `${folder}-moved`); await symlink(elsewhere, folder, 'junction'); return open(file, flags); }, ready.save);
     assert.equal(answer.status, 400); assert.match(answer.body.error, /changed while saving; nothing was saved/);
     assert.deepEqual(await readdir(elsewhere), [], 'nothing left through the link'); assert.equal(await ready.recorded(), undefined);
@@ -278,7 +279,7 @@ test('a linked docs/ or docs/adr/ is refused, and saving leaves ideas, questions
     await accept(ctx, proposal, item);
     const route = `/maps/${map.id}/adr-file?proposal=${proposal.id}&item=${item.id}`;
     for (const linked of [['docs'], ['docs', 'adr']]) {
-      const elsewhere = await mkdtemp(path.join(path.resolve('.test-output'), 'adr-elsewhere-'));
+      const elsewhere = await mkdtemp(path.join(testRoot, 'adr-elsewhere-'));
       if (linked.length === 2) await mkdir(path.join(workspace, 'docs'), { recursive: true });
       await symlink(elsewhere, path.join(workspace, ...linked), 'junction');
       assert.match((await http(route)).body.error, /plain folder in this workspace, not a link/, linked.join('/'));

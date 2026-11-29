@@ -5,9 +5,10 @@ import path from 'node:path';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { removable } from '../skills/explore/scripts/versions.mjs';
 import { startServer } from '../skills/explore/scripts/server.mjs';
+import { testRoot } from './helpers/temp.mjs';
 
 async function fixture(options) {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const dir = await mkdtemp(path.join(root, 'versions-'));
   const store = new Store(path.join(dir, 'ideas'), options);
   const map = await store.create({ title: 'Field notebook', idea: 'Shared notes must work offline.' });
@@ -220,7 +221,7 @@ test('copies kept before version history existed are imported as versions', asyn
 
 test('the browser lists versions, previews one without writing, and restores it', async () => {
   const { startServer } = await import('../skills/explore/scripts/server.mjs');
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'versions-http-'));
   const app = await startServer({ workspace, port: 0 });
   try {
@@ -427,7 +428,7 @@ test('pruning keeps the versions a contributor\'s Undo looked at, even when it f
 
 // The Storage dialog and its manual cleanup were removed (#362): automatic pruning is the only retention control.
 test('the server has no storage routes, dialog or rail button', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const app = await startServer({ workspace: await mkdtemp(path.join(root, 'no-storage-')), port: 0 });
   try {
     const { token } = await (await fetch(`${app.address}/api/session`)).json(), headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };

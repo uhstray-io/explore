@@ -8,10 +8,11 @@ import { questionClick } from '../skills/explore/assets/question-clicks.js';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { startServer } from '../skills/explore/scripts/server.mjs';
+import { testRoot } from './helpers/temp.mjs';
 
 // Tidy my wording (Z3, #61). Illustrative fixtures under .test-output, never ideas/.
 async function asked(questions = ['Who edits the notes?', 'How long are trips?']) {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(root, 'tidy-')), 'ideas'));
   const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
   const job = await store.claim('agent');
@@ -180,7 +181,7 @@ test('the question clicks work outside app.js: dismiss, answer later, and using,
 });
 
 test('the CLI hands out a tidy request and delivers the tidied wording', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'tidy-cli-'));
   const app = await startServer({ workspace, port: 0 });
   const cli = async args => JSON.parse((await promisify(execFile)(process.execPath, [path.resolve('skills/explore/scripts/cli.mjs'), ...args, '--workspace', workspace])).stdout);

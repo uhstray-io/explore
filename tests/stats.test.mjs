@@ -6,6 +6,7 @@ import path from 'node:path';
 import { usageStats } from '../skills/explore/scripts/stats.mjs';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { usageHtml } from '../skills/explore/assets/usage-dialog.js';
+import { testRoot } from './helpers/temp.mjs';
 
 // Usage dashboard (J1, #43). Illustrative maps only, never ideas/.
 const node = (id, parentId, extra = {}) => ({ id, parentId, title: `Idea ${id}`, kind: 'research', status: 'suggested', reviewState: 'unreviewed', stale: false, questions: [], sources: [], ...extra });
@@ -83,7 +84,7 @@ test('unreadable maps are listed as left out; archived maps are left out unless 
 });
 
 test('the server reads every map without writing, survives a broken one, and needs the token', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const dir = await mkdtemp(path.join(root, 'stats-'));
   const app = await startServer({ workspace: dir, port: 0 });
   try {

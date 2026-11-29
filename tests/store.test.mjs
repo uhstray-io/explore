@@ -7,9 +7,10 @@ import { untrustedUse } from '../skills/explore/scripts/packet-trust.mjs';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { validId } from '../skills/explore/scripts/map-validation.mjs';
 import { growthTimeline, mapAtGrowthStep } from '../skills/explore/assets/history.js';
+import { testRoot } from './helpers/temp.mjs';
 
 async function fixture() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const dir = await mkdtemp(path.join(root, 'store-'));
   const store = new Store(path.join(dir, 'ideas'));
   const map = await store.create({ title: 'Field notebook', idea: 'Shared notes must work offline.' });
@@ -501,7 +502,7 @@ test('changed dependencies invalidate their partial findings without touching un
 // refuses such a map, so the views and the packet are also built here straight from it, as a second defence.
 const escapes = ['../../../escaped', '..\\..\\..\\escaped-back'];
 async function escapingMap() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'escape-'));
   const store = new Store(path.join(workspace, 'ideas'));
   const map = await store.create({ title: 'Traversal probe', idea: 'probe' });

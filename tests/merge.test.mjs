@@ -11,6 +11,7 @@ import { startServer } from '../skills/explore/scripts/server.mjs';
 import { mergeHtml, mergeDialog } from '../skills/explore/assets/merge-dialog.js';
 import { recoverHtml, recoverDialog } from '../skills/explore/assets/recover-dialog.js';
 import { versionLabel, reviewStepHtml } from '../skills/explore/assets/workspace-view.js';
+import { testRoot } from './helpers/temp.mjs';
 
 // Resolving a Git conflict on one map (H4, #33), in real repositories under .test-output; never ideas/.
 // The fixtures use Git write commands to build history and to start the merge; Explore itself only ever reads.
@@ -21,7 +22,7 @@ const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '
 
 // A repository with one map: the first idea explored with two directions, committed on main, and a branch from there.
 async function repository() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'merge-'));
   run(workspace, 'init', '-q', '-b', 'main');
   await writeFile(path.join(workspace, 'README.md'), '# Fixture\n');
@@ -199,7 +200,7 @@ const idea = (id, extra = {}) => ({ id, parentId: id === 'root' ? null : 'root',
 const version = (nodes, extra = {}) => ({ schemaVersion: 1, id: 'map-0000000a', rootId: 'root', createdAt: 'c', title: 'Notebook', revision: 3, updatedAt: 'u', nodes, edges: nodes.filter(n => n.parentId).map(n => ({ from: n.parentId, to: n.id, type: 'contains' })), jobs: [], history: [], view: { positions: {} }, ...extra });
 const broken = map => validateMap(map).errors.filter(error => ['missing-node', 'parent-cycle'].includes(error.code));
 const ids = map => map.nodes.map(node => node.id).sort();
-const scratchStore = async () => new Store(path.join(await mkdtemp(path.join(path.resolve('.test-output'), 'merge-store-')), 'ideas'));
+const scratchStore = async () => new Store(path.join(await mkdtemp(path.join(testRoot, 'merge-store-')), 'ideas'));
 
 test('a deletion against work below it is one conflict at the highest deleted idea; either choice leaves a whole map', () => {
   // This side restarted b, deleting e and g below it; the teammate explored g and queued work on it.

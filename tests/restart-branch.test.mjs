@@ -7,11 +7,12 @@ import { previewRestart } from '../skills/explore/scripts/restart.mjs';
 import { growthTimeline } from '../skills/explore/assets/history.js';
 import { reviewStepHtml, restartPreviewHtml } from '../skills/explore/assets/workspace-view.js';
 import { startServer } from '../skills/explore/scripts/server.mjs';
+import { testRoot } from './helpers/temp.mjs';
 
 // A finished "Venue" branch answered twice, with three ideas below it, an outside idea that depends
 // on one of them, and an unrelated idea. Illustrative fixture under .test-output, never ideas/.
 async function fixture(options, existing) {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const dir = existing ? null : await mkdtemp(path.join(root, 'restart-'));
   const store = existing || new Store(path.join(dir, 'ideas'), options);
   let map = await store.create({ title: 'Community workshop', idea: 'Plan a hands-on community workshop.' });
@@ -239,7 +240,7 @@ test('the restart preview names what is deleted, flagged and kept, and how to co
 });
 
 test('the browser previews a restart without writing, then confirms it', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'restart-http-'));
   const app = await startServer({ workspace, port: 0 });
   try {

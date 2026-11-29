@@ -7,6 +7,7 @@ import { packageFiles } from '../skills/explore/scripts/doctor.mjs';
 import { brokenReferenceLinks } from '../scripts/reference-links.mjs';
 import { topicProfiles, runNoteHtml } from '../skills/explore/assets/workspace-view.js';
 import { readdir } from 'node:fs/promises';
+import { testRoot } from './helpers/temp.mjs';
 
 // Topic profiles (C6, #13). Illustrative maps under .test-output, never ideas/.
 const skill = path.resolve('skills/explore'), names = Object.keys(topicProfiles);
@@ -29,7 +30,7 @@ test('exploration.md chooses one profile, links all four, and names General as t
 });
 
 test('the reference check finds a broken link inside references/ and passes once it is fixed', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const copy = path.join(await mkdtemp(path.join(root, 'links-')), 'explore');
   await mkdir(copy); await cp(path.join(skill, 'SKILL.md'), path.join(copy, 'SKILL.md')); await cp(path.join(skill, 'references'), path.join(copy, 'references'), { recursive: true });
   assert.deepEqual(await brokenReferenceLinks(copy), []);
@@ -45,7 +46,7 @@ test('the reference check finds a broken link inside references/ and passes once
 });
 
 test('a result names its profile, which shows under the findings and in the run note; an unknown one changes nothing', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(root, 'profiles-')), 'ideas'));
   const map = await store.create({ title: 'Library upgrade', idea: 'Move to the next major version.' });
   const job = await store.claim('test', map.id);
@@ -63,7 +64,7 @@ test('a result names its profile, which shows under the findings and in the run 
 });
 
 test('only the run whose findings show names its guidance', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(root, 'profiles-')), 'ideas'));
   let map = await store.create({ title: 'Library upgrade', idea: 'Move to the next major version.' });
   let job = await store.claim('test', map.id);
@@ -81,7 +82,7 @@ test('only the run whose findings show names its guidance', async () => {
 });
 
 test('a result without a profile keeps no key', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(root, 'profiles-')), 'ideas'));
   const map = await store.create({ title: 'Library upgrade', idea: 'Move to the next major version.' });
   const job = await store.claim('test', map.id);

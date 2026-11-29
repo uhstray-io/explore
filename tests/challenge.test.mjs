@@ -8,6 +8,7 @@ import { mapBrief } from '../skills/explore/scripts/brief.mjs';
 import { challengeDialogHtml, challengesOf, directionFrom, CHALLENGE } from '../skills/explore/assets/challenge.js';
 import { challengeDialog } from '../skills/explore/assets/challenge-dialog.js';
 import { proposalOutdated, CHECK_ANSWERS } from '../skills/explore/scripts/map-jobs.mjs';
+import { testRoot } from './helpers/temp.mjs';
 
 // Challenge decisions (F2, #25). Illustrative fixtures only, never ideas/.
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
@@ -24,7 +25,7 @@ async function setup(store) {
   return { map, act, questions, raw };
 }
 async function memoryStore() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const dir = path.join(await mkdtemp(path.join(root, 'challenge-')), 'ideas');
   return { dir, store: new Store(dir) };
 }
@@ -135,7 +136,7 @@ test('keep and dismiss persist; a challenge is outdated when a challenged answer
 });
 
 test('the browser previews exactly the answers it will send', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const app = await startServer({ workspace: await mkdtemp(path.join(root, 'challenge-http-')), port: 0 });
   try {
     const { map, questions } = await setup(app.store);

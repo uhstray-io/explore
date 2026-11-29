@@ -10,12 +10,13 @@ import { inboxJobTypes, noteLines } from '../skills/explore/scripts/inbox.mjs';
 import { restoreSummary, versionLabel } from '../skills/explore/assets/workspace-view.js';
 import { openThoughts, inboxHtml, notesHtml, proposalItemFor, previewText, textKey, SORT_THOUGHTS } from '../skills/explore/assets/inbox.js';
 import { inboxDialog } from '../skills/explore/assets/inbox-dialog.js';
+import { testRoot } from './helpers/temp.mjs';
 
 // Thought inbox (K8, #54). Illustrative fixtures only, never ideas/.
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 
 async function setup() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const dir = path.join(await mkdtemp(path.join(root, 'inbox-')), 'ideas');
   const store = new Store(dir);
   const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
@@ -262,7 +263,7 @@ test('a thought edited since it was sorted cannot be placed; branch packets carr
 });
 
 test('notes give way before questions when a branch packet is full, and their Markdown is escaped', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(root, 'inbox-')), 'ideas'));
   const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.', mode: 'decide', objective: 'o'.repeat(2000), successCriteria: 's'.repeat(500) }); // Shorter criteria leave room for the notice naming map text (SEC-7).
   const first = await store.claim('agent', map.id); await store.fail(map.id, first.jobId, first.claimKey, 'Stopped for the test.');

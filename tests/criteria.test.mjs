@@ -12,6 +12,7 @@ import { reconsiderJobTypes, normalizeReconsideration } from '../skills/explore/
 import { optionsHtml } from '../skills/explore/assets/workspace-view.js';
 import { reconsiderationsOf, proposalState, criteriaDialogHtml, reconsideredHtml, criteriaEntryHtml, adoptedReconsideration, criteriaKey, ideaFingerprint } from '../skills/explore/assets/criteria.js';
 import { criteriaDialog } from '../skills/explore/assets/criteria-dialog.js';
+import { testRoot } from './helpers/temp.mjs';
 
 // Compare options with your own criteria (C9, #14). Illustrative fixtures only, never ideas/.
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
@@ -20,7 +21,7 @@ const comparison = { options, recommendation: { optionId: 'crdt', rationale: 'Fi
 const exec = promisify(execFile), skill = path.resolve('skills/explore');
 
 async function setup({ questions = [] } = {}) {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(root, 'criteria-')), 'ideas'));
   const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
   const job = await store.claim('agent', map.id);
@@ -447,7 +448,7 @@ test('the dialog edits, saves and asks; it keeps unsaved edits through polls, ke
 });
 
 test('the CLI hands out a reconsider job with next, and checks and saves its result', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'criteria-cli-'));
   const app = await startServer({ workspace, port: 0 });
   const run = args => exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), ...args, '--workspace', workspace]);

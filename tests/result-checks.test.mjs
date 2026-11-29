@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { checkAgainstMap, QUESTIONS_PER_RESULT } from '../skills/explore/scripts/result-checks.mjs';
 import { startServer } from '../skills/explore/scripts/server.mjs';
+import { testRoot } from './helpers/temp.mjs';
 
 // Result checks (K3, #51). Illustrative fixtures under .test-output, never ideas/.
 const exec = promisify(execFile);
@@ -63,7 +64,7 @@ test('more than three questions in one result is a warning naming the fourth, ne
 });
 
 async function running(questions = ['Who edits the notes?']) {
-  const dir = path.resolve('.test-output'); await mkdir(dir, { recursive: true });
+  const dir = testRoot; await mkdir(dir, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(dir, 'checks-')), 'ideas'));
   const created = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
   let job = await store.claim('agent');
@@ -128,7 +129,7 @@ test('checking a result reports errors and warnings without saving or touching t
 });
 
 test('the CLI checks with --check, prints warnings on delivery and exits non-zero on rejection', async () => {
-  const dir = path.resolve('.test-output'); await mkdir(dir, { recursive: true });
+  const dir = testRoot; await mkdir(dir, { recursive: true });
   const workspace = await mkdtemp(path.join(dir, 'checks-cli-'));
   const app = await startServer({ workspace, port: 0 });
   const run = args => exec(process.execPath, [path.resolve('skills/explore/scripts/cli.mjs'), ...args, '--workspace', workspace]);

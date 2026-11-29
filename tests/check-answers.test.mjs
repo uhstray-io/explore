@@ -6,10 +6,11 @@ import { Store, publicMap } from '../skills/explore/scripts/store.mjs';
 import { mapBrief } from '../skills/explore/scripts/brief.mjs';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { toolsDialog } from '../skills/explore/assets/tools-dialog.js';
+import { testRoot } from './helpers/temp.mjs';
 
 // A map with two answered questions on the root and one on a child, plus one still open.
 async function answered() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(root, 'check-')), 'ideas'));
   let map = await store.create({ title: 'Workshop', idea: 'Plan a cheap community workshop.' });
   let job = await store.claim('test');
@@ -131,7 +132,7 @@ test('failing, stopping or restarting a check leaves every idea alone and never 
 });
 
 test('the browser can preview a check without starting it', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'check-http-'));
   const app = await startServer({ workspace, port: 0 });
   try {

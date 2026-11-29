@@ -9,6 +9,7 @@ import { startServer } from '../skills/explore/scripts/server.mjs';
 import { answerFileMarkdown, parseAnswerFile, answerPreview, applyAnswers, openQuestionsForFile } from '../skills/explore/assets/answer-file.js';
 import { applyOverApi } from '../skills/explore/scripts/answers.mjs';
 import { answersDialog, answerPreviewHtml, answerFilename } from '../skills/explore/assets/answers-dialog.js';
+import { testRoot } from './helpers/temp.mjs';
 
 // Answer questions in a Markdown file (K11, #57). Illustrative fixtures only, never ideas/.
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
@@ -134,7 +135,7 @@ test('the CLI applies each answer on the map as last read, re-reads it when the 
 });
 
 async function workspace() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const dir = await mkdtemp(path.join(root, 'answers-'));
   const store = new Store(path.join(dir, 'ideas'));
   const map = await store.create({ title: 'Shared notes', idea: 'Works offline.' });

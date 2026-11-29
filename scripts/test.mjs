@@ -1,4 +1,4 @@
-import { readdir } from 'node:fs/promises';
+import { mkdir, readdir, rm } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -29,6 +29,12 @@ for (const request of requested) {
 }
 // Explicit file paths: Node 20's `node --test` does not take glob arguments.
 const tests = (chosen.length ? chosen : available).map(file => path.join(root, 'tests', file));
-const result = spawnSync(process.execPath, ['--test', ...flags, ...tests], { cwd: root, stdio: 'inherit' });
+// Every test makes its scratch folders in this run's folder (tests/helpers/temp.mjs). A passing run deletes it so
+// .test-output/ does not grow; a failing run keeps it and prints where. KEEP_TEST_OUTPUT=1 keeps it either way.
+const runDirectory = path.join(root, '.test-output', 'tests', `run-${new Date().toISOString().replace(/[:.]/g, '-')}-${process.pid}`);
+await mkdir(runDirectory, { recursive: true });
+const result = spawnSync(process.execPath, ['--test', ...flags, ...tests], { cwd: root, stdio: 'inherit', env: { ...process.env, EXPLORE_TEST_OUTPUT: runDirectory } });
 if (result.error) console.error(result.error.message);
 process.exitCode = result.status ?? 1;
+if (process.exitCode === 0 && process.env.KEEP_TEST_OUTPUT !== '1') await rm(runDirectory, { recursive: true, force: true, maxRetries: 10 });
+else console.error(`Test output kept in ${runDirectory}`);

@@ -17,6 +17,7 @@ import { readProblem } from '../skills/explore/scripts/map-validation.mjs';
 import { mergeMaps } from '../skills/explore/scripts/merge.mjs';
 import { undoTarget, versionLabel } from '../skills/explore/assets/workspace-view.js';
 import { adrDialogHtml } from '../skills/explore/assets/adr-view.js';
+import { testRoot } from './helpers/temp.mjs';
 
 // The full ADR process (F6, #28): the pure rules. Illustrative fixtures only, never ideas/.
 const madr = '# {short title of solved problem and solution}\n\n## Status\n\n{proposed | accepted}\n\n## Context and Problem Statement\n\n{Describe the context in two or three sentences. Example text.}\n\n## Decision Drivers\n\n* {driver 1}\n\n## Considered Options\n\n* {option 1}\n\n## Decision Outcome\n\nChosen option: "{option}"\n\n## Consequences\n\n* Good, because {x}\n\n## Team notes\n\nAnything else.\n';
@@ -84,7 +85,7 @@ test('a source is changed once its idea moves on, its answer or certainty change
 // `finish` lets the first idea's rerun complete, so its branch is finished and its findings can be a source; otherwise
 // it is stopped, its answers can still change, and only its first answer is drafted from.
 async function workspaceWithServer({ finish = true } = {}) {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'adr-process-'));
   await mkdir(path.join(workspace, 'docs', 'templates'), { recursive: true });
   await writeFile(path.join(workspace, 'docs', 'templates', 'adr.md'), madr);
@@ -266,7 +267,7 @@ test('a folder or record path in map.json that is not where Explore saves record
     assert.equal(await w.file('README.md'), readme, 'nothing was written');
     // A record file that became a hard link to a file elsewhere is never changed through it.
     await writeFile(mapFile, good);
-    const elsewhere = path.join(await mkdtemp(path.join(path.resolve('.test-output'), 'adr-linked-')), 'outside.md'), recorded = await w.file(record.path);
+    const elsewhere = path.join(await mkdtemp(path.join(testRoot, 'adr-linked-')), 'outside.md'), recorded = await w.file(record.path);
     await writeFile(elsewhere, recorded); await rm(path.join(w.workspace, record.path)); await link(elsewhere, path.join(w.workspace, record.path));
     await assert.rejects(w.call(`adr-status?adr=${record.id}&status=accepted`), /more than one name on disk/);
     assert.equal(await readFile(elsewhere, 'utf8'), recorded);
@@ -374,7 +375,7 @@ test('a status change is put back when the map cannot be saved, and every refusa
     await writeFile(path.join(w.workspace, first.path), (await w.file(first.path)) + '\nEdited by hand.\n');
     assert.deepEqual((await w.call(`adr-status?adr=${next.id}&status=accepted`)).files.map(entry => entry.edited), [false, true], 'the preview says which file was edited');
     // The folder became a link: nothing is read through it.
-    const folder = path.join(w.workspace, path.dirname(next.path)), moved = path.join(await mkdtemp(path.join(path.resolve('.test-output'), 'adr-moved-')), 'adr');
+    const folder = path.join(w.workspace, path.dirname(next.path)), moved = path.join(await mkdtemp(path.join(testRoot, 'adr-moved-')), 'adr');
     fs.renameSync(folder, moved); await symlink(moved, folder, 'junction');
     await assert.rejects(w.call(`adr-status?adr=${next.id}&status=accepted`), /plain folder in this workspace, not a link/);
   } finally { await w.app.close(); }

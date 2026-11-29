@@ -5,10 +5,11 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { Store } from '../skills/explore/scripts/store.mjs';
+import { testRoot } from './helpers/temp.mjs';
 
 const exec = promisify(execFile);
 async function fixture() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const dir = await mkdtemp(path.join(root, 'outside-'));
   const store = new Store(path.join(dir, 'ideas'));
   const map = await store.create({ title: 'Field notebook', idea: 'Shared notes must work offline.' });

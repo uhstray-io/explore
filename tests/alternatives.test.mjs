@@ -11,12 +11,13 @@ import { versionLabel } from '../skills/explore/assets/workspace-view.js';
 import { downstreamOf } from '../skills/explore/assets/graph.js';
 import { copyQuestion } from '../skills/explore/assets/questions.js';
 import { alternativeOf, scenarioGroup, scenarioOf, scenarioTag, compareAlternatives, whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml, compareHtml, alternativeClick } from '../skills/explore/assets/alternatives.js';
+import { testRoot } from './helpers/temp.mjs';
 
 // "What if" alternatives (E3, #22). Illustrative fixtures only, never ideas/.
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 // A map whose root asked three questions; the first two are answered (the second as Decided), so the root still waits on the third.
 async function setup() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(root, 'what-if-')), 'ideas'));
   let map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
   const run = await store.claim('agent', map.id);

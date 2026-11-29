@@ -10,6 +10,7 @@ import { compareMaps, changesMarkdown, mapAtCommit } from '../skills/explore/scr
 import { textState } from '../skills/explore/assets/changes-dialog.js';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { startServer } from '../skills/explore/scripts/server.mjs';
+import { testRoot } from './helpers/temp.mjs';
 
 // Change summary since a Git commit (E4, #23). Illustrative maps and disposable repositories only.
 const exec = promisify(execFile);
@@ -45,7 +46,7 @@ test('the Markdown names both sides, shows user text literally, and says what it
 });
 
 async function repo(t) {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const dir = await mkdtemp(path.join(root, 'changes-'));
   const git = (...args) => exec('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'init.defaultBranch=main', ...args], { cwd: dir });
   try { await git('init', '-q'); } catch { t.skip('Git is not available.'); return null; }
@@ -187,7 +188,7 @@ test('reading a commit never fetches, even in a partial clone', async t => {
   if (!version || Number(version[1]) * 1000 + Number(version[2]) < 2044) { t.skip('Needs Git 2.44 or later.'); return; }
   const source = await committed(t); if (!source) return;
   await source.git('config', 'uploadpack.allowFilter', 'true');
-  const clone = await mkdtemp(path.join(path.resolve('.test-output'), 'changes-clone-'));
+  const clone = await mkdtemp(path.join(testRoot, 'changes-clone-'));
   await exec('git', ['clone', '-q', '--filter=blob:none', '--no-checkout', pathToFileURL(source.dir).href, clone]);
   const missing = async () => (await exec('git', ['rev-list', '--objects', '--missing=print', 'HEAD'], { cwd: clone, env: { ...process.env, GIT_NO_LAZY_FETCH: '1' } })).stdout.split('\n').filter(line => line.startsWith('?')).length;
   const before = await missing(); assert.ok(before > 0, 'the clone starts without blobs');

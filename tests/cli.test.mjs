@@ -7,11 +7,12 @@ import { promisify } from 'node:util';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { mapBrief } from '../skills/explore/scripts/brief.mjs';
 import { createRegistry } from '../skills/explore/scripts/job-types.mjs';
+import { testRoot } from './helpers/temp.mjs';
 
 const exec = promisify(execFile);
 const skill = path.resolve('skills/explore');
 test('the public CLI claims work, delivers results, and gives compact idle output', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'cli-'));
   const app = await startServer({ workspace, port: 0 });
   const cli = async args => JSON.parse((await exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), ...args, '--workspace', workspace])).stdout);
@@ -50,7 +51,7 @@ test('the public CLI claims work, delivers results, and gives compact idle outpu
 });
 
 test('the CLI hands out and delivers other kinds of work the same way as branch investigations', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'cli-typed-'));
   const registry = createRegistry({
     jobTypes: { 'test-helper': { label: 'Test helper', target: 'node', packet: ({ node }) => ({ node: { id: node.id }, instruction: 'Return a short note.' }), validate: result => ({ note: String(result.note) }) } },
@@ -80,7 +81,7 @@ test('the CLI hands out and delivers other kinds of work the same way as branch 
 });
 
 test('all three project installation paths receive a complete portable package', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const project = await mkdtemp(path.join(root, 'install-'));
   for (const [host, folder] of [['codex', '.agents'], ['claude', '.claude'], ['copilot', '.github']]) {
     await exec(process.execPath, [path.join(skill, 'scripts/install.mjs'), '--host', host, '--project', project]);
@@ -104,7 +105,7 @@ test('all three project installation paths receive a complete portable package',
 });
 
 test('CLI resumes a nontechnical exploration from a real saved answer without activating suggestions', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'workshop-'));
   const app = await startServer({ workspace, port: 0 });
   const run = args => exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), ...args, '--workspace', workspace]);
@@ -140,7 +141,7 @@ test('CLI resumes a nontechnical exploration from a real saved answer without ac
 });
 
 test('CLI discovers nodes beyond forty with bounded pages, full-text matching, and revision checks', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'discovery-'));
   const app = await startServer({ workspace, port: 0 });
   const cli = async args => JSON.parse((await exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), ...args, '--workspace', workspace])).stdout);
@@ -169,7 +170,7 @@ test('CLI discovers nodes beyond forty with bounded pages, full-text matching, a
 });
 
 test('CLI search matches every word of a query in any order, and a quoted phrase as written (AGENT-36)', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'words-'));
   const app = await startServer({ workspace, port: 0 });
   const cli = async args => JSON.parse((await exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), ...args, '--workspace', workspace])).stdout);
@@ -200,7 +201,7 @@ test('CLI search matches every word of a query in any order, and a quoted phrase
 });
 
 test('CLI discovers a large saved-map catalog and invalidates changed catalog pages', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'catalog-'));
   const app = await startServer({ workspace, port: 0 });
   const cli = async args => JSON.parse((await exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), ...args, '--workspace', workspace])).stdout);
