@@ -48,6 +48,14 @@ const nextSteps = {
   'workspace-mismatch': 'Run doctor with the same --workspace and follow its nextStep.',
   'file-exists': 'Choose a new --out path.',
   'not-found': 'Run maps to find the map ID, then retry.',
+  'claim-missing': 'Use the same --workspace you claimed the job with, or run next for new work.',
+  'claim-unreadable': 'Run next for new work; the user can Retry this job in the browser.',
+  'claim-mismatch': 'Discard this result and run next for new work.',
+  'job-unknown': 'Check --job against the packet next returned, or run next for new work.',
+  'job-cancelled': 'Discard the result and run next for new work.',
+  'job-failed': 'Discard the result and run next for new work.',
+  'job-not-running': 'Discard the result and run next for new work.',
+  'job-interrupted': 'Tell the user the work needs Retry in the browser, then run next.',
   'server-unreachable': 'Run doctor; if it reports unreachable or not-started, start the server with its start command, then retry this command. A claimed job\'s claim file is still on disk.',
 };
 const nextStep = error => error.file && error.code === 'invalid-json' ? `Fix the JSON in ${error.file} and run the same command again.`
@@ -145,7 +153,11 @@ try {
         break;
       }
       case 'result': case 'fail': {
-        const claim = JSON.parse(await readFile(claimPath(required('job')), 'utf8'));
+        // Never a raw system error: it would print an absolute path inside .explore/ (AGENT-7).
+        const jobId = required('job');
+        const claim = await readFile(claimPath(jobId), 'utf8').then(JSON.parse).catch(error => {
+          throw error.code === 'ENOENT' ? failure(`No claim for ${jobId} in this workspace.`, 'claim-missing') : failure(`The claim saved for ${jobId} cannot be read.`, 'claim-unreadable');
+        });
         if (typeof claim.claimKey === 'string') secrets.push(claim.claimKey);
         const check = command === 'result' && args.includes('--check');
         const payload = command === 'result' ? { ...claim, result: await input(), ...(check ? { check: true } : {}) } : { ...claim, reason: required('reason') };

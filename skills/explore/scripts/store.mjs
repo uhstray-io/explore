@@ -76,6 +76,21 @@ const claimHashOf = key => createHash('sha256').update(key).digest('hex');
 const holdsClaim = (job, key) => typeof key === 'string' && key !== '' && (job.claimHash ? job.claimHash === claimHashOf(key) : job.claimKey === key);
 // A delivered result as received, with keys sorted, so a retry of the same result matches whatever its key order.
 const resultHashOf = result => fingerprintOf(canonical(result ?? null));
+// Why a claim cannot deliver or fail its job (AGENT-7): one message and code per cause, the same for `result`,
+// `result --check` and `fail`. The key is checked before the status, so a wrong key never reveals the job's state.
+// `completed` is left to the caller: a result repeats, a fail is refused.
+const stoppedJob = {
+  cancelled: ['This work was stopped, by the user in the browser or because it was no longer needed. Discard the result.', 'job-cancelled'],
+  interrupted: ['This work was interrupted, by a server restart or an earlier version being restored, and is no longer running. Tell the user it needs Retry in the browser.', 'job-interrupted'],
+  failed: ['This job has already failed and is no longer running. Discard the result.', 'job-failed'],
+};
+function checkClaim(job, claimKey) {
+  need(job, 'No job with this ID is on this map.', 404, 'job-unknown');
+  need(holdsClaim(job, claimKey), 'This claim does not match the job: it was claimed again or the claim is from another copy. Discard the result.', 409, 'claim-mismatch');
+  if (job.status === 'running' || job.status === 'completed') return;
+  const [message, code] = stoppedJob[job.status] ?? ['This work is no longer running.', 'job-not-running'];
+  throw new Problem(message, 409, code);
+}
 // Why a different result for a completed job was refused. True whatever the branch's state, so it names no action
 // that state could refuse.
 const alreadyCompleted = 'This job was already completed with a different result; this one was not saved.';
@@ -834,7 +849,7 @@ export class Store {
     return this.serial(async () => {
       const map = await this.get(mapId);
       const job = map.jobs.find(j => j.id === jobId);
-      need(job && holdsClaim(job, claimKey), 'The job claim is not valid.', 409);
+      checkClaim(job, claimKey);
       // A retry of the same result must not create duplicate branches or re-run checks: it repeats the saved warning
       // codes. A different result is refused, so an agent never takes revised findings for saved ones. A job
       // completed before results were hashed cannot tell the two apart and keeps the old reply.
@@ -891,7 +906,7 @@ export class Store {
   // result must be well formed (a malformed one throws, as on delivery), and an investigation result is checked
   // against the exploration rules. Resolves { definition, node, normalized, errors, warnings }.
   async prepareDelivery(map, job, result) {
-    need(job.status === 'running', 'This work is no longer running.', 409);
+    need(job.status === 'running', 'This work is no longer running.', 409, 'job-not-running');
     const definition = this.jobType(jobTypeOf(job));
     need(definition, 'This version of Explore does not know this kind of work.', 409);
     const node = job.nodeId ? map.nodes.find(n => n.id === job.nodeId) || null : null;
@@ -903,14 +918,16 @@ export class Store {
   // `result --check`: every check a delivery would run, against the current map, without saving or touching the job.
   async checkResult(mapId, jobId, claimKey, result) {
     const map = await this.get(mapId), job = map.jobs.find(j => j.id === jobId);
-    need(job && holdsClaim(job, claimKey), 'The job claim is not valid.', 409);
+    checkClaim(job, claimKey);
+    need(job.status !== 'completed', 'This job was already completed; its saved result stays.', 409, 'already-completed');
     const { errors, warnings } = await this.prepareDelivery(map, job, result);
     return { ok: !errors.length, errors, warnings };
   }
   fail(mapId, jobId, claimKey, reason) {
     return this.serial(async () => {
       const map = await this.get(mapId); const j = map.jobs.find(j => j.id === jobId);
-      need(j && holdsClaim(j, claimKey) && j.status === 'running', 'The active job claim is not valid.', 409);
+      checkClaim(j, claimKey);
+      need(j.status !== 'completed', 'This job was already completed; its saved result stays.', 409, 'already-completed');
       j.status = 'failed'; j.error = text(reason, 'Reason', 2000); j.finishedAt = now();
       const node = isInvestigation(j) ? map.nodes.find(n => n.id === j.nodeId) : null;
       if (node) node.status = 'interrupted';

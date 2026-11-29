@@ -88,6 +88,12 @@ test('CLI errors are one JSON object on stderr with the code, status and a recov
     const absent = await failed(['act', '--map', map.id, '--file', path.join(workspace, 'absent.json')]);
     assert.equal(absent.reply.code, 'file-unreadable'); assert.match(absent.reply.error, /absent\.json: no such file/);
     for (const { reply } of [stale, missing, malformed, absent]) assert.ok(!JSON.stringify(reply).includes(app.token));
+    // A job never claimed here (AGENT-7): its own code and no path inside .explore/.
+    for (const args of [['result', '--job', 'job-deadbeef', '--file', action], ['fail', '--job', 'job-deadbeef', '--reason', 'Stopped.']]) {
+      const unclaimed = await failed(args);
+      assert.equal(unclaimed.reply.code, 'claim-missing'); assert.match(unclaimed.reply.error, /No claim for job-deadbeef in this workspace/);
+      assert.match(unclaimed.reply.next, /same --workspace/); assert.ok(!JSON.stringify(unclaimed.reply).includes('.explore'));
+    }
   } finally { await app.close(); }
 });
 

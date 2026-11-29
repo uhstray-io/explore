@@ -96,3 +96,35 @@ test('a legacy map keeps its key until its next save, and a running legacy job c
   assert.equal(done.jobs[0].status, 'completed');
 });
 
+// AGENT-7: one code per cause, the same for result, result --check and fail; a wrong key never reveals the job's state.
+test('a claim that cannot deliver says why, with one code per cause, for result, check and fail', async () => {
+  const refusals = async (store, mapId, jobId, key) => {
+    const codes = [];
+    for (const call of [() => store.deliver(mapId, jobId, key, result), () => store.checkResult(mapId, jobId, key, result), () => store.fail(mapId, jobId, key, 'Stopped.')]) {
+      codes.push(await call().then(() => 'saved', error => error.code));
+    }
+    return codes;
+  };
+  const { store, map } = await fixture();
+  const packet = await store.claim('agent', map.id);
+  assert.deepEqual(await refusals(store, map.id, 'job-00000000', packet.claimKey), ['job-unknown', 'job-unknown', 'job-unknown']);
+  assert.deepEqual(await refusals(store, map.id, packet.jobId, 'not-the-key'), ['claim-mismatch', 'claim-mismatch', 'claim-mismatch']);
+  const current = await store.get(map.id);
+  await store.action(map.id, { type: 'cancel', nodeId: map.rootId, expectedRevision: current.revision });
+  assert.deepEqual(await refusals(store, map.id, packet.jobId, packet.claimKey), ['job-cancelled', 'job-cancelled', 'job-cancelled']);
+  assert.deepEqual(await refusals(store, map.id, packet.jobId, 'not-the-key'), ['claim-mismatch', 'claim-mismatch', 'claim-mismatch'], 'a wrong key never learns the state');
+
+  const other = await fixture();
+  const failing = await other.store.claim('agent', other.map.id);
+  await other.store.fail(other.map.id, failing.jobId, failing.claimKey, 'Could not finish.');
+  assert.deepEqual(await refusals(other.store, other.map.id, failing.jobId, failing.claimKey), ['job-failed', 'job-failed', 'job-failed']);
+
+  const third = await fixture();
+  const stopped = await third.store.claim('agent', third.map.id);
+  const restored = await third.store.get(third.map.id);
+  third.store.deactivateOpenWork(restored, { at: new Date().toISOString(), error: 'Interrupted by restoring an earlier version.' });
+  await third.store.save(restored);
+  const [delivered, checked, failed] = await refusals(third.store, third.map.id, stopped.jobId, stopped.claimKey);
+  assert.deepEqual([delivered, checked, failed], ['job-interrupted', 'job-interrupted', 'job-interrupted']);
+});
+

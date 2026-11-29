@@ -26,6 +26,15 @@ Use JSON files for multiline text. Do not interpolate user content into a shell 
 
 Every successful command prints JSON on stdout. A failure prints one JSON object on stderr: `{ "error", "code", "status", "errors"?, "next" }`. `code` is the machine-readable cause (`null` when there is none), `status` the server's HTTP status (`null` when the server was not asked), `errors` the listed problems of a rejected result (`{ code, field, message }`), and `next` one recovery step, or `null`. A mistake in the command line itself (an unknown command, a missing or invalid option) exits 2 with code `usage`: fix the call. Anything else exits 1. A `--file` that is missing or is not valid JSON names its path.
 
+When `result`, `result --check` or `fail` cannot use a claim, the code says why:
+
+- `claim-missing`: this workspace holds no claim for that job. Use the same `--workspace` you claimed it with, or run `next` for new work.
+- `claim-mismatch`: the claim does not match the job (it was claimed again, or the claim came from another copy). Discard the result.
+- `job-cancelled`: the user stopped the work in the browser, or it was no longer needed. Discard the result.
+- `job-interrupted`: the work was interrupted and is no longer running. Tell the user it needs **Retry** in the browser.
+- `job-failed`: the job has already failed. Discard the result.
+- `job-unknown`: no job with that ID is on the map.
+
 ## First use and reconnection
 
 `doctor` is read-only and needs no active server. It reports the Node runtime, actual skill path, required package files, workspace path, saved-map count, connection state, and local process-lock state. Its `start` object supplies an executable and argument array, including absolute paths and `--port 0`; pass these as separate arguments through the host's process tools. Quote paths according to the actual shell when using a command line. Do not paste an array as a shell command or assume the current directory is the skill installation.
