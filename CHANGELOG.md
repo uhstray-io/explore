@@ -68,6 +68,7 @@ Canvas and appearance
 - Ideas already on the canvas stay where they are when a result adds new ones; only the new ideas are placed. Reopening a map can show a different arrangement once (#459).
 - The app loads one stylesheet, `app.css`, instead of two that overrode each other; nothing looks different (#459).
 - Dragging an idea on a large map stays smooth: only its own connections are redrawn as it moves (#459).
+- Input, button and filter borders and unexplored ideas are drawn in a darker colour, and muted text is darker in the light theme, so both meet WCAG contrast (#PR).
 
 Fixes
 - Restoring or undoing to a version with a different map title or original idea now says so in its preview ("renames the map", "changes the original idea"); before, it could say it changed nothing (#458).
