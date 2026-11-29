@@ -14,23 +14,32 @@ This repository contains a portable agent skill plus its dependency-free local w
 - Everything about an exploration lives in the repo: maps, version history, positions, settings, and pin and archive state. Anyone who clones or pulls must get the same experience and be able to continue any map. Only the connection with the agent's own token (which the server refuses for the user's actions), hashes of the browser tokens, the lock, live claim keys and the ledger of work queued in this copy stay in `.explore/`.
 - Keep the experience simple and frictionless: no approval steps, sensible defaults, and one ⋯ menu per item for secondary actions. Advanced options must not crowd the main path.
 
+## Where controls go
+
+- The workspace tools row (Find an idea, Map brief, History, Map tools) does not grow.
+- A map-wide review, write-up or sharing tool is a row in a Map tools group and opens its own dialog.
+- An action on one idea, question or finding goes in that item's ⋯ menu.
+- A view switch sits in the canvas heading beside the saved state; an app-wide command in the top bar; a filter with the progress filters.
+- Feature logic lives in its own module (`assets/<feature>.js`, `scripts/<feature>.mjs`); `assets/workspace-view.js` keeps shared view code, so move feature renderers out when touching them.
+
 ## Layout and checks
 
 - `scripts/store.mjs` inside the skill serializes map mutations and generates readable views.
 - `scripts/server.mjs` exposes loopback HTTP and serves only the browser files the page loads, found by `scripts/asset-graph.mjs`; `scripts/cli.mjs` is the agent bridge.
 - `assets/` contains the live Constellation UI and shared pure graph/history helpers.
 - `references/` holds conditional agent guidance; keep `SKILL.md` concise.
+- A feature is `scripts/<feature>.mjs`, `assets/<feature>.js`, `assets/<feature>-dialog.js` and `tests/<feature>.test.mjs`. `docs/features.md` maps each feature to its files and to the planning ID older comments use; update its row when you add or move a feature module (`tests/feature-index.test.mjs` fails when it drifts).
 - `tests/` uses Node's built-in test runner. Run `node scripts/test.mjs`, `node scripts/check.mjs`, and `node scripts/verify-prototypes.mjs` from the repository root. `node scripts/verify.mjs` (`npm run verify`) runs all three in order and stops at the first failure. `node scripts/test.mjs merge store` runs only those test files, and any `--` flag (for example `--test-name-pattern=restart`) is passed to `node --test`. `node scripts/test.mjs --coverage` prints coverage for the repo's own code only (no `.test-output/` copies, no tests); read the branch column first, because very long lines make line coverage look better than it is. Tests make scratch folders with `tests/helpers/temp.mjs` (`testRoot`, `testDirectory(prefix)`), never `path.resolve('.test-output')`: `scripts/test.mjs` gives each run its own folder under `.test-output/tests/`, deletes it when the run passes, and keeps it (printing its path) when the run fails or `KEEP_TEST_OUTPUT=1` is set. A single file run by hand uses `.test-output/tests/adhoc`. HTTP tests need local loopback connections.
 - `.github/workflows/checks.yml` (the `Checks` workflow) runs those three and `validate.mjs --strict` on the committed maps, on Linux and Windows with Node 20, 22, 24 and 26, for every pull request and every push to `main`. It reads `ideas/` and fails if anything changed there.
 - Tests share `tests/helpers/` (scratch folders, stores and maps, the API client, the fake dialog DOM). Assert a message's exact wording once, in the test file of the module that produces it. Other tests assert `error.status`, a `code`, a `data-*` attribute or a role, plus at most a short distinctive fragment. Wording that is the contract (privacy text, invariant notices, packet instructions) stays asserted verbatim, with a comment saying why.
-- `node scripts/review-demo.mjs --serve` creates an isolated illustrative map under `.test-output/` and serves it on a free port.
+- `node scripts/review-demo.mjs --serve` creates an isolated illustrative map under `.test-output/` and serves it on a free port. To check UI in a browser, open it over `http://127.0.0.1` (this or the app server): the Playwright MCP plugin blocks `file://` pages, and the owner chose to keep that block.
 - `node scripts/benchmark.mjs` prepares, collects and compares guidance benchmark runs in isolated workspaces under `.test-output/`. It is optional: run it before and after a change to `SKILL.md` or `references/` that alters agent behaviour (see `docs/exploration-benchmark.md`). For any other guidance change, record in the pull request which job you ran live and its result.
 
-Do not use the owner's `ideas/` for tests. `.explore/` (or `.grill-my-mind/` in workspaces from before the rename) contains runtime credentials and claims: never commit it or print its token fields. Standalone `prototypes/` snapshots are preserved comparisons, not the live app.
+Do not use the owner's `ideas/` for tests. `.explore/` contains runtime credentials and claims: never commit it or print its token fields. Standalone `prototypes/` snapshots are preserved comparisons, not the live app.
 
 ## Planned work
 
-Planned features are GitHub issues on `uhstray-io/explore`, tracked in #70. Read `docs/roadmap.md` before picking an issue, switching branches or merging: it records branch state, the owner's decisions (which win over older issue text), and known defects. Earlier design decisions are in `.scratch/explore/map.md`. Record new decisions with reasons and verification, not hidden reasoning. A copied skill package or simulated worker test does not prove live host compatibility; the README's "Host support" table records what has actually been tested, so update it instead of restating the claim.
+Work comes from open GitHub issues on `uhstray-io/explore`; an issue's own text is the spec. When an issue's text and an owner decision disagree, the decision in `docs/roadmap.md` (§ Decisions) wins. An owner decision goes in that table; an implementation choice goes in the pull request body (with reasons and verification, not hidden reasoning) and, where it binds future work, in the code comment or reference file it governs. `CONTEXT.md` defines the words the UI and docs use. `docs/history/` holds dated records that are not current guidance. A copied skill package or simulated worker test does not prove live host compatibility; the README's "Host support" table records what has been tested, so update it instead of restating the claim.
 
 Commit owner map edits under `ideas/` separately from implementation work.
 

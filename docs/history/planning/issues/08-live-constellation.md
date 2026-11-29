@@ -30,6 +30,6 @@ Live Claude Code/Copilot trials and long-session context measurements remain fol
 
 Constellation is the live UI, with real nodes, state, relationships, inspector details, sources, existing command mutations, persisted dragging/keyboard coordinates, light/dark preference, and a Maps menu. Old variant links now open the live app; the rejected layout is no longer selectable. The standalone snapshots are byte-for-byte unchanged.
 
-All 19 automated checks passed. A labeled QA session exercised browser creation, real CLI claims/results, question/answer continuation, inactive descendants, sources, semantic links, cancel/retry, acceptance, dragging, keyboard movement, and reopening after a server restart. See [the detailed verification record](../../../docs/verification.md). Existing user work and its queued branch were preserved; no Git history or remote writes occurred.
+All 19 automated checks passed. A labeled QA session exercised browser creation, real CLI claims/results, question/answer continuation, inactive descendants, sources, semantic links, cancel/retry, acceptance, dragging, keyboard movement, and reopening after a server restart. See [the detailed verification record](../../verification.md). Existing user work and its queued branch were preserved; no Git history or remote writes occurred.
 
 Next candidate: a longer real exploration that measures context growth and dense-map navigation; live Claude Code/Copilot validation also remains outstanding. These are follow-up trials, not unfinished acceptance criteria for this integration.
