@@ -2,7 +2,7 @@ import { readdir, lstat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { randomBytes, createHash } from 'node:crypto';
 import { atomicJson, folderRefusal, readPlainFile, refusalText, removeInterruptedWrites } from './files.mjs';
-import { undoDependencies } from '../assets/workspace-view.js';
+import { undoDependencies } from '../assets/versions-view.js';
 import { decodeMap, readProblem, isUnreadable } from './map-validation.mjs';
 import { isCompleted } from './completion.mjs';
 import { Problem, need } from './problem.mjs';

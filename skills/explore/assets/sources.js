@@ -1,6 +1,7 @@
-import { isEarlierResult } from './workspace-view.js';
+import { isEarlierResult } from './jobs.js';
 import { questionJobs, RESEARCH } from './questions.js';
 import { stanceWords, stanceOf } from './stance.js';
+import { escapeHtml as esc } from './html.js';
 
 // The map-wide source library (K10): every source cited on the map, grouped by page, with the ideas that cite it and
 // how (supports, challenges or gives context), and a flag when it backs ideas that contradict each other. Pure and
@@ -75,7 +76,7 @@ export function matchingSources(entries, { query = '', flaggedOnly = false }) {
 }
 
 // The dialog's list. `note` is the read-only note for growth history or a saved version, '' on the live map.
-export function sourcesHtml(entries, { esc, query = '', flaggedOnly = false, note = '' }) {
+export function sourcesHtml(entries, { query = '', flaggedOnly = false, note = '' } = {}) {
   const head = note ? `<p class="form-note">${esc(note)}</p>` : '';
   if (!entries.length) return `${head}<p class="form-note">${note ? 'No sources are cited on these ideas.' : 'No sources are cited on this map yet.'}</p>`;
   const shown = matchingSources(entries, { query, flaggedOnly });

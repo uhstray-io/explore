@@ -179,7 +179,6 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
         waitedSeconds: Math.round((Date.now() - started) / 1000), ...(requested > wait ? { clamped: true, wait } : {}) };
     }],
     ['POST', '/api/maps', async ({ body }) => store.view(await store.create(body)), { status: 201 }],
-    ['POST', '/api/demo', async () => store.view(await store.demo()), { status: 201 }],
     ['POST', '/api/settings', ({ body }) => store.updateSettings(body)],
     // Stop the runner (#358): the user's control, so the agent's token is refused above like any user-only write.
     ['POST', '/api/runner/stop', () => { if (!runner) throw new Problem('No runner is set up on this machine.', 404); return { stopped: runner.stop() }; }],

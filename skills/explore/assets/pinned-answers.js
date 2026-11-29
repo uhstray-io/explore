@@ -1,4 +1,6 @@
 import { certaintyText } from './questions.js';
+import { escapeHtml as esc } from './html.js';
+import { clickMap } from './clicks.js';
 
 // Pinned reference answers (Z11): up to three saved answers kept in view while working elsewhere on the map.
 // Pins are shared map view state in view.pinnedAnswers: saving them records no version, a pin that arrives by pull
@@ -25,7 +27,7 @@ const excerptLength = 300;
 // selected idea's own answers are already on screen, so they are left out. `open` is the default: open while the
 // idea has an open question. The user's choice is kept per default, so questions arriving still open it. Only the
 // live map can unpin.
-export function pinnedAnswersHtml(map, pins, { esc, selectedId, open, live }) {
+export function pinnedAnswersHtml(map, pins, { selectedId, open, live } = {}) {
   const shown = resolvePins(map, pins).filter(row => row.nodeId !== selectedId);
   if (!shown.length) return '';
   const ref = row => `data-node-id="${esc(row.nodeId)}" data-question-id="${esc(row.questionId)}"`;
@@ -41,7 +43,7 @@ export function pinnedAnswersHtml(map, pins, { esc, selectedId, open, live }) {
 }
 
 // The answered question's ⋯ menu item. With three pinned it stays in the menu and says why it cannot be used.
-export function pinMenuItem({ nodeId, questionId, pins, esc }) {
+export function pinMenuItem({ nodeId, questionId, pins }) {
   const attributes = `type="button" role="menuitem" tabindex="-1" data-node-id="${esc(nodeId)}" data-question-id="${esc(questionId)}"`;
   if (isPinned(pins, { nodeId, questionId })) return `<button ${attributes} data-pin-answer="unpin">Unpin answer</button>`;
   return canAddPin(pins) ? `<button ${attributes} data-pin-answer="pin">Pin answer</button>` : `<button ${attributes} data-pin-full aria-disabled="true">Pin answer · Unpin one to add another</button>`;
@@ -63,3 +65,5 @@ export async function pinClick(event, { act, focusNode, toast, closeMenus }) {
   button.disabled = false;
   return true;
 }
+// The page's click routes for these controls (UICODE-22).
+export const pinClicks = app => clickMap(['data-pin-go', 'data-pin-full', 'data-pin-answer', 'data-pin-unpin'], event => pinClick(event, app));

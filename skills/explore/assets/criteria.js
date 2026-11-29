@@ -4,6 +4,7 @@
 // Nothing here changes a map. Shared by the Store's views and the app.
 import { adviceHtml } from './workspace-view.js';
 import { effectiveAnswerState } from './questions.js';
+import { escapeHtml as esc } from './html.js';
 
 export const RECONSIDER = 'reconsider';
 const priorities = ['high', 'normal', 'low'];
@@ -31,8 +32,8 @@ export function adoptedReconsideration(map, node) {
   return current ? adopted : null;
 }
 // The inspector: an adopted reconsideration, read-only, shown first in the options section; the original stays below.
-export function reconsideredHtml(map, node, { esc }) {
+export function reconsideredHtml(map, node) {
   const adopted = adoptedReconsideration(map, node); if (!adopted) return '';
-  return `<div class="reconsidered"><p class="reconsidered-label">Reconsidered with your criteria</p>${adviceHtml(node.options, adopted.result.recommendation, esc)}`
+  return `<div class="reconsidered"><p class="reconsidered-label">Reconsidered with your criteria</p>${adviceHtml(node.options, adopted.result.recommendation)}`
     + `<p class="form-note">What changed: ${esc(adopted.result.changed)}</p><p class="form-note">Saved before Explore stopped offering Compare with my criteria. Read-only.</p></div>`;
 }

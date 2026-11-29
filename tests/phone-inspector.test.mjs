@@ -42,7 +42,7 @@ test('the app reveals the inspector only after a tap or a list choice, and the B
   const app = await readFile(new URL('../skills/explore/assets/app.js', import.meta.url), 'utf8');
   assert.equal(app.match(/phone\.reveal\(\)/g).length, 2);
   assert.match(app, /focusNode\(finished\.nodeId\); phone\.reveal\(\);/);
-  assert.match(app, /if \(focus\) \{ await focusNode\(focus\.dataset\.focusNode\); return phone\.reveal\(\); \}/);
+  assert.match(app, /'data-focus-node': async \(event, element\) => \{ await focusNode\(element\.dataset\.focusNode\); return phone\.reveal\(\); \}/);
   const html = await readFile(new URL('../skills/explore/assets/index.html', import.meta.url), 'utf8');
   assert.match(html, /<button type="button" id="back-to-map" class="secondary back-to-map">↑ Back to map<\/button><aside id="detail"/);
   const css = await readFile(new URL('../skills/explore/assets/app.css', import.meta.url), 'utf8');

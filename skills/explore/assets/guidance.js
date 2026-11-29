@@ -1,3 +1,4 @@
+import { escapeHtml as esc } from './html.js';
 // The map's goal (A1): a mode, an objective and what done looks like. All three are optional, and a map without
 // them works as before. The agent receives them with every job as `goal` and applies a change to new work only.
 // Shared by the Store, the brief, the CLI and the app.
@@ -6,7 +7,7 @@ export const modes = {
   decide: { label: 'Decide', focus: 'choices, criteria and trade-offs' },
   design: { label: 'Design', focus: 'intended outcomes, constraints, interfaces and feasibility' },
   diagnose: { label: 'Diagnose', focus: 'symptoms, reproduction, evidence and alternative causes' },
-  challenge: { label: 'Challenge', focus: 'assumptions, counterexamples and failure conditions' },
+  challenge: { label: 'Stress-test', focus: 'assumptions, counterexamples and failure conditions' },
 };
 export const goalFields = ['mode', 'objective', 'successCriteria'];
 export const goalMax = 2000;
@@ -42,18 +43,18 @@ export function goalEdits(map, data) {
 // The fields, in the create dialog and in the inspector's editor alike: the modes with their focus (and No mode), the
 // objective and what done looks like. `chosen` is the checked mode ('' for No mode); null checks none. `drafts` and
 // `draftKey` keep what the user is typing across a redraw.
-export function goalFieldsHtml({ esc, prefix, chosen = null, values = {}, drafts = {}, draftKey = null }) {
+export function goalFieldsHtml({ prefix, chosen = null, values = {}, drafts = {}, draftKey = null }) {
   const draft = field => (draftKey ? ` data-draft="${esc(`${prefix}-${field}:${draftKey}`)}"` : '');
   const value = field => esc((draftKey ? drafts[`${prefix}-${field}:${draftKey}`] : undefined) ?? values[field] ?? '');
   const mode = (draftKey ? drafts[`${prefix}-mode:${draftKey}`] : undefined) ?? chosen;
   const choice = (key, label, focus) => `<label class="mode-choice"><input type="radio" name="mode" value="${key}"${mode === key ? ' checked' : ''}${draft('mode')}><span><strong>${esc(label)}</strong>${focus ? ` ${esc(focus)}` : ''}</span></label>`;
   return `<fieldset class="mode-choices"><legend>What kind of exploration is this?</legend>${choice('', 'No mode', '')}${Object.entries(modes).map(([key, entry]) => choice(key, entry.label, entry.focus)).join('')}</fieldset>`
-    + `<label for="${prefix}-objective">Objective <span>(optional)</span></label><textarea id="${prefix}-objective" name="objective" rows="2" maxlength="${goalMax}" placeholder="What you want from this exploration"${draft('objective')}>${value('objective')}</textarea>`
+    + `<label for="${prefix}-objective">Objective <span>(optional)</span></label><textarea id="${prefix}-objective" name="objective" rows="2" maxlength="${goalMax}" placeholder="What you want from this map"${draft('objective')}>${value('objective')}</textarea>`
     + `<label for="${prefix}-success">What done looks like <span>(optional)</span></label><textarea id="${prefix}-success" name="successCriteria" rows="2" maxlength="${goalMax}" placeholder="A recommendation you can act on"${draft('successCriteria')}>${value('successCriteria')}</textarea>`;
 }
 
 // The starting idea's inspector: the goal, when any is set.
-export function goalSectionHtml(map, { esc }) {
+export function goalSectionHtml(map) {
   const goal = goalOf(map);
   if (!goal) return '';
   const row = (label, value) => (value ? `<dt>${label}</dt><dd>${esc(value)}</dd>` : '');
@@ -61,9 +62,9 @@ export function goalSectionHtml(map, { esc }) {
 }
 
 // Its editor, with the other editors at the foot of the inspector.
-export function goalEditorHtml(map, { esc, drafts }) {
+export function goalEditorHtml(map, { drafts } = {}) {
   const root = esc(map.rootId), set = goalOf(map);
   return `<details data-editor="guidance"><summary data-command="edit-guidance" data-command-editor="guidance" data-node-id="${root}">${set ? 'Edit goal and mode' : 'Set a goal and mode'}</summary><form id="guidance-form" data-node-id="${root}">`
-    + goalFieldsHtml({ esc, prefix: 'guidance', chosen: set?.mode ?? '', values: map, drafts, draftKey: map.id })
+    + goalFieldsHtml({ prefix: 'guidance', chosen: set?.mode ?? '', values: map, drafts, draftKey: map.id })
     + `<p class="form-note">Steers new work only. Findings you already have stay as they are.</p><button class="secondary" type="submit">Save</button></form></details>`;
 }

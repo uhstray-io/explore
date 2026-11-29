@@ -7,7 +7,8 @@ import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { mapGitStatus, parseStatus, gitEnvironment, hasContent, git as runGit } from '../skills/explore/scripts/git.mjs';
-import { gitStatusLabel, gitStatusDetail, gitCheckDelay } from '../skills/explore/assets/workspace-view.js';
+import { gitStatusLabel } from '../skills/explore/assets/git-status.js';
+import { gitStatusDetail, gitCheckDelay } from '../skills/explore/assets/git-status.js';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { testDirectory } from './helpers/temp.mjs';
 

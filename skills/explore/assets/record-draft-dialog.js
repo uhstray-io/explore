@@ -7,7 +7,7 @@ import { mapToolDialog, writeHtml, forgetHtml } from './dialogs.js';
 
 const camel = prefix => prefix.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
 // The dialog for one draft type, opened from Map tools: choose records, preview what the agent reads (F1's job
-// preview), queue the draft, edit and accept or dismiss it. `html(state)` draws the dialog from { map, esc, listening,
+// preview), queue the draft, edit and accept or dismiss it. `html(state)` draws the dialog from { map, listening,
 // live, chosen, preview, edits, ...the type's own state }. `extra` is the type's own part:
 //   initial()          its own state, reset when the dialog opens
 //   request(state)     extra input for request-map-job, and options for the preview (a format)
@@ -15,7 +15,7 @@ const camel = prefix => prefix.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
 //   words              { queued(listening), accepted } toasts; acceptedFocus(itemId) where focus goes after Accept
 // A poll never redraws away an edit in progress, focus stays on the same control through a redraw, and a preview
 // that answers an earlier choice is dropped.
-export function recordDraftDialog({ prefix, type, map, act, api, esc, toast, live, listening, html, extra }) {
+export function recordDraftDialog({ prefix, type, map, act, api, toast, live, listening, html, extra }) {
   const $ = selector => document.querySelector(selector), body = $(`#${prefix}-body`), key = camel(prefix);
   const state = { chosen: [], preview: null, edits: {}, ...extra.initial() };
   const focus = (...selectors) => { (selectors.filter(Boolean).map(selector => body.querySelector(selector)).find(target => target && !target.disabled) ?? body.querySelector(`#${prefix}-draft-heading`) ?? $(`#${prefix}-title`))?.focus(); };
@@ -23,7 +23,7 @@ export function recordDraftDialog({ prefix, type, map, act, api, esc, toast, liv
     const shown = map(); if (!shown) return false;
     if (state.preview && state.preview.mapRevision !== shown.revision) state.preview = null; // A preview describes the map it was made for.
     const active = document.activeElement, kept = active && body.contains?.(active) ? controlKey(active) : null;
-    if (writeHtml(body, html({ map: shown, esc, listening: listening(), live: live(), ...state })) && kept) focus(kept, `#${prefix}-status`, `[data-${prefix}-node]`);
+    if (writeHtml(body, html({ map: shown, listening: listening(), live: live(), ...state })) && kept) focus(kept, `#${prefix}-status`, `[data-${prefix}-node]`);
     return true;
   };
   const item = itemId => draftsOf(map(), type).items.find(entry => entry.item.id === itemId);

@@ -1,3 +1,4 @@
+import { escapeHtml as esc } from './html.js';
 // Jot a direction (#371): a field in the canvas heading, also in the command palette, that adds an inactive direction
 // at once, under the selected idea or else the starting idea. Change opens Find an idea, and choosing an idea there
 // moves it. An old map's open thoughts, from the inbox it replaced (K8), are listed with Add as direction. Nothing
@@ -29,16 +30,16 @@ export function jotPayload(value) {
 }
 
 // The inspector: an idea's notes, the user's own words placed from the old inbox.
-export function notesHtml(node, { esc }) {
+export function notesHtml(node) {
   const notes = notesOf(node);
   return notes.length ? `<h3 class="section-label">Your notes</h3><ul class="idea-notes">${notes.map(note => `<li>${esc(note.text)}</li>`).join('')}</ul>` : '';
 }
 
 // The line under the field, and an old map's open thoughts, each added under the same idea.
-export function jotUnderHtml(parent, { esc }) {
+export function jotUnderHtml(parent) {
   return parent ? `Under: <strong>${esc(parent.title)}</strong> <button type="button" class="text-button" data-jot-change="">Change</button>` : '';
 }
-export function earlierThoughtsHtml(map, { esc, live }) {
+export function earlierThoughtsHtml(map, { live } = {}) {
   const thoughts = openThoughts(map); if (!thoughts.length) return '';
   const row = thought => `<li><p class="thought-text" id="thought-text-${esc(thought.id)}">${esc(thought.text)}</p>${live ? `<button type="button" class="text-button" data-add-thought="${esc(thought.id)}" aria-describedby="thought-text-${esc(thought.id)}">Add as direction</button>` : ''}</li>`;
   return `<details class="earlier-thoughts"><summary>Earlier thoughts (${thoughts.length})</summary><p class="form-note">Jotted in the inbox this map used to have. Each can be added once as a direction under the same idea.</p><ul>${thoughts.map(row).join('')}</ul></details>`;
@@ -46,16 +47,16 @@ export function earlierThoughtsHtml(map, { esc, live }) {
 
 // The field's behaviour. `act(nodeId, type, input)` is the app's action call; `map()` the map shown, `selected()` the
 // chosen idea, `live()` false while history or a saved version is shown, which makes it read-only.
-export function jotField({ $, act, esc, toast, map, selected, live }) {
+export function jotField({ $, act, toast, map, selected, live }) {
   const form = $('#jot-form'), text = $('#jot-text'), under = $('#jot-under'), earlier = $('#jot-thoughts');
   let open = false;
   const parent = () => { const shown = map(); return shown ? jotParent(shown, selected()) : null; };
   function render() {
     const shown = map(); if (!shown) return;
     for (const control of form.querySelectorAll('input, button[type="submit"]')) control.disabled = !live();
-    under.innerHTML = jotUnderHtml(parent(), { esc });
+    under.innerHTML = jotUnderHtml(parent());
     open = earlier.querySelector('details')?.open ?? open;
-    const html = earlierThoughtsHtml(shown, { esc, live: live() });
+    const html = earlierThoughtsHtml(shown, { live: live() });
     earlier.innerHTML = html; earlier.hidden = !html;
     const details = earlier.querySelector('details'); if (details) details.open = open;
   }

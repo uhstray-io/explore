@@ -2,7 +2,7 @@
 // with what it affects and a next step. They are the agent's account, kept apart from the findings text.
 import { textField, recordId, citedSource } from './fields.mjs';
 import { limitationKinds, limitationLabel, maxLimitations, limitationScope } from '../assets/limitations.js';
-import { markdownText } from '../assets/workspace-view.js';
+import { markdownText } from '../assets/text.js';
 
 // Returns { limitations } to keep on the result, or {} when it has none. `checked` is the rest of the normalized
 // result: records may cite only its sources and name only its options, and a record that blocks a recommendation

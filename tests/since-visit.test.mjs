@@ -59,7 +59,7 @@ test('a replaced map file falls back to times, and long lists are capped', () =>
   assert.equal(summary.newFindings.items.length, 8); assert.equal(summary.newFindings.total, 10);
   const shifted = { ...cursor, lastEventAt: 'something else' };
   assert.equal(sinceLastVisit(map, shifted).newFindings.total, 10);
-  assert.match(sinceVisitHtml(sinceLastVisit(map, cursor), { esc: String, when: 'x' }), /and 2 more/);
+  assert.match(sinceVisitHtml(sinceLastVisit(map, cursor), { when: 'x' }), /and 2 more/);
 });
 
 test('the card offers a button per idea and filter, and a way to dismiss it', () => {
@@ -67,10 +67,9 @@ test('the card offers a button per idea and filter, and a way to dismiss it', ()
   map.nodes.push(node('sync', { status: 'awaiting-answer', title: 'Sync <fast>' }));
   deliver(map, 'sync', 5, { questions: ['Who?'] });
   map.nodes.push(node('flag', { stale: true, reviewCauses: [{ at: at(6) }] }));
-  const esc = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-  const html = sinceVisitHtml(sinceLastVisit(map, cursor), { esc, when: '27 Nov, 10:02' });
+  const html = sinceVisitHtml(sinceLastVisit(map, cursor), { when: '27 Nov, 10:02' });
   assert.match(html, /Since you were last here/); assert.match(html, /27 Nov, 10:02/);
-  assert.match(html, /data-focus-node="sync">New finding: Sync &lt;fast>/);
+  assert.match(html, /data-focus-node="sync">New finding: Sync &lt;fast&gt;/);
   assert.match(html, /data-since-filter="answer">Show questions/);
   assert.match(html, /data-since-filter="stale">Show flagged/);
   assert.match(html, /data-since-dismiss/);

@@ -1,10 +1,24 @@
 import { offlineNotice } from './agent-dialog.js';
-import { bridgeLabel } from './workspace-view.js';
 import { isQueuedElsewhere } from './queued-elsewhere.js';
 
 // How the page shows its link to the local server (UX-7, #236; SEC-9, #186). While the server cannot be reached,
 // or this tab can no longer use it, nothing on the page claims that work is queued or saved, and a banner says
 // what to do. The banner asks for a restart and never promises one: the browser cannot start the server.
+
+// The connection label in the top bar. A tab that can no longer use the server says so first (the banner says
+// why), then a server that cannot be reached, then whether an agent serves this map. With this machine's runner
+// on (#358, `runner` from the server), a running one comes first, then a listening agent, then a pause (Stop, or
+// its run limit), then how its last run ended.
+export function bridgeLabel({ stale = '', offline = false, connected = false, listening = false, runner = null } = {}) {
+  if (stale) return 'Not connected';
+  if (offline) return 'Server disconnected';
+  if (runner?.working?.length) return 'Runner working';
+  if (connected) return 'Agent is listening';
+  if (runner?.paused) return 'Runner paused';
+  if (runner?.failed) return `Runner failed (${Number.isInteger(runner.failed.exitCode) ? `exit ${runner.failed.exitCode}` : 'could not start'})`;
+  if (runner?.enabled) return 'Runner idle';
+  return listening ? 'Agent on another map' : 'Connect your agent';
+}
 
 // The launch link's fragment: its code when well formed, and whether the fragment must leave the address bar.
 // Any `#k=` fragment leaves it, even a damaged one, so no part of a code stays in the history.

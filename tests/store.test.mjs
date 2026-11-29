@@ -11,6 +11,7 @@ import { startServer } from '../skills/explore/scripts/server.mjs';
 import { validId } from '../skills/explore/scripts/map-validation.mjs';
 import { growthTimeline, mapAtGrowthStep } from '../skills/explore/assets/history.js';
 import { testRoot } from './helpers/temp.mjs';
+import { savedExample } from './helpers/maps.mjs';
 
 async function fixture() {
   const root = testRoot; await mkdir(root, { recursive: true });
@@ -393,13 +394,13 @@ test('legacy maps keep their original bytes on read and original timing when gro
   assert.equal(timeline.steps.at(-1).at, null);
 });
 
-test('demo and changed-premise branches record complete addition batches', async () => {
+test('the example map has one complete addition batch, and a changed-premise branch adds a complete one', async () => {
   const { store, map } = await fixture();
-  const demo = await store.demo();
-  assert.equal(demo.growth.batches.length, 1);
-  assert.equal(demo.growth.batches[0].nodeIds.length, demo.nodes.length);
-  assert.equal(demo.growth.batches[0].edges.length, demo.edges.length);
-  assert.equal(growthTimeline(demo).steps.length, 1);
+  const example = await savedExample(store);
+  assert.equal(example.growth.batches.length, 1);
+  assert.equal(example.growth.batches[0].nodeIds.length, example.nodes.length);
+  assert.equal(example.growth.batches[0].edges.length, example.edges.length);
+  assert.equal(growthTimeline(example).steps.length, 1);
   const job = await store.claim('one', map.id);
   await store.complete(map.id, job.jobId, job.claimKey, result());
   const forked = await action(store, map.id, map.rootId, 'fork-revision', { body: 'Explore a changed premise.' });

@@ -187,7 +187,7 @@ test('the inspector lists what the last run was sent and left out; an older job 
   const job = { contextCharacters: 4200, contextSelection: { included: [{ id: 'node-a', reasons: ['Explicit prerequisite', 'Not settled yet'] }, { id: 'node-gone', reasons: ['Linked: it supports this branch'] }],
     omitted: [{ id: 'node-b', reason: 'budget' }], omittedTotal: 3 } };
   const html = runNoteHtml(job, map);
-  assert.match(html, /<p class="run-note">Last investigation used 4,200 characters of map context\./);
+  assert.match(html, /<p class="run-note">The last exploration used 4,200 characters of map context\./);
   assert.match(html, /<details class="context-sent" data-editor="context-sent"><summary>Context sent with the last run<\/summary>/);
   assert.match(html, /<button type="button" class="text-button" data-select="node-a">Paper &lt;backup&gt;<\/button> <span class="form-note">Explicit prerequisite; Not settled yet<\/span>/);
   assert.match(html, /<li>A removed idea <span class="form-note">Linked: it supports this branch<\/span><\/li>/);

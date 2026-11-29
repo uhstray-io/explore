@@ -4,7 +4,7 @@
 import { textField, clip } from './fields.mjs';
 import { includedKey, includedRecords } from './map-jobs.mjs';
 import { certaintyText } from '../assets/questions.js';
-import { answerChoices } from '../assets/workspace-view.js';
+import { answerChoices } from '../assets/review-items.js';
 import { need } from './problem.mjs';
 
 // A field that must be one line, such as a title.

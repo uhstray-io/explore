@@ -2,7 +2,7 @@
 // thoughts, each of which the user can add as an inactive direction once, and ideas' notes placed from the inbox,
 // which stay the user's own context in packets and views.
 import { addDirection } from './directions.mjs';
-import { markdownText } from '../assets/workspace-view.js';
+import { markdownText } from '../assets/text.js';
 import { notesOf, openThoughts, thoughtTitle } from '../assets/jot.js';
 import { need } from './problem.mjs';
 

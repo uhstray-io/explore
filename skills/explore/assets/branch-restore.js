@@ -1,18 +1,19 @@
 // Restore one branch (E2) from the version preview's inspector: preview exactly what changes, then confirm.
 // Nothing is written until Confirm, and Confirm stays disabled while anything blocks the restore.
-import { withAlso, peopleRemovedWords } from './workspace-view.js';
-const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+import { withAlso, peopleRemovedWords } from './versions-view.js';
+import { escapeHtml as esc } from './html.js';
+import { plural } from './text.js';
 const changeWords = { changed: 'changed back', 're-added': 'brought back', removed: 'removed' };
 
-export function branchRestoreHtml(preview, { esc }) {
+export function branchRestoreHtml(preview) {
   const { counts, conflicts } = preview;
   // The first titles, and how many more the list leaves out.
   const titles = (list, total = list.length) => `${list.map(item => esc(item.title)).join(', ')}${total > list.length ? ` and ${total - list.length} more` : ''}`;
   const lines = [
-    counts.changed && `${count(counts.changed, 'idea')} changed back to this version`,
-    counts.readded && `${count(counts.readded, 'idea')} deleted since brought back`,
-    counts.removed && `${count(counts.removed, 'idea')} added since this version removed${withAlso(peopleRemovedWords(counts.peopleRemoved))}`,
-    (counts.linksAdded || counts.linksRemoved) && `${count(counts.linksAdded, 'connection')} added, ${counts.linksRemoved} removed`,
+    counts.changed && `${plural(counts.changed, 'idea')} changed back to this version`,
+    counts.readded && `${plural(counts.readded, 'idea')} deleted since brought back`,
+    counts.removed && `${plural(counts.removed, 'idea')} added since this version removed${withAlso(peopleRemovedWords(counts.peopleRemoved))}`,
+    (counts.linksAdded || counts.linksRemoved) && `${plural(counts.linksAdded, 'connection')} added, ${counts.linksRemoved} removed`,
   ].filter(Boolean);
   return `<section class="branch-restore" tabindex="-1" role="group" aria-label="Preview of restoring this branch"><h3>Restore “${esc(preview.node.title)}” and everything below it</h3>`
     + (conflicts.length ? `<div class="state-note warning">${conflicts.map(entry => `<p>${esc(entry.message)}${entry.nodes.length ? ` <small>${titles(entry.nodes)}</small>` : ''}</p>`).join('')}</div>` : '')
@@ -21,14 +22,14 @@ export function branchRestoreHtml(preview, { esc }) {
     + (preview.nextOffset !== null ? `<button type="button" class="text-button" data-branch-more="${preview.nextOffset}">Show more</button>` : '')
     + (counts.reopened ? `<p class="form-note">Finished, now unfinished again: ${titles(preview.reopened, counts.reopened)}.</p>` : '')
     + (counts.flaggedInside ? `<p class="form-note">Flagged for review, because what they relied on changed since: ${titles(preview.flaggedInside, counts.flaggedInside)}.</p>` : '')
-    + (counts.affected ? `<p class="form-note">Outside the branch, ${count(counts.affected, 'idea')} ${counts.affected === 1 ? 'depends' : 'depend'} on what changes: ${titles(preview.affected, counts.affected)}. ${counts.flagged ? `${count(counts.flagged, 'finding')} will be flagged for review` : 'None has findings to flag'}${counts.questionsSetAside ? `, and ${count(counts.questionsSetAside, 'question')} set aside (their answers are kept)` : ''}.</p>` : '')
+    + (counts.affected ? `<p class="form-note">Outside the branch, ${plural(counts.affected, 'idea')} ${counts.affected === 1 ? 'depends' : 'depend'} on what changes: ${titles(preview.affected, counts.affected)}. ${counts.flagged ? `${plural(counts.flagged, 'finding')} will be flagged for review` : 'None has findings to flag'}${counts.questionsSetAside ? `, and ${plural(counts.questionsSetAside, 'question')} set aside (their answers are kept)` : ''}.</p>` : '')
     + '<p class="form-note">The rest of the map stays as it is now. No research starts, and you can undo this from History.</p>'
     + `<div class="version-actions"><button type="button" class="primary" data-branch-confirm${conflicts.length ? ' disabled' : ''}>Restore this branch</button><button type="button" class="secondary" data-branch-cancel>Cancel</button></div></section>`;
 }
 
 // The panel in the page. `version()` is the previewed version ({ id }); `reopen(id)` previews it again after a
 // refused restore, so the user is back where they were.
-export function branchRestorePanel({ api, act, esc, mapId, version, returnLive, reopen, toast, rerender }) {
+export function branchRestorePanel({ api, act, mapId, version, returnLive, reopen, toast, rerender }) {
   let shown = null; // { mapId, versionId, nodeId, preview }
   const current = nodeId => shown && shown.mapId === mapId() && shown.versionId === version()?.id && shown.nodeId === nodeId ? shown : null;
   async function load(nodeId, offset = 0) {
@@ -62,7 +63,7 @@ export function branchRestorePanel({ api, act, esc, mapId, version, returnLive, 
     // The inspector's part for `nodeId` while a version is previewed.
     html(nodeId) {
       const open = current(nodeId);
-      return open ? branchRestoreHtml(open.preview, { esc })
+      return open ? branchRestoreHtml(open.preview)
         : `<div class="branch-restore"><button type="button" class="secondary" data-branch-preview="${esc(nodeId)}">Preview restoring this branch…</button><p class="form-note">Shows what would change if this idea and everything below it came back as they were in this version. The rest of the map stays as it is now.</p></div>`;
     },
   };

@@ -7,6 +7,8 @@
 import { cssQuote } from './dialog-focus.js';
 import { cancelEditorHtml } from './idea-editors.js';
 import { nodeRequests, formerRequestHtml } from './former-requests.js';
+import { escapeHtml as esc } from './html.js';
+import { clickMap } from './clicks.js';
 
 // `passNote` leaves room in the message for "Passed on to <name>: ".
 export const discussionLimits = { text: 4000, messages: 50, threads: 200, name: 80, passNote: 3900 };
@@ -33,7 +35,7 @@ export const headingId = nodeId => `discussion-heading-${nodeId}`;
 // "Start a discussion" while `starting` (opened from the idea's ⋯ menu, #352). `me` is the user's Git name, so a
 // thread for them says so. Typed text is kept as drafts through a redraw. Read-only when not `live`; nothing at all
 // when the idea has nothing to show and no discussion is being started.
-export function discussionHtml(map, node, { esc, live, drafts = {}, starting = false, me = null }) {
+export function discussionHtml(map, node, { live, drafts = {}, starting = false, me = null }) {
   const threads = nodeThreads(map, node.id), open = threads.filter(isOpenThread), resolved = threads.filter(thread => !isOpenThread(thread));
   const requests = nodeRequests(map, node.id); // Closed history, whatever their status: nothing can act on them now.
   if (!threads.length && !requests.length && !(live && starting)) return '';
@@ -56,7 +58,7 @@ export function discussionHtml(map, node, { esc, live, drafts = {}, starting = f
   const closed = resolved.length + requests.length;
   return `<section class="discussion" aria-labelledby="${esc(headingId(node.id))}"><h3 class="section-label" id="${esc(headingId(node.id))}" tabindex="-1">Discussion</h3>`
     + open.map(thread => `<article class="discussion-thread" data-thread="${esc(thread.id)}" aria-label="Discussion ${label(thread)}">${messages(thread)}${reply(thread)}</article>`).join('')
-    + (closed ? `<details class="discussion-resolved" data-editor="discussion-resolved"><summary>${requests.length ? 'Resolved and earlier requests' : 'Resolved'} (${closed})</summary>${resolved.map(thread => `<article class="discussion-thread resolved" data-thread="${esc(thread.id)}" aria-label="Resolved discussion ${label(thread)}">${messages(thread)}${thread.resolvedBy?.name ? `<p class="form-note">Resolved by ${esc(thread.resolvedBy.name)}.</p>` : ''}${live ? action(thread, 'reopen', 'Reopen') : ''}</article>`).join('')}${requests.map(item => formerRequestHtml(item, { esc })).join('')}</details>` : '')
+    + (closed ? `<details class="discussion-resolved" data-editor="discussion-resolved"><summary>${requests.length ? 'Resolved and earlier requests' : 'Resolved'} (${closed})</summary>${resolved.map(thread => `<article class="discussion-thread resolved" data-thread="${esc(thread.id)}" aria-label="Resolved discussion ${label(thread)}">${messages(thread)}${thread.resolvedBy?.name ? `<p class="form-note">Resolved by ${esc(thread.resolvedBy.name)}.</p>` : ''}${live ? action(thread, 'reopen', 'Reopen') : ''}</article>`).join('')}${requests.map(item => formerRequestHtml(item)).join('')}</details>` : '')
     + start + '</section>';
 }
 // The action a submitted discussion form asks for, or null for any other form.
@@ -83,6 +85,8 @@ export async function discussionClick(event, { act, toast, renderDetail }) {
   target.disabled = false;
   return true;
 }
+// The page's click route for Resolve and Reopen (UICODE-22).
+export const discussionClicks = app => clickMap(['data-discussion-action'], async event => { if (await discussionClick(event, app)) app.closeMenus(); });
 // The "Open discussions" progress filter: every idea with an open thread, and who each waits for, with those for `me`
 // (the user's Git name) marked "for you". Built per map, since it reads the map's threads.
 export function openDiscussionsFilter(map, { me = null } = {}) {

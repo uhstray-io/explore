@@ -1,11 +1,13 @@
-import { versionLabel, unreadableReason as reason } from './workspace-view.js';
+import { versionLabel } from './versions-view.js';
+import { unreadableReason as reason } from './map-changes.js';
 import { exportAs } from './export-formats.js';
+import { escapeHtml as esc } from './html.js';
 
 // Recovery (J2): a map's saved versions, each checked by the live map's rules, with a read-only preview and
 // "Copy as a new map". The map's own folder is never changed, even when its map.json cannot be opened.
 const when = at => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-export function recoverHtml({ problem, versions, unusable = [] }, { esc }) {
+export function recoverHtml({ problem, versions, unusable = [] }) {
   // Git left conflict markers: merging the two sides keeps both, so it comes first (H4).
   const merge = problem === 'conflict-markers' ? '<p><button type="button" class="primary" data-recover-merge>Resolve the Git conflict</button> <span class="form-note">Keep each side\'s changes, and choose where both changed one idea.</span></p>' : '';
   const intro = `<p class="form-note">${problem ? `This map’s file cannot be opened: ${esc(reason(problem))}. ` : ''}Its saved versions are below. Preview one, or copy it out as a new, separate map: copying never changes this map’s own files.</p>`;
@@ -19,13 +21,13 @@ export function recoverHtml({ problem, versions, unusable = [] }, { esc }) {
 
 // The dialog in the page. `openMap(id)` opens the copy; `refresh()` brings it into the rail; `resolveConflict(map)` opens
 // the merge (H4) on a map Git left conflict markers in.
-export function recoverDialog({ api, esc, openMap, refresh, resolveConflict = () => {} }) {
+export function recoverDialog({ api, openMap, refresh, resolveConflict = () => {} }) {
   const $ = selector => document.querySelector(selector), dialog = $('#recover-dialog'), body = $('#recover-body'), status = $('#recover-status');
   let current = null, titled = null;
   async function open({ id, title, problem }) {
     current = id; titled = title; status.textContent = ''; $('#recover-title').textContent = `Recover a version of ${title || id}`;
     body.innerHTML = '<p class="form-note">Loading versions…</p>'; dialog.showModal();
-    try { const list = await api(`/maps/${id}/versions`); if (current === id) body.innerHTML = recoverHtml({ problem, ...list }, { esc }); }
+    try { const list = await api(`/maps/${id}/versions`); if (current === id) body.innerHTML = recoverHtml({ problem, ...list }); }
     catch (error) { if (current === id) body.innerHTML = `<p class="form-note">${esc(error.message)}</p>`; }
   }
   body.addEventListener('click', async event => {

@@ -7,7 +7,6 @@ import { mapAtGrowthStep } from '../skills/explore/assets/history.js';
 import { shownNodes } from '../skills/explore/assets/workspace-view.js';
 
 // The outline (Z7, #65): every idea as an indented list in reading order. Illustrative fixtures only.
-const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 const glyphs = { idea: '✳', research: '◇', question: '?', decision: '✓', risk: '△' };
 const day = n => `2026-01-0${n}T00:00:00.000Z`;
 const idea = (id, parentId, extra = {}) => ({ id, parentId, kind: 'idea', title: `Idea ${id}`, status: 'suggested', reviewState: 'unreviewed', questions: [], sources: [], ...extra });
@@ -54,7 +53,7 @@ test('keys move as the tree pattern says: Up, Down, Home, End, Left to the paren
 test('each row is a treeitem named "title, state", with its level and position; selection is not in the markup', () => {
   const map = fixture();
   map.nodes[1].title = 'Offline <sync>';
-  const html = outlineHtml(outlineRows(map), { esc, glyphs });
+  const html = outlineHtml(outlineRows(map), { glyphs });
   const rows = html.match(/<div role="treeitem"[^>]*>/g);
   assert.equal(rows.length, 6);
   assert.ok(rows.every(row => row.includes('tabindex="-1"') && row.includes('aria-selected="false"')), 'the tab stop and selection are set on the page, not in the markup');
@@ -68,7 +67,7 @@ test('each row is a treeitem named "title, state", with its level and position; 
 test('indentation stops at eight levels, and deeper rows say their level', () => {
   const nodes = [idea('n0', null)];
   for (let level = 1; level < 12; level++) nodes.push(idea(`n${level}`, `n${level - 1}`));
-  const html = outlineHtml(outlineRows({ rootId: 'n0', nodes, edges: [] }), { esc, glyphs });
+  const html = outlineHtml(outlineRows({ rootId: 'n0', nodes, edges: [] }), { glyphs });
   const rowOf = id => html.match(new RegExp(`<div role="treeitem"[^>]*data-outline-node="${id}"[^>]*>[\\s\\S]*?</div>`))[0];
   assert.match(rowOf('n8'), /aria-level="9"[^>]*--indent:8/); assert.doesNotMatch(rowOf('n8'), /level 9/, 'the deepest indented level needs no number');
   assert.match(rowOf('n9'), /aria-level="10"[^>]*--indent:8[\s\S]*<span class="outline-depth" aria-hidden="true">level 10<\/span>/);
@@ -96,7 +95,7 @@ function page({ stored = null, map = fixture(), selected = 'root', view = undefi
   globalThis.document = { activeElement: null };
   const $ = selector => (selector === '#outline' ? box : selector === '#workspace' ? workspace : selector.startsWith('[data-outline-node="') ? elements.get(selector.slice(20, -2)) ?? null : null);
   const $$ = selector => (selector === '[data-view]' ? buttons : []);
-  const panel = outlinePanel({ $, $$, esc, glyphs, state, select: id => { state.selected = id; io.selections.push(id); panel.showSelection(); }, showMap: ({ refocus }) => { io.shown++; io.refocus = refocus; }, fold: (id, collapsed) => { io.folds.push([id, collapsed]); return fold(id, collapsed); } });
+  const panel = outlinePanel({ $, $$, glyphs, state, select: id => { state.selected = id; io.selections.push(id); panel.showSelection(); }, showMap: ({ refocus }) => { io.shown++; io.refocus = refocus; }, fold: (id, collapsed) => { io.folds.push([id, collapsed]); return fold(id, collapsed); } });
   const row = id => elements.get(id);
   const key = (id, name, extra = {}) => box.listeners.keydown({ key: name, target: row(id), preventDefault() {}, ...extra });
   return { panel, io, state, box, classes, buttons, storage, row, key, view: name => buttons.find(button => button.dataset.view === name) };
@@ -214,7 +213,7 @@ test('folds and branch focus decide the rows; a parent says whether it is open; 
   const rows = outlineRows(map, view);
   assert.deepEqual(rows.map(row => row.id), ['root', 'b', 'a', 'lost', 'lost1']);
   assert.equal(rows.find(row => row.id === 'b').expanded, false); assert.equal(rows.find(row => row.id === 'root').expanded, true); assert.equal(rows.find(row => row.id === 'a').expanded, undefined);
-  const html = outlineHtml(rows, { esc, glyphs });
+  const html = outlineHtml(rows, { glyphs });
   assert.match(html, /data-outline-node="b" aria-label="Idea b, Unexplored, 1 hidden direction, 1 needs review" aria-expanded="false"/);
   assert.match(html, /data-outline-node="root"[^>]*aria-expanded="true"/); assert.doesNotMatch(html, /data-outline-node="a"[^>]*aria-expanded/);
   assert.match(html, /data-outline-node="b"[\s\S]*?<span class="outline-state">Unexplored · \+1 hidden<\/span>/);

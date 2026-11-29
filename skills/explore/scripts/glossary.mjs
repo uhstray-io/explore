@@ -1,7 +1,7 @@
 import { textField, shortId, now } from './fields.mjs';
 import { need } from './problem.mjs';
 import { event } from './map-rules.mjs';
-import { markdownText } from '../assets/workspace-view.js';
+import { markdownText } from '../assets/text.js';
 import { glossaryOf, agreedTerms, proposedTerms, sameTerm, replacedTerm } from '../assets/glossary.js';
 
 // Map glossary (K9): terms and definitions agreed during the exploration. The user adds and edits them; the agent

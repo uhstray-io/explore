@@ -6,8 +6,8 @@ import { cssQuote as quote } from './dialog-focus.js';
 // to write and the records it rests on, preview what the agent reads, queue it, edit and accept the result. Its own
 // part: the format, and Copy and Download, which give the accepted text with Explore's footer, on the live map only.
 // `download(text, type, name)` saves a file.
-export function handoffDialog({ map, act, api, esc, toast, live, listening, download }) {
-  return recordDraftDialog({ prefix: 'handoff', type: HANDOFF, map, act, api, esc, toast, live, listening, html: handoffDialogHtml, extra: {
+export function handoffDialog({ map, act, api, toast, live, listening, download }) {
+  return recordDraftDialog({ prefix: 'handoff', type: HANDOFF, map, act, api, toast, live, listening, html: handoffDialogHtml, extra: {
     initial: () => ({ format: 'brief' }),
     request: state => ({ options: { format: state.format } }),
     openFocus: ['#handoff-format'],

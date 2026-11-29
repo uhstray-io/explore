@@ -77,11 +77,11 @@ test('connections read in the right direction, with the user\'s note and a Remov
   const map = { nodes: [{ id: 'a', title: 'Battery' }, { id: 'b', title: 'Rules' }], edges: [{ from: 'b', to: 'a', type: 'depends_on', addedBy: 'user', note: 'Drains it.' }, { from: 'a', to: 'b', type: 'supports' }] };
   assert.equal(connectionLabel(map.edges[0], 'b'), 'Depends on'); assert.equal(connectionLabel(map.edges[0], 'a'), 'Needed by');
   assert.equal(connectionLabel(map.edges[1], 'a'), 'Supports'); assert.equal(connectionLabel(map.edges[1], 'b'), 'Supported by');
-  const html = connectionsHtml(map.nodes[1], map, { esc: String, live: true });
+  const html = connectionsHtml(map.nodes[1], map, { live: true });
   assert.match(html, /Depends on<strong>Battery<\/strong>/); assert.match(html, /Drains it\./);
   assert.match(html, /data-unlink data-from="b" data-to="a" data-relation="depends_on"/);
   assert.match(html, /Supported by<strong>Battery<\/strong>/);
-  assert.doesNotMatch(connectionsHtml(map.nodes[1], map, { esc: String, live: false }), /data-unlink/, 'not in growth history');
+  assert.doesNotMatch(connectionsHtml(map.nodes[1], map, { live: false }), /data-unlink/, 'not in growth history');
 });
 
 test('linking is the user\'s, refused through the CLI (#357), and a user link shows in node Markdown', async () => {
@@ -112,16 +112,17 @@ test('a link never makes a Check answers result look out of date', async () => {
 });
 
 test('the editor keeps what was typed, opens only from the ⋯ menu, and names version history entries', async () => {
-  const { linkEditorHtml, nodeMenuHtml, versionLabel } = await import('../skills/explore/assets/workspace-view.js');
+  const { linkEditorHtml, nodeMenuHtml } = await import('../skills/explore/assets/workspace-view.js');
+  const { versionLabel } = await import('../skills/explore/assets/versions-view.js');
   const map = { nodes: [{ id: 'a', title: 'Battery' }, { id: 'b', title: 'Rules' }], edges: [], jobs: [] };
   const drafts = { 'link-relation-b': 'supports', 'link-to-b': 'a', 'link-note-b': 'Because <power>.' };
   const html = linkEditorHtml(map.nodes[1], map, { esc: value => String(value).replace(/</g, '&lt;'), drafts, shown: true });
-  assert.match(html, /<option value="supports" selected>/); assert.match(html, /<option value="a" selected>Battery/); assert.match(html, /Because &lt;power>\./);
-  assert.match(linkEditorHtml(map.nodes[1], map, { esc: String }), /data-editor="link" hidden/, 'not on the main path until the menu opens it');
-  assert.doesNotMatch(linkEditorHtml(map.nodes[1], map, { esc: String }), /exploring a branch/);
-  assert.match(linkEditorHtml(map.nodes[1], { ...map, jobs: [{ status: 'running' }] }, { esc: String }), /exploring a branch/);
-  assert.match(nodeMenuHtml(map.nodes[1], { esc: String, live: true }), /data-link-open>Add a connection/);
-  assert.doesNotMatch(nodeMenuHtml(map.nodes[1], { esc: String, live: false }), /Add a connection/);
+  assert.match(html, /<option value="supports" selected>/); assert.match(html, /<option value="a" selected>Battery/); assert.match(html, /Because &lt;power&gt;./);
+  assert.match(linkEditorHtml(map.nodes[1], map), /data-editor="link" hidden/, 'not on the main path until the menu opens it');
+  assert.doesNotMatch(linkEditorHtml(map.nodes[1], map), /exploring a branch/);
+  assert.match(linkEditorHtml(map.nodes[1], { ...map, jobs: [{ status: 'running' }] }), /exploring a branch/);
+  assert.match(nodeMenuHtml(map.nodes[1], { live: true }), /data-link-open>Add a connection/);
+  assert.doesNotMatch(nodeMenuHtml(map.nodes[1], { live: false }), /Add a connection/);
   assert.equal(versionLabel({ labels: ['linked'] }), 'Connection added'); assert.equal(versionLabel({ labels: ['unlinked'] }), 'Connection removed');
 });
 

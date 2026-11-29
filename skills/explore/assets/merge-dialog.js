@@ -1,3 +1,4 @@
+import { escapeHtml as esc } from './html.js';
 // Resolve a Git conflict left in a map (H4): see what merges by itself, settle each conflict by keeping one side's whole
 // version, and apply. Explore writes no merged text and runs no Git write command; staging the result is the user's.
 const sideWords = { local: 'This side', incoming: 'The incoming side' };
@@ -7,7 +8,7 @@ const nameOf = record => record.term ?? record.text ?? record.title ?? record.id
 // One version of a conflicting record, in full, as literal text. An idea: its title, premise, summary, answers and
 // state. A whole value: as it is. A link: its ends, kind and note. Anything else (a glossary term, a thought, an agent
 // review, a request, a discussion): its name, then every field the two sides hold differently.
-function versionHtml(conflict, side, { esc }) {
+function versionHtml(conflict, side) {
   const record = conflict[side], other = conflict[side === 'local' ? 'incoming' : 'local'];
   if (record === null || record === undefined) return '<p class="form-note">Deleted on this side.</p>';
   if (conflict.kind === 'nodes') {
@@ -24,7 +25,7 @@ function versionHtml(conflict, side, { esc }) {
 // What the merge compares both sides with: always Git's own base (stage 1).
 const baseHtml = '<p class="form-note" id="merge-base">Compared with the version Git found where the branches split.</p>';
 // What merges by itself, and what the merge would do with the choices made so far.
-function summaryHtml({ counts, flagged, dropped, cancelled, problems = [] }, { esc }) {
+function summaryHtml({ counts, flagged, dropped, cancelled, problems = [] }) {
   const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
   return baseHtml + `<p>${plural(counts.incoming, 'change')} from the incoming side and ${counts.local} from this side merge by themselves${counts.both ? `; ${counts.both} made the same on both` : ''}.</p>`
     + (flagged.length ? `<p class="form-note">Flagged for review, because what they rest on changed on the other side: ${flagged.map(entry => esc(entry.title)).join(', ')}.</p>` : '')
@@ -33,11 +34,11 @@ function summaryHtml({ counts, flagged, dropped, cancelled, problems = [] }, { e
     + (problems.length ? `<div class="state-note warning" role="alert"><p>The merged map would break ${problems.length === 1 ? 'a rule' : 'these rules'} of a valid map, so it cannot be applied:</p><ul>${problems.map(problem => `<li>${esc(problem.message)} <span class="form-note">(${esc(problem.at)})</span></li>`).join('')}</ul></div>` : '');
 }
 // The dialog body for a preview: the summary, then one conflict at a time, nothing preselected.
-export function mergeHtml(preview, { esc, index = 0, choices = {} }) {
-  const { conflicts, problems = [] } = preview, summary = summaryHtml(preview, { esc }), blocked = problems.length ? ' disabled' : '';
+export function mergeHtml(preview, { index = 0, choices = {} } = {}) {
+  const { conflicts, problems = [] } = preview, summary = summaryHtml(preview), blocked = problems.length ? ' disabled' : '';
   if (!conflicts.length) return `${summary}<p>No conflicts.</p><div class="brief-actions"><button type="button" class="primary" data-merge-apply${blocked}>Apply the merge</button></div>`;
   const at = Math.min(index, conflicts.length - 1), conflict = conflicts[at], chosen = choices[conflict.key];
-  const column = side => `<section class="compare-side merge-side${chosen === side ? ' chosen' : ''}"><h3>${sideWords[side]}</h3>${versionHtml(conflict, side, { esc })}`
+  const column = side => `<section class="compare-side merge-side${chosen === side ? ' chosen' : ''}"><h3>${sideWords[side]}</h3>${versionHtml(conflict, side)}`
     + `<button type="button" class="${chosen === side ? 'primary' : 'secondary'}" data-merge-choose="${side}" aria-pressed="${chosen === side}">Keep ${side === 'local' ? 'this side' : 'the incoming side'}</button></section>`;
   const left = conflicts.filter(entry => !choices[entry.key]).length;
   return `${summary}<h3 class="section-label" id="merge-conflict" tabindex="-1">Conflict ${at + 1} of ${conflicts.length}: ${esc(conflict.label)}${conflict.reason ? ` <span class="form-note">(${esc(conflict.reason)})</span>` : ''}</h3>`
@@ -49,12 +50,12 @@ export function mergeHtml(preview, { esc, index = 0, choices = {} }) {
 // The dialog in the page. `open({ mapId, title })` previews the conflict Git left in that map. The first preview pins
 // the file and the objects it read; each choice previews again against those, so what the dialog shows is what Apply
 // does, and a change meanwhile means starting again. `onMerged(map)` shows the merged map.
-export function mergeDialog({ api, esc, toast, onMerged }) {
+export function mergeDialog({ api, toast, onMerged }) {
   const $ = selector => document.querySelector(selector), dialog = $('#merge-dialog'), body = $('#merge-body'), status = $('#merge-status');
   let state = null;
   const focusConflict = () => (body.querySelector('#merge-conflict') ?? body.querySelector('[data-merge-apply]'))?.focus();
   const render = () => {
-    if (state.preview) { body.innerHTML = mergeHtml(state.preview, { esc, index: state.index, choices: state.choices }); return; }
+    if (state.preview) { body.innerHTML = mergeHtml(state.preview, { index: state.index, choices: state.choices }); return; }
     body.innerHTML = '<button type="button" class="secondary" data-merge-retry>Try again</button>';
   };
   // Back to the start, with why, and a way to try again.
