@@ -37,6 +37,9 @@ Working with your agent
 - `next --until-work` keeps waiting silently until work arrives or your listening window closes, so a host that wakes on a finished background command (Claude Code) listens without idle turns. It exits with the idle reply after 25 minutes at most, under Claude Code's 30-minute limit for a background command, and needs `--wait` of at least 1 (#449).
 - `cli.mjs act` sends only the agent's own actions (suggest, fork-revision, cancel, cancel-job, position); anything else, such as accept, answer or activate, is refused with `user-only-action` and left to you in the browser (#449).
 - `install.mjs --target DIR` installs into any skills folder, including user-level ones (#443).
+- `cli.mjs release` hands a claimed job back to the queue when your agent must stop early, without marking it failed; the inspector and `doctor` show which agent has claimed running work and for how long; old claim files are cleaned up; and after ten refused results in a row your agent is told to `fail` instead of resending (#460).
+- The CLI usage log is capped at 5 MiB, and every "read a section" hint lists the sections `read` accepts (#460).
+- The guidance benchmark keeps every field it scores, fails a run that tried an action only you take, shows rounds and packet sizes when comparing, and has new cases for search privacy, an indirect injection, a goal with a stopping point and Help me answer (#460).
 
 Map tools and history
 - **Map tools** is a short list of rows under Review, Write up and Share, each opening its own dialog with a **← Map tools** button; tools that cannot apply yet are hidden with a one-line note, and **Project brief** moved there from the tools row (#446).
