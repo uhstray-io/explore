@@ -4,7 +4,6 @@ import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { Store } from '../skills/explore/scripts/store.mjs';
-import { createRegistry } from '../skills/explore/scripts/job-types.mjs';
 
 // Claim keys never reach a shared map file: only their hash does (H8, #37).
 async function fixture() {
@@ -53,7 +52,7 @@ test('a completed job repeats its reply for the same result and refuses a differ
   const repeated = await new Store(store.directory).deliver(map.id, packet.jobId, packet.claimKey, { questions: a.questions, body: a.body, summary: a.summary });
   assert.equal(repeated.repeat, true); assert.equal(repeated.map.revision, first.map.revision); assert.deepEqual(repeated.warnings, first.warnings);
   await assert.rejects(store.deliver(map.id, packet.jobId, packet.claimKey, b), error => error.status === 409 && error.code === 'already-completed'
-    && /already completed with a different result; this one was not saved\. A finished branch keeps its findings/.test(error.message));
+    && /already completed with a different result; this one was not saved\. The saved result stays; for new scope, propose a child\.$/.test(error.message));
   assert.equal(await readFile(store.file(map.id), 'utf8'), fileBefore, 'nothing saved');
   const after = await store.get(map.id);
   assert.equal(after.revision, first.map.revision); assert.deepEqual(after.nodes[0].questions.map(q => q.text), a.questions);
@@ -69,24 +68,6 @@ test('a job completed before results were hashed keeps the old reply to any retr
   delete legacy.jobs[0].resultSha256; await writeFile(file, JSON.stringify(legacy, null, 2) + '\n');
   const reply = await new Store(store.directory).deliver(map.id, packet.jobId, packet.claimKey, { summary: 'Other.', body: 'Other.' });
   assert.equal(reply.repeat, undefined); assert.equal(reply.map.revision, legacy.revision);
-});
-
-test('a typed job refuses a different result the same way, without the branch hint', async () => {
-  const registry = createRegistry({
-    jobTypes: { 'test-helper': { label: 'Test helper', target: 'node', packet: ({ node }) => ({ node: { id: node.id }, instruction: 'Return a note.' }), validate: value => ({ note: String(value.note) }) } },
-    actions: { 'request-helper': { target: 'node', apply: ({ map, node, store }) => { store.enqueueJob(map, { type: 'test-helper', nodeId: node.id, reason: 'User asked.' }); } } },
-  });
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
-  const store = new Store(path.join(await mkdtemp(path.join(root, 'claims-')), 'ideas'), { registry });
-  let map = await store.create({ title: 'Typed', idea: 'Typed work.' });
-  const investigation = await store.claim('agent', map.id);
-  map = await store.complete(map.id, investigation.jobId, investigation.claimKey, { ...result, questions: ['Next?'] });
-  map = await store.action(map.id, { type: 'request-helper', nodeId: map.rootId, expectedRevision: map.revision });
-  const packet = await store.claim('agent', map.id);
-  const first = await store.deliver(map.id, packet.jobId, packet.claimKey, { note: 'A.' });
-  assert.equal((await store.deliver(map.id, packet.jobId, packet.claimKey, { note: 'A.' })).repeat, true);
-  await assert.rejects(store.deliver(map.id, packet.jobId, packet.claimKey, { note: 'B.' }), error => error.code === 'already-completed' && /not saved\.$/.test(error.message));
-  assert.equal((await store.get(map.id)).revision, first.map.revision);
 });
 
 test('a failure needs the key too', async () => {

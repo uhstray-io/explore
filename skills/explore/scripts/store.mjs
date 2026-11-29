@@ -6,6 +6,7 @@ import { applyDoneWhen } from './done-when.mjs';
 import { normalizeDoneWhen, doneWhenMax } from '../assets/done-when.js';
 import { atomicWrite, atomicJson } from './files.mjs';
 import { renderViews } from './views.mjs';
+import { canonical } from './merge.mjs';
 import { projectForPacket, projectForClaim, projectInstruction, promptedBy } from './project-brief.mjs';
 import { hasContent, mapGitStatus } from './git.mjs';
 import { topicProfiles, topicProfileLabel } from '../assets/workspace-view.js';
@@ -71,8 +72,11 @@ export const fingerprintOf = bytes => createHash('sha256').update(bytes).digest(
 const claimHashOf = key => createHash('sha256').update(key).digest('hex');
 const holdsClaim = (job, key) => typeof key === 'string' && key !== '' && (job.claimHash ? job.claimHash === claimHashOf(key) : job.claimKey === key);
 // A delivered result as received, with keys sorted, so a retry of the same result matches whatever its key order.
-const sortedKeys = (key, value) => (value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.keys(value).sort().map(name => [name, value[name]])) : value);
-const resultHashOf = result => createHash('sha256').update(JSON.stringify(result ?? null, sortedKeys)).digest('hex');
+const resultHashOf = result => fingerprintOf(canonical(result ?? null));
+// Why a different result for a completed job was refused. True whatever the branch's state, so it names no action
+// that state could refuse.
+const alreadyCompleted = 'This job was already completed with a different result; this one was not saved.';
+const keepsSavedResult = ' The saved result stays; for new scope, propose a child.';
 // Reading follows the validator's rules (H1): only the problems it marks unreadable stop a map from opening,
 // so listing, recovery and the views can rely on what they get. Explanations never quote the file.
 function parseMap(mapId, bytes) {
@@ -741,7 +745,7 @@ export class Store {
       // completed before results were hashed cannot tell the two apart and keeps the old reply.
       const resultSha256 = resultHashOf(result);
       if (job.status === 'completed') {
-        need(!job.resultSha256 || job.resultSha256 === resultSha256, `This job was already completed with a different result; this one was not saved.${isInvestigation(job) ? ' A finished branch keeps its findings: propose a child or use fork-revision.' : ''}`, 409, 'already-completed');
+        need(!job.resultSha256 || job.resultSha256 === resultSha256, alreadyCompleted + (isInvestigation(job) ? keepsSavedResult : ''), 409, 'already-completed');
         return { map, warnings: job.resultWarnings ?? [], ...(job.resultSha256 ? { repeat: true } : {}) };
       }
       const { definition, node: n, normalized, execution, errors, warnings } = await this.prepareDelivery(map, job, result);
