@@ -20,7 +20,7 @@ export function createConnectionView({ $, client, state, listening, onCut = () =
     const cut = offline || !!client.stale, connected = listening() && !cut, changed = Boolean(state.cut) !== cut;
     state.offline = offline; state.cut = cut;
     $('#bridge-status').classList.toggle('connected', connected);
-    $('#bridge-status span').textContent = bridgeLabel({ stale: client.stale, offline, connected, listening: state.bridge.listening });
+    $('#bridge-status span').textContent = bridgeLabel({ stale: client.stale, offline, connected, listening: state.bridge.listening, runner: state.bridge.runner });
     $('#bridge-status').title = client.stale;
     // Work queued here with no agent to take it: a status line above the canvas, never over it (UX-24).
     $('#queued-bar').hidden = cut || !state.map || state.historyStep !== null || connected || !state.map.jobs.some(j => j.status === 'queued' && !j.unsupported && !isQueuedElsewhere(j));

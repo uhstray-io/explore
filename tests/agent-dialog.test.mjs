@@ -7,8 +7,8 @@ import { fakeDom } from './helpers/fake-dom.mjs';
 // The agent dialog controller: the listening window is saved with the revision it was read at, and a refused save
 // shows the value the server holds. Illustrative session only.
 const session = { skillPath: '/skill/SKILL.md', workspacePath: '/work' };
-function setup({ settings = { listenMinutes: 10, revision: 4 }, api, offline = false, alerts } = {}) {
-  const dom = fakeDom(), calls = [], toasts = [], state = { settings, offline };
+function setup({ settings = { listenMinutes: 10, revision: 4 }, api, offline = false, alerts, runner = null } = {}) {
+  const dom = fakeDom(), calls = [], toasts = [], state = { settings, offline, runner, stopped: 0 };
   globalThis.location = { port: '4177' };
   const show = agentDialog({
     api: api ?? (async (route, body) => {
@@ -20,6 +20,7 @@ function setup({ settings = { listenMinutes: 10, revision: 4 }, api, offline = f
     }),
     toast: message => toasts.push(message), alerts: alerts ?? { available: () => true, enabled: () => false, setEnabled: async () => {} },
     session: () => session, map: () => ({ id: 'map-1', title: 'Notes' }), offline: () => state.offline,
+    runner: () => state.runner, onRunnerStopped: () => { state.stopped++; },
   });
   const select = dom.element('listen-minutes'), status = dom.element('agent-copy-status');
   const pick = async minutes => { select.value = String(minutes); await select.fire('change'); };
@@ -101,6 +102,23 @@ test('Copy puts the prompt on the clipboard, or selects it when the browser refu
     await toggle.fire('change');
     assert.deepEqual(enabled, [true]); assert.equal(toggle.checked, true, 'the toggle shows what the browser allowed');
   } finally { delete globalThis.navigator; io.dom.remove(); delete globalThis.location; }
+});
+
+test('the runner row shows only with this machine\'s runner on, and Stop appears while it works and asks the server', async () => {
+  const none = setup();
+  try { none.show(); await settled(); assert.equal(none.dom.element('runner-row').hidden, true, 'no runner: nothing about one'); }
+  finally { none.dom.remove(); delete globalThis.location; }
+  const io = setup({ runner: { enabled: true, working: ['map-1'] }, api: async (route, body) => { io.calls.push([route, body]); return route === '/settings' ? { listenMinutes: 10, revision: 4 } : { stopped: ['map-1'] }; } });
+  try {
+    io.show(); await settled();
+    assert.equal(io.dom.element('runner-row').hidden, false); assert.equal(io.dom.element('runner-stop').hidden, false);
+    assert.match(io.dom.element('runner-state').textContent, /working/);
+    await io.dom.element('runner-stop').fire('click');
+    assert.deepEqual(io.calls.at(-1), ['/runner/stop', {}]); assert.equal(io.state.stopped, 1);
+    assert.match(io.status.textContent, /Runner stopped/); assert.equal(io.dom.element('runner-stop').hidden, true);
+    io.state.runner = { enabled: true, working: [] }; io.show(); await settled();
+    assert.equal(io.dom.element('runner-stop').hidden, true, 'idle: nothing to stop'); assert.match(io.dom.element('runner-state').textContent, /no agent is listening/);
+  } finally { io.dom.remove(); delete globalThis.location; }
 });
 
 test('the restart command and the prompt use the session\'s paths in its own style, and say what is missing when no session is known', async () => {
