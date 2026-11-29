@@ -2,6 +2,8 @@ import { modes, goalMax } from '../assets/guidance.js';
 import { hypothesisOutcomes } from '../assets/hypothesis.js';
 import { stanceWords } from '../assets/stance.js';
 import { adrFolderProblem, recordPathParts } from '../assets/adr-names.js';
+import { CHALLENGE } from '../assets/challenge.js';
+import { RESEARCH } from '../assets/questions.js';
 // Map validation (H1): the one place that decides what a map.json may contain. The Store reads every map
 // through decodeMap and readProblem, so it refuses exactly the problems marked `unreadable`; the validate
 // command reports all of them. Pure and dependency-free. Each problem has a code, a location such as
@@ -126,8 +128,9 @@ const oneOf = (values, options) => rule(value => values.has(value), { code: 'unk
 // Record IDs become file names, HTML attributes, CSS selectors and URL paths, and Explore only ever writes IDs that
 // pass validId, so any other one makes the map unreadable (SEC-4): it goes to Recover rather than being opened.
 const anId = (options, test = validId) => rule(test, { code: 'invalid-id', unreadable: true, ...options });
-// The proposal types whose items cite answers (map-jobs.mjs CHECK_ANSWERS and assets/challenge.js CHALLENGE).
-const answerReviews = new Set(['check-answers', 'challenge']);
+// The proposal types whose items cite answers: Check answers (map-jobs.mjs CHECK_ANSWERS, which imports this module,
+// so named here) and Challenge decisions.
+const answerReviews = new Set(['check-answers', CHALLENGE]);
 const shapes = {
   map: { id: anId(), title: text({ unreadable: true }), revision: rule(Number.isSafeInteger, { unreadable: true }), updatedAt: text({ unreadable: true }),
     library: rule(value => isRecord(value) && ['pinned', 'archived'].every(key => value[key] === undefined || typeof value[key] === 'boolean'), { optional: true }),
@@ -171,8 +174,8 @@ const shapes = {
   previousAnswer: { replacedAt: text({ optional: true, nullable: true, unreadable: true }) },
   // An option lists its pros and cons; a limitation the sources and options it names; a claim its supporting passages.
   option: { id: text(), title: text(), description: text(), fit: text(), pros: list({ unreadable: true }), cons: list({ unreadable: true }), suggestedAnswer: text({ optional: true }) },
-  limitation: { id: text(), kind: text(), summary: text(), nextStep: text(), sources: list({ optional: true, unreadable: true }), optionIds: list({ optional: true, unreadable: true }) },
-  claim: { id: text(), text: text(), support: list({ optional: true, unreadable: true }) },
+  limitation: { id: text(), kind: text(), summary: text(), nextStep: text(), sources: list({ optional: true, nullable: true, unreadable: true }), optionIds: list({ optional: true, nullable: true, unreadable: true }) },
+  claim: { id: text(), text: text(), support: list({ optional: true, nullable: true, unreadable: true }) },
   support: { source: text(), passage: text() },
   // A review cause is read leniently, field by field; only the list and its records are needed.
   reviewCause: {},
@@ -182,8 +185,10 @@ const shapes = {
   proposalItem: { refs: list({ optional: true, unreadable: true }) },
   answerReviewItem: { refs: list({ unreadable: true }) },
   reference: {},
-  // A delivered result's sources are listed under the research and earlier results that used them.
-  jobResult: { sources: list({ optional: true, unreadable: true }) },
+  // A delivered result's sources are listed under the research and earlier results that used them, and research to
+  // help answer a question (B9) shows its options the way an idea does; that research always lists its sources.
+  jobResult: { sources: list({ optional: true, nullable: true, unreadable: true }), options: list({ optional: true, nullable: true, unreadable: true }) },
+  researchResult: { sources: list({ unreadable: true }), options: list({ optional: true, nullable: true, unreadable: true }) },
   term: { id: anId(), term: text({ unreadable: true }), definition: text({ unreadable: true }), status: oneOf(new Set(['agreed', 'proposed'])) },
   source: { title: text({ unreadable: true }), url: rule(httpUrl, { code: 'source-url' }), stance: oneOf(new Set(Object.keys(stanceWords)), { optional: true, nullable: true }) },
   edge: { from: anId(), to: anId(), type: oneOf(edgeTypes), addedBy: oneOf(new Set(['user']), { optional: true }), note: text({ optional: true }) },
@@ -256,8 +261,10 @@ export function validateMap(map, { folderId } = {}) {
   jobs.forEach((job, i) => {
     const where = place('jobs', i, job);
     if (!check(job, shapes.job, where, { unreadable: true }) || !isRecord(job.result)) return;
-    check(job.result, shapes.jobResult, field(where, 'result'));
-    records(job.result.sources, field(where, 'result'), 'sources', shapes.reference);
+    const result = field(where, 'result');
+    check(job.result, job.type === RESEARCH ? shapes.researchResult : shapes.jobResult, result);
+    records(job.result.sources, result, 'sources', shapes.reference);
+    records(job.result.options, result, 'options', shapes.option);
   });
   (Array.isArray(map.proposals) ? map.proposals : []).forEach((proposal, i) => {
     const where = place('proposals', i, proposal);

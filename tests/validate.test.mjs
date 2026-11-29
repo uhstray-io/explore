@@ -292,7 +292,17 @@ const unshowable = [
   ['an answer review item without the answers it cites', map => { map.proposals = [{ id: 'proposal-1', items: [{ id: 'item-1', review: 'unreviewed' }] }]; }],
   ['a question that is not a record', map => { map.nodes[0].questions.push(null); }],
   ['an earlier result whose sources are text', map => { map.jobs[0].result.sources = 'x'; }],
+  ['research without its sources', map => { research(map, { sources: undefined }); }],
+  ['research whose options are text', map => { research(map, { options: 'x' }); }],
+  ['research with an option without pros', map => { research(map, { options: [{ id: 'a', title: 'A', description: 'D.', fit: 'F.', cons: [] }] }); }],
 ];
+// Help me answer (B9) research on the root's first question, as the Store saves it, with `change` applied.
+function research(map, change) {
+  const option = { id: 'a', title: 'A', description: 'D.', fit: 'F.', pros: [], cons: [] };
+  const result = { options: [option], recommendation: { optionId: null, missing: 'M.' }, sources: [], ...change };
+  for (const key of Object.keys(result)) if (result[key] === undefined) delete result[key];
+  map.jobs.push({ id: 'job-0000abcd', type: 'question-research', nodeId: map.rootId, subjectId: map.nodes[0].questions[0].id, status: 'completed', reason: 'Help me answer.', createdAt: map.updatedAt, result });
+}
 test('a map with a list its views or app view cannot go through is unreadable, and start-up and validate say so', async () => {
   const { dir, store } = await workspace();
   const good = await fullMap(store);
@@ -316,7 +326,10 @@ test('lists the views read as none may be absent or null, and other reviews need
   map.nodes[0].questions[0].previousAnswers = [{ answer: 'Earlier.' }];
   map.proposals = [{ id: 'proposal-1', type: 'sort-thoughts', items: [{ id: 'item-1', thoughtId: 'thought-1', review: 'unreviewed' }] },
     { id: 'proposal-2', type: 'check-answers', included: null, items: [{ id: 'item-2', review: 'unreviewed', refs: [{ nodeId: map.rootId, questionId: map.nodes[0].questions[0].id }] }] }];
+  map.nodes[0].claims = [{ id: 'c', text: 'T.', support: null }];
+  research(map, {});
   assert.deepEqual(validateMap(map, { folderId: map.id }).errors, []);
+  assert.match(store.renderViews(map).nodes.get(map.rootId), /agent research[\s\S]*No recommendation yet/,'research as saved is shown');
   // Text the views escape is reported, but the map still opens.
   map.nodes[0].options = [{ id: 'a', title: 3, description: 'D.', fit: 'F.', pros: [], cons: [] }];
   const { readProblem } = await import('../skills/explore/scripts/map-validation.mjs');
