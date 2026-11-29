@@ -291,6 +291,10 @@ body{background:var(--surface)}
 .zoom-controls{background:var(--paper);border-color:var(--border)}
 .zoom-controls button:hover{background:var(--soft)}
 .zoom-controls span{color:var(--muted)}
+/* Each branch's accent, as a class: the page's policy refuses style attributes (SEC-15, #192). */
+.accent-0{--accent:var(--teal)}
+.accent-1{--accent:var(--blue)}
+.accent-2{--accent:var(--orange)}
 .edge{stroke:var(--edge);fill:none}
 .edge.semantic{stroke:var(--blue);opacity:.65}
 .edge.lit{stroke:var(--accent)}
@@ -905,7 +909,9 @@ dialog::backdrop{background:#09121c66}
 .outline-mode .canvas-toolbar:not(:has(>.queued-bar:not([hidden]))){display:none}
 .outline[hidden]{display:none}
 .outline{flex:1;min-height:220px;overflow:auto;margin:0 22px 12px;padding:6px;border:1px solid var(--line);border-radius:8px;background:color-mix(in srgb,var(--paper) 80%,transparent)}
-.outline-row{display:flex;align-items:baseline;gap:8px;padding:6px 10px 6px calc(10px + var(--indent) * 18px);border-radius:6px;color:var(--ink);font-size:var(--text-md);line-height:1.4;cursor:pointer}
+.outline-row{--indent:0;display:flex;align-items:baseline;gap:8px;padding:6px 10px 6px calc(10px + var(--indent) * 18px);border-radius:6px;color:var(--ink);font-size:var(--text-md);line-height:1.4;cursor:pointer}
+.outline-row.indent-1{--indent:1}.outline-row.indent-2{--indent:2}.outline-row.indent-3{--indent:3}.outline-row.indent-4{--indent:4}
+.outline-row.indent-5{--indent:5}.outline-row.indent-6{--indent:6}.outline-row.indent-7{--indent:7}.outline-row.indent-8{--indent:8}
 .outline-row:hover{background:var(--soft)}
 .outline-row[aria-selected=true]{background:var(--soft);box-shadow:inset 3px 0 0 var(--teal)}
 .outline-row:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}

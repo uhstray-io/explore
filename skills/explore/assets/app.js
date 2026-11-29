@@ -1,6 +1,6 @@
 import { canvasLayout, connectionPath, presentation, kindOf, workStateOf, overviewView, focusedView, openingView, detailLevel, branchComplete, captionText } from './graph.js';
 import { cssQuote } from './dialog-focus.js';
-import { connectionsOf, redrawConnections, hideClashingCaptions, captionPasses, canvasKeyTarget, canvasTabStop } from './canvas.js';
+import { connectionsOf, redrawConnections, hideClashingCaptions, captionPasses, canvasKeyTarget, canvasTabStop, accentClass, placeCards } from './canvas.js';
 import { mapAtGrowthStep, readOnlyNote } from './history.js';
 import { historyPanel } from './history-panel.js';
 import { railPanel, railDrawer } from './rail.js';
@@ -61,7 +61,6 @@ const dialogs = dialogRegistry(); // The parts that follow the open map: Map too
 // A canvas node by idea ID. IDs come from map.json, which anyone sharing the repo can edit, so they are quoted.
 const nodeCard = id => $(`[data-node="${cssQuote(id)}"]`);
 let toastTimer, gesture, suppressClick = false, openVersion = 0, actionTail = Promise.resolve();
-const accents = ['var(--teal)', 'var(--blue)', 'var(--orange)'];
 const drawer = railDrawer({ $ }), navigation = open => drawer.set(open); // ☷ Maps; Escape keeps focus (UX-5).
 document.addEventListener('keydown', event => {
   if (drawer.escape(event)) closeOverview();
@@ -155,7 +154,7 @@ function renderEdges() {
   $('#edges').innerHTML = state.visibleMap.edges.filter(e => state.view.shown.has(e.from) && state.view.shown.has(e.to)).map(e => {
     const a = state.positions[e.from], b = state.positions[e.to]; if (!a || !b) return '';
     const target = nodes.get(e.to);
-    return `<path class="edge ${e.type === 'contains' ? '' : 'semantic'} ${presentation(target).lit ? 'lit' : ''}" data-from="${esc(e.from)}" data-to="${esc(e.to)}" style="--accent:${accents[state.domains[e.to] % accents.length]}" d="${connectionPath(a, b)}"><title>${esc(e.type.replaceAll('_', ' '))}</title></path>`;
+    return `<path class="edge ${accentClass(state.domains, e.to)} ${e.type === 'contains' ? '' : 'semantic'} ${presentation(target).lit ? 'lit' : ''}" data-from="${esc(e.from)}" data-to="${esc(e.to)}" d="${connectionPath(a, b)}"><title>${esc(e.type.replaceAll('_', ' '))}</title></path>`;
   }).join('');
 }
 function renderMap(fit = false, preserveView = false) {
@@ -181,11 +180,11 @@ function renderMap(fit = false, preserveView = false) {
   renderElsewhereBar($('#elsewhere-bar'), state.map, { esc, live: !historic }); // SEC-5: work queued in another copy, with Run here.
   const focusedNode = document.activeElement?.dataset.node, tabStop = canvasTabStop(state.visibleMap, state.view.shown, state.selected);
   $('#nodes').innerHTML =state.visibleMap.nodes.filter(n => state.view.shown.has(n.id)).map(n => {
-    const pos = state.positions[n.id], hidden = state.view.hiddenBelow.get(n.id);
+    const hidden = state.view.hiddenBelow.get(n.id);
     const root = n.id === state.map.rootId, status = presentation(n), major = root || n.parentId === state.map.rootId, caption = captionText(n.title);
-    return `<button class="node ${kindOf(n)} ${workStateOf(n)} ${root ? 'root' : ''} ${major ? 'major' : ''} ${status.lit ? 'lit' : ''} ${n.stale ? 'stale' : ''} ${n.reviewState === 'accepted' ? 'accepted' : ''} ${n.id === state.selected ? 'selected' : ''} ${caption === n.title ? '' : 'caption-cut'}" data-node="${esc(n.id)}" tabindex="${n.id === tabStop ? 0 : -1}" style="left:${pos.x}px;top:${pos.y}px;--accent:${accents[state.domains[n.id] % accents.length]}" aria-label="${esc(n.title)}, ${esc(status.label)}${outcomeLabel(n)}${hidden ? `, ${hiddenLabel(hidden)}` : ''}"${n.id === state.selected ? ' aria-current="true"' : ''}><span class="node-symbol" aria-hidden="true">${glyphs[kindOf(n)]}</span>${outcomeMarkHtml(n)}<span class="node-badge" aria-hidden="true">${n.stale ? '!' : n.status === 'awaiting-answer' ? '?' : n.reviewState === 'accepted' ? '✓' : ''}</span>${hidden ? `<span class="node-hidden" aria-hidden="true">+${hidden.total}</span>` : ''}<span class="node-tooltip">${esc(n.title)} · ${esc(status.label)}</span><span class="node-caption"><span class="caption-title">${esc(caption)}</span><span class="caption-state">${esc(status.label)}</span></span></button>`;
+    return `<button class="node ${accentClass(state.domains, n.id)} ${kindOf(n)} ${workStateOf(n)} ${root ? 'root' : ''} ${major ? 'major' : ''} ${status.lit ? 'lit' : ''} ${n.stale ? 'stale' : ''} ${n.reviewState === 'accepted' ? 'accepted' : ''} ${n.id === state.selected ? 'selected' : ''} ${caption === n.title ? '' : 'caption-cut'}" data-node="${esc(n.id)}" tabindex="${n.id === tabStop ? 0 : -1}" aria-label="${esc(n.title)}, ${esc(status.label)}${outcomeLabel(n)}${hidden ? `, ${hiddenLabel(hidden)}` : ''}"${n.id === state.selected ? ' aria-current="true"' : ''}><span class="node-symbol" aria-hidden="true">${glyphs[kindOf(n)]}</span>${outcomeMarkHtml(n)}<span class="node-badge" aria-hidden="true">${n.stale ? '!' : n.status === 'awaiting-answer' ? '?' : n.reviewState === 'accepted' ? '✓' : ''}</span>${hidden ? `<span class="node-hidden" aria-hidden="true">+${hidden.total}</span>` : ''}<span class="node-tooltip">${esc(n.title)} · ${esc(status.label)}</span><span class="node-caption"><span class="caption-title">${esc(caption)}</span><span class="caption-state">${esc(status.label)}</span></span></button>`;
   }).join('');
-  renderEdges(); minimap.render();
+  placeCards($('#nodes').children, state.positions); renderEdges(); minimap.render();
   renderDetail(); renderOverview(); outline.render();
   if (focusedNode) nodeCard(focusedNode)?.focus({ preventScroll: true });
   if (!$('#node-results').hidden) searchNodes();

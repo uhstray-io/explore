@@ -21,6 +21,17 @@ export function canvasTabStop(map, shown, selected) {
   return map.nodes.find(node => shown.has(node.id))?.id ?? null;
 }
 
+// The branch accents a card or connection takes, as a class (accent-0 … accent-2 in app.css).
+export const accentClass = (domains, id) => `accent-${(domains?.[id] ?? 0) % 3}`;
+// Moves each idea card to its position. The cards are written without a style attribute, which the page's policy
+// refuses (SEC-15, #192); setting the position through the element's style after insertion is allowed.
+export function placeCards(cards, positions) {
+  for (const card of cards) {
+    const at = positions[card.dataset.node]; if (!at) continue;
+    card.style.left = `${at.x}px`; card.style.top = `${at.y}px`;
+  }
+}
+
 // The connections drawn to or from an idea, among the canvas's paths (#231). Read once when a drag starts.
 export const connectionsOf = (paths, nodeId) => [...paths].filter(path => path.dataset.from === nodeId || path.dataset.to === nodeId);
 // Moves those connections' ends to the ideas' current positions, and nothing else: during a drag only the dragged
