@@ -1,5 +1,6 @@
-// Field checks shared by the validators of agent results. Each takes `fail(message)`, which throws the
-// caller's own error, so the Store, options and job types report problems the same way.
+// Field checks shared by the validators of agent results, and the small helpers every script shares (shortId, clip,
+// isRecord, canonical, edgeKey). Each check takes `fail(message)`, which throws the caller's own refusal, so the
+// Store, options and job types report problems the same way.
 
 import { randomUUID } from 'node:crypto';
 import { stanceOf } from '../assets/stance.js';
@@ -34,6 +35,17 @@ export function rejectUnknownFields(value, known, fail) {
 }
 // A short new id for a record inside a map: `prefix-` and eight hex digits.
 export const shortId = prefix => `${prefix}-${randomUUID().slice(0, 8)}`;
+// The small helpers every script shares (CORE-19), defined once so a change reaches every caller.
+// Text of at most `limit` characters, cut with "…".
+export const clip = (value, limit) => { const text = String(value ?? ''); return text.length > limit ? `${text.slice(0, limit - 1)}…` : text; };
+// Text of at most `length` characters, then a line saying how to read the rest: for packet context an agent can read in full.
+export const clipWithHint = (text, length) => (text.length > length ? `${text.slice(0, length)}\n[Shortened; read --node ID for detail.]` : text);
+// A plain object: not null and not an array.
+export const isRecord = value => !!value && typeof value === 'object' && !Array.isArray(value);
+// JSON with every object's keys sorted, so the same record saved with its fields in another order compares equal.
+export const canonical = value => JSON.stringify(value, (key, item) => (isRecord(item) ? Object.fromEntries(Object.keys(item).sort().map(name => [name, item[name]])) : item));
+// A connection's identity: its two ideas and its type. IDs and types never hold spaces.
+export const edgeKey = edge => `${edge.from} ${edge.type} ${edge.to}`;
 
 // Trimmed text of at most `max` characters. An optional field that is undefined, null or '' is absent.
 export function textField(value, field, max, fail, { optional = false } = {}) {

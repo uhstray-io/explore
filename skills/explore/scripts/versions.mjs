@@ -5,6 +5,7 @@ import { atomicJson, folderRefusal, refusalText, removeInterruptedWrites } from 
 import { undoDependencies } from '../assets/workspace-view.js';
 import { decodeMap, readProblem } from './map-validation.mjs';
 import { Problem, need } from './problem.mjs';
+import { edgeKey } from './fields.mjs';
 
 // Version history (E1). Each saved change to a map is one standalone file in the map's folder,
 // ideas/<map-id>/versions/<time>-<random>.json, committed with the map so anyone who pulls can
@@ -208,7 +209,6 @@ function entryDifference(a, b, field) {
 export function compareVersion(current, snapshot, isCompleted) {
   const index = nodes => new Map(nodes.map(node => [node.id, node]));
   const now = index(current.nodes), then = index(snapshot.nodes);
-  const edgeKey = edge => JSON.stringify([edge.from, edge.to, edge.type]);
   const nowEdges = new Set(current.edges.map(edgeKey)), thenEdges = new Set(snapshot.edges.map(edgeKey));
   return {
     counts: {

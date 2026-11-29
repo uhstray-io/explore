@@ -1,10 +1,10 @@
 // Implementation handoff (F4) in the Store: the handoff map job. From records the user chose, the agent writes one
 // document in the format they picked; it becomes one editable proposal item the user accepts or dismisses, once. The
 // agent's own text is kept beside the user's. Nothing is executed, sent or created anywhere.
-import { textField } from './fields.mjs';
+import { textField, clip } from './fields.mjs';
 import { packetBudget } from './guidance.mjs';
 import { outdatedRecords, proposalOutdated } from './map-jobs.mjs';
-import { chosenRecords, recordsPacket, citedRecords, editableReview, oneLine, clip } from './record-drafts.mjs';
+import { chosenRecords, recordsPacket, citedRecords, editableReview, oneLine } from './record-drafts.mjs';
 import { HANDOFF, handoffFormats, maxHandoffRecords, handoffTitleMax, handoffTextMax, withArticle } from '../assets/handoff.js';
 import { need } from './problem.mjs';
 

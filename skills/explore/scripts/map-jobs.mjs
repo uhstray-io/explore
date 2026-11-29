@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { packetBudget } from './guidance.mjs';
-import { textField, sourceList } from './fields.mjs';
+import { textField, sourceList, clip } from './fields.mjs';
 import { need } from './problem.mjs';
 import { isOpen, effectiveAnswerState, certaintyText } from '../assets/questions.js';
 
@@ -14,7 +14,6 @@ export const categories = ['possible-tension', 'unresolved-choice', 'untested-as
 export const includedKey = Symbol('included');
 
 const fail = message => need(false, message);
-const clip = (value, limit) => { const text = String(value ?? ''); return text.length > limit ? `${text.slice(0, limit - 1)}…` : text; };
 
 // Ideas in tree order from the root, then any outside the tree, in saved order.
 function rootFirst(map) {

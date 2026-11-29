@@ -5,13 +5,11 @@
 // rules afterwards (merge-flow.mjs). Explore writes no merged text of its own and never runs a Git write command.
 import { branchIds } from '../assets/graph.js';
 import { removeIdeas } from './people.mjs';
+import { isRecord, canonical, edgeKey } from './fields.mjs';
 
-export const isRecord = value => !!value && typeof value === 'object' && !Array.isArray(value);
-export const canonical = value => JSON.stringify(value, (key, item) => (isRecord(item) ? Object.fromEntries(Object.keys(item).sort().map(name => [name, item[name]])) : item));
 export const listOf = value => (Array.isArray(value) ? value.filter(isRecord) : []);
 const same = (a, b) => canonical(a) === canonical(b);
 const byKey = (list, key) => new Map(listOf(list).map(item => [key(item), item]));
-export const edgeKey = edge => `${edge.from} ${edge.type} ${edge.to}`;
 const byId = item => item.id;
 const requestsOf = map => listOf(map.assignments?.items), threadsOf = map => listOf(map.discussions?.threads);
 

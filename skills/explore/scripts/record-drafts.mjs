@@ -1,13 +1,12 @@
 // Drafts written from records the user chose (F4 implementation handoff, in any of its formats): 1–40 saved answers and
 // explored ideas' findings, sent with their review state and staleness and shortened together to share the room. The
 // result cites the records it used, and becomes one proposal with one editable item the user accepts or dismisses, once.
-import { textField } from './fields.mjs';
+import { textField, clip } from './fields.mjs';
 import { includedKey, includedRecords } from './map-jobs.mjs';
 import { certaintyText } from '../assets/questions.js';
 import { answerChoices } from '../assets/workspace-view.js';
 import { need } from './problem.mjs';
 
-export const clip = (value, limit) => { const text = String(value ?? ''); return text.length > limit ? `${text.slice(0, limit - 1)}…` : text; };
 // A field that must be one line, such as a title.
 export const oneLine = (value, field, max, fail, options) => { const text = textField(value, field, max, fail, options); if (text !== undefined && /[\r\n]/.test(text)) fail(`${field} must be one line.`); return text; };
 

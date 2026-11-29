@@ -8,7 +8,6 @@ import { normalizeDoneWhen, doneWhenMax } from '../assets/done-when.js';
 import { atomicWrite, atomicJson, replaceFile, folderRefusal, refusalText, removeInterruptedWrites } from './files.mjs';
 import { createQueuedLedger } from './queued-ledger.mjs';
 import { renderViews } from './views.mjs';
-import { canonical } from './merge.mjs';
 import { projectForPacket, projectForClaim, projectInstruction, promptedBy } from './project-brief.mjs';
 import { hasContent, mapGitStatus } from './git.mjs';
 import { topicProfiles, topicProfileLabel } from '../assets/workspace-view.js';
@@ -33,7 +32,7 @@ import { includedKey } from './map-jobs.mjs';
 import { unwrapExport, mapSummary, maxImportIdeas } from './transfer.mjs';
 import { questionFeedback } from './question-actions.mjs';
 import { checkAgainstMap, existingChild } from './result-checks.mjs';
-import { sourceList, rejectUnknownFields } from './fields.mjs';
+import { sourceList, rejectUnknownFields, textField, shortId as id, canonical, edgeKey, clipWithHint as clip } from './fields.mjs';
 import { reuseKey, contentKey } from './reuse.mjs';
 import { retireRemovedWork } from './retired-work.mjs';
 import { untrustedUse, trustFields, trustOrdered, investigationReason, typedReason } from './packet-trust.mjs';
@@ -44,7 +43,6 @@ import { Problem, need } from './problem.mjs';
 import { nodeKinds, semanticRelations, mapFolderPattern, validId as isExploreId, isOpenJob, openJobKey, unreadableMessages, readProblem, readMapFile, maxMapBytes, validateMap, unreadableReasons } from './map-validation.mjs';
 
 const now = () => new Date().toISOString();
-const id = prefix => `${prefix}-${randomUUID().slice(0, 8)}`;
 // Built-in actions that cover the whole map rather than one idea.
 const mapLevelActions = new Set(['cancel-job', 'run-here', 'restore-version', 'name-version', 'unname-version']);
 export { isCompleted, hasFindings } from './completion.mjs'; // Kept here too: many modules read them from the Store.
@@ -116,12 +114,9 @@ function object(value, field) {
 // What an investigation result sets on its idea beside the findings: options (C1), limitations (C3), claims (C2) and
 // the agent's interpretations (K6).
 const resultOwnedFields = ['options', 'optionsLimit', 'recommendation', 'limitations', 'claims', 'assumptions'];
-function text(value, field, max = 12000, optional = false) {
-  if (optional && value === undefined) return '';
-  need(typeof value === 'string' && value.trim().length > 0, `${field} is required.`);
-  need(value.length <= max, `${field} must be at most ${max} characters.`);
-  return value.trim();
-}
+// The Store's text check: fields.mjs's textField, refusing with a Problem. An optional field left out is '', which
+// callers store as an empty summary or body; null and '' are still refused, as before.
+const text = (value, field, max = 12000, optional = false) => (optional && value === undefined ? '' : textField(value, field, max, message => need(false, message)));
 function validId(value) { need(isExploreId(value), 'Invalid identifier.'); return value; }
 // The generated view of one idea in a map's nodes/ folder, or null when its ID is not an Explore ID. A pulled
 // map.json may carry any string as an ID, and the file must never land outside that folder (SEC-1).
@@ -445,7 +440,6 @@ export class Store {
     if (!nodes.length && !edges.length) return;
     need(!map.growth || (map.growth.version === 1 && Array.isArray(map.growth.batches)), 'This map uses an unsupported growth history format.', 409);
     const growth = map.growth || { version: 1, batches: [] };
-    const edgeKey = edge => JSON.stringify([edge.from, edge.to, edge.type]);
     const knownNodes = new Set(growth.batches.flatMap(batch => batch.nodeIds || []));
     const knownEdges = new Set(growth.batches.flatMap(batch => batch.edges || []).map(edgeKey));
     const addedNodes = nodes.filter(node => { if (knownNodes.has(node.id)) return false; knownNodes.add(node.id); return true; });
@@ -717,7 +711,6 @@ export class Store {
   packet(map, job, { claimKey, budget = 15500, project = projectForPacket(map) } = {}) {
     const node = map.nodes.find(n => n.id === job.nodeId);
     // No file paths: IDs already address `read --map ID --node ID`, and a path costs room that context could use (AGENT-23).
-    const clip = (s, length) => s.length > length ? s.slice(0, length) + '\n[Shortened; read --node ID for detail.]' : s;
     const selected = { id: node.id, title: node.title, kind: node.kind, stale: !!node.stale, premise: clip(node.prompt || node.body, 2400), summary: node.summary === node.prompt || node.summary === node.body ? '' : clip(node.summary, 700), body: clip(ownFindings(node), 4000),
       questions: node.questions.filter(q => q.answer || !q.supersededAt).slice(-8).map(q => ({ id: q.id, question: clip(q.text, 600), answer: q.answer ? clip(q.answer, 1000) : null, ...certaintyFields(q), ...(q.deferredAt ? { deferred: true } : {}), ...(q.rating ? { rating: q.rating } : {}), ...(q.dismissedAt ? { dismissed: true } : {}), ...(q.changedAt ? { changedAt: q.changedAt, previousAnswer: clip(q.previousAnswers?.at(-1)?.answer ?? '', 300) } : {}), ...(q.supersededAt ? { supersededAt: q.supersededAt } : {}) })),
       sources: node.sources.slice(0, 6),

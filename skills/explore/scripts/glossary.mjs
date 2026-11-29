@@ -1,5 +1,4 @@
-import { randomUUID } from 'node:crypto';
-import { textField } from './fields.mjs';
+import { textField, shortId } from './fields.mjs';
 import { need } from './problem.mjs';
 import { markdownText } from '../assets/workspace-view.js';
 import { glossaryOf, agreedTerms, proposedTerms, sameTerm, replacedTerm } from '../assets/glossary.js';
@@ -10,7 +9,7 @@ import { glossaryOf, agreedTerms, proposedTerms, sameTerm, replacedTerm } from '
 const limits = { term: 80, definition: 600, agreed: 100, perResult: 5, packetCharacters: 3000 };
 const fail = message => need(false, message);
 const now = () => new Date().toISOString();
-const newTermId = () => `term-${randomUUID().slice(0, 8)}`;
+const newTermId = () => shortId('term');
 const term = value => textField(value, 'Term', limits.term, fail);
 const definition = value => textField(value, 'Definition', limits.definition, fail);
 const find = (map, termId, status) => {

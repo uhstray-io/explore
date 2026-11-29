@@ -1,6 +1,6 @@
 import { isOpen, canContinue, normalizeQuestion, canResearch, RESEARCH } from '../assets/questions.js';
 import { normalizeComparison } from './options.mjs';
-import { textField, sourceList } from './fields.mjs';
+import { textField, sourceList, clip } from './fields.mjs';
 import { need } from './problem.mjs';
 import { nearbyIdeas, nearbyBrief, answerBrief, ownFindings, signatureMatches } from './neighbourhood.mjs';
 
@@ -11,7 +11,6 @@ export const REGENERATE = 'regenerate-question';
 // Help me answer (B9) researches a question; it never answers.
 export { RESEARCH };
 
-const clip = (value, limit) => { const text = String(value ?? ''); return text.length > limit ? `${text.slice(0, limit - 1)}…` : text; };
 const now = () => new Date().toISOString();
 const reasonText = value => {
   if (value === undefined || value === null || value === '') return undefined;
