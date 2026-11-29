@@ -1,4 +1,5 @@
 import { escapeHtml as esc } from './html.js';
+import { clickMap } from './clicks.js';
 // "Done when" for a branch (K4): what the user says would be enough, such as "a shortlist of two". It is optional
 // and out of the way: a small field under Explore or Retry, an Edit control while the branch is unfinished and not
 // running, and read-only once complete or in history. Only the user sets it; the agent stops there.
@@ -61,6 +62,10 @@ export async function doneWhenClick(event, { state, act, toast, renderDetail }) 
   save.disabled = false; renderDetail(true); focusAfter();
   return true;
 }
+// The page's click routes for these controls (UICODE-22). "Set when it's done" is also in the idea's ⋯ menu, which
+// closes once it is handled.
+export const doneWhenClicks = app => clickMap(['data-explore', 'data-done-when-edit', 'data-done-when-cancel', 'data-done-when-save'],
+  async event => { if (await doneWhenClick(event, app)) app.closeMenus(); });
 export function doneWhenKey(event) {
   if (event.key !== 'Enter' || event.isComposing || !event.target.matches?.('[data-done-when-text]')) return;
   event.preventDefault(); document.querySelector('#detail [data-done-when-save]')?.click();

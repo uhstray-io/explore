@@ -1,4 +1,5 @@
 import { escapeHtml as esc } from './html.js';
+import { clickMap } from './clicks.js';
 // Work that arrived queued in a pulled or merged map (SEC-5). The server marks it `queuedElsewhere`; nothing hands it to
 // an agent until the user chooses Run here, which only records it in this copy's ledger.
 const shownAtOnce = 5;
@@ -40,3 +41,5 @@ export async function runHereClick(event, { act, toast, agentListening }) {
   button.disabled = false;
   return true;
 }
+// The page's click route for Run here (UICODE-22).
+export const runHereClicks = app => clickMap(['data-run-here'], event => runHereClick(event, app));

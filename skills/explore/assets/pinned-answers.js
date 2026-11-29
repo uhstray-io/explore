@@ -1,5 +1,6 @@
 import { certaintyText } from './questions.js';
 import { escapeHtml as esc } from './html.js';
+import { clickMap } from './clicks.js';
 
 // Pinned reference answers (Z11): up to three saved answers kept in view while working elsewhere on the map.
 // Pins are shared map view state in view.pinnedAnswers: saving them records no version, a pin that arrives by pull
@@ -64,3 +65,5 @@ export async function pinClick(event, { act, focusNode, toast, closeMenus }) {
   button.disabled = false;
   return true;
 }
+// The page's click routes for these controls (UICODE-22).
+export const pinClicks = app => clickMap(['data-pin-go', 'data-pin-full', 'data-pin-answer', 'data-pin-unpin'], event => pinClick(event, app));

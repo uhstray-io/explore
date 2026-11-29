@@ -4,6 +4,7 @@
 // live in state.drafts). A form is on the page only while it is open; saving it closes it. Add a direction stays inline.
 import { cssQuote } from './dialog-focus.js';
 import { escapeHtml as esc } from './html.js';
+import { clickMap } from './clicks.js';
 
 // The forms opened from the menu, by their `data-editor` name.
 export const menuEditors = new Set(['discussion', 'revise']);
@@ -53,3 +54,5 @@ export function ideaEditorClick(event, { state, openEditor, renderDetail, closeM
   document.querySelector(`#detail [data-menu="${cssQuote(state.selected)}"]`)?.focus();
   return true;
 }
+// The page's click routes for these controls (UICODE-22).
+export const ideaEditorClicks = app => clickMap(['data-open-editor', 'data-close-editor'], event => ideaEditorClick(event, app));

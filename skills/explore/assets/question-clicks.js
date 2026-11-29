@@ -3,6 +3,13 @@ import { cssQuote } from './dialog-focus.js';
 import { isOutcomeQuestion } from './hypothesis.js';
 import { canContinue, RESEARCH } from './questions.js';
 import { continueText } from './listening.js';
+import { clickMap } from './clicks.js';
+
+// The page's click routes for a question's controls (UICODE-22).
+export const questionClicks = app => clickMap(['data-suggest-answer', 'data-copy-answer', 'data-stop-job', 'data-show-all-questions', 'data-show-one-question',
+  'data-q-change', 'data-save-change', 'data-save-wording', 'data-restart-preview', 'data-restart-more', 'data-restart-cancel', 'data-restart-confirm',
+  'data-q-rate', 'data-q-reason', 'data-send-reason', 'data-q-research', 'data-reuse-again', 'data-q-dismiss', 'data-q-restore', 'data-answer-later'],
+  event => questionClick(event, app));
 
 // Clicks on a question's controls: starting a draft from a suggestion or research, stopping the agent's work on it,
 // one question at a time or all, changing or restarting from an answer, and the question's ⋯ menu. Resolves true

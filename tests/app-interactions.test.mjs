@@ -838,7 +838,8 @@ test('choosing a form from the idea\'s ⋯ menu opens and focuses it; Cancel clo
 });
 
 test('the inspector hands discussion and what-if clicks to their modules, and the overview offers one Open discussions filter that knows who you are (H6, #365, E3)', () => {
-  assert.match(app, /if \(await discussionClick\(event, \{ act, toast, renderDetail \}\) \|\| await alternativeClick\(event, \{ state, act, toast, renderDetail, compare: showCompare \}\)\) \{ closeMenus\(\); return; \}/);
+  assert.match(app, /clicks\.register\('discussions', discussionClicks\(\{ act, toast, renderDetail, closeMenus \}\)\)/);
+  assert.match(app, /clicks\.register\('alternatives', alternativeClicks\(\{ state, act, toast, renderDetail, compare: showCompare, closeMenus \}\)\)/);
   assert.match(app, /mapOverview\(state\.visibleMap, \{ filters: \[.*, openDiscussionsFilter\(state\.visibleMap, \{ me: state\.contributor \}\)\] \}\)/);
   assert.doesNotMatch(app, /assignment|assignedFilter|assignForm/i, 'no assignment code is left in the app');
 });

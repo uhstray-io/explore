@@ -9,18 +9,19 @@ import { jotField, notesHtml } from './jot.js';
 import { projectBriefDialog } from './project-brief-dialog.js';
 import { promptedByHtml } from './project-brief.js';
 import { changeEditorHtml } from './change-answer.js';
-import { whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml, alternativeClick, compareAlternatives, compareHtml } from './alternatives.js';
+import { whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml, alternativeClicks, compareAlternatives, compareHtml } from './alternatives.js';
 import { reconsideredHtml } from './criteria.js';
 import { briefDialog } from './brief-dialog.js';
 import { importDialog } from './import-dialog.js';
-import { pinsOf, pinnedAnswersHtml, pinMenuItem, pinnedLabel, pinClick } from './pinned-answers.js';
-import { doneWhenSection, doneWhenClick, doneWhenKey, doneWhenMenuItem, canExplore } from './done-when.js';
-import { renderElsewhereBar, inspectorElsewhere, runHereClick } from './queued-elsewhere.js';
-import { discussionHtml, discussionRequest, discussionClick, discussionFocus, openDiscussionsFilter } from './discussions.js';
-import { ideaEditorItems, editorShown, reviseEditorHtml, closeSavedEditor, ideaEditorClick } from './idea-editors.js';
+import { pinsOf, pinnedAnswersHtml, pinMenuItem, pinnedLabel, pinClicks } from './pinned-answers.js';
+import { doneWhenSection, doneWhenClicks, doneWhenKey, doneWhenMenuItem, canExplore } from './done-when.js';
+import { renderElsewhereBar, inspectorElsewhere, runHereClicks } from './queued-elsewhere.js';
+import { discussionHtml, discussionRequest, discussionClicks, discussionFocus, openDiscussionsFilter } from './discussions.js';
+import { ideaEditorItems, editorShown, reviseEditorHtml, closeSavedEditor, ideaEditorClicks } from './idea-editors.js';
 import { branchRestorePanel } from './branch-restore.js';
 import { mapToolsLauncher } from './map-tools.js';
 import { backToTools, dialogRegistry, onFirstUse } from './dialogs.js';
+import { createClickRegistry } from './clicks.js';
 import { createAlerts, pollDelay, liveRegion } from './alerts.js';
 import { createApi, launchCode } from './api.js';
 import { readPreference, writePreference, removePreference } from './preferences.js';
@@ -31,8 +32,8 @@ import { glyphs } from './glyphs.js';
 import { skipLinks } from './skip-links.js';
 import { homeView } from './home.js';
 import { recoverDialog } from './recover-dialog.js';
-import { questionClick } from './question-clicks.js';
-import { limitationsHtml, optionLimitationNotes, limitationClick } from './limitations.js';
+import { questionClicks } from './question-clicks.js';
+import { limitationsHtml, optionLimitationNotes, limitationClicks } from './limitations.js';
 import { claimsHtml, basisHtml } from './claims.js';
 import { sinceVisitPanel } from './since-visit.js';
 import { moreFiltersPanel } from './more-filters.js';
@@ -695,81 +696,76 @@ $('#open-example').addEventListener('click', async event => {
   try { const existing = state.maps.find(m => m.demo); const map = existing || await api('/demo', {}); await refresh(); await openMap(map.id); }
   catch (error) { toast(error.message); } finally { event.target.disabled = false; }
 });
-document.addEventListener('click', async event => {
-  if (suppressClick) { suppressClick = false; return; }
-  if (backToTools(event, () => tools.show())) return;
-  const map = event.target.closest('[data-map]'); if (map) return openMap(map.dataset.map);
-  if (!event.target.closest('#node-finder')) $('#node-results').hidden = true;
-  if (nextQuestion.click(event)) return;
-  const focus = event.target.closest('[data-focus-node]'); if (focus) return focusNode(focus.dataset.focusNode);
-  const reference = event.target.closest('[data-open-reference]');
-  if (reference) { const [mapId, nodeId] = reference.dataset.openReference.split('/'); $('#find-node').value = ''; $('#node-results').hidden = true; return openReference({ mapId, nodeId }); }
-  const select = event.target.closest('[data-select]'); if (select) return focusNode(select.dataset.select);
-  const example = event.target.closest('[data-example]');
-  if (example) { const starter = starterIdeas[example.dataset.example]; if (starter) { $('#idea').value = starter.idea; $('#title').value = starter.title; $('#idea').focus(); } return; }
-  const brief = event.target.closest('[data-branch-brief]'); if (brief) return showBrief(brief.dataset.branchBrief);
-  // Review flagged findings.
-  const reviewStart = event.target.closest('[data-review-start]');
-  if (reviewStart) {
-    const queue = reviewQueue(state.map), id = reviewStart.dataset.reviewStart || queue[0]; if (!id) return;
-    state.reviewing = {}; state.filter = null; renderOverview(); focusNode(id); renderDetail(true); return;
-  }
-  const reviewMove = event.target.closest('[data-review-prev], [data-review-next]');
-  if (reviewMove && state.reviewing) {
-    const queue = reviewQueue(state.map), index = Math.max(0, Math.min(queue.length - 1, queue.indexOf(state.selected) + ('reviewNext' in reviewMove.dataset ? 1 : -1)));
-    focusNode(queue[index]); renderDetail(true); return;
-  }
-  if (event.target.closest('[data-review-exit]')) { state.reviewing = null; renderDetail(true); return; }
-  const resolve = event.target.closest('[data-resolve]');
-  if (resolve) {
-    const nodeId = resolve.dataset.nodeId, kind = resolve.dataset.resolve;
+// The page's clicks (UICODE-22): each control's `data-` attribute is registered once, by the feature that owns it, and
+// a click goes to the nearest registered control. See clicks.js.
+const clicks = createClickRegistry();
+// Review flagged findings, one at a time: Previous and Next move through the queue while reviewing.
+const reviewStep = step => () => {
+  if (!state.reviewing) return;
+  const queue = reviewQueue(state.map); focusNode(queue[Math.max(0, Math.min(queue.length - 1, queue.indexOf(state.selected) + step))]); renderDetail(true);
+};
+// A button that runs one action on its idea, with its message.
+const simpleAction = (key, action, message) => async (event, button) => { button.disabled = true; if (await act(button.dataset[key], action)) toast(message); button.disabled = false; };
+clicks.register('app', {
+  'data-back-to-tools': event => backToTools(event, () => tools.show()),
+  'data-map': (event, element) => openMap(element.dataset.map),
+  'data-focus-node': (event, element) => focusNode(element.dataset.focusNode),
+  'data-open-reference': (event, element) => { const [mapId, nodeId] = element.dataset.openReference.split('/'); $('#find-node').value = ''; $('#node-results').hidden = true; return openReference({ mapId, nodeId }); },
+  'data-select': (event, element) => focusNode(element.dataset.select),
+  'data-example': (event, element) => { const starter = starterIdeas[element.dataset.example]; if (starter) { $('#idea').value = starter.idea; $('#title').value = starter.title; $('#idea').focus(); } },
+  'data-branch-brief': (event, element) => showBrief(element.dataset.branchBrief),
+  'data-review-start': (event, element) => {
+    const id = element.dataset.reviewStart || reviewQueue(state.map)[0]; if (!id) return;
+    state.reviewing = {}; state.filter = null; renderOverview(); focusNode(id); renderDetail(true);
+  },
+  'data-review-prev': reviewStep(-1),
+  'data-review-next': reviewStep(1),
+  'data-review-exit': () => { state.reviewing = null; renderDetail(true); },
+  'data-resolve': async (event, element) => {
+    const nodeId = element.dataset.nodeId, kind = element.dataset.resolve;
     if (kind === 'reexplore') { const box = document.querySelector(`[data-reexplore-for="${cssQuote(nodeId)}"]`); if (box) { box.hidden = false; box.querySelector('textarea').focus(); } return; }
     const position = reviewQueue(state.map).indexOf(nodeId);
     if (await act(nodeId, kind === 'reaffirm' ? 'reaffirm' : 'clear-finding')) advanceReview(nodeId, position, kind === 'reaffirm' ? 'Marked as still holding.' : 'Marked as no longer relevant.');
-    return;
-  }
-  const confirmReexplore = event.target.closest('[data-reexplore-confirm]');
-  if (confirmReexplore) {
-    const nodeId = confirmReexplore.dataset.reexploreConfirm, node = state.map.nodes.find(item => item.id === nodeId);
+  },
+  'data-reexplore-confirm': async (event, button) => {
+    const nodeId = button.dataset.reexploreConfirm, node = state.map.nodes.find(item => item.id === nodeId);
     const premise = node.prompt || node.body, body = document.querySelector(`#${cssQuote(`reexplore-${nodeId}`)}`)?.value.trim() || premise;
     const position = reviewQueue(state.map).indexOf(nodeId);
-    confirmReexplore.disabled = true;
+    button.disabled = true;
     let done;
     if (node.completed) done = await act(nodeId, 'fork-revision', { body, resolveReview: true, start: true });
     else { done = body === premise ? true : await act(nodeId, 'revise', { body }); if (done) done = await act(nodeId, 'activate'); }
-    confirmReexplore.disabled = false;
+    button.disabled = false;
     if (done) advanceReview(nodeId, position, agentListening() ? 'Re-exploring. Your agent will pick it up next.' : 'Queued to re-explore. Connect your agent to run it.');
-    return;
-  }
+  },
   // The ⋯ menus.
-  const copyLink = event.target.closest('[data-copy-link]');
-  if (copyLink) {
-    const node = state.map?.nodes.find(item => item.id === copyLink.dataset.copyLink); if (!node) return;
-    const text = nodeReference(state.map.id, node);
-    try { await navigator.clipboard.writeText(text); state.linkFallbackFor = null; closeMenus(true); toast('Link copied. Paste it into an issue, a pull request or a chat, or into Find an idea.'); }
+  'data-copy-link': async (event, element) => {
+    const node = state.map?.nodes.find(item => item.id === element.dataset.copyLink); if (!node) return;
+    try { await navigator.clipboard.writeText(nodeReference(state.map.id, node)); state.linkFallbackFor = null; closeMenus(true); toast('Link copied. Paste it into an issue, a pull request or a chat, or into Find an idea.'); }
     catch { state.linkFallbackFor = node.id; renderDetail(true); $('#link-fallback')?.select(); }
-    return;
-  }
-  const linkOpen = event.target.closest('[data-link-open]');
-  if (linkOpen) { closeMenus(); openEditor('link'); return; }
-  if (ideaEditorClick(event, { state, openEditor, renderDetail, closeMenus })) return; // Start a discussion, Revise (#352).
-  const unlink = event.target.closest('[data-unlink]');
-  if (unlink) { if (await act(unlink.dataset.from, 'unlink', { to: unlink.dataset.to, relation: unlink.dataset.relation })) toast('Connection removed.'); return; }
-  const menuToggle = event.target.closest('[data-menu]');
-  if (menuToggle) { const opening = menuToggle.getAttribute('aria-expanded') !== 'true'; closeMenus(); if (opening) openMenu(menuToggle); return; }
-  if (!event.target.closest('.item-menu')) closeMenus();
-  if (await questionClick(event, { state, act, api, refresh, toast, renderDetail, closeMenus, agentListening, loadRestartPreview })) return;
-  if (await limitationClick(event, { state, act, toast })) return;
-  if (await pinClick(event, { act, focusNode, toast, closeMenus })) return;
-  if (await folds.click(event)) return; // The idea's ⋯ menu and the branch bar.
-  if (await doneWhenClick(event, { state, act, toast, renderDetail })) { closeMenus(); return; } // Also Explore and Retry.
-  if (await runHereClick(event, { act, toast, agentListening })) return; // SEC-5
-  if (await discussionClick(event, { act, toast, renderDetail }) || await alternativeClick(event, { state, act, toast, renderDetail, compare: showCompare })) { closeMenus(); return; } // Resolve, Reopen (H6); What if (E3).
-  for (const [attribute, action, message] of [['cancel', 'cancel', 'Cancelled. An active agent may finish its current step.'], ['accept', 'accept', 'Finding accepted.']]) {
-    const button = event.target.closest(`[data-${attribute}]`);
-    if (button) { button.disabled = true; if (await act(button.dataset[attribute], action)) toast(message); button.disabled = false; return; }
-  }
-  const card = event.target.closest('.node'); if (card) focusNode(card.dataset.node);
+  },
+  'data-link-open': () => { closeMenus(); openEditor('link'); },
+  'data-unlink': async (event, element) => { if (await act(element.dataset.from, 'unlink', { to: element.dataset.to, relation: element.dataset.relation })) toast('Connection removed.'); },
+  'data-menu': (event, toggle) => { const opening = toggle.getAttribute('aria-expanded') !== 'true'; closeMenus(); if (opening) openMenu(toggle); },
+  'data-cancel': simpleAction('cancel', 'cancel', 'Cancelled. An active agent may finish its current step.'),
+  'data-accept': simpleAction('accept', 'accept', 'Finding accepted.'),
+  'data-node': (event, card) => focusNode(card.dataset.node), // A canvas idea.
+});
+clicks.register('next question', nextQuestion.clicks);
+clicks.register('idea editors', ideaEditorClicks({ state, openEditor, renderDetail, closeMenus })); // Start a discussion, Revise (#352).
+clicks.register('questions', questionClicks({ state, act, api, refresh, toast, renderDetail, closeMenus, agentListening, loadRestartPreview }));
+clicks.register('limitations', limitationClicks({ state, act, toast }));
+clicks.register('pinned answers', pinClicks({ act, focusNode, toast, closeMenus }));
+clicks.register('folds', folds.clicks); // The idea's ⋯ menu and the branch bar.
+clicks.register('done when', doneWhenClicks({ state, act, toast, renderDetail, closeMenus })); // Also Explore and Retry.
+clicks.register('run here', runHereClicks({ act, toast, agentListening })); // SEC-5
+clicks.register('discussions', discussionClicks({ act, toast, renderDetail, closeMenus })); // Resolve, Reopen (H6).
+clicks.register('alternatives', alternativeClicks({ state, act, toast, renderDetail, compare: showCompare, closeMenus })); // What if (E3).
+document.addEventListener('click', event => {
+  if (suppressClick) { suppressClick = false; return; } // The click that ends a drag is not a click.
+  if (!event.target.closest('#node-finder')) $('#node-results').hidden = true;
+  if (!event.target.closest('.item-menu, [data-menu]')) closeMenus(); // A click outside a ⋯ menu closes it.
+  return clicks.dispatch(event);
 });
 $('#detail').addEventListener('keydown', doneWhenKey);
 $('#detail').addEventListener('input', event => { if (event.target.dataset.draft) state.drafts[event.target.dataset.draft] = event.target.value; });

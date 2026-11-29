@@ -8,6 +8,7 @@ import { cssQuote } from './dialog-focus.js';
 import { cancelEditorHtml } from './idea-editors.js';
 import { nodeRequests, formerRequestHtml } from './former-requests.js';
 import { escapeHtml as esc } from './html.js';
+import { clickMap } from './clicks.js';
 
 // `passNote` leaves room in the message for "Passed on to <name>: ".
 export const discussionLimits = { text: 4000, messages: 50, threads: 200, name: 80, passNote: 3900 };
@@ -84,6 +85,8 @@ export async function discussionClick(event, { act, toast, renderDetail }) {
   target.disabled = false;
   return true;
 }
+// The page's click route for Resolve and Reopen (UICODE-22).
+export const discussionClicks = app => clickMap(['data-discussion-action'], async event => { if (await discussionClick(event, app)) app.closeMenus(); });
 // The "Open discussions" progress filter: every idea with an open thread, and who each waits for, with those for `me`
 // (the user's Git name) marked "for you". Built per map, since it reads the map's threads.
 export function openDiscussionsFilter(map, { me = null } = {}) {

@@ -1,6 +1,7 @@
 import { shownNodes } from './workspace-view.js';
 import { branchIds } from './graph.js';
 import { escapeHtml as esc } from './html.js';
+import { clickMap } from './clicks.js';
 
 // Collapse and focus branches (Z6) in the workspace. Folds are saved with the map (the `fold` and `reveal` actions),
 // like positions; branch focus is this browser's own (state.branchFocus). Neither queues research or changes an idea.
@@ -51,7 +52,7 @@ export function revealPlan(map, id, { folded = [], focus = null }) {
 // The folds in the workspace.
 //   render()        the view for this redraw (the same object while nothing changed), with the selection a fold hid
 //                   moved to the folded idea above it (and the address with it), and the branch bar
-//   reveal(id)      shows a hidden idea, then chooses it: Find an idea, filter lists, links, the palette
+//   click(event)    the ⋯ menu items and the bar; true when handled. `clicks` routes them on the page (UICODE-22)
 //   click(event)    the ⋯ menu items and the bar; true when handled
 //   foldRow(id, collapsed)  the outline's Left and Right; false where the fold cannot change (then the key moves)
 // `redraw()` redraws the map as it is; `showAddress()` writes the selection into the address bar.
@@ -116,5 +117,5 @@ export function foldsPanel({ $, state, act, toast, closeMenus, redraw, fitMap, f
     setFold(id, collapsed);
     return true;
   }
-  return { render, view, reveal, click, foldRow };
+  return { render, view, reveal, click, clicks: clickMap(['data-fold', 'data-unfold', 'data-branch-focus'], click), foldRow };
 }

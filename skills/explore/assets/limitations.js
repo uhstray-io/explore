@@ -1,5 +1,6 @@
 import { comparableText, sourceTitle } from './workspace-view.js';
 import { escapeHtml as esc } from './html.js';
+import { clickMap } from './clicks.js';
 
 // Conflicts and evidence gaps (C3): records a result keeps when sources disagree or evidence could not be found.
 // Each says what it affects and a next step. They are the agent's account of what is unresolved, never a
@@ -55,3 +56,5 @@ export async function limitationClick(event, { state, act, toast }) {
   button.disabled = false;
   return true;
 }
+// The page's click routes for these controls (UICODE-22).
+export const limitationClicks = app => clickMap(['data-limitation-show', 'data-limitation-direction'], event => limitationClick(event, app));

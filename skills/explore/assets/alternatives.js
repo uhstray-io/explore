@@ -4,6 +4,7 @@
 import { alternativeOf, branchIds, presentation } from './graph.js';
 import { cssQuote } from './dialog-focus.js';
 import { escapeHtml as esc } from './html.js';
+import { clickMap } from './clicks.js';
 
 export const alternativeLimit = 5;
 export const clip = (text, length) => { const value = String(text ?? ''); return value.length > length ? `${value.slice(0, length - 1)}…` : value; };
@@ -121,6 +122,9 @@ export async function alternativeClick(event, { state, act, toast, renderDetail,
   if (pair) { compare(pair.dataset.compare, pair.dataset.with); return true; }
   return false;
 }
+// The page's click routes for these controls (UICODE-22). What if is in the answer's ⋯ menu, which closes after.
+export const alternativeClicks = app => clickMap(['data-what-if', 'data-what-if-cancel', 'data-prefer', 'data-compare'],
+  async event => { if (await alternativeClick(event, app)) app.closeMenus(); });
 // The action a submitted what-if form asks for, or null for any other form. Sent, the editor closes and focus goes to
 // the newest Compare button, the last one (`focus` names what to focus; its last match takes it).
 export const whatIfRequest = (form, data) => (form.dataset?.whatIfForm ? { type: 'fork-alternative', input: { questionId: form.dataset.whatIfForm, answer: data.answer }, closes: 'whatIf', focus: '[data-compare]' } : null);
