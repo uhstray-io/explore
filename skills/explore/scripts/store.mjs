@@ -3,6 +3,7 @@ import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { defaultRegistry, INVESTIGATE, isInvestigation, jobTypeOf, retiredJobTypes, retiredSettings } from './job-types.mjs';
 import { applyDoneWhen } from './done-when.mjs';
+import { claimHashOf, claimRefusal, deliverableAfterRestart, createdByJob, idsIn, addedSince } from './job-claims.mjs';
 import { normalizeDoneWhen, doneWhenMax } from '../assets/done-when.js';
 import { atomicWrite, atomicJson, replaceFile, folderRefusal, refusalText, removeInterruptedWrites } from './files.mjs';
 import { createQueuedLedger } from './queued-ledger.mjs';
@@ -36,7 +37,7 @@ import { sourceList, rejectUnknownFields } from './fields.mjs';
 import { reuseKey, contentKey } from './reuse.mjs';
 import { retireRemovedWork } from './retired-work.mjs';
 import { untrustedUse, trustFields, trustOrdered, investigationReason, typedReason } from './packet-trust.mjs';
-import { signature, signatureMatches, nearbyBrief, certaintyFields, ownFindings } from './neighbourhood.mjs';
+import { signature, signatureMatches, nearbyBrief, certaintyFields, ownFindings, sentAnswers } from './neighbourhood.mjs';
 import { rankContext, admitContext, selectionKey } from './relevance.mjs';
 import { nodeKinds, semanticRelations, mapFolderPattern, validId as isExploreId, isOpenJob, openJobKey, unreadableMessages, readProblem, readMapFile, maxMapBytes, validateMap, unreadableReasons } from './map-validation.mjs';
 
@@ -70,13 +71,16 @@ const investigationResultFields = new Set(['summary', 'body', 'questions', 'sugg
 export const searchPrivacy = 'Keep names, private figures and personal details out of search queries and URLs; if a search needs them, skip it and say so.';
 // The investigation instruction (AGENT-24): a short core, then only the clauses whose fields this packet carries, so
 // none is a no-op. It is built before trimming, from the node, so a clause stays when its field gives way to the budget.
-// It ends with the same two sentences as every packet's: search privacy, then the untrusted notice.
-function investigationInstruction(node, packet, feedback) {
+// It ends with the same two sentences as every packet's: search privacy, then the untrusted notice. Answers also reach
+// the packet through `context[].answers` (the root's, the path's and ranked ideas'), so the answer clauses test the
+// candidate context too: a fresh child under an answered root still carries Decided/Tentative or superseded answers.
+function investigationInstruction(node, packet, feedback, ranked = { required: [], candidates: [] }) {
   const { selected } = packet, questions = selected.questions;
+  const contextAnswers = [...ranked.required, ...ranked.candidates].flatMap(({ node: n }) => sentAnswers(n));
   const clauses = ['Explore only the selected branch. Separate evidence from inference. Ask focused questions only when needed. New directions are suggestions, never activated jobs. Return a structured result through the CLI.'];
-  if (questions.some(q => q.answer)) clauses.push('Build on Decided answers, treat Tentative ones as provisional and check Assumptions when they matter.');
-  if (questions.some(q => q.supersededAt)) clauses.push('Answers marked supersededAt were given for an earlier premise; recheck whether they still apply.');
-  if (questions.some(q => q.deferred)) clauses.push('Questions marked deferred are saved for later: work without them and leave them for the user.');
+  if (questions.some(q => q.answer) || contextAnswers.length) clauses.push('Build on Decided answers, treat Tentative ones as provisional and check Assumptions when they matter.');
+  if (questions.some(q => q.supersededAt) || contextAnswers.some(q => q.supersededAt)) clauses.push('Answers marked supersededAt were given for an earlier premise; recheck whether they still apply.');
+  if (questions.some(q => q.deferred)) clauses.push('Questions marked deferred are saved for later: work without them and leave them for the user, and do not ask them again.');
   if (feedback || selected.dismissedQuestions || questions.some(q => q.rating)) clauses.push('Ask more like the questions the user rated good; those rated bad and selected.dismissedQuestions show what not to ask, so ask only new questions, not close variants of those.');
   if (node.options?.length || node.limitations?.length || node.claims?.length || node.assumptions?.length) clauses.push('The result replaces selected.options, selected.limitations, selected.claims and selected.assumptions, which the packet shortens: read --section options|limitations|claims|assumptions and resend in full those that still hold.');
   if (selected.doneWhen) clauses.push('selected.doneWhen is the user\'s stopping point for this branch: aim for it, stop when it is met, and say in the summary whether it was met.');
@@ -90,12 +94,13 @@ function investigationInstruction(node, packet, feedback) {
 }
 const changedOutside ='This map changed outside Explore, for example after a pull. Read the updated map, then try again; your text has been kept.';
 export const fingerprintOf = bytes => createHash('sha256').update(bytes).digest('hex');
-// A claim key works only with this server's token, so shared map files keep just its one-way hash.
-// Maps saved before that keep `claimKey` until their next save converts it.
-const claimHashOf = key => createHash('sha256').update(key).digest('hex');
-const holdsClaim = (job, key) => typeof key === 'string' && key !== '' && (job.claimHash ? job.claimHash === claimHashOf(key) : job.claimKey === key);
 // A delivered result as received, with keys sorted, so a retry of the same result matches whatever its key order.
 const resultHashOf = result => fingerprintOf(canonical(result ?? null));
+// Refuses a claim that cannot deliver or fail its job, with job-claims.mjs's reason and code (AGENT-7, AGENT-8).
+function checkClaim(map, job, claimKey) {
+  const refusal = claimRefusal(map, job, claimKey);
+  if (refusal) throw new Problem(refusal.message, refusal.status, refusal.code);
+}
 // Why a different result for a completed job was refused. True whatever the branch's state, so it names no action
 // that state could refuse.
 const alreadyCompleted = 'This job was already completed with a different result; this one was not saved.';
@@ -427,6 +432,8 @@ export class Store {
     const existing = this.unlessElsewhere(map, map.jobs.find(j => j.nodeId === node.id && isInvestigation(j) && isOpenJob(j)));
     if (existing) return existing;
     const job = { id: id('job'), nodeId: node.id, status: 'queued', reason, createdAt: now() };
+    // New work for the branch, such as the user's Retry, ends an interrupted run's chance to deliver (AGENT-8).
+    for (const old of map.jobs) if (old.nodeId === node.id && old.interruptedBy === 'restart') { delete old.interruptedBy; delete old.claimHash; }
     map.jobs.push(job); node.status = 'queued'; this.queued.add(map.id, job);
     this.event(map, 'activated', node.id, reason);
     return job;
@@ -501,8 +508,13 @@ export class Store {
       return this.save(this.isNew(map));
     });
   }
+  // Resolves the saved map.
+  action(mapId, input, options) { return this.actionWithCreated(mapId, input, options).then(({ map }) => map); }
+  // Resolves { map, created }: the map and the ideas and questions the action added (AGENT-26), against the IDs the
+  // map held when the action read it.
   // `actor` is { name } from the server's own Git lookup, never from the request body.
-  action(mapId, input, { actor = null } = {}) {
+  actionWithCreated(mapId, input, { actor = null } = {}) {
+    let before = null;
     return this.serial(async () => {
       object(input, 'Input');
       // An edit made from an outdated view never overwrites a map changed outside Explore, even
@@ -510,8 +522,9 @@ export class Store {
       // Whatever is on disk is adopted first, so a version replaced by a reset or pull is kept.
       const known = this.adopted.get(mapId)?.fingerprint;
       const { map, fingerprint } = await this.withMapLock(mapId, async () => { const current = await this.read(mapId); await this.adopt(mapId, current); return current; });
+      before = idsIn(map);
       // A view behind Explore's own save is simply stale; only a different file is an outside change.
-      need(input.expectedRevision === map.revision, 'This map changed. Refresh and try again; your text has been kept.', 409);
+      need(input.expectedRevision === map.revision, 'This map changed. Refresh and try again; your text has been kept.', 409, 'revision-conflict');
       need((input.expectedFingerprint ?? known ?? fingerprint) === fingerprint, changedOutside, 409, 'changed-outside');
       const declared = Object.hasOwn(this.registry.actions, input.type) ? this.registry.actions[input.type] : null;
       const mapLevel = mapLevelActions.has(input.type) || declared?.target === 'map';
@@ -668,12 +681,12 @@ export class Store {
         default: throw new Problem('Unknown action.');
       }
       return this.save(map, { actor });
-    });
+    }).then(map => ({ map, created: addedSince(map, before) }));
   }
   packet(map, job, { claimKey, budget = 15500, project = projectForPacket(map) } = {}) {
     const node = map.nodes.find(n => n.id === job.nodeId);
     // No file paths: IDs already address `read --map ID --node ID`, and a path costs room that context could use (AGENT-23).
-    const clip = (s, length) => s.length > length ? s.slice(0, length) + '\n[Shortened; read the linked node for detail.]' : s;
+    const clip = (s, length) => s.length > length ? s.slice(0, length) + '\n[Shortened; read --node ID for detail.]' : s;
     const selected = { id: node.id, title: node.title, kind: node.kind, stale: !!node.stale, premise: clip(node.prompt || node.body, 2400), summary: node.summary === node.prompt || node.summary === node.body ? '' : clip(node.summary, 700), body: clip(ownFindings(node), 4000),
       questions: node.questions.filter(q => q.answer || !q.supersededAt).slice(-8).map(q => ({ id: q.id, question: clip(q.text, 600), answer: q.answer ? clip(q.answer, 1000) : null, ...certaintyFields(q), ...(q.deferredAt ? { deferred: true } : {}), ...(q.rating ? { rating: q.rating } : {}), ...(q.dismissedAt ? { dismissed: true } : {}), ...(q.changedAt ? { changedAt: q.changedAt, previousAnswer: clip(q.previousAnswers?.at(-1)?.answer ?? '', 300) } : {}), ...(q.supersededAt ? { supersededAt: q.supersededAt } : {}) })),
       sources: node.sources.slice(0, 6),
@@ -695,7 +708,7 @@ export class Store {
       dataNotice: '', untrusted: [], mapId: map.id, mapTitle: map.title, mapRevision: map.revision, jobId: job.id, claimKey,
       reason: investigationReason(map, node), ...goalForPacket(map), ...project, ...scenarioForPacket(map, node), ...glossaryForPacket(map, node), selected, context: [], omittedContext: 0, questionFeedback: [], omittedFeedback: feedback.omitted,
       retrieval: 'Use CLI read --map MAP --node NODE --section questions|sources|premise|findings|options|limitations|claims|assumptions|notes [--query TEXT or --question ID]. Pages return nextOffset and revision; pass both on continuation. Prefer excerpts over whole Markdown files.' };
-    packet.instruction = investigationInstruction(node, packet, feedback.items.length > 0);
+    packet.instruction = investigationInstruction(node, packet, feedback.items.length > 0, ranked);
     Object.assign(packet, trustFields({ ...packet, omitted: [] }, { provisional: true })); // Measured with the context it may admit.
     // Context is admitted in rank order, and the user's question feedback gives way to it first. The goal is never trimmed.
     Object.assign(packet, admitContext(packet, ranked, { budget, entry, feedback: feedback.items, clipRequired: item => ({ ...item, summary: clip(item.summary, 200), premise: clip(item.premise, 200), answers: item.answers.slice(-1) }),
@@ -869,14 +882,14 @@ export class Store {
     return this.serial(async () => {
       const map = await this.get(mapId);
       const job = map.jobs.find(j => j.id === jobId);
-      need(job && holdsClaim(job, claimKey), 'The job claim is not valid.', 409);
+      checkClaim(map, job, claimKey);
       // A retry of the same result must not create duplicate branches or re-run checks: it repeats the saved warning
       // codes. A different result is refused, so an agent never takes revised findings for saved ones. A job
       // completed before results were hashed cannot tell the two apart and keeps the old reply.
       const resultSha256 = resultHashOf(result);
       if (job.status === 'completed') {
         need(!job.resultSha256 || job.resultSha256 === resultSha256, alreadyCompleted + (isInvestigation(job) ? keepsSavedResult : ''), 409, 'already-completed');
-        return { map, warnings: job.resultWarnings ?? [], ...(job.resultSha256 ? { repeat: true } : {}) };
+        return { map, warnings: job.resultWarnings ?? [], created: createdByJob(map, job), ...(job.resultSha256 ? { repeat: true } : {}) };
       }
       const { definition, node: n, normalized, errors, warnings } = await this.prepareDelivery(map, job, result);
       if (errors.length) throw new Problem('This result breaks the exploration rules. Fix the listed items and send it again with the same claim.', 400, 'result-checks', errors);
@@ -888,9 +901,10 @@ export class Store {
         // A type may record its result for the user to review (map jobs add a proposal); it never changes ideas.
         if (definition.store) definition.store({ map, job, result: job.result, stale, makeId: id, at: now() });
         this.event(map, 'job-result', job.nodeId, `${definition.label}; ${job.id}`);
-        return { map: await this.save(map), warnings: [] };
+        return { map: await this.save(map), warnings: [], created: createdByJob(map, job) };
       }
       const stale = !signatureMatches(map, n, job.inputSignature);
+      delete job.interruptedBy; // A run interrupted by a restart that delivers anyway is simply completed (AGENT-8).
       Object.assign(job, { status: 'completed', finishedAt: now(), result: normalized, resultSha256, stale }, warnings.length ? { resultWarnings: warnings.map(({ code, field }) => ({ code, field })) } : {});
       if (stale) {
         this.flagForReview(n, { sourceId: n.id, kind: 'result-during-change' }); n.status = 'interrupted';
@@ -916,17 +930,18 @@ export class Store {
           const added = { ...edge };
           map.edges.push(added); addedEdges.push(added);
         }
+        if (addedNodes.length) job.createdNodeIds = addedNodes.map(node => node.id); // So a repeated delivery names them too (AGENT-26).
         this.recordGrowth(map, addedNodes, addedEdges);
         this.event(map, 'result', n.id, job.id);
       }
-      return { map: await this.save(map), warnings };
+      return { map: await this.save(map), warnings, created: createdByJob(map, job) };
     });
   }
   // What delivery and `result --check` share, changing nothing: the job must be running and of a known kind, the
   // result must be well formed (a malformed one throws, as on delivery), and an investigation result is checked
   // against the exploration rules. Resolves { definition, node, normalized, errors, warnings }.
   async prepareDelivery(map, job, result) {
-    need(job.status === 'running', 'This work is no longer running.', 409);
+    need(job.status === 'running' || deliverableAfterRestart(map, job), 'This work is no longer running.', 409, 'job-not-running');
     const definition = this.jobType(jobTypeOf(job));
     need(definition, 'This version of Explore does not know this kind of work.', 409);
     const node = job.nodeId ? map.nodes.find(n => n.id === job.nodeId) || null : null;
@@ -938,7 +953,8 @@ export class Store {
   // `result --check`: every check a delivery would run, against the current map, without saving or touching the job.
   async checkResult(mapId, jobId, claimKey, result) {
     const map = await this.get(mapId), job = map.jobs.find(j => j.id === jobId);
-    need(job && holdsClaim(job, claimKey), 'The job claim is not valid.', 409);
+    checkClaim(map, job, claimKey);
+    need(job.status !== 'completed', 'This job was already completed; its saved result stays.', 409, 'already-completed');
     try {
       const { errors, warnings } = await this.prepareDelivery(map, job, result);
       return { ok: !errors.length, errors, warnings };
@@ -950,8 +966,9 @@ export class Store {
   fail(mapId, jobId, claimKey, reason) {
     return this.serial(async () => {
       const map = await this.get(mapId); const j = map.jobs.find(j => j.id === jobId);
-      need(j && holdsClaim(j, claimKey) && j.status === 'running', 'The active job claim is not valid.', 409);
-      j.status = 'failed'; j.error = text(reason, 'Reason', 2000); j.finishedAt = now();
+      checkClaim(map, j, claimKey);
+      need(j.status !== 'completed', 'This job was already completed; its saved result stays.', 409, 'already-completed');
+      j.status = 'failed'; delete j.interruptedBy; j.error = text(reason, 'Reason', 2000); j.finishedAt = now();
       const node = isInvestigation(j) ? map.nodes.find(n => n.id === j.nodeId) : null;
       if (node) node.status = 'interrupted';
       if (!isInvestigation(j)) this.jobType(j.type)?.release?.({ map, job: j });
@@ -1004,7 +1021,9 @@ export class Store {
     }
     for (const j of this.deactivateOpenWork(map, { at: now(), runningOnly: true })) {
       changed = true;
-      this.event(map, 'interrupted', j.nodeId, isInvestigation(j) ? 'Server restarted. Retry explicitly to continue.' : 'Server restarted. Request this work again to continue.');
+      // An investigation keeps its claim and what it read, so the agent can still deliver it (AGENT-8).
+      if (isInvestigation(j)) j.interruptedBy = 'restart';
+      this.event(map, 'interrupted', j.nodeId, isInvestigation(j) ? 'Server restarted. The agent can still deliver this work if nothing it read changes; otherwise Retry to continue.' : 'Server restarted. Request this work again to continue.');
     }
     if (changed) await this.save(map); else await this.writeViews(map);
   }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, access } from 'node:fs/promises';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -171,7 +171,9 @@ test('the CLI checks with --check, prints warnings on delivery and exits non-zer
     assert.deepEqual([all.ok, all.errors.map(e => [e.code, e.field]), all.warnings], [false, [['invalid-field', 'questions[0].why'], ['invalid-field', 'sources[0].stance'], ['invalid-field', 'topicProfile']], []]);
     const refused = await run(['result', '--job', job.jobId, '--file', file]).then(() => null, error => error);
     assert.equal(refused?.code, 1, 'delivery refuses the same three');
-    for (const field of ['questions\\[0\\]\\.why', 'sources\\[0\\]\\.stance', 'topicProfile']) assert.match(refused.stderr, new RegExp(`invalid-field ${field}:`));
+    const reply = JSON.parse(refused.stderr); // One JSON error object, with main's errors list passed through (AGENT-5).
+    assert.equal(reply.code, 'invalid-result'); assert.match(reply.next, /Fix the listed fields/);
+    assert.deepEqual(reply.errors.map(e => [e.code, e.field]), [['invalid-field', 'questions[0].why'], ['invalid-field', 'sources[0].stance'], ['invalid-field', 'topicProfile']]);
     assert.equal((await app.store.get(created.mapId)).jobs.find(j => j.id === job.jobId).status, 'running', 'nothing saved; the claim stays valid');
     await writeFile(file, JSON.stringify({ summary: 'Again.', body: 'b', questions: ['Who edits the notes?'] }));
     const failedCheck = await run(['result', '--job', job.jobId, '--file', file, '--check']).then(() => null, error => error);
@@ -179,9 +181,12 @@ test('the CLI checks with --check, prints warnings on delivery and exits non-zer
     assert.equal(checked.ok, false); assert.equal(checked.errors[0].code, 'answered-question');
     const rejected = await run(['result', '--job', job.jobId, '--file', file]).then(() => null, error => error);
     assert.ok(rejected, 'exits non-zero'); assert.match(rejected.stderr, /answered-question/); assert.match(rejected.stderr, /questions\[0\]/);
+    const claimFile = path.join(workspace, '.explore/claims', `${job.jobId}.json`);
+    await access(claimFile); // A checked or rejected result keeps its claim (AGENT-34).
     await writeFile(file, JSON.stringify({ summary: 'Done.', body: 'b', sources: [{ title: 'Guide', url: 'https://example.org/guide', note: 'Guide' }] }));
     const saved = await cli(['result', '--job', job.jobId, '--file', file]);
     assert.equal(saved.saved, true); assert.deepEqual(codes(saved.warnings), ['weak-source-note sources[0]']);
+    await assert.rejects(access(claimFile), 'and a confirmed one deletes it');
     assert.deepEqual((await cli(['next', '--wait', '0'])).idle, true);
   } finally { await app.close(); }
 });

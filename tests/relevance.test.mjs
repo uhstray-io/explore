@@ -273,7 +273,9 @@ test('a path too long even as bare ideas loses its ideas farthest from here, lis
     answered(make('Lunch menu', 'Soup.'), 'Soup?', 'Tomato.');
     return { chain };
   });
-  const packet = store.packet(map, job, { budget: 7500 }); // Leaves room to list what it left out (about 6,750 to 8,250 here).
+  // Room to list what it left out recurs only in narrow bands (about 7,560 to 7,660 here, with the instruction's answer
+  // clause, since Lunch menu's answer is in the context): 7,610 is the middle of one.
+  const packet = store.packet(map, job, { budget: 7610 });
   assert.equal(packet.context[0].id, map.rootId); assert.equal(packet.context.at(-1).id, chain.at(-1), 'the parent stays');
   const kept = packet.context.slice(1).map(entry => chain.indexOf(entry.id));
   assert.deepEqual(kept, kept.toSorted((a, b) => a - b)); assert.ok(!packet.context.some(entry => entry.id === chain[0]), 'the farthest go first');

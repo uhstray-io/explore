@@ -23,7 +23,10 @@ test('pending counts work queued here per map, claims nothing, and --quiet print
   assert.equal(both.queued, 2); assert.deepEqual(both.maps.map(map => [map.id, map.queued]).sort(), [[first.id, 1], [second.id, 1]].sort());
   assert.deepEqual(JSON.parse(await pending('--map', first.id)), { queued: 1, maps: [{ id: first.id, title: 'Field notebook', queued: 1 }] });
   const bytes = await readFile(store.file(first.id), 'utf8');
-  assert.equal(JSON.parse(await pending('--quiet')).queued, 2);
+  const quiet = JSON.parse(await pending('--quiet'));
+  assert.equal(quiet.queued, 2);
+  assert.ok(quiet.maps.every(map => !('title' in map)), 'a prompt hook adds no map text unasked');
+  assert.deepEqual(JSON.parse(await pending('--quiet', '--map', first.id)), { queued: 1, maps: [{ id: first.id, queued: 1 }] });
   assert.equal(await readFile(store.file(first.id), 'utf8'), bytes, 'nothing written');
   assert.equal((await store.get(first.id)).jobs[0].status, 'queued', 'the job stays queued');
   for (const map of [first, second]) await store.claim('agent', map.id);
