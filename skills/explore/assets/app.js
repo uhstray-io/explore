@@ -28,6 +28,7 @@ import { discussionHtml, discussionRequest, discussionClick, discussionFocus, op
 import { branchRestorePanel } from './branch-restore.js';
 import { exportPanel } from './export-dialog.js';
 import { createAlerts, pollDelay } from './alerts.js';
+import { createApi } from './api.js';
 import { readPreference, writePreference, removePreference } from './preferences.js';
 import { storageDialog } from './storage-dialog.js';
 import { usageDialog } from './usage-dialog.js';
@@ -47,10 +48,10 @@ import { outlinePanel } from './outline.js';
 import { foldsPanel, foldMenuItems, hiddenLabel } from './folds.js';
 import { nextQuestionPanel } from './next-question.js';
 import { answerStates, answerStateLabels, isOpen, isBlocking, isSavedForLater, effectiveAnswerState, certaintyText, answeredSince, importanceLabel } from './questions.js';
-import { mapOverview, ideaMatches, visibleSelection, historyStepLabel, starterIdeas, openMapChange, unreadableLabel, outsideChangeNote, versionLabel, undoTarget, restoreSummary, optionsHtml, questionMenuHtml, menuFocusIndex, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml, nodeMenuHtml, nodeReference, parseNodeReference, nodeAddress, parseAddress, missingMapMessage, missingIdeaMessage, questionHelpHtml, gitStatusLabel, gitStatusDetail, gitCheckDelay, questionResearchHtml, questionTidyHtml, tidyArrived, connectionsHtml, linkEditorHtml, runNoteHtml, isInvestigationJob } from './workspace-view.js';
+import { mapOverview, ideaMatches, visibleSelection, historyStepLabel, starterIdeas, openMapChange, unreadableLabel, outsideChangeNote, versionLabel, undoTarget, restoreSummary, optionsHtml, questionMenuHtml, menuFocusIndex, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml, nodeMenuHtml, nodeReference, parseNodeReference, nodeAddress, parseAddress, missingMapMessage, missingIdeaMessage, questionHelpHtml, gitStatusLabel, bridgeLabel, gitStatusDetail, gitCheckDelay, questionResearchHtml, questionTidyHtml, tidyArrived, connectionsHtml, linkEditorHtml, runNoteHtml, isInvestigationJob } from './workspace-view.js';
 const $ = selector => document.querySelector(selector);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const state = { token: '', map: null, visibleMap: null, maps: [], selected: null, bridge: {}, scale: 1, x: 0, y: 0, positions: {}, drafts: {}, prefilled: {}, editors: {}, refreshing: null, heldToasts: null, filter: null, historyStep: null, historySource: null, doneWhenEditing: null, assignmentPassing: null, whatIf: null, mutations: 0, outsideSeen: {}, tidyRestore: {}, helpSeen: readSeenHelp() };
+const state = { map: null, visibleMap: null, maps: [], selected: null, bridge: {}, scale: 1, x: 0, y: 0, positions: {}, drafts: {}, prefilled: {}, editors: {}, refreshing: null, heldToasts: null, filter: null, historyStep: null, historySource: null, doneWhenEditing: null, assignmentPassing: null, whatIf: null, mutations: 0, outsideSeen: {}, tidyRestore: {}, helpSeen: readSeenHelp() };
 // Help from the agent opens the first time it appears; once seen, it opens collapsed. Remembered in this
 // browser only, as a convenience.
 function readSeenHelp() { try { return new Set(JSON.parse(readPreference('explore-help-seen', '[]'))); } catch { return new Set(); } }
@@ -76,10 +77,13 @@ function toast(message) {
   // While the tab is hidden, a message waits to be shown when the user comes back.
   if (document.hidden) { state.heldToasts = [...(state.heldToasts || []), message]; return; }
   $('#toast').textContent = message; $('#toast').classList.add('visible'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('#toast').classList.remove('visible'), 6500); }
-async function api(route, body) {
-  const response = await fetch(`/api${route}`, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${state.token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
-  const data = await response.json(); if (!response.ok) throw Object.assign(new Error(data.error || 'The request could not be saved.'), { errors: data.errors, code: data.code }); return data;
-}
+// A server restarted under this tab is reconnected to without a reload (UX-6); see api.js.
+const client = createApi({
+  onReconnecting() { connectionView(); },
+  onReconnected() { refresh(); },
+  onStale(message) { toast(message); connectionView(true); },
+});
+const api = client.request;
 function prose(value) {
   return String(value || '').split(/\n\s*\n/).map(block => {
     if (/^#{1,4} /.test(block)) return `<h3>${esc(block.replace(/^#{1,4} /, ''))}</h3>`;
@@ -91,9 +95,10 @@ function agentListening(mapId = state.map?.id) {
   return Boolean(state.bridge.listening && (!mapId || !Array.isArray(state.bridge.scopes) || state.bridge.scopes.some(scope => scope.listening && (scope.mapId === null || scope.mapId === mapId))));
 }
 function connectionView(offline = false) {
-  const connected = agentListening() && !offline;
+  const connected = agentListening() && !offline && !client.reconnecting && !client.stale;
   $('#bridge-status').classList.toggle('connected', connected);
-  $('#bridge-status span').textContent = offline ? 'Server disconnected' : connected ? 'Agent is listening' : state.bridge.listening ? 'Agent on another map' : 'Connect your agent';
+  $('#bridge-status span').textContent = bridgeLabel({ stale: client.stale, reconnecting: client.reconnecting, offline, connected, listening: state.bridge.listening });
+  $('#bridge-status').title = client.stale;
   const hint = $('#empty-hint');
   hint.classList.toggle('hidden', !state.map || state.historyStep !== null || connected || !state.map.jobs.some(j => j.status === 'queued' && !j.unsupported));
   hint.textContent = 'Queued safely. Use the agent button above to continue.';
@@ -780,7 +785,7 @@ const rail = railPanel({ esc, maps: () => state.maps, currentId: () => state.map
     }
     await refresh(); return true;
   } });
-const showHelp = agentDialog({ api, toast, alerts, session: () => state.session || {}, map: () => state.map });
+const showHelp = agentDialog({ api, toast, alerts, session: () => client.session || {}, map: () => state.map });
 $('#bridge-status').addEventListener('click', showHelp);
 $('#usage-open').addEventListener('click', usageDialog({ api, esc, openMap: id => openMap(id) }));
 $('#storage-open').addEventListener('click', storageDialog({ api, esc, titleOf: id => state.maps.find(map => map.id === id)?.title ?? id }));
@@ -986,7 +991,7 @@ window.addEventListener('resize', () => { if (state.map && state.historyStep ===
 // Editing the address, Back and Forward all fire hashchange: every Explore entry has its own fragment.
 window.addEventListener('hashchange', async () => { if (!(await followAddress()) && !location.hash.slice(1)) showWelcome(); });
 try {
-  const session = await (await fetch('/api/session')).json(); state.token = session.token; state.session = session;
+  const session = await client.connect();
   $('#workspace-name').textContent = session.version ? `${session.workspace} · Explore ${session.version}` : session.workspace;
   // Contributions are attributed by Git name; say plainly when there is none.
   api('/contributor').then(person => { state.contributor = person.name; $('#contributor').textContent = person.name ? `You: ${person.name} (from Git)` : 'Answers aren’t attributed: Git has no user name.'; }).catch(() => {});

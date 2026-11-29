@@ -72,11 +72,12 @@ export function downstreamOf(map, nodeIds) {
   for (const [id] of changeWalk(map, starts)) affected.add(id);
   return affected;
 }
-// An idea and everything below it, by parent, as a Set of IDs. Empty when the idea is not in the map.
-export function branchIds(map, nodeId) {
+// One idea or several and everything below them, by parent, as a Set of IDs. IDs not in the map are skipped, so the
+// Set is empty when none of the ideas is in the map.
+export function branchIds(map, nodeIds) {
   const children = new Map();
   for (const node of map.nodes) { if (!children.has(node.parentId)) children.set(node.parentId, []); children.get(node.parentId).push(node.id); }
-  const ids = new Set(map.nodes.some(node => node.id === nodeId) ? [nodeId] : []);
+  const starts = new Set([].concat(nodeIds)), ids = new Set(map.nodes.filter(node => starts.has(node.id)).map(node => node.id));
   for (const id of ids) for (const child of children.get(id) ?? []) ids.add(child); // A Set visits what is added while iterating.
   return ids;
 }
