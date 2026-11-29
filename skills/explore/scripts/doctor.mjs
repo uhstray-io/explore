@@ -70,7 +70,7 @@ async function inspect({ workspace = process.cwd(), timeout = 2500 } = {}) {
     result.address = connection.address; result.serverVersion = connection.version ?? 'unversioned';
     if (result.serverVersion !== result.version) add('version', 'warning', 'The running server is from a different Explore version. Restart it to use the installed one.');
     try {
-      const response = await fetch(`${connection.address}/api/maps`, { headers: { Authorization: `Bearer ${connection.token}` }, redirect: 'error', signal: AbortSignal.timeout(timeout) });
+      const response = await fetch(`${connection.address}/api/maps?archived=include`, { headers: { Authorization: `Bearer ${connection.token}` }, redirect: 'error', signal: AbortSignal.timeout(timeout) });
       if (response.status === 401 || response.status === 403) {
         result.state = 'unauthorized';
         add('connection', 'error', 'The running server rejected the saved connection. Credentials were not printed.');
@@ -87,6 +87,13 @@ async function inspect({ workspace = process.cwd(), timeout = 2500 } = {}) {
         result.savedMaps = value.maps.length;
         result.bridge = { listening: value.bridge.listening, ...(Array.isArray(value.bridge.scopes) ? { scopes: value.bridge.scopes } : {}) };
         add('connection', 'ok', 'The authenticated local bridge responds.');
+        // Maps the running server could not write views for (SEC-12): only it knows, so only a running server is asked.
+        const failed = value.maps.filter(map => map?.viewsFailed === true && typeof map.id === 'string' && mapFolderPattern.test(map.id))
+          .map(map => ({ id: map.id, problem: typeof map.viewProblem === 'string' ? map.viewProblem : 'unknown' }));
+        if (failed.length) {
+          result.viewsFailed = failed;
+          add('views-failed', 'warning', `The readable views of these maps could not be written: ${failed.map(map => `${map.id} (${map.problem})`).join(', ')}. Their map.json is saved and they still open; their views are written again at their next change or restart.`);
+        }
         result.nextStep = value.bridge.listening ? 'Open the address or select a saved map with the maps command.' : 'Open the address, select a saved map if needed, and use next to listen for activated work.';
       }
     } catch {
