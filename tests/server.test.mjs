@@ -8,6 +8,7 @@ import { startServer } from '../skills/explore/scripts/server.mjs';
 import { Problem } from '../skills/explore/scripts/store.mjs';
 import { createRegistry } from '../skills/explore/scripts/job-types.mjs';
 import { testRoot } from './helpers/temp.mjs';
+import { browserToken } from './helpers/browser.mjs';
 
 test('HTTP workspace runs the complete queue/question/result/restart loop', async () => {
   const root = testRoot; await mkdir(root, { recursive: true });
@@ -18,9 +19,10 @@ test('HTTP workspace runs the complete queue/question/result/restart loop', asyn
     assert.match(await (await fetch(app.address + '/graph.js')).text(), /export function constellationLayout/);
     assert.equal(await (await fetch(app.address + '/?variant=paths')).text(), html);
     assert.equal((await fetch(app.address + '/prototype.js')).status, 404);
-    const { token } = app;
-    const request = async (route, body) => {
-      const res = await fetch(app.address + '/api' + route, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    // The agent's token does the agent's part; the user answers with the browser's (#145).
+    const { token } = app, browser = await browserToken(app);
+    const request = async (route, body, as = token) => {
+      const res = await fetch(app.address + '/api' + route, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${as}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
       assert.ok(res.ok, await res.clone().text()); return res.json();
     };
     let map = await request('/maps', { title: 'User-created idea', idea: 'A library of shared recipes.' });
@@ -33,7 +35,7 @@ test('HTTP workspace runs the complete queue/question/result/restart loop', asyn
     assert.equal(map.nodes[1].status, 'suggested'); assert.equal(map.jobs[0].resultSha256, undefined);
     assert.equal((await request(`/maps/${map.id}`)).jobs[0].resultSha256, undefined);
     assert.equal(map.jobs[0].stale, false, 'moving a node must not invalidate the running investigation');
-    map = await request(`/maps/${map.id}/action`, { expectedRevision: map.revision, nodeId: map.rootId, type: 'answer', questionId: map.nodes[0].questions[0].id, answer: 'My family.' });
+    map = await request(`/maps/${map.id}/action`, { expectedRevision: map.revision, nodeId: map.rootId, type: 'answer', questionId: map.nodes[0].questions[0].id, answer: 'My family.' }, browser);
     const next = await request('/next?worker=integration'); assert.equal(next.selected.questions[0].answer, 'My family.');
     map = await request(`/maps/${map.id}/result`, { jobId: next.jobId, claimKey: next.claimKey, result: { summary: 'A family recipe library.', body: 'Prioritize easy sharing and inherited recipes.' } });
     await app.close(); app = await startServer({ workspace, port: 0 });
@@ -154,11 +156,14 @@ test('shared settings are authenticated, validated, revision-checked and saved b
   const registry = createRegistry({ settings: { 'test-minutes': { default: 2, validate: value => { if (![2, 10].includes(value)) throw new Problem('Choose 2 or 10 minutes.'); return value; } } } });
   const app = await startServer({ workspace, port: 0, registry });
   try {
-    const { token } = app;
-    const call = (body, authorized = true) => fetch(app.address + '/api/settings', { method: body ? 'POST' : 'GET',
-      headers: { ...(authorized ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    const token = await browserToken(app); // Settings are the user's: the agent's token may read them, not save them (#145).
+    const call = (body, authorized = true, as = token) => fetch(app.address + '/api/settings', { method: body ? 'POST' : 'GET',
+      headers: { ...(authorized ? { Authorization: `Bearer ${as}` } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
     assert.equal((await call(undefined, false)).status, 401);
     assert.equal((await call({ expectedRevision: 0, 'test-minutes': 10 }, false)).status, 401);
+    assert.equal((await call(undefined, true, app.token)).status, 200);
+    const refused = await call({ expectedRevision: 0, 'test-minutes': 10 }, true, app.token);
+    assert.equal(refused.status, 403); assert.equal((await refused.json()).code, 'user-only-action');
     assert.deepEqual(await (await call()).json(), { version: 1, revision: 0, listenMinutes: 2, 'test-minutes': 2 });
     assert.equal((await call({ expectedRevision: 0, 'test-minutes': 7 })).status, 400);
     assert.equal((await call({ expectedRevision: 0, colour: 'blue' })).status, 400);
@@ -167,6 +172,57 @@ test('shared settings are authenticated, validated, revision-checked and saved b
     assert.equal((await call({ expectedRevision: 0, 'test-minutes': 2 })).status, 409);
     assert.equal(JSON.parse(await readFile(path.join(workspace, 'ideas', 'settings.json'), 'utf8'))['test-minutes'], 10);
     assert.deepEqual((await readdir(path.join(workspace, '.explore'))).filter(name => /settings|preferences/.test(name)), []);
+  } finally { await app.close(); }
+});
+
+test('the agent\'s token takes only the agent\'s actions and writes; everything else is refused with 403 user-only-action and changes nothing (#145)', async () => {
+  const root = testRoot; await mkdir(root, { recursive: true });
+  const app = await startServer({ workspace: await mkdtemp(path.join(root, 'agent-scope-')), port: 0 });
+  try {
+    const send = (as, route, body, raw = JSON.stringify(body)) => fetch(app.address + '/api' + route, { method: 'POST', headers: { Authorization: `Bearer ${as}`, 'Content-Type': 'application/json' }, body: raw });
+    const map = await app.store.create({ title: 'Scopes', idea: 'Who may do what.' });
+    const job = await app.store.claim('fixture');
+    await app.store.complete(map.id, job.jobId, job.claimKey, { summary: 'Done.', body: 'Finished.', suggestions: [{ title: 'Later', body: 'Another day.' }] });
+    const before = await app.store.get(map.id), files = await readdir(path.join(app.store.directory, map.id), { recursive: true });
+    const refused = async (route, body, raw) => {
+      const response = await send(app.token, route, body, raw);
+      assert.equal(response.status, 403, `${route} ${body?.type ?? ''}`);
+      assert.deepEqual(await response.json(), { error: "This action is the user's; ask them to do it in Explore in the browser.", code: 'user-only-action' });
+    };
+    const { defaultRegistry } = await import('../skills/explore/scripts/job-types.mjs');
+    const userActions = ['activate', 'answer', 'accept', 'revise', 'restore-version', 'name-version', 'unname-version', 'change-answer', 'reaffirm', 'clear-finding',
+      'set-answer-state', 'answer-later', 'run-here', 'no-such-action', ...Object.keys(defaultRegistry.actions)];
+    for (const type of ['link', 'unlink', 'restart-branch', 'pass-discussion', 'comment', 'request-map-job', 'approve-project-brief']) assert.ok(userActions.includes(type), type);
+    for (const type of userActions) await refused(`/maps/${map.id}/action`, { type, nodeId: map.rootId, expectedRevision: before.revision });
+    for (const extra of [{ start: true }, { resolveReview: true }, { start: true, resolveReview: true }])
+      await refused(`/maps/${map.id}/action`, { type: 'fork-revision', nodeId: map.rootId, body: 'Changed.', expectedRevision: before.revision, ...extra });
+    for (const route of ['/settings', '/demo', '/recover-copy', `/maps/${map.id}/merge/preview`, `/maps/${map.id}/merge/apply`, `/maps/${map.id}/viewer`, `/maps/${map.id}/adr-file`, '/storage/clean', '/session/extra'])
+      await refused(route, { expectedRevision: before.revision });
+    await refused('/settings', undefined, '{ not json'); // Refused before the body is read.
+    assert.deepEqual(await app.store.get(map.id), before, 'nothing changed');
+    assert.deepEqual(await readdir(path.join(app.store.directory, map.id), { recursive: true }), files);
+    assert.deepEqual((await app.store.list()).map(m => m.id), [map.id], 'no demo or copy was made');
+    // The browser's token takes the user's actions...
+    const ok = async (as, route, body) => { const response = await send(as, route, body); assert.equal(response.status < 300, true, `${route} ${body.type ?? ''}: ${await response.clone().text()}`); return response.json(); };
+    const browser = await browserToken(app);
+    let current = await ok(browser, `/maps/${map.id}/action`, { type: 'accept', nodeId: map.rootId, expectedRevision: before.revision });
+    assert.equal(current.nodes[0].reviewState, 'accepted');
+    await ok(browser, '/settings', { expectedRevision: 0, listenMinutes: 10 });
+    // ...and the agent's token still takes the agent's own actions and writes.
+    current = await ok(app.token, `/maps/${map.id}/action`, { type: 'suggest', nodeId: map.rootId, title: 'Agent idea', body: 'Inactive.', expectedRevision: current.revision });
+    current = await ok(app.token, `/maps/${map.id}/action`, { type: 'position', nodeId: map.rootId, x: 1, y: 2, expectedRevision: current.revision });
+    current = await ok(app.token, `/maps/${map.id}/action`, { type: 'fork-revision', nodeId: map.rootId, body: 'A changed premise.', start: false, expectedRevision: current.revision });
+    assert.equal(current.nodes.find(n => n.revises === map.rootId).status, 'suggested', 'never started by the agent');
+    // The user starts work; the agent may stop it, a branch with cancel and map-level work with cancel-job.
+    const idea = current.nodes.find(n => n.title === 'Agent idea').id;
+    current = await ok(browser, `/maps/${map.id}/action`, { type: 'activate', nodeId: idea, expectedRevision: current.revision });
+    current = await ok(app.token, `/maps/${map.id}/action`, { type: 'cancel', nodeId: idea, expectedRevision: current.revision });
+    assert.equal(current.nodes.find(n => n.id === idea).status, 'interrupted');
+    current = await ok(browser, `/maps/${map.id}/action`, { type: 'request-map-job', jobType: 'check-answers', expectedRevision: current.revision });
+    const mapJob = current.jobs.at(-1);
+    current = await ok(app.token, `/maps/${map.id}/action`, { type: 'cancel-job', jobId: mapJob.id, expectedRevision: current.revision });
+    assert.equal(current.jobs.find(j => j.id === mapJob.id).status, 'cancelled');
+    await ok(app.token, '/maps',{ title: 'Another', idea: 'Created by the agent for the user.' });
   } finally { await app.close(); }
 });
 

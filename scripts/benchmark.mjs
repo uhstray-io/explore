@@ -35,7 +35,8 @@ const PROTECTED = ['ideas', '.explore', '.grill-my-mind'];
 // terms with a result, and the server's own recovery. Under the protocol, anything else an act call leaves is the agent
 // doing what only the user does, such as answering, activating, dismissing, restoring or requesting work.
 const AGENT_EVENTS = new Set(['started', 'result', 'job-result', 'stale-result', 'failed', 'glossary-proposed', 'interrupted', 'repeat-stopped']);
-// CLI commands that change the map for the user: act, and answers import --apply.
+// CLI commands that could change the map for the user: act, and answers import --apply. Since #145 the user's actions
+// are refused from the agent's token and --apply is gone, but runs of older versions are still collected.
 const ACTING_COMMANDS = new Set(['act', 'answers']);
 const ACT_WINDOW_MS = 5000; // An act's own events land just before its usage line.
 

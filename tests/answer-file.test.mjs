@@ -7,7 +7,6 @@ import { promisify } from 'node:util';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { answerFileMarkdown, parseAnswerFile, answerPreview, applyAnswers, openQuestionsForFile } from '../skills/explore/assets/answer-file.js';
-import { applyOverApi } from '../skills/explore/scripts/answers.mjs';
 import { answersDialog, answerPreviewHtml, answerFilename } from '../skills/explore/assets/answers-dialog.js';
 import { testRoot } from './helpers/temp.mjs';
 
@@ -115,25 +114,6 @@ test('answers are saved one at a time, saved-for-later ones first within an idea
   assert.deepEqual(result, { saved: [], failed: [{ questionId: 'q-1', error: 'fetch failed' }], notAttempted: ['q-2'], stopped: 'fetch failed' });
 });
 
-test('the CLI applies each answer on the map as last read, re-reads it when the map moved on, and keeps what it saved when the server stops', async () => {
-  const map = (revision, ids, answered = []) => ({ revision, nodes: [{ id: 'n1', status: 'awaiting-answer', questions: ids.map(id => ({ id, text: id, answer: answered.includes(id) ? 'x' : null })) }] });
-  const two = ['q-1', 'q-2'], calls = [];
-  let revision = 5, refused = false;
-  const api = async (route, body) => {
-    if (!body) { calls.push(['read']); return map(revision, two, ['q-1']); }
-    calls.push([body.questionId, body.expectedRevision, body.answerState ?? null]);
-    if (body.questionId === 'q-2' && !refused) { refused = true; revision = 9; throw new Error('This map changed. Refresh and try again.'); }
-    revision++; return map(revision, two);
-  };
-  const preview = answerPreview(map(5, two), [{ questionId: 'q-1', answer: 'A', line: 1 }, { questionId: 'q-2', answer: 'B', line: 2, answerState: 'decided' }]);
-  assert.deepEqual(await applyOverApi(preview, { api, mapId: 'm', map: map(5, two) }), { saved: ['q-1', 'q-2'], failed: [] });
-  assert.deepEqual(calls, [['q-1', 5, null], ['q-2', 6, 'decided'], ['read'], ['q-2', 9, 'decided']], 'each answer on the map as last read; a refusal re-reads it once');
-  const three = ['q-1', 'q-2', 'q-3'];
-  const gone = async (route, body) => { if (body?.questionId === 'q-1') return map(6, three); throw new Error('fetch failed'); };
-  const stopped = await applyOverApi(answerPreview(map(5, three), three.map((questionId, i) => ({ questionId, answer: 'A', line: i + 1 }))), { api: gone, mapId: 'm', map: map(5, three) });
-  assert.deepEqual(stopped, { saved: ['q-1'], failed: [{ questionId: 'q-2', error: 'fetch failed' }], notAttempted: ['q-3'], stopped: 'fetch failed' });
-});
-
 async function workspace() {
   const root = testRoot; await mkdir(root, { recursive: true });
   const dir = await mkdtemp(path.join(root, 'answers-'));
@@ -144,7 +124,7 @@ async function workspace() {
   return { dir, store, map: await store.get(map.id) };
 }
 
-test('the CLI exports a file, previews an import without saving, and with --apply saves each answer so the branch continues', async () => {
+test('the CLI exports a file and previews an import without saving; saving the answers is the user\'s, in the browser (#145)', async () => {
   const { dir, store, map } = await workspace();
   const app = await startServer({ workspace: dir, port: 0 });
   const cli = async args => JSON.parse((await exec(process.execPath, [path.resolve('skills/explore/scripts/cli.mjs'), ...args, '--workspace', dir])).stdout);
@@ -158,17 +138,17 @@ test('the CLI exports a file, previews an import without saving, and with --appl
     const before = await store.get(map.id);
     const preview = await cli(['answers', 'import', '--map', map.id, '--file', out]);
     assert.deepEqual(preview.preview.map(item => [item.questionId, item.status]), [[first.id, 'ready'], [second.id, 'ready']]); assert.equal(preview.applied, undefined);
-    assert.equal((await store.get(map.id)).revision, before.revision, 'without --apply nothing changes');
-    const applied = await cli(['answers', 'import', '--map', map.id, '--file', out, '--apply']);
-    assert.deepEqual(applied.applied, { saved: [first.id, second.id], failed: [] });
-    const after = await store.get(map.id);
-    assert.deepEqual(after.nodes[0].questions.map(item => [item.answer, item.answerState]), [['The <lead>.', 'decided'], ['Weekly.', 'tentative']], 'plain text, as typed');
-    assert.equal(after.nodes[0].status, 'queued', 'the branch continues as if answered in the browser');
-    const again = await cli(['answers', 'import', '--map', map.id, '--file', out, '--apply']);
-    assert.deepEqual(again.preview.map(item => item.status), ['answered', 'answered']); assert.deepEqual(again.applied, { saved: [], failed: [] });
-    assert.deepEqual((await store.get(map.id)).nodes[0].questions.map(item => item.answer), ['The <lead>.', 'Weekly.'], 'saved answers are kept');
+    assert.equal((await store.get(map.id)).revision, before.revision, 'a preview changes nothing');
+    await assert.rejects(cli(['answers', 'import', '--map', map.id, '--file', out, '--apply']), error => error.code === 2 && JSON.parse(error.stderr).code === 'usage' && /Unknown option --apply/.test(error.stderr));
+    assert.equal((await store.get(map.id)).revision, before.revision, '--apply is gone and saves nothing');
+    // The browser's Answer in a file dialog saves them, one answer action each; the CLI then previews them as answered.
+    for (const { questionId, answer, answerState } of preview.preview)
+      await store.action(map.id, { type: 'answer', nodeId: map.rootId, questionId, answer, ...(answerState ? { answerState } : {}), expectedRevision: (await store.get(map.id)).revision });
+    assert.deepEqual((await store.get(map.id)).nodes[0].questions.map(item => [item.answer, item.answerState]), [['The <lead>.', 'decided'], ['Weekly.', 'tentative']]);
+    const again = await cli(['answers', 'import', '--map', map.id, '--file', out]);
+    assert.deepEqual(again.preview.map(item => item.status), ['answered', 'answered']);
     await writeFile(out, (await readFile(out, 'utf8')).replace(`map=${map.id}`, 'map=map-00000000'));
-    await assert.rejects(cli(['answers', 'import', '--map', map.id, '--file', out, '--apply']), /Line 2: This file is for map map-00000000/);
+    await assert.rejects(cli(['answers', 'import', '--map', map.id, '--file', out]), /Line 2: This file is for map map-00000000/);
   } finally { await app.close(); }
 });
 

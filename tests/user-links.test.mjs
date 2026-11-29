@@ -84,16 +84,17 @@ test('connections read in the right direction, with the user\'s note and a Remov
   assert.doesNotMatch(connectionsHtml(map.nodes[1], map, { esc: String, live: false }), /data-unlink/, 'not in growth history');
 });
 
-test('linking works through the CLI and shows in node Markdown', async () => {
+test('linking is the user\'s, refused through the CLI (#357), and a user link shows in node Markdown', async () => {
   const root = testRoot; await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'links-cli-'));
   const app = await startServer({ workspace, port: 0 });
   try {
     let map = await app.store.create({ title: 'Field notebook', idea: 'Notes.' });
     map = await app.store.action(map.id, { expectedRevision: map.revision, nodeId: map.rootId, type: 'suggest', title: 'Sync', body: 'x' });
-    const child = map.nodes[1], file = path.join(workspace, 'link.json');
-    await writeFile(file, JSON.stringify({ expectedRevision: map.revision, nodeId: child.id, type: 'link', to: map.rootId, relation: 'related_to', note: 'Same team.' }));
-    await promisify(execFile)(process.execPath, [path.resolve('skills/explore/scripts/cli.mjs'), 'act', '--map', map.id, '--file', file, '--workspace', workspace]);
+    const child = map.nodes[1], file = path.join(workspace, 'link.json'), link = { expectedRevision: map.revision, nodeId: child.id, type: 'link', to: map.rootId, relation: 'related_to', note: 'Same team.' };
+    await writeFile(file, JSON.stringify(link));
+    await assert.rejects(promisify(execFile)(process.execPath, [path.resolve('skills/explore/scripts/cli.mjs'), 'act', '--map', map.id, '--file', file, '--workspace', workspace]), error => JSON.parse(error.stderr).code === 'user-only-action');
+    await app.store.action(map.id, link);
     const markdown = await readFile(path.join(path.dirname(app.store.file(map.id)), 'nodes', `${child.id}.md`), 'utf8');
     assert.match(markdown, /related_to .*added by the user: Same team\./);
   } finally { await app.close(); }
