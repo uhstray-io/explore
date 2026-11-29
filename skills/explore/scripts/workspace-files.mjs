@@ -3,6 +3,7 @@
 // not-file, hard-link, too-large or changed).
 import { lstat, open, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { plainReadFlags } from './files.mjs';
 
 const inside = (root, full) => { const relative = path.relative(root, full); return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative)); };
 
@@ -27,11 +28,13 @@ export async function findWorkspaceFile(workspace, relative, { problem, words, f
   return { real, path: onDisk, info };
 }
 // Reads a found file: the very file found, at the same path, not one swapped in since, and never more than `maxBytes`.
+// The open neither follows a link nor waits on a named pipe swapped in since (#147); either is then refused as changed.
 export async function readFound({ real, info }, { words, fail, maxBytes }) {
-  const handle = await open(real, 'r');
+  let handle;
+  try { handle = await open(real, plainReadFlags); } catch (error) { if (['ELOOP', 'ENXIO', 'EMLINK'].includes(error.code)) fail(words.changed, 'changed'); throw error; }
   try {
     const now = await handle.stat({ bigint: true }), still = await realpath(real).catch(() => null);
-    if (still !== real || now.ino !== info.ino || now.dev !== info.dev) fail(words.changed, 'changed');
+    if (still !== real || !now.isFile() || now.ino !== info.ino || now.dev !== info.dev) fail(words.changed, 'changed');
     const buffer = Buffer.alloc(maxBytes + 1);
     let length = 0;
     for (let read = 1; read && length < buffer.length; length += read) ({ bytesRead: read } = await handle.read(buffer, length, buffer.length - length, length));

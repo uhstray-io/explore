@@ -22,6 +22,15 @@ import { generatedFrom, generatedNote, httpUrl, edgeTypes } from './map-validati
 import { projectBriefLines } from './project-brief.mjs';
 import { premiseOf, summaryOf, findingsOf } from '../assets/export-formats.js';
 
+// Whether a node view's opening text is one Explore generated: a title, its `Node:` line and the generated-view note,
+// today's or the revision stamp an older Explore (or Grill My Mind) wrote. Only such a file in nodes/ is ever removed
+// as stale (#152); a file a person wrote there is left alone.
+const olderNote = /^Generated (?:from|view of) map revision \d+\./;
+export function isGeneratedNodeView(text) {
+  const [title, , node, note] = String(text).split(/\r?\n/, 4);
+  return !!title?.startsWith('# ') && !!node?.startsWith('Node: ') && (note === generatedNote || olderNote.test(note ?? ''));
+}
+
 // A pulled or imported map is someone else's text, and people and agents read these files. Every single-line field
 // (titles, IDs, kinds, states, names, dates, source titles and notes) goes in on one line with Markdown escaped, so it
 // cannot add a heading, a link, a "Review:" line or HTML (SEC-8). Premises, findings and answers are Markdown by

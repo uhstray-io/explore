@@ -1,7 +1,7 @@
-import { readFile, readdir, lstat, unlink } from 'node:fs/promises';
+import { readdir, lstat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { randomBytes, createHash } from 'node:crypto';
-import { atomicJson, folderRefusal, refusalText, removeInterruptedWrites } from './files.mjs';
+import { atomicJson, folderRefusal, readPlainFile, refusalText, removeInterruptedWrites } from './files.mjs';
 import { undoDependencies } from '../assets/workspace-view.js';
 import { decodeMap, readProblem } from './map-validation.mjs';
 
@@ -110,7 +110,7 @@ export class Versions {
       let cached = previous?.get(file);
       if (!cached || cached.mtimeMs !== info.mtimeMs || cached.size !== info.size) {
         // Only the header is kept: the parsed map it came from can be many megabytes and is read again when needed.
-        const { header, problem } = readHeader(id, mapId, await readFile(file).catch(() => null), info.size);
+        const { header, problem } = readHeader(id, mapId, await readPlainFile(file), info.size);
         cached = { mtimeMs: info.mtimeMs, size: info.size, header, ...(problem ? { problem } : {}) };
       }
       fresh.set(file, cached);
@@ -121,9 +121,15 @@ export class Versions {
     for (const oldest of this.headers.keys()) { if (this.headers.size <= this.folderCap) break; this.headers.delete(oldest); }
     return { versions: versions.sort((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id)), rejected: rejected.sort((a, b) => b.id.localeCompare(a.id)) };
   }
-  // Whether the history folder is a real folder or not there yet: one that is a link is never read, so nothing behind it
-  // is listed or removed.
-  async ownFolder(mapId) { return (await folderRefusal(this.folder(mapId)).catch(() => 'unreadable')) === null; }
+  // Whether the map's folder and its history folder are real folders or not there yet: one that is a link is never read,
+  // so nothing behind it is listed, read or removed.
+  async ownFolder(mapId) {
+    for (const folder of [path.dirname(this.folder(mapId)), this.folder(mapId)]) if (await folderRefusal(folder).catch(() => 'unreadable')) return false;
+    return true;
+  }
+  // One version file's bytes, or null: read only through real folders and only as a plain file, so a linked history
+  // folder or version file, which a collaborator can commit, is never read through (#147).
+  async readOwn(mapId, id) { const file = this.file(mapId, id); return await this.ownFolder(mapId) ? readPlainFile(file) : null; }
   // Temporary files from version writes that never finished. Only at startup, when no write is in flight.
   async removeInterruptedSaves(mapId) {
     if (await this.ownFolder(mapId)) await removeInterruptedWrites(this.folder(mapId), isVersionFile);
@@ -136,7 +142,7 @@ export class Versions {
   }
   // One version by the same rule the list uses: what the list does not offer, this refuses.
   async get(mapId, id) {
-    const file = this.file(mapId, id), bytes = await readFile(file).catch(() => null);
+    const bytes = await this.readOwn(mapId, id);
     const { header, record, problem } = readHeader(id, mapId, bytes, bytes?.length ?? 0);
     need(problem !== 'unsupported-version', 'This version was saved by a newer version of Explore. Update Explore to use it.', 409);
     need(header, 'Version not found.', 404);
@@ -150,7 +156,7 @@ export class Versions {
   async record(map, { labels, author, at = new Date().toISOString(), kept = false, name, checkpoint = false, nodeIds = [] } = {}) {
     const content = contentHash(map), versions = await this.scan(map.id), newest = versions[0];
     if (newest?.contentHash === content && !(name && newest.name)) {
-      if (name) { const file = this.file(map.id, newest.id); await this.write(map.id, newest.id, { ...JSON.parse(await readFile(file, 'utf8')), name, ...(checkpoint ? { checkpoint: true } : {}) }); }
+      if (name) await this.write(map.id, newest.id, { ...await this.readRecord(map.id, newest.id), name, ...(checkpoint ? { checkpoint: true } : {}) });
       return newest.id;
     }
     const id = `${at.replace(/[-:.]/g, '')}-${randomBytes(3).toString('hex')}`;
@@ -181,11 +187,13 @@ export class Versions {
     // within the byte limit (CORE-9, #200). Older pretty-printed versions read the same.
     await atomicJson(this.file(mapId, id), record, { compact: true });
   }
+  // A listed version's whole record, to rewrite it; one swapped for a link since the scan is not found.
+  async readRecord(mapId, id) { const bytes = await this.readOwn(mapId, id); need(bytes, 'Version not found.', 404); return JSON.parse(bytes.toString('utf8')); }
   async unlinkVersion(mapId, id) { const file = this.file(mapId, id); await unlink(file); this.headers.get(this.folder(mapId))?.delete(file); }
   async name(mapId, id, name) {
-    const file = this.file(mapId, id), versions = await this.scan(mapId);
+    const versions = await this.scan(mapId);
     need(versions.some(version => version.id === id), 'Version not found.', 404);
-    const record = JSON.parse(await readFile(file, 'utf8'));
+    const record = await this.readRecord(mapId, id);
     if (name === null) delete record.name;
     else {
       need(typeof name === 'string' && name.trim().length >= 1 && name.trim().length <= 120, 'A version name must be 1–120 characters.');
