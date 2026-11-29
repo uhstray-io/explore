@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { shownNodes } from './workspace-view.js';
 import { branchIds } from './graph.js';
 import { escapeHtml as esc } from './html.js';

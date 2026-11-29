@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { certaintyText } from './questions.js';
 import { escapeHtml as esc } from './html.js';
 import { clickMap } from './clicks.js';

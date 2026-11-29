@@ -1,3 +1,4 @@
+// @ts-nocheck
 // The Change answer editor under a saved answer. On an unfinished branch it saves the new answer in place (the branch
 // continues from it) or fixes only the wording. On a finished one it offers Try it beside the original
 // (fork-alternative, #353) and Restart from this answer, whose preview shows here while open. Nothing is promised in

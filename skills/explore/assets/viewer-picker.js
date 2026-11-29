@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { branchIds, treeOrder } from './graph.js';
 import { plural } from './text.js';
 

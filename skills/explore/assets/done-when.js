@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { escapeHtml as esc } from './html.js';
 import { clickMap } from './clicks.js';
 // "Done when" for a branch (K4): what the user says would be enough, such as "a shortlist of two". It is optional

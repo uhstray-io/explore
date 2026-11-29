@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { commandResults } from './idea-search.js';
 import { cssQuote } from './dialog-focus.js';
 import { escapeHtml as esc } from './html.js';

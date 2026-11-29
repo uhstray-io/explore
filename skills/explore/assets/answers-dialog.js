@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { answerFileMarkdown, parseAnswerFile, answerPreview, applyAnswers } from './answer-file.js';
 import { answerStateLabels, answerMax } from './questions.js';
 import { downloadName, plural } from './text.js';

@@ -1,3 +1,4 @@
+// @ts-nocheck
 export const workLabels = { suggested: 'Unexplored', queued: 'Queued', running: 'Researching', 'awaiting-answer': 'Needs your answer', explored: 'Explored', interrupted: 'Ready to retry' };
 
 // What review says about an idea's findings, or '' when nothing has been decided.

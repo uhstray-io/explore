@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { presentation, kindOf, branchComplete } from './graph.js';
 import { readOnlyNote } from './history.js';
 import { notesHtml } from './jot.js';

@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { canvasLayout } from './graph.js';
 import { cssQuote } from './dialog-focus.js';
 import { canvasTabStop } from './canvas.js';

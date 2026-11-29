@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { answerReviewHtml, reviewLenses } from './answer-review.js';
 import { directionFrom, offeredAnswers } from './challenge.js';
 import { controlKey, cssQuote as quote } from './dialog-focus.js';

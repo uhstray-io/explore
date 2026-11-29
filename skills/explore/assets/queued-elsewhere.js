@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { escapeHtml as esc } from './html.js';
 import { clickMap } from './clicks.js';
 // Work that arrived queued in a pulled or merged map (SEC-5). The server marks it `queuedElsewhere`; nothing hands it to

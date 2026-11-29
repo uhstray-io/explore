@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { spawn } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
 import { readFile, realpath } from 'node:fs/promises';

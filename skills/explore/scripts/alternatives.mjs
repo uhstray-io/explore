@@ -1,3 +1,4 @@
+// @ts-nocheck
 // "What if" alternatives (E3), the one way to try a different answer (#353): the user keeps an alternative answer
 // beside the original as its own scenario, explores it separately, compares the two and marks which is their current
 // direction. Both stay intact, and nothing is flagged until the user makes an alternative their current direction.

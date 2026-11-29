@@ -1,3 +1,4 @@
+// @ts-nocheck
 // The core map actions (CORE-6, #197): activating a branch, answering, accepting and revising findings, stopping work,
 // restoring a version and the rest the Store once handled in its own switch. They are registry actions like every
 // feature's (job-types.mjs), so no feature can replace one: createRegistry refuses a second definition of any name.

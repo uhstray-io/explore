@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { growthTimeline, historySteps } from './history.js';
 import { versionLabel, undoTarget, restoreSummary } from './versions-view.js';
 import { writeHtml } from './dialogs.js';

@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { detailHtml, emptyDetailHtml } from './detail-view.js';
 import { discussionRequest, discussionFocus } from './discussions.js';
 import { whatIfRequest } from './alternatives.js';

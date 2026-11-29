@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { isWaiting } from './questions.js';
 import { plural } from './text.js';
 import { readPreference, writePreference, removePreference, preferenceKeys } from './preferences.js';

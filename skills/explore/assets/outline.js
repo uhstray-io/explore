@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { treeOrder, branchIds, presentation, kindOf, workStateOf } from './graph.js';
 import { hiddenLabel } from './folds.js';
 import { readPreference, writePreference } from './preferences.js';

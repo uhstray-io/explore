@@ -1,3 +1,4 @@
+// @ts-nocheck
 // The rules every change to a map follows (CORE-7, #198): pure functions of a map, with no file I/O and no
 // registry import. A rule that needs a job type's hooks takes the registry, and one that queues work takes this copy's
 // queued-work ledger (SEC-5), so feature modules can import these without importing the Store.

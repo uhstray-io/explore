@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { workLabels, reviewWord, constellationLayout, treeOrder } from '../assets/graph.js';

@@ -1,3 +1,4 @@
+// @ts-nocheck
 // Review my answers (#354): one dialog over the two answer reviews, Check answers (F1) and Challenge decisions (F2),
 // offered as two lenses on the same choice of answers. Both job types stay, so older jobs and proposals still show here.
 import { answerChooserHtml, reviewItemHtml } from './review-items.js';

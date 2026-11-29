@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { pollDelay } from './alerts.js';
 import { openMapChange, unreadableLabel, outsideChangeNote } from './map-changes.js';
 

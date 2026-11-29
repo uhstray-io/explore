@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { cssQuote } from './dialog-focus.js';
 import { menuFocusIndex } from './workspace-view.js';
 

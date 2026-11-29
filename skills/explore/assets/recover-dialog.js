@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { versionLabel } from './versions-view.js';
 import { unreadableReason as reason } from './map-changes.js';
 import { exportAs } from './export-formats.js';

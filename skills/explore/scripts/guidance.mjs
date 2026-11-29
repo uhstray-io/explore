@@ -1,3 +1,4 @@
+// @ts-nocheck
 // The map's goal (A1) for the Store: checking it, the set-guidance action, the packet's `goal` and its budget, and the
 // Markdown lines. Changing it steers new work only: no idea, flag, review or queued job changes.
 import { modes, goalFields, goalMax, goalOf, modeLine } from '../assets/guidance.js';

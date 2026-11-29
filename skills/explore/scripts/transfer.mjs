@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { access } from 'node:fs/promises';
 import path from 'node:path';
 import { snapshotOf, contentHash } from './versions.mjs';

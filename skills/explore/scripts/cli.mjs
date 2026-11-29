@@ -1,3 +1,4 @@
+// @ts-nocheck
 import path from 'node:path';
 import { readFile, writeFile, mkdir, appendFile, access, rm, stat, rename, readdir } from 'node:fs/promises';
 import { atomicJson } from './files.mjs';

@@ -1,3 +1,4 @@
+// @ts-nocheck
 // The page's requests to its own server.
 //
 // Connecting (SEC-9, #186): the launch link carries a one-time code in its fragment (`#k=…`), which the

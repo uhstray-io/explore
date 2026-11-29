@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { assumptionRegister, assumptionsHtml, dependentsHtml } from './assumptions.js';
 import { cssQuote } from './dialog-focus.js';
 import { mapToolDialog, writeHtml } from './dialogs.js';

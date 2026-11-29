@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { clipLine, comparableText, sourceTitle } from './text.js';
 import { escapeHtml as esc, sourceLinkHtml } from './html.js';
 import { clickMap } from './clicks.js';

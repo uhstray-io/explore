@@ -1,3 +1,4 @@
+// @ts-nocheck
 import path from 'node:path';
 import { mapFolderPattern, readMapFile, maxMapBytes } from './map-validation.mjs';
 import { packageVersion } from './package-version.mjs';

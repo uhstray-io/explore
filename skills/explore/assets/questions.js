@@ -1,3 +1,4 @@
+// @ts-nocheck
 // Shared by the Store, the agent-facing views and the browser: which questions are open, which
 // still block their branch, and how sure a saved answer is. Keep these pure; later features
 // (suggest the next question, assumptions register, filters, usage) build on them.

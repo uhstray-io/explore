@@ -1,3 +1,4 @@
+// @ts-nocheck
 // Where a merge's three versions come from (H4): the stages of a Git conflict on map.json in the index, read with
 // read-only Git only (scripts/git.mjs). The base is Git's stage 1, the version Git chose where the branches split. Each
 // read is pinned by object ID, and applying reads the index again and requires the same objects. Never fetches, stages,

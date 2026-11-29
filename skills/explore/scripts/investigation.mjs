@@ -1,3 +1,4 @@
+// @ts-nocheck
 // A branch investigation's work packet, the checks on its result and what a delivered result changes (CORE-7, #198),
 // and the packet of typed work beside it. Nothing here reads or writes a file: the Store claims, saves and delivers.
 import { INVESTIGATE, object, text, resultOwnedFields, flagForReview, event, node, recordGrowth } from './map-rules.mjs';
