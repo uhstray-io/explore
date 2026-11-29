@@ -27,6 +27,7 @@ Removed or simplified
 - Asking someone to look at a branch is now a discussion **for** them: their reply takes it up, **Resolve** means done, and **Pass on** names someone else. The Assigned filter is gone; **Open discussions** marks threads for you. Requests in older maps show read-only in the Discussion section (#444).
 
 Working with your agent
+- With no server running, `create`, `next --wait 0`, `result`, `fail`, `read`, `brief`, `maps`, `act`, `export`, `import` and `answers` run directly, holding the server lock for that one command and printing `"mode": "direct"`, so a host that cannot keep a process running can still explore; you open the app later to answer (#PR).
 - `server.mjs --detach` starts the server in the background and returns once it is ready, `cli.mjs stop` stops it cleanly, and `doctor` offers the start command only when starting is the next step (#443).
 - CLI errors are JSON with a code and one recovery step; a stopped server, an invalid claim and a mistyped option each say what happened (#443).
 - `next` waits up to 300 seconds and 25 by default; `act` and `result` print the IDs they created; claim files are removed once their job is delivered (#443).

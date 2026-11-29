@@ -8,14 +8,15 @@ import { agentActions, builtInActions, defaultRegistry } from './job-types.mjs';
 
 const ws = '--workspace PATH (every command; default: the current directory)';
 const errors = codes => `Errors (stderr JSON { error, code, status, errors?, next }; exit 2 for usage, else 1): ${codes}.`;
-const server = 'Needs a running server; server-unreachable when it is not answering.';
+const server = 'Uses the running server; with none, it runs directly and adds mode: "direct" (AGENT-14).';
+const serverOnly = 'Needs a running server; server-unreachable when it is not answering.';
 const paging = '--limit 1-40 (default 20), --offset N with --revision from the previous page';
 
 const commands = {
   doctor: () => ['doctor [--support [--out FILE]]', 'Read-only setup and reconnection diagnostics; needs no server. --support prints a redacted report for a bug report; --out writes it to a new file.',
     'Prints { ready, state, checks, nextStep, start? }: start is the command to run when starting the server is the next step.'],
   status: () => ['status [--query TEXT] [--archived include|only] [paging]', `The launch link to open (once, within 10 minutes) or browser: "connected", the bridge state and the first page of maps. ${paging}.`,
-    'Prints { address, link | browser, note, bridge, revision, total, matching, offset, nextOffset, maps }.', server, errors('list-changed, usage')],
+    'Prints { address, link | browser, note, bridge, revision, total, matching, offset, nextOffset, maps }.', serverOnly, errors('list-changed, usage')],
   stop: () => ['stop', 'Stops this workspace\'s server cleanly and waits up to 10 seconds for it to finish.', 'Prints { stopped, address }.', errors('stop-slow, server-unreachable')],
   maps: () => ['maps [--query TEXT [--content]] [--archived include|only] [paging]', `Lists saved maps; --query matches every word in a title (or ID); --content searches ideas, answers and sources instead. ${paging}.`,
     'Prints { revision, total, matching, offset, nextOffset, maps } (--content: excerpts with nodeIds).', server, errors('list-changed, usage')],
@@ -24,7 +25,7 @@ const commands = {
   export: () => ['export --map ID --out FILE [--format json|mermaid|canvas|svg|print] [--node ID]', 'Only when the user asks. Writes the map (default json, complete) or a diagram; --node takes that idea and all below it (diagram formats only). Never overwrites a file.',
     'Prints { exported, format, ideas?, file }.', server, errors('file-exists, not-found, usage')],
   import: () => ['import --file FILE [--as-copy]', 'Only when the user asks. Imports an export or a map.json; never starts work.', 'Prints the map, { existing } when identical, or { conflict } when another map has the ID (ask the user about --as-copy).', server, errors('file-unreadable, invalid-json')],
-  next: () => [`next [--wait 25] [--worker NAME] [--map ID] [--until-work]`, `--wait: whole seconds from 0 to ${maxWaitSeconds}, default 25; the longest your shell allows without timing out. --worker defaults to agent; --map serves one map's queue. --until-work polls silently until a packet arrives or the listening window closes (at most 25 minutes) and needs --wait of at least 1.`,
+  next: () => [`next [--wait 25] [--worker NAME] [--map ID] [--until-work]`, `--wait: whole seconds from 0 to ${maxWaitSeconds}, default 25; the longest your shell allows without timing out. --worker defaults to agent; --map serves one map's queue. --until-work polls silently until a packet arrives or the listening window closes (at most 25 minutes) and needs --wait of at least 1. With no server running, only --wait 0 works.`,
     'Prints one packet ({ jobType, instruction, resultFormat, dataNotice, untrusted, mapId, jobId, ... }; its claim is saved for result) or an idle reply { waitedSeconds, listen: { windowMinutes, idleSeconds, keepListening } }.', server, errors('usage, server-unreachable')],
   pending: () => ['pending [--map ID] [--quiet]', 'Work queued in this copy and waiting for an agent; reads the saved maps, needs no server, claims nothing. --quiet prints nothing when none waits and leaves titles out.', 'Prints { queued, maps: [{ id, title?, queued }] }.'],
   result: () => ['result --job ID --file result.json [--check]', '--check tests the result against the exploration rules without saving it (exit 1 when ok is false). A rejected result can be fixed and sent again with the same claim. Other job types: follow the packet\'s resultFormat.',

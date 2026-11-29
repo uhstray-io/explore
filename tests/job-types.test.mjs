@@ -31,6 +31,8 @@ test('the agent actions are five built-in actions, and fork-revision is the agen
   for (const file of ['bridge.md', 'job-types.md', 'investigation.md', 'actions.md', 'reading.md']) {
     const text = await readFile(path.resolve('skills/explore/references', file), 'utf8');
     assert.equal(/on (their|the user's) behalf/.test(text), false, file);
+    // AGENT-1 (#266): the reference every agent reads stays small; the rest is read on its branch.
+    if (file === 'bridge.md') assert.ok(Buffer.byteLength(text) <= 20480, `bridge.md is ${Buffer.byteLength(text)} bytes`);
   }
 });
 
