@@ -4,8 +4,12 @@ export const workLabels = { suggested: 'Unexplored', queued: 'Queued', running: 
 export function reviewWord(node) {
   return node.stale ? 'needs review' : node.reviewState === 'accepted' ? 'accepted' : node.reviewState === 'cleared' ? 'no longer relevant' : '';
 }
+// The kinds an idea can be. A map read from someone else's copy may carry any other value, which shows as `unknown`.
+export const nodeKinds = ['idea', 'question', 'research', 'decision', 'risk', 'hypothesis'];
+export const kindOf = node => (nodeKinds.includes(node?.kind) ? node.kind : 'unknown');
+export const workStateOf = node => (typeof node?.status === 'string' && Object.hasOwn(workLabels, node.status) ? node.status : 'unknown');
 export function presentation(node) {
-  const work = workLabels[node.status] || node.status;
+  const status = workStateOf(node), work = status === 'unknown' ? 'unknown' : workLabels[status];
   return { label: [work, reviewWord(node)].filter(Boolean).join(' · '), lit: node.status === 'explored' && !node.stale };
 }
 // Ideas in reading order: depth-first from the root with children in map order, then any not under the root: each

@@ -54,6 +54,53 @@ try {
     assert.deepEqual(await current(), before, 'search and selection must not activate work');
     await page.locator(`[data-select="${rootId}"]`).click();
   });
+  await check('map values from a pull cannot add markup or break selectors', async () => {
+    // A collaborator's map.json can carry any string where an ID, kind, status or review state belongs. Each value
+    // below would add a <b class="sec-inj"> element if it reached the page unescaped; the IDs also hold `"]`, which
+    // breaks a selector built without quoting.
+    const inject = where => `inj-${where}"]"><b class="sec-inj" data-where="${where}">INJ</b><i x="`;
+    let hostile = await app.store.create({ title: 'Browser review — hostile values', idea: 'Illustrative browser test: values a pull could bring.' });
+    const claim = await app.store.claim('browser-fixture', hostile.id);
+    hostile = await app.store.complete(hostile.id, claim.jobId, claim.claimKey, {
+      summary: 'Fixture findings.', body: 'Fixture analysis.', questions: ['Which answer comes first?', 'Which answer comes second?'],
+      suggestions: [{ title: 'Renamed idea', body: 'Its ID is replaced.', kind: 'risk' }, { title: 'Odd kind', body: 'Its kind is replaced.', kind: 'research' }, { title: 'Odd status', body: 'Its status is replaced.', kind: 'idea' }],
+    });
+    const [renamed, oddKind, oddStatus] = hostile.nodes.slice(1).map(node => node.id), [firstQuestion, secondQuestion] = hostile.nodes[0].questions.map(q => q.id);
+    const act = async input => { hostile = await app.store.action(hostile.id, { expectedRevision: hostile.revision, ...input }); };
+    await act({ type: 'link', nodeId: renamed, to: oddKind, relation: 'depends_on' }); // A user link: its ends become attributes on Remove.
+    await act({ type: 'answer', nodeId: hostile.rootId, questionId: firstQuestion, answer: 'This one.' });
+    // Edit the file as a pull would. Renaming an ID everywhere it appears keeps edges and references pointing at it.
+    let text = await readFile(app.store.file(hostile.id), 'utf8');
+    for (const [id, where] of [[renamed, 'node-id'], [firstQuestion, 'answered-question-id'], [secondQuestion, 'open-question-id']]) text = text.replaceAll(JSON.stringify(id), JSON.stringify(inject(where)));
+    const edited = JSON.parse(text), byTitle = title => edited.nodes.find(node => node.title === title);
+    byTitle('Odd kind').kind = inject('kind'); byTitle('Odd status').status = inject('status'); edited.nodes[0].reviewState = inject('review-state');
+    await writeFile(app.store.file(hostile.id), JSON.stringify(edited, null, 2));
+    const before = await app.store.get(hostile.id), injected = () => page.locator('.sec-inj').count();
+    await page.goto('about:blank'); await page.goto(`${app.address}/#${hostile.id}`); // A new hash alone keeps the map list loaded before this map existed.
+    await page.locator('#nodes .node').nth(3).waitFor();
+    assert.equal(await page.locator('#nodes .node').count(), 4);
+    assert.equal(await injected(), 0, 'rendering the map');
+    // Select each idea through search: it builds results, focuses the node and renders the inspector.
+    for (const title of ['Renamed idea', 'Odd kind', 'Odd status', 'Browser review']) {
+      await page.locator('#find-node').fill(title); await page.locator('#find-node').press('Enter');
+      assert.match(await page.locator('#detail h2').innerText(), new RegExp(title));
+      assert.equal(await injected(), 0, `selecting ${title}`);
+    }
+    await page.locator('#find-node').fill('Odd kind'); await page.locator('#find-node').press('Enter');
+    assert.equal(await page.locator('#detail .kind-tag').textContent(), '✳Unknown', 'an unknown kind has a neutral glyph and label');
+    await page.locator('#find-node').fill('Odd status'); await page.locator('#find-node').press('Enter');
+    assert.equal(await page.locator('#detail .status-label').innerText(), 'unknown', 'an unknown status is labelled unknown');
+    for (const filter of await page.locator('#overview-filters [data-filter]').all()) {
+      await filter.click(); assert.equal(await injected(), 0, `the ${await filter.innerText()} filter`);
+      await page.locator('#overview-list [data-focus-node]').first().click().catch(() => {}); // An empty filter has no idea to open.
+      assert.equal(await injected(), 0);
+    }
+    await page.locator('#more-filters').click(); assert.equal(await injected(), 0, 'More filters');
+    await page.keyboard.press('Escape');
+    assert.deepEqual(await app.store.get(hostile.id), before, 'looking at the map changes nothing in it');
+    await page.goto('about:blank'); await page.goto(`${app.address}/#${map.id}`); // A fresh page, as the next checks expect.
+    await page.locator('#nodes .node').first().waitFor();
+  });
   await check('polling preserves the actual input, selection, and native undo', async () => {
     const field = page.locator('textarea[name="answer"]');
     await field.click(); await field.pressSequentially('Private field draft');
