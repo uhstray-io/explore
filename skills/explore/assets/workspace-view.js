@@ -229,7 +229,7 @@ export function restoreSummary({ counts, reopened, queuedCancelled = 0 }, { undo
     counts.linksRemoved && `removes ${count(counts.linksRemoved, 'connection')}`,
     counts.linksAdded && `brings back ${count(counts.linksAdded, 'connection')}`,
     counts.termsChanged && `changes the glossary`,
-    counts.thoughtsChanged && 'changes the inbox',
+    counts.thoughtsChanged && 'changes the earlier thoughts',
     counts.assignmentsChanged && 'changes who is asked to look at branches',
     counts.discussionsChanged && 'changes discussions',
     counts.briefChanged && 'changes the project brief',

@@ -1,5 +1,5 @@
 // When an idea is complete, and when its body is findings rather than its premise. Shared by the Store and the modules
-// it loads (the inbox's idea index among them); it imports only the view's job check, so job types can use it with no
+// it loads; it imports only the view's job check, so job types can use it with no
 // import cycle back to the Store, which re-exports both.
 import { isInvestigationJob } from '../assets/workspace-view.js';
 

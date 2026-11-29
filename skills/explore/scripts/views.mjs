@@ -6,7 +6,7 @@ import { topicProfileLabel, isEarlierResult, markdownText, markdownLiteral } fro
 import { stanceOf } from '../assets/stance.js';
 import { certaintyText, importanceName, questionJobs, RESEARCH, isAssumption } from '../assets/questions.js';
 import { comparisonLines } from './options.mjs';
-import { noteLines } from './inbox.mjs';
+import { noteLines } from './thoughts.mjs';
 import { reconsiderationLines } from './reconsider.mjs';
 import { limitationLines } from './limitations.mjs';
 import { claimLines } from './claims.mjs';
