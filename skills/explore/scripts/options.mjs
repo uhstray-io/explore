@@ -4,6 +4,10 @@
 import { textField, recordId } from './fields.mjs';
 
 const normal = value => value.trim().replace(/\s+/g, ' ').toLowerCase();
+// The comparison's limits, also printed in packets' resultFormat (AGENT-10), so the two cannot drift.
+export const optionLimits = { options: 4, title: 150, description: 600, fit: 400, points: 4, point: 240, suggestedAnswer: 1000, optionsLimit: 600,
+  rationale: 800, mainTradeoff: 600, reconsiderIf: 600, missing: 600 };
+const L = optionLimits;
 
 // Returns the comparison fields to keep on the result, or {} when the result has none.
 // `fail(message)` throws the caller's validation error.
@@ -16,25 +20,25 @@ export function normalizeComparison(result, fail) {
     need(optionsLimit === undefined, 'optionsLimit is allowed only with a single option.');
     return {};
   }
-  need(Array.isArray(options) && options.length >= 1 && options.length <= 4, 'Give 1–4 options.');
+  need(Array.isArray(options) && options.length >= 1 && options.length <= L.options, `Give 1–${L.options} options.`);
   const ids = new Set(), titles = new Set();
   const normalized = options.map((option, index) => {
     need(option && typeof option === 'object' && !Array.isArray(option), `Option ${index + 1} must be an object.`);
     recordId(option.id, { label: `Option ${index + 1}`, kind: 'Option', seen: ids }, fail);
-    const title = text(option.title, 'Option title', 150);
+    const title = text(option.title, 'Option title', L.title);
     need(!titles.has(normal(title)), 'Option titles must differ.'); titles.add(normal(title));
     const list = (value, field) => {
       if (value === undefined) return [];
-      need(Array.isArray(value) && value.length <= 4, `${field} must be a list of at most 4 items.`);
-      return value.map(item => text(item, field, 240));
+      need(Array.isArray(value) && value.length <= L.points, `${field} must be a list of at most ${L.points} items.`);
+      return value.map(item => text(item, field, L.point));
     };
-    const suggestedAnswer = text(option.suggestedAnswer, 'Suggested answer', 1000, true);
-    return { id: option.id, title, description: text(option.description, 'Option description', 600), fit: text(option.fit, 'When it fits', 400),
+    const suggestedAnswer = text(option.suggestedAnswer, 'Suggested answer', L.suggestedAnswer, true);
+    return { id: option.id, title, description: text(option.description, 'Option description', L.description), fit: text(option.fit, 'When it fits', L.fit),
       pros: list(option.pros, 'Pros'), cons: list(option.cons, 'Cons'), ...(suggestedAnswer ? { suggestedAnswer } : {}) };
   });
   if (normalized.length === 1) need(optionsLimit !== undefined, 'One option needs optionsLimit: say why there is no real alternative.');
   else need(optionsLimit === undefined, 'optionsLimit is allowed only with a single option.');
-  return { options: normalized, ...(normalized.length === 1 ? { optionsLimit: text(optionsLimit, 'optionsLimit', 600) } : {}), recommendation: normalizeRecommendation(recommendation, ids, fail) };
+  return { options: normalized, ...(normalized.length === 1 ? { optionsLimit: text(optionsLimit, 'optionsLimit', L.optionsLimit) } : {}), recommendation: normalizeRecommendation(recommendation, ids, fail) };
 }
 // One recommendation among the option `ids`: an option with why and its main trade-off, or optionId null with what
 // is missing. A comparison (C1) and a reconsideration with the user's criteria (C9) both follow it.
@@ -45,12 +49,12 @@ export function normalizeRecommendation(recommendation, ids, fail) {
   need(recommendation && typeof recommendation === 'object' && !Array.isArray(recommendation), 'The recommendation must be an object.');
   if (recommendation.optionId === null) {
     need(typeof recommendation.missing === 'string' && recommendation.missing.trim(), 'Without a recommendation, say what is missing.');
-    return { optionId: null, missing: text(recommendation.missing, 'What is missing', 600) };
+    return { optionId: null, missing: text(recommendation.missing, 'What is missing', L.missing) };
   }
   need(ids.has(recommendation.optionId), 'The recommendation names an option that is not in the list.');
-  const reconsiderIf = text(recommendation.reconsiderIf, 'Reconsider if', 600, true);
-  return { optionId: recommendation.optionId, rationale: text(recommendation.rationale, 'The recommendation rationale', 800),
-    mainTradeoff: text(recommendation.mainTradeoff, 'The main trade-off', 600), ...(reconsiderIf ? { reconsiderIf } : {}) };
+  const reconsiderIf = text(recommendation.reconsiderIf, 'Reconsider if', L.reconsiderIf, true);
+  return { optionId: recommendation.optionId, rationale: text(recommendation.rationale, 'The recommendation rationale', L.rationale),
+    mainTradeoff: text(recommendation.mainTradeoff, 'The main trade-off', L.mainTradeoff), ...(reconsiderIf ? { reconsiderIf } : {}) };
 }
 
 // Plain-text lines for Markdown and section reads; the recommendation is always labelled as judgement.

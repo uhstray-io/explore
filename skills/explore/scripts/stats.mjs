@@ -3,6 +3,7 @@
 // `job-queued` event records the job's label, not its type). It reads and never writes, queues work or calls a model,
 // and nothing leaves the machine. A map that cannot be read, or holds data it cannot count, is listed as left out,
 // never counted as empty. Old maps whose events predate a feature simply show zero for it.
+import { isRecord } from './fields.mjs';
 
 // Features the 2026-11-28 review removed. Old maps still carry their events, so they are named, not counted as Other.
 const removed = new Set(['Tidy my wording', 'Explain this question', 'Compare with my criteria', 'Inbox', 'Draft an ADR', 'ADR process', 'Merge from a branch']);
@@ -40,7 +41,6 @@ export const jobFeatures = {
   'adr-draft': 'Draft an ADR', 'adr-questions': 'Draft an ADR', 'adr-update': 'ADR process',
 };
 const maxExcluded = 20, maxOther = 40;
-const isRecord = value => !!value && typeof value === 'object' && !Array.isArray(value);
 // A saved time as an ISO string, or null when it is not one a date can hold.
 const isoTime = value => { const at = typeof value === 'string' ? Date.parse(value) : NaN; return Number.isFinite(at) ? new Date(at).toISOString() : null; };
 const named = feature => (removed.has(feature) ? `${feature} (removed)` : feature);

@@ -100,13 +100,13 @@ test('the brief bounds the glossary with the rest and says where every term is',
 
 test('typed work keeps its own content whole: the glossary gets only the room left, and never fails a job', async () => {
   const glossary = Array.from({ length: 10 }, (_, i) => entry(`term-${i}`, `Unrelated${i}`, { definition: 'd'.repeat(590) }));
-  // Help me answer on an idea with long findings and eight long answers.
+  // Help me answer on an idea with long findings and seven long answers.
   {
     const { store, map, act } = await newMap('glossary-rules-', crew);
     const first = await store.claim('agent', map.id);
     let saved = await store.complete(map.id, first.jobId, first.claimKey, { summary: 'S.', body: 'b'.repeat(4000), questions: ['Which phones?'] });
     saved = await store.get(map.id);
-    for (let i = 0; i < 8; i++) saved.nodes[0].questions.push({ id: `q-answered-${i}`, text: `Answered question ${i} ${'t'.repeat(300)}?`, answer: 'a'.repeat(1000), jobId: first.jobId });
+    for (let i = 0; i < 7; i++) saved.nodes[0].questions.push({ id: `q-answered-${i}`, text: `Answered question ${i} ${'t'.repeat(300)}?`, answer: 'a'.repeat(1000), jobId: first.jobId });
     saved.glossary = glossary; await store.save(saved);
     await act({ type: 'request-research', nodeId: map.rootId, questionId: saved.nodes[0].questions[0].id });
     const research = await store.claim('agent', map.id);

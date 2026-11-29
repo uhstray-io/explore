@@ -1,5 +1,6 @@
-// Field checks shared by the validators of agent results. Each takes `fail(message)`, which throws the
-// caller's own error, so the Store, options and job types report problems the same way.
+// Field checks shared by the validators of agent results, and the small helpers every script shares (shortId, clip,
+// isRecord, canonical, edgeKey). Each check takes `fail(message)`, which throws the caller's own refusal, so the
+// Store, options and job types report problems the same way.
 
 import { randomUUID } from 'node:crypto';
 import { stanceOf } from '../assets/stance.js';
@@ -34,6 +35,19 @@ export function rejectUnknownFields(value, known, fail) {
 }
 // A short new id for a record inside a map: `prefix-` and eight hex digits.
 export const shortId = prefix => `${prefix}-${randomUUID().slice(0, 8)}`;
+// The small helpers every script shares (CORE-19), defined once so a change reaches every caller.
+// Text of at most `limit` characters, cut with "…".
+export const clip = (value, limit) => { const text = String(value ?? ''); return text.length > limit ? `${text.slice(0, limit - 1)}…` : text; };
+// Text of at most `length` characters, then a line saying how to read the rest: for packet context an agent can read in full.
+export const clipWithHint = (text, length) => (text.length > length ? `${text.slice(0, length)}\n[Shortened; read --node ID for detail.]` : text);
+// A plain object: not null and not an array.
+export const isRecord = value => !!value && typeof value === 'object' && !Array.isArray(value);
+// The plain objects in a list, or [] for anything that is not a list.
+export const listOf = value => (Array.isArray(value) ? value.filter(isRecord) : []);
+// JSON with every object's keys sorted, so the same record saved with its fields in another order compares equal.
+export const canonical = value => JSON.stringify(value, (key, item) => (isRecord(item) ? Object.fromEntries(Object.keys(item).sort().map(name => [name, item[name]])) : item));
+// A connection's identity: its two ideas and its type. IDs and types never hold spaces.
+export const edgeKey = edge => `${edge.from} ${edge.type} ${edge.to}`;
 
 // Trimmed text of at most `max` characters. An optional field that is undefined, null or '' is absent.
 export function textField(value, field, max, fail, { optional = false } = {}) {
@@ -64,19 +78,20 @@ export function safeUrl(value, fail) {
   if (protocol !== 'https:' && protocol !== 'http:') fail('Source URL must be a valid HTTP or HTTPS URL.');
   return url;
 }
+export const maxSources = 20, sourceTitleMax = 200, sourceNoteMax = 1500;
 // Up to 20 sources the agent read, each with the claim it supports or challenges. An optional `stance` (K10) says
 // whether the source supports the finding, challenges it or gives context (stanceWords). Left out, null or empty is
 // none, stored as nothing, as for other optional fields; any other value rejects the result. `stance` false ignores
 // it: Help me answer research has no finding for a source to support.
 export function sourceList(value, fail, { at = new Date().toISOString(), stance: keepStance = true } = {}) {
   if (value === undefined) return [];
-  if (!Array.isArray(value) || value.length > 20) fail('Sources must be an array of at most 20 items.');
+  if (!Array.isArray(value) || value.length > maxSources) fail(`Sources must be an array of at most ${maxSources} items.`);
   // `fail` is also told which item and field broke, for callers that report it (AGENT-4); others ignore it.
   return value.map((s, i) => {
     const failAt = field => message => fail(message, `[${i}]${field ? `.${field}` : ''}`);
     if (!s || typeof s !== 'object' || Array.isArray(s)) failAt('')('Source must be an object.');
     const given = keepStance && s.stance !== undefined && s.stance !== null && s.stance !== '';
     if (given && !stanceOf(s)) failAt('stance')('A source stance must be supports, challenges or context.');
-    return { title: textField(s.title, 'Source title', 200, failAt('title')), url: safeUrl(s.url, failAt('url')), note: textField(s.note, 'Evidence note', 1500, failAt('note')), ...(given ? { stance: s.stance } : {}), retrievedAt: at };
+    return { title: textField(s.title, 'Source title', sourceTitleMax, failAt('title')), url: safeUrl(s.url, failAt('url')), note: textField(s.note, 'Evidence note', sourceNoteMax, failAt('note')), ...(given ? { stance: s.stance } : {}), retrievedAt: at };
   });
 }

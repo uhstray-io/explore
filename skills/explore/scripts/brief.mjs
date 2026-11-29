@@ -19,14 +19,10 @@ import { hypothesisBriefText } from './hypotheses.mjs';
 import { hypothesisOf, outcomeOf, outcomeNow } from '../assets/hypothesis.js';
 import { assumptionRegister } from '../assets/assumptions.js';
 import { alternativeSections } from './alternatives.mjs';
+import { clip } from './fields.mjs';
 
 // The answer reviews whose points wait for the user here (Check answers, Challenge decisions), in the words the app uses.
 const reviewKinds = { ...reviewWords, ...challengeWords };
-
-const clip = (value, limit) => {
-  const text = String(value ?? '');
-  return text.length > limit ? text.slice(0, limit - 1) + '…' : text;
-};
 
 // The JSON brief as the CLI prints it for an agent (AGENT-28): sections with nothing in them, the glossary included,
 // are named once in `emptySections` instead of repeated with their labels and notes; a section's `omitted` and an

@@ -15,7 +15,7 @@ export const exportFormats = {
   svg: { ending: '.svg', type: 'image/svg+xml;charset=utf-8' },
   print: { ending: '.html', type: 'text/html;charset=utf-8' },
 };
-const palette = { ink: '#243e40', muted: '#5f7474', paper: '#fffef9', surface: '#f6f5f0', line: '#ccd8cf', blue: '#426eaa', teal: '#207566', orange: '#94611b', gray: '#81948c', edge: '#a6b7ae' };
+export const palette = { ink: '#243e40', muted: '#5f7474', paper: '#fffef9', surface: '#f6f5f0', line: '#ccd8cf', blue: '#426eaa', teal: '#207566', orange: '#94611b', gray: '#81948c', edge: '#a6b7ae' };
 
 // The ideas an export holds: all of them, or `nodeId` and its descendants by parent, in map order. Tree lines join
 // an idea to its parent in scope; links (depends on, supports, contradicts, related to) need both ends in scope.

@@ -1,14 +1,13 @@
 // Implementation handoff (F4) in the Store: the handoff map job. From records the user chose, the agent writes one
 // document in the format they picked; it becomes one editable proposal item the user accepts or dismisses, once. The
 // agent's own text is kept beside the user's. Nothing is executed, sent or created anywhere.
-import { textField } from './fields.mjs';
+import { textField, clip } from './fields.mjs';
 import { packetBudget } from './guidance.mjs';
 import { outdatedRecords, proposalOutdated } from './map-jobs.mjs';
-import { chosenRecords, recordsPacket, citedRecords, editableReview, oneLine, clip } from './record-drafts.mjs';
+import { chosenRecords, recordsPacket, citedRecords, editableReview, oneLine } from './record-drafts.mjs';
 import { HANDOFF, handoffFormats, maxHandoffRecords, handoffTitleMax, handoffTextMax, withArticle } from '../assets/handoff.js';
+import { need } from './problem.mjs';
 
-class HandoffProblem extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
-const need = (condition, message) => { if (!condition) throw new HandoffProblem(message); };
 const fail = message => need(false, message);
 
 const formatOf = options => {
@@ -37,13 +36,14 @@ function validateHandoff(result, { job }) {
   return { title: oneLine(result.title, 'Title', handoffTitleMax, fail), markdown: textField(result.markdown, 'The handoff', handoffTextMax, fail), refs: citedRecords(result.refs, job, fail) };
 }
 
+const handoffReason = 'The user asked for an implementation handoff written from chosen answers and findings.';
 export const handoffJobTypes = {
   [HANDOFF]: {
     label: 'Implementation handoff', target: 'map',
-    reason: 'The user asked for an implementation handoff written from chosen answers and findings.',
+    reason: handoffReason,
     prepare: ({ map, input }) => {
       const selection = chosenRecords(map, input.selection, { max: maxHandoffRecords }), format = formatOf(input.options);
-      handoffPacket({ map, job: { input: { selection, format } }, budget: packetBudget(map) }); // Refuses a choice that cannot fit, before anything is queued.
+      handoffPacket({ map, job: { input: { selection, format } }, budget: packetBudget(map, { reason: handoffReason, type: HANDOFF }) }); // Refuses a choice that cannot fit, before anything is queued.
       return { selection, format };
     },
     packet: handoffPacket,

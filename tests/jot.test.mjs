@@ -9,6 +9,9 @@ import { validateMap } from '../skills/explore/scripts/map-validation.mjs';
 import { noteLines } from '../skills/explore/scripts/thoughts.mjs';
 import { jotParent, jotPayload, thoughtTitle, openThoughts, notesHtml, jotUnderHtml, earlierThoughtsHtml, jotField } from '../skills/explore/assets/jot.js';
 import { testRoot } from './helpers/temp.mjs';
+import { investigationResultFormat } from '../skills/explore/scripts/result-format.mjs';
+// The room the investigation's resultFormat takes (AGENT-10), so fixtures tuned to the budget keep their room.
+const formatRoom = JSON.stringify({ resultFormat: investigationResultFormat }).length - 1;
 
 // Jot a direction (#371), which replaced the thought inbox (K8) and its agent sort. Illustrative fixtures only, never ideas/.
 const thoughtIds = ['thought-0000000a', 'thought-0000000b', 'thought-0000000c'], sortJob = 'job-0000b001';
@@ -135,7 +138,7 @@ test('notes placed from the old inbox stay the user\'s own context: shown, read 
   const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.', mode: 'decide', objective: 'o'.repeat(2000), successCriteria: 's'.repeat(500) }); // Shorter criteria leave room for the notice naming map text (SEC-7).
   const first = await store.claim('agent', map.id); await store.fail(map.id, first.jobId, first.claimKey, 'Stopped for the test.');
   const raw = JSON.parse(await readFile(store.file(map.id), 'utf8')), node = raw.nodes[0];
-  Object.assign(node, { prompt: 'p'.repeat(2400), body: 'b'.repeat(4000), summary: 'S.', // Dismissed questions are always listed, so they fill the room the shorter instruction left (AGENT-24).
+  Object.assign(node, { prompt: 'p'.repeat(2400 - formatRoom), body: 'b'.repeat(4000), summary: 'S.', // Dismissed questions are always listed, so they fill the room the shorter instruction left (AGENT-24).
     questions: [...Array.from({ length: 3 }, (_, i) => ({ id: `q-d${i}`, text: 'd'.repeat(300), answer: null, dismissedAt: '2026-01-01T00:00:00.000Z' })),
       ...Array.from({ length: 8 }, (_, i) => ({ id: `q-${i}`, text: 'q'.repeat(600), answer: 'a'.repeat(1000) }))],
     notes: Array.from({ length: 3 }, (_, i) => ({ id: `note-${i}`, text: `${i}${'n'.repeat(499)}`, createdAt: '2026-01-01T00:00:00.000Z' })) }); // Exactly their own room.

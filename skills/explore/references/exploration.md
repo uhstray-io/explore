@@ -24,7 +24,7 @@ The objective and success criteria shape your working frame and your judgement o
 
 ## Choose a topic profile
 
-Before researching a job, pick one profile and read only that file. It adds checks for that kind of topic to the rules here; it never replaces them, grants no extra tools and is not evidence.
+Before a branch investigation, pick one profile and read only that file. It adds checks for that kind of topic to the rules here; it never replaces them, grants no extra tools and is not evidence.
 
 | Profile | Choose it when |
 | --- | --- |
@@ -66,7 +66,6 @@ Example: “For the first workshop, which matters more: reaching many neighbors 
 Put required questions in the result's `questions` array so the browser can save and resume them. Optional curiosities belong in inactive suggestions or the uncertainty notes. Do not add a question merely to avoid completing a branch. Record an answer only when the user supplied it; an inferred preference must remain an inference.
 
 When an answer has `changedAt` and a `previousAnswer`, build only on the new answer: check findings flagged for review and earlier follow-ups first, and never reason from the earlier answer.
-When a `question-research` job asks you to help the user answer a question, research only as deep as choosing needs. Prefer primary sources, cite only what you read, and compare the realistic options with their fit, pros and cons. Recommend one only when the evidence and the user's saved answers support it; otherwise give an honest "No recommendation yet" and say what is missing. A suggested answer is a first-person draft the user may copy; never answer for them.
 
 The packet's `questionFeedback` is the user's view of earlier questions on this map. Ask more like those rated good. Treat those rated bad, dismissed or replaced, and their reasons, as what not to ask; never repeat a dismissed question or a close variant. If one was essential, proceed on a stated assumption instead.
 
@@ -139,7 +138,3 @@ Without `doneWhen`, judge what would count as enough for this branch before inve
 A result should say what was learned, why it matters for the goal, what remains uncertain, and any distinct next directions. The summary should carry the main conclusion or current blocking point. The body should preserve enough evidence and reasoning to be useful after the chat is gone; avoid repeating the packet or padding every section. Do not close an unresolved branch merely to reset its job. Use questions for a real user dependency and `fail` for an execution block.
 
 When the session ends, give a short handoff: the map identifier or URL, the selected branch's state, the key unresolved point, and the action that resumes work. Do not claim queued work will run after the agent leaves, or continue investigating because another interesting topic appeared.
-
-## Challenging decisions
-
-When the user asks you to challenge their answers, argue in good faith against the answers you were given, and only those. Name what matters to the decision: hidden assumptions, counter-arguments, overlooked alternatives and evidence gaps. Do not manufacture objections when none matter, treat missing context as missing rather than as evidence against a choice, and cite only sources you actually read. What you return are hypotheses for the user to consider: never ask them to change an answer.

@@ -10,9 +10,8 @@ import { findWorkspaceFile, readFound } from './workspace-files.mjs';
 import { markdownText } from '../assets/text.js';
 import { briefFiles, briefLimits, briefSections, fileState, isRecord, projectBriefOf, PROJECT_BRIEF, STATEMENT } from '../assets/project-brief.js';
 
-// A refusal the server passes on with `errors`, each one { path, message }, so the app can list them by path.
-export class BriefProblem extends Error { constructor(message, status = 400, errors) { super(message); this.status = status; if (errors) this.errors = errors; } }
-const need = (condition, message, status) => { if (!condition) throw new BriefProblem(message, status); };
+import { Problem, need } from './problem.mjs';
+
 const fail = message => need(false, message);
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
@@ -81,7 +80,8 @@ export async function checkFiles(workspace, value) {
       else { seen.add(file.path); files.push(file); }
     } catch (error) { errors.push({ path: name, message: error.message }); }
   }
-  if (errors.length) throw new BriefProblem(`These files cannot be used: ${errors.map(error => `${error.path}: ${error.message}`).join(' ')}`, 400, errors);
+  // `errors`, each one { path, message }, so the app can list them by path.
+  if (errors.length) throw new Problem(`These files cannot be used: ${errors.map(error => `${error.path}: ${error.message}`).join(' ')}`, 400, undefined, errors);
   return files;
 }
 

@@ -281,7 +281,7 @@ test('home shows a busy placeholder until the list is known, then the cards or, 
   let writes = 0; const list = elements['#home-maps'];
   Object.defineProperty(list, 'innerHTML', { set(value) { writes++; this.html = value; }, get() { return this.html; } });
   const home = homeView({ $: selector => elements[selector] });
-  const hidden = id => elements[id].classList.contains('hidden');
+  const hidden = id => elements[id].hidden === true;
   home.show(null);
   assert.deepEqual([hidden('#loading'), hidden('#welcome'), hidden('#home')], [false, true, true], 'loading: no hero yet');
   assert.equal(elements['#loading'].attributes['aria-busy'], 'true');
@@ -299,6 +299,6 @@ test('home shows a busy placeholder until the list is known, then the cards or, 
 test('the page starts busy, with neither the hero nor a map showing', async () => {
   const page = await readFile(new URL('../skills/explore/assets/index.html', import.meta.url), 'utf8');
   assert.match(page, /<section id="loading" class="home-loading" aria-busy="true">/);
-  assert.match(page, /<section id="welcome" class="welcome hidden">/); assert.match(page, /<section id="home" class="home hidden"/);
-  assert.match(page, /<section id="workspace" class="workspace hidden"/);
+  assert.match(page, /<section id="welcome" class="welcome" hidden>/); assert.match(page, /<section id="home" class="home" hidden/);
+  assert.match(page, /<section id="workspace" class="workspace" hidden/);
 });

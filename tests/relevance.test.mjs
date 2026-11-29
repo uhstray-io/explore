@@ -6,6 +6,9 @@ import { Store } from '../skills/explore/scripts/store.mjs';
 import { rankContext, admitContext, terms, selectionKey, contextLimit } from '../skills/explore/scripts/relevance.mjs';
 import { runNoteHtml } from '../skills/explore/assets/workspace-view.js';
 import { testDirectory } from './helpers/temp.mjs';
+import { investigationResultFormat } from '../skills/explore/scripts/result-format.mjs';
+// The room the investigation's resultFormat takes (AGENT-10), so budgets tuned to a band keep their place in it.
+const formatRoom = JSON.stringify({ resultFormat: investigationResultFormat }).length - 1;
 
 // Relevant answers from elsewhere on the map (C13, #16). Illustrative fixtures only, never ideas/.
 const node = (id, parentId, { title = id, prompt = `Premise of ${id}.`, questions = [], stale = false } = {}) =>
@@ -275,7 +278,7 @@ test('a path too long even as bare ideas loses its ideas farthest from here, lis
   });
   // Room to list what it left out recurs only in narrow bands (about 7,560 to 7,660 here, with the instruction's answer
   // clause, since Lunch menu's answer is in the context): 7,610 is the middle of one.
-  const packet = store.packet(map, job, { budget: 7610 });
+  const packet = store.packet(map, job, { budget: 7610 + formatRoom });
   assert.equal(packet.context[0].id, map.rootId); assert.equal(packet.context.at(-1).id, chain.at(-1), 'the parent stays');
   const kept = packet.context.slice(1).map(entry => chain.indexOf(entry.id));
   assert.deepEqual(kept, kept.toSorted((a, b) => a - b)); assert.ok(!packet.context.some(entry => entry.id === chain[0]), 'the farthest go first');

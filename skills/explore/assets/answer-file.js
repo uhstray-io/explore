@@ -95,7 +95,7 @@ export function answerPreview(map, answers) {
   return answers.map(item => {
     const found = where.get(item.questionId);
     const refusal = answerRefusal({ completed: found ? branchComplete(found.node) : false, question: found?.question ?? null, answer: item.answer });
-    return { ...item, status: refusal?.status ?? 'ready', ...(refusal ? { reason: refusal.message } : {}), nodeId: found?.node.id ?? null, question: found?.question.text ?? null, title: found?.node.title ?? null, deferred: !!found?.question.deferredAt };
+    return { ...item, status: refusal?.code ?? 'ready', ...(refusal ? { reason: refusal.message } : {}), nodeId: found?.node.id ?? null, question: found?.question.text ?? null, title: found?.node.title ?? null, deferred: !!found?.question.deferredAt };
   });
 }
 

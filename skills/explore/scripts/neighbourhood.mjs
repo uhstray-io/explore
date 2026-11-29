@@ -1,6 +1,7 @@
 import { hypothesisOf, outcomeNow } from '../assets/hypothesis.js';
 import { createHash } from 'node:crypto';
 import { effectiveAnswerState, isAssumption } from '../assets/questions.js';
+import { clipWithHint as clip } from './fields.mjs';
 
 // The ideas an agent reads around one idea: the root, the path up to it, semantic neighbours of those, and
 // transitive dependencies, without expanding other branches' children. Shared by every packet that reads
@@ -68,7 +69,6 @@ export function nearbyIdeas(map, node) {
   return contextNodes(map, node, ids).filter(n => n.id !== node.id).sort((a, b) => order(a) - order(b));
 }
 
-const clip = (s, length) => s.length > length ? s.slice(0, length) + '\n[Shortened; read --node ID for detail.]' : s;
 // How sure a saved answer is, as packets state it.
 export function certaintyFields(question) {
   const certainty = effectiveAnswerState(question);

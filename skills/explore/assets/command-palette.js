@@ -15,7 +15,7 @@ import { escapeHtml as esc } from './html.js';
 
 // The controls that are commands now, in page order.
 const candidates = $$ => [...$$('[data-command]'), ...$$('#detail .item-menu [role="menuitem"]')];
-const visible = element => (typeof element.checkVisibility === 'function' ? element.checkVisibility() : !element.closest('[hidden], .hidden'));
+const visible = element => (typeof element.checkVisibility === 'function' ? element.checkVisibility() : !element.closest('[hidden]'));
 // Whether the user could use it: enabled, and visible, or in a menu whose ⋯ button is visible and that would show it.
 export function reachable(element, $) {
   if (element.disabled || element.getAttribute('aria-disabled') === 'true') return false;
@@ -23,7 +23,7 @@ export function reachable(element, $) {
     const menu = element.closest('.item-menu'), toggle = menu && $(`[aria-controls="${cssQuote(menu.id)}"]`);
     return !!toggle && visible(toggle) && !element.hidden;
   }
-  return element.hasAttribute('data-command-anywhere') ? !element.closest('[hidden], .hidden') : visible(element);
+  return element.hasAttribute('data-command-anywhere') ? !element.closest('[hidden]') : visible(element);
 }
 
 const clip = (text, length) => { const flat = String(text ?? '').replace(/\s+/g, ' ').trim(); return flat.length > length ? `${flat.slice(0, length - 1)}…` : flat; };

@@ -7,6 +7,9 @@ import { Store, publicMap } from '../skills/explore/scripts/store.mjs';
 import { handoffDialogHtml, handoffFileText, handoffFooter, handoffFilename, HANDOFF } from '../skills/explore/assets/handoff.js';
 import { handoffDialog } from '../skills/explore/assets/handoff-dialog.js';
 import { localDay, draftStatusHtml, oneLineText } from '../skills/explore/assets/record-drafts.js';
+import { defaultRegistry } from '../skills/explore/scripts/job-types.mjs';
+import { packetBudget, packetBudgetCharacters } from '../skills/explore/scripts/guidance.mjs';
+import { typedReason } from '../skills/explore/scripts/packet-trust.mjs';
 import { testRoot } from './helpers/temp.mjs';
 import { fakeDom, clickOn } from './helpers/fake-dom.mjs';
 
@@ -242,6 +245,34 @@ test('each format has its own instruction; an unknown or inherited name, or a ch
     const jobs = (await store.get(map.id)).jobs.length;
     await assert.rejects(act({ type: 'request-map-job', jobType: HANDOFF, selection: saved.nodes.slice(-40).map(node => ({ nodeId: node.id })), options: { format: 'plan' } }), /do not fit in one handoff/);
     assert.equal((await store.get(map.id)).jobs.length, jobs, 'nothing queued');
+  } finally { await app.close(); }
+});
+
+test('a handoff that fills the whole budget its request is checked against is queued and claimed on a 100-character title (CORE-20)', async () => {
+  const ctx = await setup(), { app, store, map, act } = ctx;
+  try {
+    const saved = await store.get(map.id);
+    saved.title = 'T'.repeat(100); // The longest map title.
+    const definition = defaultRegistry.jobTypes[HANDOFF];
+    const budget = packetBudget(saved, { reason: typedReason(definition), type: HANDOFF });
+    // `size` characters of findings spread over explored ideas, none over the first cap, so nothing is shortened.
+    const withFindings = size => {
+      const map = structuredClone(saved);
+      for (let i = 0, left = size; left > 0; i++, left -= 2400) map.nodes.push({ id: `node-fill${String(i).padStart(4, '0')}`, title: `Idea ${i}`, kind: 'research', status: 'explored', reviewState: 'unreviewed', summary: 's', prompt: 'p', body: 'b'.repeat(Math.min(2400, left)), parentId: map.rootId, questions: [], sources: [], contentRevision: 1, stale: false, createdAt: '2026-01-01T00:00:00.000Z' });
+      return { map, selection: map.nodes.filter(node => node.id.startsWith('node-fill')).map(node => ({ nodeId: node.id })) };
+    };
+    const fits = size => { const { map, selection } = withFindings(size);
+      try { return !definition.packet({ map, job: { input: { selection, format: 'plan' } }, budget }).retrieval; } catch { return false; } };
+    let low = 1, high = budget; // The most findings that fit unshortened.
+    while (low < high) { const mid = Math.ceil((low + high) / 2); if (fits(mid)) low = mid; else high = mid - 1; }
+    assert.equal(fits(low + 1), false, 'one more character would not fit');
+    const { map: full, selection } = withFindings(low);
+    await store.save(full);
+    await act({ type: 'request-map-job', jobType: HANDOFF, selection, options: { format: 'plan' } });
+    const packet = await store.claim('agent', map.id);
+    assert.equal(packet.jobType, HANDOFF); assert.equal(packet.mapTitle, 'T'.repeat(100));
+    assert.equal(packet.retrieval, undefined, 'nothing was shortened');
+    assert.ok(packet.contextCharacters <= packetBudgetCharacters);
   } finally { await app.close(); }
 });
 

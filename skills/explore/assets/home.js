@@ -29,14 +29,14 @@ export function homeView({ $ }) {
   function show(maps) {
     visible = true;
     const cards = maps ? homeCards(maps) : null;
-    $('#loading').classList.toggle('hidden', !!maps); $('#loading').setAttribute('aria-busy', String(!maps));
-    $('#welcome').classList.toggle('hidden', !maps || cards.length > 0);
-    $('#home').classList.toggle('hidden', !cards?.length);
+    $('#loading').hidden = !!maps; $('#loading').setAttribute('aria-busy', String(!maps));
+    $('#welcome').hidden = !maps || cards.length > 0;
+    $('#home').hidden = !cards?.length;
     if (cards?.length) { const html = homeHtml(cards); if (html !== written) $('#home-maps').innerHTML = written = html; }
   }
   function hide() {
     visible = false;
-    for (const id of ['#loading', '#welcome', '#home']) $(id).classList.add('hidden');
+    for (const id of ['#loading', '#welcome', '#home']) $(id).hidden = true;
     $('#loading').setAttribute('aria-busy', 'false');
   }
   return { show, hide, shown: () => visible };

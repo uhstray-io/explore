@@ -17,7 +17,7 @@ function page() {
     tag, textContent: text, dataset: { ...data }, attributes: { ...attributes }, hidden, disabled: false, parent, generation,
     getAttribute(name) { return this.attributes[name] ?? null; }, hasAttribute(name) { return name in this.attributes || name.replace(/^data-/, '').replace(/-([a-z])/g, (_, c) => c.toUpperCase()) in this.dataset; },
     checkVisibility() { return visible; }, matches(selector) { return selector === 'textarea, input' && (this.tag === 'textarea' || this.tag === 'input'); },
-    closest(selector) { for (let at = this; at; at = at.parent) { if (selector === '[hidden], .hidden' && at.hidden && at.attributes?.role !== 'menuitem') return at; if (selector === '[data-node-id]' && at.dataset?.nodeId) return at; if (selector === '.item-menu' && at.attributes.class === 'item-menu') return at; if (selector === 'form' && at.tag === 'form') return at; } return null; },
+    closest(selector) { for (let at = this; at; at = at.parent) { if (selector === '[hidden]' && at.hidden && at.attributes?.role !== 'menuitem') return at; if (selector === '[data-node-id]' && at.dataset?.nodeId) return at; if (selector === '.item-menu' && at.attributes.class === 'item-menu') return at; if (selector === 'form' && at.tag === 'form') return at; } return null; },
     querySelector(selector) { return selector === '[data-draft]' ? this.draft ?? null : null; },
     click() { clicks.push([this.generation, this.dataset.command ?? this.textContent]); }, focus() { focused.push([this.generation, this.dataset.command]); },
   });
@@ -124,7 +124,7 @@ test('the palette offers each Map tools tool and the rail utilities, and nothing
   const clicks = [], page = { hidden: false }, list = { hidden: false, parent: null };
   const row = (label, hidden = false) => ({ dataset: { command: 'tool', commandLabel: label }, attributes: { 'data-command-anywhere': '' }, hidden, parent: list, disabled: false,
     getAttribute(name) { return this.attributes[name] ?? null; }, hasAttribute(name) { return name in this.attributes; }, checkVisibility: () => false, matches: () => false,
-    closest(selector) { for (let at = this; at; at = at.parent) if (selector === '[hidden], .hidden' && at.hidden) return at; return null; }, click() { clicks.push(this.dataset.commandLabel); } });
+    closest(selector) { for (let at = this; at; at = at.parent) if (selector === '[hidden]' && at.hidden) return at; return null; }, click() { clicks.push(this.dataset.commandLabel); } });
   const rail = label => ({ ...row(label), parent: page, dataset: { command: label.toLowerCase(), commandLabel: undefined }, textContent: label, click() { clicks.push(label); } });
   const controls = ['Review my answers', 'Assumptions', 'Sources', 'Glossary', 'Implementation handoff', 'Project context', 'Export', 'Answer in a file'].map(label => row(label, label === 'Sources'));
   controls.push(rail('Usage'), rail('Import a map'));

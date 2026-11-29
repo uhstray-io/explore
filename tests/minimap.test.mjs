@@ -137,7 +137,7 @@ test('every pan or zoom sets the detail level from the app state and moves the m
 });
 
 test('caption visibility does not depend on where rules sit in the stylesheet', async () => {
-  const css = await readFile(new URL('../skills/explore/assets/constellation.css', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../skills/explore/assets/app.css', import.meta.url), 'utf8');
   assert.doesNotMatch(css, /\.node:not\(\.selected\) \.node-caption/, 'the old hiding rule is gone');
-  assert.match(css, /\.node-caption\{display:none\}\.node\.major\.selected \.node-caption,:is\(\[data-detail=near\],\[data-detail=close\]\) \.node-caption\{display:block\}#world\[data-detail=far\] \.node:not\(\.root\) \.node-caption\{display:none\}/);
+  assert.match(css, /\.node-caption\{display:none\}\n\.node\.major\.selected \.node-caption,:is\(\[data-detail=near\],\[data-detail=close\]\) \.node-caption\{display:block\}\n#world\[data-detail=far\] \.node:not\(\.root\) \.node-caption\{display:none\}/);
 });

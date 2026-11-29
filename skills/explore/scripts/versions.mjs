@@ -4,6 +4,9 @@ import { randomBytes, createHash } from 'node:crypto';
 import { atomicJson, folderRefusal, readPlainFile, refusalText, removeInterruptedWrites } from './files.mjs';
 import { undoDependencies } from '../assets/versions-view.js';
 import { decodeMap, readProblem } from './map-validation.mjs';
+import { Problem, need } from './problem.mjs';
+import { edgeKey } from './fields.mjs';
+import { restorableFields, listFields, previewCounts } from './map-blocks.mjs';
 
 // Version history (E1). Each saved change to a map is one standalone file in the map's folder,
 // ideas/<map-id>/versions/<time>-<random>.json, committed with the map so anyone who pulls can
@@ -14,9 +17,6 @@ const idPattern = /^\d{8}T\d{9}Z-[a-f0-9]{6}$/;
 const isVersionFile = name => name.endsWith('.json') && idPattern.test(name.slice(0, -5));
 // Saves that only move ideas or keep the queue's own books are not versions of the content.
 const bookkeeping = new Set(['started', 'interrupted']);
-
-class VersionProblem extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
-const need = (condition, message, status) => { if (!condition) throw new VersionProblem(message, status); };
 
 // Fields that change without changing a map's content: the counters every save changes, and pin and archive
 // state (I1). Two saved forms that differ only in these are the same map to everyone reading it.
@@ -39,11 +39,9 @@ export function snapshotOf(map) {
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 // Identity of a version's content: everything except the counters every save changes.
 export function contentHash(map) { const { revision, updatedAt, ...content } = snapshotOf(map); return hash(content); }
-// What a restore replaces. The event log and growth history only grow, and today's layout is kept. A map saved
-// before the glossary has an empty one. The decision record settings and records an older Explore kept (`adr`, `adrs`)
-// are never rewritten, so a restore leaves them as they are.
-const restorableFields = ['title', 'originalIdea', 'mode', 'objective', 'successCriteria', 'rootId', 'nodes', 'edges', 'jobs', 'glossary', 'inbox', 'proposals', 'assignments', 'discussions', 'projectBrief'];
-const listFields = new Set(['glossary', 'inbox', 'proposals']); // Absent in older maps: restored as empty.
+// What a restore replaces: map-blocks.mjs's `restore` blocks. The event log and growth history only grow, and today's
+// layout is kept. A map saved before the glossary has an empty one (`list` blocks). The decision record settings and
+// records an older Explore kept (`adr`, `adrs`) are never rewritten, so a restore leaves them as they are.
 export const restorableContent = map => Object.fromEntries(restorableFields.map(key => [key, listFields.has(key) ? map[key] ?? [] : map[key]]));
 export function restorableHash(map) { return hash(restorableContent(snapshotOf(map))); }
 export function shouldRecord(labels) { return labels.some(label => !bookkeeping.has(label)); }
@@ -181,7 +179,7 @@ export class Versions {
   async write(mapId, id, record) {
     for (const [folder, name] of [[path.dirname(this.folder(mapId)), 'map folder'], [this.folder(mapId), 'versions folder']]) {
       const refused = await folderRefusal(folder);
-      if (refused) throw Object.assign(new VersionProblem(`this map's ${name} is ${refusalText(refused)}, so Explore writes no versions into it`, 409), { refused });
+      if (refused) throw Object.assign(new Problem(`this map's ${name} is ${refusalText(refused)}, so Explore writes no versions into it`, 409), { refused });
     }
     // Compact JSON: a version is read by Explore, not diffed by people, and smaller files keep more Undo depth
     // within the byte limit (CORE-9, #200). Older pretty-printed versions read the same.
@@ -207,18 +205,11 @@ export class Versions {
   }
 }
 
-// How many entries of the list `field` differ between two records, added or removed (an edit counts both ways):
-// glossary terms, thoughts, requests and discussion threads.
-function entryDifference(a, b, field) {
-  const entries = map => new Set((map[field] ?? []).map(entry => JSON.stringify(entry)));
-  const left = entries(a), right = entries(b);
-  return [...right].filter(entry => !left.has(entry)).length + [...left].filter(entry => !right.has(entry)).length;
-}
-// What restoring `snapshot` would change in `current`, and which finished branches it would reopen.
+// What restoring `snapshot` would change in `current`, and which finished branches it would reopen. Ideas and links
+// are counted here; every other block restore replaces is counted by its map-blocks.mjs `preview`.
 export function compareVersion(current, snapshot, isCompleted) {
   const index = nodes => new Map(nodes.map(node => [node.id, node]));
   const now = index(current.nodes), then = index(snapshot.nodes);
-  const edgeKey = edge => JSON.stringify([edge.from, edge.to, edge.type]);
   const nowEdges = new Set(current.edges.map(edgeKey)), thenEdges = new Set(snapshot.edges.map(edgeKey));
   return {
     counts: {
@@ -227,13 +218,7 @@ export function compareVersion(current, snapshot, isCompleted) {
       nodesChanged: [...then.keys()].filter(id => now.has(id) && JSON.stringify(now.get(id)) !== JSON.stringify(then.get(id))).length,
       linksAdded: [...thenEdges].filter(key => !nowEdges.has(key)).length,
       linksRemoved: [...nowEdges].filter(key => !thenEdges.has(key)).length,
-      termsChanged: entryDifference(current, snapshot, 'glossary'),
-      thoughtsChanged: entryDifference(current, snapshot, 'inbox'), // The inbox (K8), the same way.
-      assignmentsChanged: entryDifference(current.assignments ?? {}, snapshot.assignments ?? {}, 'items'), // Requests to look at a branch (H7).
-      briefChanged: JSON.stringify(current.projectBrief ?? null) !== JSON.stringify(snapshot.projectBrief ?? null), // The project brief (G2).
-      discussionsChanged: entryDifference(current.discussions ?? {}, snapshot.discussions ?? {}, 'threads'), // Comment threads (H6).
-      reviewsChanged: entryDifference(current, snapshot, 'proposals'), // Agents' suggestions and the user's reviews of them.
-      guidanceChanged: ['mode', 'objective', 'successCriteria'].some(field => (current[field] ?? null) !== (snapshot[field] ?? null)),
+      ...previewCounts(current, snapshot),
     },
     reopened: [...then.keys()].filter(id => now.has(id) && isCompleted(current, now.get(id)) && !isCompleted(snapshot, then.get(id))),
   };

@@ -8,7 +8,6 @@ import { normalizeDoneWhen, doneWhenMax } from '../assets/done-when.js';
 import { atomicWrite, atomicJson, replaceFile, folderRefusal, readPlainFile, refusalText, removeInterruptedWrites } from './files.mjs';
 import { createQueuedLedger } from './queued-ledger.mjs';
 import { renderViews, isGeneratedNodeView } from './views.mjs';
-import { canonical } from './merge.mjs';
 import { projectForPacket, projectForClaim, projectInstruction, promptedBy } from './project-brief.mjs';
 import { hasContent, mapGitStatus } from './git.mjs';
 import { topicProfiles } from '../assets/topic-profiles.js';
@@ -27,24 +26,25 @@ import { isCompleted, hasFindings, isCompletedIn, hasFindingsIn, currentRun, job
 import { hypothesisTest, normalizeHypothesisResult, applyHypothesisResult, hypothesisPacket, hypothesisInstruction } from './hypotheses.mjs';
 import { newHypothesis, hypothesisOf } from '../assets/hypothesis.js';
 import { normalizeAssumptions, assumptionsForPacket } from './assumptions.mjs';
-import { normalizeGoal, goalForPacket, goalUse, packetBudget } from './guidance.mjs';
+import { normalizeGoal, goalForPacket, goalUse, identityReserve, packetBudget, packetBudgetCharacters } from './guidance.mjs';
 import { goalOf } from '../assets/guidance.js';
 import { normalizeGlossaryProposals, addProposals, glossaryForPacket, glossaryInstruction, glossaryUse, glossaryRoom } from './glossary.mjs';
 import { includedKey } from './map-jobs.mjs';
 import { unwrapExport, mapSummary, maxImportIdeas } from './transfer.mjs';
 import { questionFeedback } from './question-actions.mjs';
 import { checkAgainstMap, existingChild } from './result-checks.mjs';
-import { sourceList, rejectUnknownFields } from './fields.mjs';
+import { sourceList, rejectUnknownFields, textField, shortId as id, canonical, edgeKey, clipWithHint as clip } from './fields.mjs';
 import { reuseKey, contentKey } from './reuse.mjs';
+import { resultLimits, investigationResultFormat } from './result-format.mjs';
 import { retireRemovedWork } from './retired-work.mjs';
-import { untrustedUse, trustFields, trustOrdered, investigationReason, typedReason } from './packet-trust.mjs';
+import { searchPrivacy, untrustedUse, trustFields, trustOrdered, investigationReason, typedReason } from './packet-trust.mjs';
 import { signature, signatureMatches, nearbyBrief, certaintyFields, ownFindings, sentAnswers } from './neighbourhood.mjs';
 import { rankContext, admitContext, selectionKey } from './relevance.mjs';
 import { packetSections } from './context.mjs';
+import { Problem, need } from './problem.mjs';
 import { nodeKinds, semanticRelations, mapFolderPattern, validId as isExploreId, isOpenJob, openJobKey, unreadableMessages, readProblem, readMapFile, maxMapBytes, validateMap, unreadableReasons } from './map-validation.mjs';
 
 const now = () => new Date().toISOString();
-const id = prefix => `${prefix}-${randomUUID().slice(0, 8)}`;
 // Built-in actions that cover the whole map rather than one idea.
 const mapLevelActions = new Set(['cancel-job', 'run-here', 'restore-version', 'name-version', 'unname-version']);
 export { isCompleted, hasFindings } from './completion.mjs'; // Kept here too: many modules read them from the Store.
@@ -52,11 +52,7 @@ export { isCompleted, hasFindings } from './completion.mjs'; // Kept here too: m
 const onceExisted = (map, id) => !!map.growth?.batches.some(batch => batch.nodeIds?.includes(id));
 // A map file the server cannot open, as opposed to one that is missing or a request that is wrong.
 const unreadable = error => error instanceof Problem && Object.hasOwn(unreadableMessages, error.code);
-export class Problem extends Error {
-  // `errors` lists each failed check when a result breaks the exploration rules (K3).
-  constructor(message, status = 400, code, errors) { super(message); this.status = status; if (code) this.code = code; if (errors) this.errors = errors; }
-}
-function need(condition, message, status, code) { if (!condition) throw new Problem(message, status, code); }
+export { Problem } from './problem.mjs'; // Kept here too: many modules read it from the Store.
 // A result's research guidance (C6): absent, or one of the profile keys.
 function validTopicProfile(value) {
   if (value === undefined) return {};
@@ -68,8 +64,7 @@ function validTopicProfile(value) {
 // `execution` is accepted and ignored: agents following guidance from before #372 may still send it.
 const investigationResultFields = new Set(['summary', 'body', 'questions', 'suggestions', 'sources', 'links', 'topicProfile', 'options',
   'optionsLimit', 'recommendation', 'limitations', 'claims', 'assumptions', 'glossary', 'hypothesis', 'execution']);
-// Ends every work packet's instruction (C12). Guidance only: Explore cannot see or filter what a host's search tool sends.
-export const searchPrivacy = 'Keep names, private figures and personal details out of search queries and URLs; if a search needs them, skip it and say so.';
+export { searchPrivacy } from './packet-trust.mjs'; // Kept here too: tests read it from the Store.
 // The investigation instruction (AGENT-24): a short core, then only the clauses whose fields this packet carries, so
 // none is a no-op. It is built before trimming, from the node, so a clause stays when its field gives way to the budget.
 // It ends with the same two sentences as every packet's: search privacy, then the untrusted notice. Answers also reach
@@ -78,7 +73,7 @@ export const searchPrivacy = 'Keep names, private figures and personal details o
 function investigationInstruction(node, packet, feedback, ranked = { required: [], candidates: [] }) {
   const { selected } = packet, questions = selected.questions;
   const contextAnswers = [...ranked.required, ...ranked.candidates].flatMap(({ node: n }) => sentAnswers(n));
-  const clauses = ['Explore only the selected branch. Separate evidence from inference. Ask focused questions only when needed. New directions are suggestions, never activated jobs. Return a structured result through the CLI.'];
+  const clauses = ['Explore only the selected branch. Separate evidence from inference. Ask focused questions only when needed. New directions are suggestions, never activated jobs. Return a result in resultFormat through the CLI.'];
   if (questions.some(q => q.answer) || contextAnswers.length) clauses.push('Build on Decided answers, treat Tentative ones as provisional and check Assumptions when they matter.');
   if (questions.some(q => q.supersededAt) || contextAnswers.some(q => q.supersededAt)) clauses.push('Answers marked supersededAt were given for an earlier premise; recheck whether they still apply.');
   if (questions.some(q => q.deferred)) clauses.push('Questions marked deferred are saved for later: work without them and leave them for the user, and do not ask them again.');
@@ -120,12 +115,9 @@ function object(value, field) {
 // What an investigation result sets on its idea beside the findings: options (C1), limitations (C3), claims (C2) and
 // the agent's interpretations (K6).
 const resultOwnedFields = ['options', 'optionsLimit', 'recommendation', 'limitations', 'claims', 'assumptions'];
-function text(value, field, max = 12000, optional = false) {
-  if (optional && value === undefined) return '';
-  need(typeof value === 'string' && value.trim().length > 0, `${field} is required.`);
-  need(value.length <= max, `${field} must be at most ${max} characters.`);
-  return value.trim();
-}
+// The Store's text check: fields.mjs's textField, refusing with a Problem. An optional field left out is '', which
+// callers store as an empty summary or body; null and '' are still refused, as before.
+const text = (value, field, max = 12000, optional = false) => (optional && value === undefined ? '' : textField(value, field, max, message => need(false, message)));
 function validId(value) { need(isExploreId(value), 'Invalid identifier.'); return value; }
 // The generated view of one idea in a map's nodes/ folder, or null when its ID is not an Explore ID. A pulled
 // map.json may carry any string as an ID, and the file must never land outside that folder (SEC-1).
@@ -458,7 +450,6 @@ export class Store {
     if (!nodes.length && !edges.length) return;
     need(!map.growth || (map.growth.version === 1 && Array.isArray(map.growth.batches)), 'This map uses an unsupported growth history format.', 409);
     const growth = map.growth || { version: 1, batches: [] };
-    const edgeKey = edge => JSON.stringify([edge.from, edge.to, edge.type]);
     const knownNodes = new Set(growth.batches.flatMap(batch => batch.nodeIds || []));
     const knownEdges = new Set(growth.batches.flatMap(batch => batch.edges || []).map(edgeKey));
     const addedNodes = nodes.filter(node => { if (knownNodes.has(node.id)) return false; knownNodes.add(node.id); return true; });
@@ -606,7 +597,7 @@ export class Store {
         case 'answer': {
           const q = n.questions.find(q => q.id === input.questionId);
           const refusal = answerRefusal({ completed: isCompleted(map, n), question: q ?? null }); // Shared with an answers file's preview (K11).
-          if (refusal) throw new Problem(refusal.message, refusal.code);
+          if (refusal) throw new Problem(refusal.message, refusal.status, refusal.code);
           const answerState = input.answerState ?? 'tentative';
           need(answerStates.includes(answerState), 'Choose Tentative, Decided or Assumption.');
           q.answer = text(input.answer, 'Answer', answerMax); q.answerState = answerState; q.answeredAt = now(); delete q.deferredAt; n.contentRevision++;
@@ -708,10 +699,9 @@ export class Store {
       return this.save(map, { actor });
     }).then(map => ({ map, created: addedSince(map, before) }));
   }
-  packet(map, job, { claimKey, budget = 15500, project = projectForPacket(map) } = {}) {
+  packet(map, job, { claimKey, budget = packetBudgetCharacters, project = projectForPacket(map) } = {}) {
     const node = map.nodes.find(n => n.id === job.nodeId);
     // No file paths: IDs already address `read --map ID --node ID`, and a path costs room that context could use (AGENT-23).
-    const clip = (s, length) => s.length > length ? s.slice(0, length) + '\n[Shortened; read --node ID for detail.]' : s;
     const selected = { id: node.id, title: node.title, kind: node.kind, stale: !!node.stale, premise: clip(node.prompt || node.body, 2400), summary: node.summary === node.prompt || node.summary === node.body ? '' : clip(node.summary, 700), body: clip(ownFindings(node), 4000),
       questions: node.questions.filter(q => q.answer || !q.supersededAt).slice(-8).map(q => ({ id: q.id, question: clip(q.text, 600), answer: q.answer ? clip(q.answer, 1000) : null, ...certaintyFields(q), ...(q.deferredAt ? { deferred: true } : {}), ...(q.rating ? { rating: q.rating } : {}), ...(q.dismissedAt ? { dismissed: true } : {}), ...(q.changedAt ? { changedAt: q.changedAt, previousAnswer: clip(q.previousAnswers?.at(-1)?.answer ?? '', 300) } : {}), ...(q.supersededAt ? { supersededAt: q.supersededAt } : {}) })),
       sources: node.sources.slice(0, 6),
@@ -729,7 +719,7 @@ export class Store {
     // The path to this idea, then ranked context admitted within the budget (C13).
     const ranked = rankContext(map, node), entry = ({ node: n, reasons }) => ({ ...nearbyBrief(n), reasons, ...scenarioTag(map, n) });
     // Explore's own fields lead (AGENT-25): the type and instruction, then the notice naming the fields that hold map text.
-    const packet = { jobType: INVESTIGATE, instruction: '',
+    const packet = { jobType: INVESTIGATE, instruction: '', resultFormat: investigationResultFormat,
       dataNotice: '', untrusted: [], mapId: map.id, mapTitle: map.title, mapRevision: map.revision, jobId: job.id, claimKey,
       reason: investigationReason(map, node), ...goalForPacket(map), ...project, ...scenarioForPacket(map, node), ...glossaryForPacket(map, node), selected, context: [], omittedContext: 0, questionFeedback: [], omittedFeedback: feedback.omitted,
       retrieval: `Use CLI read --map MAP --node NODE --section ${packetSections} [--query TEXT or --question ID]. Pages return nextOffset and revision; pass both on continuation. Prefer excerpts over whole Markdown files.` };
@@ -755,17 +745,20 @@ export class Store {
   // Packet for a registered job type: its type, instruction, result format and notice, then its content (the type's own
   // fields, goal and glossary) and the fields that identify the work, measured with a fixed-width revision and claim key
   // so a map gives the same content each time (Z4 compares it).
-  async typedPacket(map, job, definition, node, { claimKey, budget = 15500 } = {}) {
+  async typedPacket(map, job, definition, node, { claimKey, budget = packetBudgetCharacters } = {}) {
     const goal = definition.goal === false ? {} : goalForPacket(map);
-    const content = { ...await definition.packet({ map, job, node, store: this, budget: packetBudget(map, { goal: definition.goal !== false, budget }) }), ...goal };
+    const own = packetBudget(map, { goal: definition.goal !== false, budget, reason: typedReason(definition), type: job.type });
+    const content = { ...await definition.packet({ map, job, node, store: this, budget: own }), ...goal };
     need(typeof content.instruction === 'string' && content.instruction.trim(), `${definition.label} work has no instruction.`, 500);
     content.instruction = `${content.instruction.trim()}${content.goal ? ` ${goalUse}` : ''}`; // Before the glossary measures its room.
     // Typed work reads the agreed glossary too (K9), unless its type opts out. Like an investigation, the work's own
     // content comes first: the glossary gets only the room left, so it can never cut that content or fail the job.
     // The reason is the type's own sentence (SEC-7); the room counts the notice and list as if the glossary were sent.
     const identity = { mapId: map.id, mapTitle: map.title, mapRevision: map.revision, jobId: job.id, jobType: job.type, claimKey, reason: typedReason(definition) };
-    const identityRoom = JSON.stringify({ ...identity, mapRevision: 1e9, claimKey: 'k'.repeat(36), ...trustFields({ ...content, ...identity, glossary: [] }, { provisional: true }) }).length + untrustedUse.length + 1;
-    const shared = definition.glossary === false ? null : glossaryForPacket(map, node, budget - JSON.stringify(content).length - identityRoom - searchPrivacy.length - glossaryRoom);
+    // identityReserve measures the identity at its widest and the search-privacy sentence; this adds the trust notice.
+    const trustRoomNow = JSON.stringify(trustFields({ ...content, ...identity, glossary: [] }, { provisional: true })).length + untrustedUse.length;
+    const identityRoom = identityReserve(map, { reason: identity.reason, type: job.type }) + trustRoomNow;
+    const shared = definition.glossary === false ? null : glossaryForPacket(map, node, budget - JSON.stringify(content).length - identityRoom - glossaryRoom);
     if (shared?.glossary.length) Object.assign(content, shared); // With no room or no terms, nothing is added.
     content.instruction = `${content.instruction}${shared?.glossary.length ? ` ${glossaryUse}` : ''} ${searchPrivacy}`;
     const packet = { ...trustOrdered({ ...content, ...identity }), [contentKey]: content }; // Explore's own fields first (AGENT-25).
@@ -885,16 +878,16 @@ export class Store {
       return fine(...items) ? items : broken;
     };
     const fields = {
-      summary: part('summary', () => text(result.summary, 'Summary', 800)), body: part('body', () => text(result.body, 'Findings', 24000)),
-      questions: list('questions', 'Questions', 5, (q, fail) => ({ id: id('q'), ...normalizeQuestion(q, fail), ...promptedBy(map, q?.factIds, message => fail(message, 'factIds')), answer: null })),
-      suggestions: list('suggestions', 'Suggestions', 8, (s, fail) => {
+      summary: part('summary', () => text(result.summary, 'Summary', resultLimits.summary)), body: part('body', () => text(result.body, 'Findings', resultLimits.body)),
+      questions: list('questions', 'Questions', resultLimits.questions, (q, fail) => ({ id: id('q'), ...normalizeQuestion(q, fail), ...promptedBy(map, q?.factIds, message => fail(message, 'factIds')), answer: null })),
+      suggestions: list('suggestions', 'Suggestions', resultLimits.suggestions, (s, fail) => {
         object(s, 'Suggestion');
         const kind = nodeKinds.has(s.kind) ? s.kind : 'research';
-        return { title: text(s.title, 'Suggestion title', 100), body: text(s.body || s.summary, 'Suggestion detail', 4000), kind, ...(kind === 'hypothesis' ? { test: hypothesisTest(s.test, message => fail(message, 'test')) } : {}) };
+        return { title: text(s.title, 'Suggestion title', resultLimits.suggestionTitle), body: text(s.body || s.summary, 'Suggestion detail', resultLimits.suggestionBody), kind, ...(kind === 'hypothesis' ? { test: hypothesisTest(s.test, message => fail(message, 'test')) } : {}) };
       }),
       sources: part('sources', fail => sourceList(result.sources, fail)),
       topicProfile: part('topicProfile', () => validTopicProfile(result.topicProfile)),
-      links: list('links', 'Links', 12, e => {
+      links: list('links', 'Links', resultLimits.links, e => {
         object(e, 'Relationship');
         const exists = map.nodes.some(n => n.id === e.to);
         need(semanticRelations.has(e.type) && (exists || onceExisted(map, e.to)) && e.to !== node.id, 'Invalid relationship.');

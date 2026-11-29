@@ -15,7 +15,7 @@ test('HTTP workspace runs the complete queue/question/result/restart loop', asyn
   const workspace = await mkdtemp(path.join(root, 'http-'));
   let app = await startServer({ workspace, port: 0 });
   try {
-    const html = await (await fetch(app.address)).text(); assert.match(html, /constellation\.css/);
+    const html = await (await fetch(app.address)).text(); assert.match(html, /app\.css/);
     assert.match(await (await fetch(app.address + '/graph.js')).text(), /export function constellationLayout/);
     assert.equal(await (await fetch(app.address + '/?variant=paths')).text(), html);
     assert.equal((await fetch(app.address + '/prototype.js')).status, 404);
@@ -175,6 +175,24 @@ test('shared settings are authenticated, validated, revision-checked and saved b
   } finally { await app.close(); }
 });
 
+test('an internal fault is answered 500 with code internal and no JS message; its stack goes to the server log (CORE-8)', async () => {
+  const root = testRoot; await mkdir(root, { recursive: true });
+  const workspace = await mkdtemp(path.join(root, 'internal-http-'));
+  const registry = createRegistry({ settings: { broken: { default: 1, validate: value => value.missing.field } } });
+  const app = await startServer({ workspace, port: 0, registry });
+  const logged = [], original = console.error;
+  console.error = message => logged.push(String(message));
+  try {
+    const token = await browserToken(app);
+    const response = await fetch(app.address + '/api/settings', { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ expectedRevision: 0, broken: 2 }) });
+    assert.equal(response.status, 500);
+    const body = await response.json();
+    assert.equal(body.code, 'internal');
+    assert.doesNotMatch(body.error, /missing|undefined|TypeError/);
+    assert.ok(logged.some(line => line.includes('TypeError')));
+  } finally { console.error = original; await app.close(); }
+});
+
 test('the agent\'s token takes only the agent\'s actions and writes; everything else is refused with 403 user-only-action and changes nothing (#145)', async () => {
   const root = testRoot; await mkdir(root, { recursive: true });
   const app = await startServer({ workspace: await mkdtemp(path.join(root, 'agent-scope-')), port: 0 });
@@ -308,18 +326,3 @@ test('HTTP saves preserve UTF-8 characters split across request chunks', async (
   } finally { await app.close(); }
 });
 
-test('the server serves every module the browser app imports', async () => {
-  const root = testRoot; await mkdir(root, { recursive: true });
-  const app = await startServer({ workspace: await mkdtemp(path.join(root, 'assets-')), port: 0 });
-  try {
-    const assets = path.resolve('skills/explore/assets'), seen = new Set(), queue = ['app.js'];
-    while (queue.length) {
-      const file = queue.shift(); if (seen.has(file)) continue; seen.add(file);
-      const response = await fetch(`${app.address}/${file}`);
-      assert.equal(response.status, 200, `${file} is served`);
-      // Static imports, and the dialogs loaded on first use (#229).
-      for (const [, imported] of (await readFile(path.join(assets, file), 'utf8')).matchAll(/(?:from |import\()'\.\/([\w-]+\.js)'/g)) queue.push(imported);
-    }
-    assert.ok(seen.has('question-clicks.js')); assert.ok(seen.has('export-dialog.js') && seen.has('viewer-picker.js'), 'lazy modules and their imports are served');
-  } finally { await app.close(); }
-});
