@@ -200,7 +200,7 @@ test('in outline mode Find an idea, filter lists and links focus the row instead
 
 test('the page has the outline tree and the switch, and outline mode hides the canvas and its tools', async () => {
   const html = await readFile(new URL('../skills/explore/assets/index.html', import.meta.url), 'utf8');
-  const css = await readFile(new URL('../skills/explore/assets/constellation.css', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../skills/explore/assets/app.css', import.meta.url), 'utf8');
   assert.match(html, /<div id="outline" class="outline" role="tree" aria-label="Outline of ideas" hidden><\/div>/);
   assert.match(html, /<div class="view-switch" role="group" aria-label="View"><button type="button" data-view="map"[^>]*>Map<\/button><button type="button" data-view="outline"[^>]*>Outline<\/button><\/div>/);
   assert.match(css, /\.outline-mode #canvas,\.outline-mode \.canvas-toolbar,\.outline-mode #canvas-instruction,\.outline-mode #focus-selected\{display:none\}/);

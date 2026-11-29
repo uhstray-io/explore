@@ -27,13 +27,13 @@ test('any #k= fragment leaves the address bar; only a well-formed one gives a co
 test('a stopped server shows the restart banner once as an alert, hides the queued hint, and clears on reconnection (UX-7)', () => {
   const { elements, state, show, cuts } = page({ map: queued });
   show(false);
-  assert.equal(elements['#empty-hint'].classList.contains('hidden'), false, 'queued work shows its hint while connected');
+  assert.equal(elements['#empty-hint'].hidden, false, 'queued work shows its hint while connected');
   assert.equal(elements['#connection-banner'].hidden, true);
   show(true);
   const banner = elements['#connection-banner'];
   assert.equal(banner.hidden, false); assert.equal(banner.attributes.role, 'alert');
   assert.match(banner.textContent, /^Explore’s local server stopped\..*node "\/s\/explore\/scripts\/server\.mjs" --workspace "\/w" --port 4317/);
-  assert.equal(elements['#empty-hint'].classList.contains('hidden'), true, 'nothing claims work is queued');
+  assert.equal(elements['#empty-hint'].hidden, true, 'nothing claims work is queued');
   assert.equal(elements['#bridge-status span'].textContent, 'Server disconnected');
   assert.equal(state.offline, true); assert.equal(state.cut, true);
   show(false);

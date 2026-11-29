@@ -9,7 +9,7 @@ import { testRoot } from './helpers/temp.mjs';
 
 test('the served assets are the page, what it links and every module it imports (#224)', () => {
   const served = servedAssets();
-  for (const file of ['index.html', 'app.js', 'graph.js', 'question-clicks.js', 'export-dialog.js', 'viewer-picker.js', 'favicon.svg', 'style.css', 'constellation.css']) assert.ok(served.includes(file), file);
+  for (const file of ['index.html', 'app.js', 'graph.js', 'question-clicks.js', 'export-dialog.js', 'viewer-picker.js', 'favicon.svg', 'app.css']) assert.ok(served.includes(file), file);
   // The exported viewer's template and styles, and a module only scripts import, are not the app's.
   for (const file of ['viewer-page.js', 'viewer.css', 'runtime-folders.js', 'prototype.js']) assert.ok(!served.includes(file), file);
 });

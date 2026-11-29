@@ -46,6 +46,7 @@ Map tools and history
 Canvas and appearance
 - Large maps lay out about ten times faster: 2,000 ideas take under 200 ms instead of over 2 seconds, so the page no longer freezes when a result arrives (#PRNUM).
 - Ideas already on the canvas stay where they are when a result adds new ones; only the new ideas are placed. Reopening a map can show a different arrangement once (#PRNUM).
+- The app loads one stylesheet, `app.css`, instead of two that overrode each other; nothing looks different (#PRNUM).
 - Dragging an idea on a large map stays smooth: only its own connections are redrawn as it moves (#PRNUM).
 
 Fixes

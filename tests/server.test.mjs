@@ -15,7 +15,7 @@ test('HTTP workspace runs the complete queue/question/result/restart loop', asyn
   const workspace = await mkdtemp(path.join(root, 'http-'));
   let app = await startServer({ workspace, port: 0 });
   try {
-    const html = await (await fetch(app.address)).text(); assert.match(html, /constellation\.css/);
+    const html = await (await fetch(app.address)).text(); assert.match(html, /app\.css/);
     assert.match(await (await fetch(app.address + '/graph.js')).text(), /export function constellationLayout/);
     assert.equal(await (await fetch(app.address + '/?variant=paths')).text(), html);
     assert.equal((await fetch(app.address + '/prototype.js')).status, 404);
