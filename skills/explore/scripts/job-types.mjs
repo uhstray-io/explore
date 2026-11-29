@@ -20,7 +20,8 @@
 //     validate returns the normalized result kept on the job record, or throws a Problem.
 //     context is { map, job, node } (node is null for map-level jobs).
 //     isStale(context), optional, decides whether a result is stale when it arrives. With `recheck: true` it is
-//     asked again whenever the map is shown, so a delivered result can become stale later.
+//     asked again whenever the map is shown, so a delivered result can become stale later; that context also has
+//     `signatures`, a memo to pass to signatureMatches for the one read (#154).
 //     A map-level job has `nodeId: null`.
 //     Optional: release({ map, job }) when work stops without a result, and beforeSave(map) to keep the type's own
 //     invariants before every save.

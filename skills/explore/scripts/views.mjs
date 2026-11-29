@@ -10,7 +10,7 @@ import { noteLines } from './thoughts.mjs';
 import { reconsiderationLines } from './reconsider.mjs';
 import { limitationLines } from './limitations.mjs';
 import { claimLines } from './claims.mjs';
-import { hasFindings, currentRun, jobsByNode } from './completion.mjs';
+import { hasFindingsIn, currentRun, jobsByNode } from './completion.mjs';
 import { hypothesisLines } from './hypotheses.mjs';
 import { assumptionLines } from './assumptions.mjs';
 import { goalLines } from './guidance.mjs';
@@ -64,13 +64,13 @@ export function renderViews(map, { resultIsStale }) {
   // Each idea's jobs, gathered once too (#154). A question's research jobs are its idea's.
   const ownJobs = jobsByNode(map);
   for (const n of map.nodes) {
-    const own = ownJobs(n), findings = hasFindings(own, n);
+    const own = ownJobs(n), findings = hasFindingsIn(own, n);
     overview.push(`- [${markdownText(n.title)}](nodes/${linkTarget(n.id)}.md): ${markdownText(n.status)}; ${markdownText(n.reviewState)}${n.stale ? '; needs review after a premise changed' : ''}. ${n.summary.replace(/[\r\n]+/g, ' ')}`);
     const lines = [`# ${markdownText(n.title)}`, '', `Node: ${markdownText(n.id)} | Kind: ${markdownText(n.kind)} | Work: ${markdownText(n.status)} | Review: ${markdownText(n.reviewState)}`,
       generatedNote, dataNote, ...(n.acceptedBy?.name ? [`Accepted by ${markdownLiteral(n.acceptedBy.name)}.`] : []), '', '## Premise', '', premiseOf(n),
       ...(n.doneWhen ? ['', `Done when: ${markdownText(normalizeDoneWhen(n.doneWhen))}`] : []),
       ...(findings ? ['', '## Findings', '', n.summary, '', n.body] : unresearchedText(n))];
-    const guidance = topicProfileLabel(own.jobs.filter(j => currentRun(n, j)).at(-1)?.result?.topicProfile);
+    const guidance = topicProfileLabel(own.filter(j => currentRun(n, j)).at(-1)?.result?.topicProfile);
     if (findingsBasis(n, findings) === 'reasoning') lines.push('', `_${reasoningLabel}._`);
     if (guidance && findings) lines.push('', `_Guidance: ${guidance}_`);
     if (n.options?.length) lines.push('', ...comparisonLines(n, { format: markdownText }), ...reconsiderationLines(map, n));
@@ -83,7 +83,7 @@ export function renderViews(map, { resultIsStale }) {
     if (n.reviewState === 'cleared') lines.push('', `_No longer relevant${n.replacedBy ? `; replaced by ${markdownText(n.replacedBy)}` : ''}${n.clearedAt ? ` (${day(n.clearedAt)})` : ''}. Not relied on._`);
     else if (n.reaffirmedAt) lines.push('', `_Reaffirmed ${day(n.reaffirmedAt)}: the user re-checked it against the change; it was not re-researched._`);
     const dismissedQuestions = n.questions.filter(q => q.dismissedAt);
-    const researchFor = q => { const job = questionJobs(own.jobs, RESEARCH, q.id).latest; return researchLines(job, !!job && resultIsStale(map, job)); };
+    const researchFor = q => { const job = questionJobs(own, RESEARCH, q.id).latest; return researchLines(job, !!job && resultIsStale(map, job)); };
     if (n.questions.length > dismissedQuestions.length) lines.push('', '## Questions and answers', ...n.questions.filter(q => !q.dismissedAt).flatMap(q => ['', `### ${markdownText(q.text)}`, '', ...(q.importance || q.why ? [`_Importance: ${importanceName(q.importance)}${q.why ? ` — ${markdownText(q.why)}` : ''}_`, ''] : []), ...(q.supersededAt ? [`_Question from an earlier premise (${markdownText(q.supersededAt)}); recheck whether its answer still applies._`, ''] : []), q.answer || (q.supersededAt ? '_No answer was recorded; this question no longer blocks work._' : q.deferredAt ? '_Saved for later; it does not block this branch._' : '_Awaiting the user._'),
       ...(q.answer ? ['', `_Certainty: ${certaintyText(q)}_`] : []), ...(isAssumption(q) && q.disproveIf ? ['', `_Would be disproved if: ${markdownText(q.disproveIf)}_`] : []),
       ...(q.previousAnswers || []).map(p => `_Earlier answer (${day(p.replacedAt)}${p.wordingFix ? ', wording fix' : ''}): ${p.answer}_`),
@@ -94,7 +94,7 @@ export function renderViews(map, { resultIsStale }) {
     if (n.sources.length) lines.push('', '## Evidence', ...n.sources.flatMap(evidenceLine));
     const edges = linksOf.get(n.id);
     if (edges.length) lines.push('', '## Relationships', ...edges.map(e => `- ${markdownText(e.from)} ${edgeTypes.has(e.type) ? e.type : markdownText(e.type)} ${markdownText(e.to)}${markdownText(linkSuffix(e))}`));
-    const earlierRuns = own.jobs.filter(j => isEarlierResult(j, n));
+    const earlierRuns = own.filter(j => isEarlierResult(j, n));
     for (const j of earlierRuns) {
       lines.push('', j.restartedAt ? '## Earlier result before this branch was restarted' : '## Earlier investigation result', '', `Job: ${markdownText(j.id)}${j.restartedAt ? ` | Kept from before the restart on ${day(j.restartedAt)}; the full branch is in its checkpoint version.` : j.stale ? ' | A premise changed while this investigation was running.' : ' | Retained history; use the current premise and findings above.'}`, '', j.result.summary, '', j.result.body);
       if (j.result.sources?.length) lines.push('', '### Evidence recorded for this result', ...j.result.sources.flatMap(evidenceLine));

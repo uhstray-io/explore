@@ -6,6 +6,7 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testDirectory } from './helpers/temp.mjs';
+import { unusedImports } from '../scripts/unused-imports.mjs';
 
 // scripts/module-check.mjs parses and links every module without running it (#303).
 const exec = promisify(execFile);
@@ -71,6 +72,13 @@ test('an imported name the module never uses is reported; a use in code, a sprea
   assert.equal(result.code, 1);
   assert.match(result.stderr, /unused\.mjs: imports c but never uses it/);
   assert.doesNotMatch(result.stderr, /clean\.mjs/);
+});
+
+test('a /* inside a string does not start a comment, and an import line inside a template is not an import (#451 review)', () => {
+  assert.deepEqual(unusedImports("import { x } from './a.mjs';\nconst glob = 'src/*.md';\nexport const y = x(glob);\n/* note */\n"), []);
+  assert.deepEqual(unusedImports("import { x } from './a.mjs';\nexport const source = `\nimport { x } from './a.mjs';\n`;\n"), ['x']);
+  assert.deepEqual(unusedImports("import { x, z } from './a.mjs';\nexport const s = `${x}`, re = /'z/;\n"), ['z']);
+  assert.deepEqual(unusedImports("import { x } from './a.mjs';\nexport const s = \"x\"; // x\n"), ['x']);
 });
 
 test('the repository itself links cleanly', async () => {

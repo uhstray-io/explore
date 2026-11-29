@@ -22,7 +22,7 @@ import { normalizeClaims } from './claims.mjs';
 import { addDirection, placeDirection } from './directions.mjs';
 import { scenarioForPacket, scenarioInstructions } from './alternatives.mjs';
 import { scenarioTag } from '../assets/alternatives.js';
-import { isCompleted, hasFindings, currentRun, jobsByNode } from './completion.mjs';
+import { isCompleted, hasFindings, isCompletedIn, hasFindingsIn, currentRun, jobsByNode } from './completion.mjs';
 import { hypothesisTest, normalizeHypothesisResult, applyHypothesisResult, hypothesisPacket, hypothesisInstruction } from './hypotheses.mjs';
 import { newHypothesis, hypothesisOf } from '../assets/hypothesis.js';
 import { normalizeAssumptions, assumptionsForPacket } from './assumptions.mjs';
@@ -37,7 +37,7 @@ import { sourceList, rejectUnknownFields } from './fields.mjs';
 import { reuseKey, contentKey } from './reuse.mjs';
 import { retireRemovedWork } from './retired-work.mjs';
 import { untrustedUse, trustFields, trustOrdered, investigationReason, typedReason } from './packet-trust.mjs';
-import { signature, signatureMatches, nearbyBrief, certaintyFields, ownFindings, sentAnswers, withSignaturesRemembered } from './neighbourhood.mjs';
+import { signature, signatureMatches, nearbyBrief, certaintyFields, ownFindings, sentAnswers } from './neighbourhood.mjs';
 import { rankContext, admitContext, selectionKey } from './relevance.mjs';
 import { packetSections } from './context.mjs';
 import { nodeKinds, semanticRelations, mapFolderPattern, validId as isExploreId, isOpenJob, openJobKey, unreadableMessages, readProblem, readMapFile, maxMapBytes, validateMap, unreadableReasons } from './map-validation.mjs';
@@ -279,7 +279,7 @@ export class Store {
     const out = [];
     for (const entry of entries.filter(e => e.isDirectory() && mapFolderPattern.test(e.name) && (!only || e.name === only))) {
       const id = entry.name, saves = this.saves.get(id) ?? 0;
-      const info = await stat(this.file(id), { bigint: true }).catch(() => null), key = info && `${info.size} ${info.mtimeNs} ${info.ino}`;
+      const info = await stat(this.file(id), { bigint: true }).catch(() => null), key = info && `${info.size} ${info.mtimeNs} ${info.ctimeNs} ${info.ino}`;
       const kept = this.summaries.get(id);
       if (key && kept?.key === key) { out.push({ id, summary: kept.summary }); continue; }
       this.summaries.delete(id);
@@ -367,7 +367,7 @@ export class Store {
   // Its views are compared with the files, which a Git merge may have left with conflict markers.
   track(map, fingerprint) { this.basis.set(map, fingerprint); this.viewTexts.delete(map.id); }
   // The readable views of a map (scripts/views.mjs), with this Store's rule for a stale result.
-  renderViews(map) { return withSignaturesRemembered(() => renderViews(map, { resultIsStale: (shown, job) => this.resultIsStale(shown, job) })); }
+  renderViews(map) { const signatures = new Map(); return renderViews(map, { resultIsStale: (shown, job) => this.resultIsStale(shown, job, shown === map ? signatures : undefined) }); }
   // An idea whose ID is not an Explore ID gets no view (validate reports it as invalid-id); the others still do.
   // A write that fails says which view it was (`view`), for viewFailure.
   // A node view is written only when its text changed (CORE-2), so moving one idea changes map.json and README.md
@@ -1186,7 +1186,8 @@ export class Store {
   }
   // The map as the browser and CLI see it. Work this version cannot run is marked so nothing waits on it.
   view(map) {
-    const clone = withSignaturesRemembered(() => publicMap(map, { resultIsStale: job => this.resultIsStale(map, job), jobType: type => this.jobType(type), jobTypes: Object.values(this.registry.jobTypes) }));
+    const signatures = new Map(); // Each neighbourhood is walked once for this view, not once per job (#154).
+    const clone = publicMap(map, { resultIsStale: job => this.resultIsStale(map, job, signatures), jobType: type => this.jobType(type), jobTypes: Object.values(this.registry.jobTypes) });
     const elsewhere = new Set(map.jobs.filter(job => job.status === 'queued' && !this.queued.has(map.id, job)).map(job => job.id));
     for (const job of clone.jobs) {
       if (!this.jobType(jobTypeOf(job))) job.unsupported = true;
@@ -1196,11 +1197,12 @@ export class Store {
     return Object.assign(clone, this.tracking(map.id));
   }
   // Whether a delivered result is stale: marked so when it arrived, or, for a type that asks to be rechecked,
-  // stale against the map as it is now. The view and the Markdown both use this.
-  resultIsStale(map, job) {
+  // stale against the map as it is now. The view and the Markdown both use this. `signatures` is an optional memo
+  // (see `signature`) shared across one read of this unchanged map.
+  resultIsStale(map, job, signatures) {
     if (job.stale) return true;
     const definition = this.jobType(jobTypeOf(job));
-    return !!(job.status === 'completed' && definition?.recheck && definition.isStale({ map, job, node: map.nodes.find(n => n.id === job.nodeId) ?? null }));
+    return !!(job.status === 'completed' && definition?.recheck && definition.isStale({ map, job, node: map.nodes.find(n => n.id === job.nodeId) ?? null, signatures }));
   }
   stopCompletedRepeat(map, node) {
     for (const job of map.jobs.filter(j => j.nodeId === node.id && isInvestigation(j) && isOpenJob(j))) {
@@ -1215,7 +1217,7 @@ export class Store {
 // signature it needs is removed.
 export function publicMap(map, { resultIsStale = () => false, jobType = type => defaultRegistry.jobTypes[type], jobTypes = Object.values(defaultRegistry.jobTypes) } = {}) {
   const clone = structuredClone(map), ownJobs = jobsByNode(map);
-  for (const node of clone.nodes) Object.assign(node, { completed: isCompleted(ownJobs(node), node), hasFindings: hasFindings(ownJobs(node), node) });
+  for (const node of clone.nodes) Object.assign(node, { completed: isCompletedIn(ownJobs(node), node), hasFindings: hasFindingsIn(ownJobs(node), node) });
   for (const job of clone.jobs) { if (resultIsStale(job)) job.stale = true; delete job.claimKey; delete job.claimHash; delete job.inputSignature; delete job.reuseKey; delete job.resultSha256; }
   for (const proposal of clone.proposals || []) { // Each type names the records it read that changed since (F4).
     const changed = jobType(proposal.type ?? 'check-answers')?.outdatedRecords?.(map, proposal);

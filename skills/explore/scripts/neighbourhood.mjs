@@ -33,30 +33,23 @@ export function contextNodes(map, node, ids = neighbourhood(map, node)) {
 export const sentAnswers = n => n.questions.filter(q => q.answer).slice(-3);
 // Changes when any idea in the neighbourhood changes content (premise, findings or an answer), or when a link
 // touching the neighbourhood is added or removed: work reading it would then read a different map.
-export function signature(map, node) {
-  const remembered = signatures?.get(map)?.get(node.id);
+// `memo`, a Map from idea ID to signature, lets one read of one unchanged map (such as building the app's view of it)
+// walk each neighbourhood once rather than once per finished job (#154). The caller makes it for that read alone.
+export function signature(map, node, memo) {
+  const remembered = memo?.get(node.id);
   if (remembered) return remembered;
   const nodes = contextNodes(map, node), ids = new Set(nodes.map(n => n.id));
   const links = map.edges.filter(e => e.type !== 'contains' && (ids.has(e.from) || ids.has(e.to))).map(e => `${e.from} ${e.type} ${e.to}`).sort();
   const value = `v2:${createHash('sha256').update(JSON.stringify([nodes.map(n => [n.id, n.contentRevision]), links])).digest('hex')}`;
-  if (signatures) { if (!signatures.has(map)) signatures.set(map, new Map()); signatures.get(map).set(node.id, value); }
+  memo?.set(node.id, value);
   return value;
-}
-// While `run` runs, each idea's signature is worked out once, so showing a map whose ideas hold many finished
-// research jobs walks each neighbourhood once rather than once per job (#154). `run` must not change the map: it is
-// for reads such as building the app's view of it.
-let signatures = null;
-export function withSignaturesRemembered(run) {
-  const outer = signatures;
-  signatures = new WeakMap();
-  try { return run(); } finally { signatures = outer; }
 }
 // The signature before links counted (stored without a prefix by earlier versions of Explore).
 const contentSignature = (map, node) => createHash('sha256').update(JSON.stringify(contextNodes(map, node).map(n => [n.id, n.contentRevision]))).digest('hex');
 // Whether `stored` still describes the neighbourhood, compared with the formula it was made with, so results
 // saved by an earlier version are not all suddenly out of date.
-export function signatureMatches(map, node, stored) {
-  return typeof stored === 'string' && (stored.startsWith('v2:') ? stored === signature(map, node) : stored === contentSignature(map, node));
+export function signatureMatches(map, node, stored, memo) {
+  return typeof stored === 'string' && (stored.startsWith('v2:') ? stored === signature(map, node, memo) : stored === contentSignature(map, node));
 }
 // The other ideas in the neighbourhood for a packet: the root first, then nearest first by parent links and
 // connections, so trimming from the end leaves out the farthest. Each idea's neighbours are gathered once (#154).

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { signature, nearbyIdeas, withSignaturesRemembered } from '../skills/explore/scripts/neighbourhood.mjs';
-import { isCompleted, hasFindings, jobsByNode } from '../skills/explore/scripts/completion.mjs';
+import { signature, nearbyIdeas } from '../skills/explore/scripts/neighbourhood.mjs';
+import { isCompleted, hasFindings, isCompletedIn, hasFindingsIn, jobsByNode } from '../skills/explore/scripts/completion.mjs';
 import { mapBrief } from '../skills/explore/scripts/brief.mjs';
 
 // Lookups built once per call instead of scans inside loops (#154). Each must give exactly what the scan gave.
@@ -23,8 +23,8 @@ function fixture() {
 test('one pass over the jobs answers completion and findings exactly as scanning every job per idea did', () => {
   const map = fixture(), ownJobs = jobsByNode(map);
   for (const n of map.nodes) {
-    assert.equal(isCompleted(ownJobs(n), n), isCompleted(map, n), n.id);
-    assert.equal(hasFindings(ownJobs(n), n), hasFindings(map, n), n.id);
+    assert.equal(isCompletedIn(ownJobs(n), n), isCompleted(map, n), n.id);
+    assert.equal(hasFindingsIn(ownJobs(n), n), hasFindings(map, n), n.id);
   }
 });
 
@@ -49,14 +49,13 @@ test('nearby ideas come in the order the scan gave, for every idea, with a self-
   assert.ok(nearbyIdeas(map, map.nodes.find(n => n.id === 'n12')).some(n => n.id === 'n5'), 'a prerequisite of a prerequisite is read');
 });
 
-test('while signatures are remembered each idea is walked once; outside, a change is seen at once', () => {
-  const map = fixture(), n12 = map.nodes.find(n => n.id === 'n12'), before = signature(map, n12);
-  withSignaturesRemembered(() => {
-    assert.equal(signature(map, n12), before);
-    map.nodes.find(n => n.id === 'n30').contentRevision++;
-    assert.equal(signature(map, n12), before, 'remembered for the rest of the read');
-  });
-  assert.notEqual(signature(map, n12), before, 'the next read works it out again');
+test('with a memo each idea is walked once; without one, or with a new one, a change is seen at once', () => {
+  const map = fixture(), n12 = map.nodes.find(n => n.id === 'n12'), before = signature(map, n12), memo = new Map();
+  assert.equal(signature(map, n12, memo), before);
+  map.nodes.find(n => n.id === 'n30').contentRevision++;
+  assert.equal(signature(map, n12, memo), before, 'remembered for the rest of the read');
+  assert.notEqual(signature(map, n12), before, 'a read without the memo works it out again');
+  assert.notEqual(signature(map, n12, new Map()), before, 'so does the next read');
 });
 
 test('a brief over its length drops records largest list first and keeps every one that fits', () => {
