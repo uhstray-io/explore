@@ -73,13 +73,13 @@ async function inspect({ workspace = process.cwd(), timeout = 2500 } = {}) {
   const lock = await inspectLock(workspace);
   const version = await packageVersion();
   const result = { ready: false, state: 'not-started', version: version ?? 'unversioned', workspace, skillDirectory, savedMaps, ...(damagedMaps ? { damagedMaps } : {}), lock, checks,
-    start: startCommand(workspace),
     note: 'Read-only diagnostics. No server was started, files changed, or model/provider connection tested.' };
   let connection;
   try { connection = await readConnection(workspace); }
   catch (error) {
     result.state = error.code === 'missing' ? 'not-started' : error.code;
-    add('connection', error.code === 'missing' ? 'info' : 'error', error.message);
+    // The CLI's own message points to doctor; doctor itself says what it found.
+    add('connection', error.code === 'missing' ? 'info' : 'error', error.code === 'missing' ? 'No server has run for this workspace yet.' : error.message);
     result.nextStep = error.code === 'missing' ? 'Run the start command; it returns once the server is ready and leaves it running.' : 'Use the current workspace path. If its runtime files were copied or became invalid, stop the owning workspace server and resolve those local runtime files before restarting; saved ideas do not need replacement.';
   }
   if (connection) {
@@ -116,9 +116,14 @@ async function inspect({ workspace = process.cwd(), timeout = 2500 } = {}) {
     } catch {
       result.state = 'unreachable';
       add('connection', 'error', 'The saved local server did not return a valid bridge response.');
-      result.nextStep = 'Check the owning server process. If it has stopped, start it with this workspace and rerun doctor; do not kill an unrelated process based only on a reused PID.';
+      result.nextStep = ['absent', 'process-absent', 'stale-reused-pid'].includes(lock.state)
+        ? 'The server for this workspace has stopped. Start it with the start command; saved maps are safe.'
+        : 'Check the owning server process. If it has stopped, start it with the start command and rerun doctor; do not kill an unrelated process based only on a reused PID.';
     }
   }
+  // The start command only when starting is the next step (AGENT-30): never beside a ready server, nor while a process
+  // that may be that server still holds the lock.
+  if (result.state === 'not-started' || (result.state === 'unreachable' && ['absent', 'process-absent', 'stale-reused-pid'].includes(lock.state))) result.start = startCommand(workspace);
   if (lock.state === 'invalid' || (!result.ready && ['process-present', 'unknown'].includes(lock.state))) {
     add('lock', 'warning', 'A local lock needs inspection before another server starts. Doctor does not remove locks or stop processes.');
   }
