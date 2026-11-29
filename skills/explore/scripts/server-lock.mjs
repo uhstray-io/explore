@@ -1,4 +1,4 @@
-import { chmod, link, mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
+import fs, { chmod, mkdir, readdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { atomicWrite } from './files.mjs';
@@ -78,55 +78,76 @@ export const lockIsFree = lock => ['absent', 'process-absent', 'stale-reused-pid
 export async function acquireLock(workspace, { attempts = 5 } = {}) {
   const file = lockPath(workspace), nonce = randomBytes(16).toString('hex');
   const text = JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString(), nonce });
+  const won = async () => { await sweepTemporaries(file); return nonce; };
   for (let attempt = 1; ; attempt++) {
-    if (await createLock(file, text)) return nonce;
+    if (await createLock(file, text)) return won();
     const { lock, text: seen } = await inspectLockText(workspace);
     if (lock.state === 'invalid') throw new Error('Invalid server lock. Inspect .explore/server.lock before starting another server.');
     if (!lockIsFree(lock)) throw new Error('A server already owns this workspace. Use the existing URL shown by the CLI status command.');
     // The recorded process is gone, or its PID now belongs to another program.
-    if (await replaceStale(file, seen, text)) return nonce;
+    if (await replaceStale(file, seen, text)) return won();
     if (attempt >= attempts) throw new Error('Another Explore server is starting in this workspace. Use the URL it shows, or try again.');
     await new Promise(resolve => setTimeout(resolve, 25 * attempt));
   }
 }
-// Removes this process's lock, and only that: a lock another server has taken since is left alone. Gone already is fine.
+// Removes this process's lock, and only that: a lock another server has taken since is left alone. Gone already is
+// fine. It reads and removes under the takeover file, so a server replacing this lock (it may judge it stale once
+// connection.json is gone) does so wholly before or wholly after, never between the read and the removal.
 export async function releaseLock(workspace, nonce) {
   const file = lockPath(workspace);
-  let held;
-  try { held = JSON.parse(await readFile(file, 'utf8')); } catch { return; }
-  if (held?.nonce === nonce) await unlink(file).catch(error => { if (error.code !== 'ENOENT') throw error; });
+  for (let attempt = 1; !await takeGuard(file); attempt++) {
+    if (attempt >= 40) throw new Error(`Could not release the server lock: ${runtimeFolder}/server.lock.takeover stayed in place. Try again.`);
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  try {
+    let held;
+    try { held = JSON.parse(await readFile(file, 'utf8')); } catch { return; }
+    if (held?.nonce === nonce) await unlink(file).catch(error => { if (error.code !== 'ENOENT') throw error; });
+  } finally { await unlink(guardPath(file)).catch(() => {}); }
 }
 // Creates the lock with its whole text, or false when a lock is already there. The text goes into a private temporary
 // file first, which is then linked in under the lock's name: linking fails if the name exists, like an exclusive open.
-// A file system without hard links gets the exclusive open, written at once.
+// When linking fails any other way (a file system without hard links reports this in many ways), the lock gets the
+// exclusive open, written at once; a real problem such as no space or no access then shows there.
 async function createLock(file, text) {
   const temporary = `${file}.${randomBytes(6).toString('hex')}.tmp`;
   await writeFile(temporary, text, { flag: 'wx', mode: privateFileMode });
-  try { await link(temporary, file); return true; }
+  try { await fs.link(temporary, file); return true; } // Called through `fs` so a test can make linking fail.
   catch (error) {
     if (error.code === 'EEXIST') return false;
-    if (!['EPERM', 'ENOTSUP', 'ENOSYS', 'EXDEV'].includes(error.code)) throw error;
     try { await writeFile(file, text, { flag: 'wx', mode: privateFileMode }); return true; }
     catch (fallback) { if (fallback.code === 'EEXIST') return false; throw fallback; }
   } finally { await unlink(temporary).catch(() => {}); }
 }
-// A takeover file older than this was left by a start that stopped midway; a takeover takes milliseconds.
+// A temporary file left by a start that crashed before removing it. Only the lock's holder sweeps them: a starter
+// whose file this removes then fails to link, falls back to the exclusive open and finds the lock there.
+async function sweepTemporaries(file) {
+  const folder = path.dirname(file), prefix = `${path.basename(file)}.`;
+  const names = await readdir(folder).catch(() => []);
+  for (const name of names) if (name.startsWith(prefix) && name.endsWith('.tmp')) await unlink(path.join(folder, name)).catch(() => {});
+}
+// The takeover file serializes replacing a stale lock and releasing one. Each holds it for milliseconds, so one
+// older than this was left by a process that stopped midway. It is never taken from that process, as two
+// starters could each take it at once; the person removes it instead.
 const takeoverStaleMs = 10_000;
+const guardPath = file => `${file}.takeover`;
+// True when this process now holds the takeover file, false while another process holds it.
+async function takeGuard(file) {
+  const guard = guardPath(file);
+  try { await writeFile(guard, '', { flag: 'wx', mode: privateFileMode }); return true; }
+  catch (error) { if (error.code !== 'EEXIST') throw error; }
+  const since = await stat(guard).then(info => Date.now() - info.mtimeMs, () => 0);
+  if (since >= takeoverStaleMs) throw new Error(`A start or stop of Explore stopped midway and left ${runtimeFolder}/server.lock.takeover. Make sure no Explore server is starting, remove that file, then try again.`);
+  return false;
+}
 async function replaceStale(file, seen, text) {
-  const guard = `${file}.takeover`;
-  const take = () => writeFile(guard, '', { flag: 'wx', mode: privateFileMode }).then(() => true, error => { if (error.code === 'EEXIST') return false; throw error; });
-  if (!await take()) {
-    const since = await stat(guard).then(info => Date.now() - info.mtimeMs, () => Infinity);
-    if (since < takeoverStaleMs) return false; // Another server is taking over right now.
-    await unlink(guard).catch(() => {});
-    if (!await take()) return false;
-  }
+  if (!await takeGuard(file)) return false; // Another server is taking over, or one is releasing, right now.
   try {
     const current = await readFile(file, 'utf8').catch(error => { if (error.code === 'ENOENT') return null; throw error; });
     if (current !== null && current !== seen) return false; // Not the lock judged stale: look again.
     if (current !== null) await unlink(file).catch(error => { if (error.code !== 'ENOENT') throw error; });
     return await createLock(file, text);
-  } finally { await unlink(guard).catch(() => {}); }
+  } finally { await unlink(guardPath(file)).catch(() => {}); }
 }
 
 // Windows paths compare without case, as the file system does.

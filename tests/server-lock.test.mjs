@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile, readdir, rm, stat, utimes } from 'node:fs/promises';
+import fs, { mkdtemp, mkdir, writeFile, readFile, readdir, rm, stat, utimes } from 'node:fs/promises';
 import path from 'node:path';
 import http from 'node:http';
 import { startServer } from '../skills/explore/scripts/server.mjs';
@@ -161,6 +161,50 @@ test('close() removes the lock even when connection.json is already gone, and ne
   await writeFile(lockFile(workspace), theirs);
   await app.close();
   assert.equal(await readFile(lockFile(workspace), 'utf8'), theirs);
+});
+
+test('close() waits for a takeover in progress, so a lock replaced between its read and its removal survives', async () => {
+  const workspace = await temporary('lock-close-takeover-');
+  const app = await startServer({ workspace, port: 0 });
+  const guard = `${lockFile(workspace)}.takeover`;
+  await writeFile(guard, ''); // Another server is replacing the lock (it judged it stale once connection.json went).
+  const closing = app.close();
+  await new Promise(resolve => setTimeout(resolve, 150));
+  assert.equal((await inspectLock(workspace)).state, 'process-present', 'close() did not touch the lock while the takeover ran');
+  const theirs = JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString(), nonce: 'e'.repeat(32) });
+  await writeFile(lockFile(workspace), theirs); await rm(guard); // The takeover finishes.
+  await closing;
+  assert.equal(await readFile(lockFile(workspace), 'utf8'), theirs);
+  assert.deepEqual((await readdir(path.join(workspace, '.explore'))).filter(name => name.startsWith('server.lock')), ['server.lock']);
+});
+
+test('a takeover file held now makes a start wait and give up; one left over from a crash is never taken, only reported', async () => {
+  const workspace = await temporary('lock-guard-');
+  await leftoverLock(workspace);
+  const guard = `${lockFile(workspace)}.takeover`, before = await readFile(lockFile(workspace), 'utf8');
+  await writeFile(guard, '');
+  await assert.rejects(acquireLock(workspace), /^Error: Another Explore server is starting/);
+  const old = new Date(Date.now() - 60_000); await utimes(guard, old, old);
+  await assert.rejects(acquireLock(workspace), /server\.lock\.takeover.*remove that file/);
+  assert.equal(await readFile(lockFile(workspace), 'utf8'), before, 'the stale lock was left for the person to look at');
+  await rm(guard);
+  const nonce = await acquireLock(workspace);
+  assert.equal(JSON.parse(await readFile(lockFile(workspace), 'utf8')).nonce, nonce);
+});
+
+test('where hard links fail in any way, the lock is written whole by an exclusive open; leftover temporary files are swept', async t => {
+  const workspace = await temporary('lock-no-links-');
+  await mkdir(path.join(workspace, '.explore'), { recursive: true });
+  const stray = `${lockFile(workspace)}.0123456789ab.tmp`; await writeFile(stray, '{}'); // From a start that crashed.
+  const linking = t.mock.method(fs, 'link', async () => { throw Object.assign(new Error('no hard links on FAT32'), { code: 'EISDIR' }); });
+  const nonce = await acquireLock(workspace);
+  assert.equal(linking.mock.callCount(), 1);
+  const lock = JSON.parse(await readFile(lockFile(workspace), 'utf8'));
+  assert.deepEqual(Object.keys(lock).sort(), ['nonce', 'pid', 'startedAt']); assert.equal(lock.nonce, nonce);
+  assert.deepEqual((await readdir(path.join(workspace, '.explore'))).filter(name => name.startsWith('server.lock')), ['server.lock'], 'no temporary file is left');
+  await assert.rejects(acquireLock(workspace), /already owns/, 'the exclusive open still refuses a second lock');
+  await releaseLock(workspace, nonce);
+  assert.equal((await inspectLock(workspace)).state, 'absent');
 });
 
 test('a lock\'s recorded start, not its file time, decides the grace period; a start far ahead of the clock is not fresh', async () => {
