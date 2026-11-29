@@ -760,7 +760,7 @@ const challenge = challengeDialog({ map: () => state.visibleMap, act, api, esc, 
   exploreAsDirection });
 const tools = toolsDialog({ map: () => state.map, act, api, esc, toast, listening: agentListening, onOpen: () => exporter.render() }); // Map tools: Check answers (F1).
 const adr = adrDialog({ map: () => state.visibleMap, act, api, esc, toast, live: () => state.historyStep === null, listening: agentListening, select: selectNode }); // Decision records (F5).
-const merge = mergeDialog({ api, esc, toast, currentMap: () => (state.historyStep === null ? state.map : null), onMerged: map => { refresh(); openMap(map.id); } }); // Merging across Git branches (H4).
+const merge = mergeDialog({ api, esc, toast, onMerged: map => { refresh(); openMap(map.id); } }); // Resolving a Git conflict in a map (H4).
 const projectBrief = projectBriefDialog({ map: () => state.visibleMap, act, api, esc, toast, live: () => state.historyStep === null, listening: agentListening, onStatus: () => renderDetail() }); // Project brief (G2).
 const handoff = handoffDialog({ map: () => state.visibleMap, act, api, esc, toast, live: () => state.historyStep === null, listening: agentListening, download }); // Implementation handoff (F4).
 const sources = sourcesDialog({ esc, map: () => state.visibleMap, note: () => readOnlyNote(state), focusNode }); // The source library (K10).
@@ -775,7 +775,7 @@ const branchRestore = branchRestorePanel({ api, act, esc, mapId: () => state.map
 const exporter = exportPanel({ api, map: () => state.map, selected: () => state.selected, positions: () => (state.historySource ? null : state.positions), download });
 $('#changes-open').addEventListener('click', () => { $('#tools-dialog').close(); changes.show(); });
 // The rail (I1): Pin and Archive act on any map through the action queue; the open map uses its own revision.
-const rail = railPanel({ esc, maps: () => state.maps, currentId: () => state.map?.id, unreadableLabel, api, openReference, recover: recoverDialog({ api, esc, openMap: id => openMap(id), refresh: () => refresh(), resolveConflict: target => merge.open({ mode: 'conflict', mapId: target.id, title: target.title }) }),
+const rail = railPanel({ esc, maps: () => state.maps, currentId: () => state.map?.id, unreadableLabel, api, openReference, recover: recoverDialog({ api, esc, openMap: id => openMap(id), refresh: () => refresh(), resolveConflict: target => merge.open({ mapId: target.id, title: target.title }) }),
   // The open map goes through the action queue, except while growth history shows (act() refuses then);
   // either way the rail is refreshed at once, so its labels and order are never a poll behind.
   act: async (mapId, input) => {
