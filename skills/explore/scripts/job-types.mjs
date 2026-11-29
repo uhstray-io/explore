@@ -44,9 +44,10 @@
 //   field that carries text, as map text (packet-trust.mjs). `budget` is already reduced by the room all of that takes
 //   and by the goal (packetBudget, identityReserve in guidance.mjs), so the type's own fields may use all of it.
 //
-// Actions: { target: 'node' | 'map', apply({ map, node, input, store }) }
-//   Store.action skips the idea lookup only for map-level actions. Every action still
-//   needs `expectedRevision` and runs through the Store's serial queue.
+// Actions: { target: 'node' | 'map', apply({ map, node, input, store, actor }), saves }
+//   Every action, the core ones in core-actions.mjs included, is an entry here. Store.action skips the idea lookup
+//   only for map-level actions, and saves the map after `apply` unless `saves` is false (naming a version, Run here).
+//   Every action still needs `expectedRevision` and runs through the Store's serial queue.
 //
 // Settings fields: { default, validate(value) } stored in the shared `ideas/settings.json`.
 import { mapJobTypes, mapJobActions } from './map-jobs.mjs';
@@ -71,6 +72,7 @@ import { listenSetting } from '../assets/listening.js';
 import { jobTypeWidth } from './guidance.mjs';
 import { retiredJobTypes as retiredByReading } from './retired-work.mjs';
 import { INVESTIGATE } from './map-rules.mjs';
+import { coreActions } from './core-actions.mjs';
 
 // Kinds of work Explore no longer offers: no registry may reuse their names, and an old map's queued or running one
 // is cancelled when the server starts, so nothing waits on it. Its finished jobs stay in the history. The kinds
@@ -84,9 +86,8 @@ const builtInSettings = { listenMinutes: listenSetting };
 // Settings Explore no longer has. An older settings file may still carry them: they are ignored on read, dropped on
 // the next save, and no registry may reuse their names. The research-model hint (Z5) was removed by #372.
 export const retiredSettings = new Set(['researchModelHint']);
-// Store.action handles these itself; a registry entry may not replace them. The list has drifted from the
-// switch in Store.action: 'set-answer-state' and 'answer-later' are handled there but missing here (#197).
-const builtInActions = new Set(['activate', 'answer', 'suggest', 'cancel', 'cancel-job', 'accept', 'revise', 'fork-revision', 'position', 'restore-version', 'name-version', 'unname-version', 'change-answer', 'reaffirm', 'clear-finding']);
+// What every registry has: the investigation, the listening window and the core actions (core-actions.mjs).
+const core = { jobTypes: builtInJobTypes, actions: coreActions, settings: builtInSettings };
 const targets = new Set(['node', 'map']);
 // Every hook in the table at the top of this file, and nothing else.
 export const knownHooks = new Set(['label', 'target', 'packet', 'validate', 'reason', 'glossary', 'goal', 'prepare', 'isStale', 'recheck', 'store',
@@ -103,27 +104,44 @@ export function isAgentAction(input) {
   return input.type !== 'fork-revision' || (input.start !== true && input.resolveReview !== true);
 }
 
-export function createRegistry({ jobTypes = {}, actions = {}, settings = {} } = {}) {
-  for (const [type, definition] of Object.entries(jobTypes)) {
-    if (type === INVESTIGATE) throw new Error('The investigate job type is built in.');
-    if (type.length > jobTypeWidth) throw new Error(`Job type ${type} is longer than ${jobTypeWidth} characters, the width its packet's identity is measured at.`);
-    if (retiredJobTypes.has(type)) throw new Error(`The ${type} job type was removed; older maps still hold its jobs, so its name may not be reused.`);
-    const unknown = Object.keys(definition).filter(key => !knownHooks.has(key));
-    if (unknown.length) throw new Error(`Job type ${type} has keys that are not hooks: ${unknown.join(', ')}. The hooks are listed at the top of job-types.mjs.`);
-    if (!targets.has(definition.target) || typeof definition.packet !== 'function' || typeof definition.validate !== 'function' || !definition.label)
-      throw new Error(`Job type ${type} needs a label, a target of node or map, and packet and validate functions.`);
-  }
-  for (const [type, definition] of Object.entries(actions)) {
-    if (builtInActions.has(type)) throw new Error(`The ${type} action is built in.`);
-    if (!targets.has(definition.target) || typeof definition.apply !== 'function') throw new Error(`Action ${type} needs a target of node or map and an apply function.`);
-  }
-  for (const [key, field] of Object.entries(settings)) {
-    if (Object.hasOwn(builtInSettings, key)) throw new Error(`The ${key} setting is built in.`);
-    if (['version', 'revision', 'expectedRevision', 'unreadable'].includes(key) || retiredSettings.has(key) || typeof field.validate !== 'function' || !('default' in field))
-      throw new Error(`Setting ${key} needs a default and a validate function, and may not reuse a reserved name.`);
-  }
-  return { jobTypes: { ...builtInJobTypes, ...jobTypes }, actions: { ...actions }, settings: { ...builtInSettings, ...settings } };
+function checkJobType(type, definition) {
+  if (type.length > jobTypeWidth) throw new Error(`Job type ${type} is longer than ${jobTypeWidth} characters, the width its packet's identity is measured at.`);
+  if (retiredJobTypes.has(type)) throw new Error(`The ${type} job type was removed; older maps still hold its jobs, so its name may not be reused.`);
+  const unknown = Object.keys(definition).filter(key => !knownHooks.has(key));
+  if (unknown.length) throw new Error(`Job type ${type} has keys that are not hooks: ${unknown.join(', ')}. The hooks are listed at the top of job-types.mjs.`);
+  if (!targets.has(definition.target) || typeof definition.packet !== 'function' || typeof definition.validate !== 'function' || !definition.label)
+    throw new Error(`Job type ${type} needs a label, a target of node or map, and packet and validate functions.`);
 }
+function checkAction(type, definition) {
+  if (!targets.has(definition.target) || typeof definition.apply !== 'function') throw new Error(`Action ${type} needs a target of node or map and an apply function.`);
+}
+function checkSetting(key, field) {
+  if (['version', 'revision', 'expectedRevision', 'unreadable'].includes(key) || retiredSettings.has(key) || typeof field.validate !== 'function' || !('default' in field))
+    throw new Error(`Setting ${key} needs a default and a validate function, and may not reuse a reserved name.`);
+}
+const kinds = [['jobTypes', 'job type', checkJobType], ['actions', 'action', checkAction], ['settings', 'setting', checkSetting]];
+
+// One registry from feature modules, each `{ jobTypes, actions, settings }`, after the core entries. A name defined
+// twice is refused, whichever modules define it, so no feature silently replaces another's or a core entry.
+export function composeRegistry(modules) {
+  const registry = { jobTypes: {}, actions: {}, settings: {} };
+  for (const module of [core, ...modules]) for (const [part, noun, check] of kinds) {
+    for (const [name, definition] of Object.entries(module[part] ?? {})) {
+      if (Object.hasOwn(core[part], name) && module !== core) throw new Error(`The ${name} ${noun} is built in.`);
+      if (Object.hasOwn(registry[part], name)) throw new Error(`Two modules define the ${name} ${noun}.`);
+      if (module !== core) check(name, definition);
+      registry[part][name] = definition;
+    }
+  }
+  return registry;
+}
+export function createRegistry({ jobTypes = {}, actions = {}, settings = {} } = {}) { return composeRegistry([{ jobTypes, actions, settings }]); }
 
 // Map-wide reviews such as Check answers are part of every default registry.
-export const defaultRegistry = createRegistry({ jobTypes: { ...mapJobTypes, ...questionJobTypes, ...challengeJobTypes, ...handoffJobTypes, ...projectBriefJobTypes }, actions: { ...mapJobActions, ...questionActions, ...restartActions, ...doneWhenActions, ...pinnedAnswerActions, ...glossaryActions, ...foldActions, ...goalActions, ...branchRestoreActions, ...linkActions, ...libraryActions, ...assumptionActions, ...thoughtActions, ...discussionActions, ...projectBriefActions, ...alternativeActions } });
+export const defaultRegistry = composeRegistry([
+  { jobTypes: mapJobTypes, actions: mapJobActions }, { jobTypes: questionJobTypes, actions: questionActions }, { jobTypes: challengeJobTypes },
+  { jobTypes: handoffJobTypes }, { jobTypes: projectBriefJobTypes, actions: projectBriefActions }, { actions: restartActions }, { actions: doneWhenActions },
+  { actions: pinnedAnswerActions }, { actions: glossaryActions }, { actions: foldActions }, { actions: goalActions }, { actions: branchRestoreActions },
+  { actions: linkActions }, { actions: libraryActions }, { actions: assumptionActions }, { actions: thoughtActions }, { actions: discussionActions },
+  { actions: alternativeActions },
+]);

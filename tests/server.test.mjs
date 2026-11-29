@@ -207,9 +207,9 @@ test('the agent\'s token takes only the agent\'s actions and writes; everything 
       assert.equal(response.status, 403, `${route} ${body?.type ?? ''}`);
       assert.deepEqual(await response.json(), { error: "This action is the user's; ask them to do it in Explore in the browser.", code: 'user-only-action' });
     };
-    const { defaultRegistry } = await import('../skills/explore/scripts/job-types.mjs');
+    const { defaultRegistry, agentActions } = await import('../skills/explore/scripts/job-types.mjs');
     const userActions = ['activate', 'answer', 'accept', 'revise', 'restore-version', 'name-version', 'unname-version', 'change-answer', 'reaffirm', 'clear-finding',
-      'set-answer-state', 'answer-later', 'run-here', 'no-such-action', ...Object.keys(defaultRegistry.actions)];
+      'set-answer-state', 'answer-later', 'run-here', 'no-such-action', ...Object.keys(defaultRegistry.actions).filter(type => !agentActions.has(type))];
     for (const type of ['link', 'unlink', 'restart-branch', 'pass-discussion', 'comment', 'request-map-job', 'approve-project-brief']) assert.ok(userActions.includes(type), type);
     for (const type of userActions) await refused(`/maps/${map.id}/action`, { type, nodeId: map.rootId, expectedRevision: before.revision });
     for (const extra of [{ start: true }, { resolveReview: true }, { start: true, resolveReview: true }])
