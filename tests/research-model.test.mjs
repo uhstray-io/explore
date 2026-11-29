@@ -22,7 +22,7 @@ const settingsFile = dir => readFile(path.join(dir, 'ideas', 'settings.json'), '
 
 test('a settings file that names a research model loads, and packets carry no hint', async () => {
   const { store, map } = await workspace({ settings: { version: 1, revision: 3, listenMinutes: 10, researchModelHint: 'a faster model' } });
-  assert.deepEqual(await store.getSettings(), { version: 1, revision: 3, listenMinutes: 10 }, 'the old field is ignored; the others still count');
+  assert.deepEqual(await store.getSettings(), { version: 1, revision: 3, listenMinutes: 10, labelDensity: 'all' }, 'the old field is ignored; the others still count');
   let packet = await store.claim('agent', map.id);
   assert.equal(packet.jobType, 'investigate'); assert.equal(Object.hasOwn(packet, 'modelHint'), false);
   assert.doesNotMatch(JSON.stringify(packet), /faster model/);
@@ -36,7 +36,7 @@ test('the next settings save drops the old field and keeps every other one', asy
   const { dir, store } = await workspace({ settings: { version: 1, revision: 1, researchModelHint: 'a faster model', fromNewerExplore: 'kept' } });
   await assert.rejects(store.updateSettings({ expectedRevision: 1, researchModelHint: 'another' }), error => error.status === 400 && /Unknown setting: researchModelHint/.test(error.message));
   assert.equal((await settingsFile(dir)).researchModelHint, 'a faster model', 'a refused save writes nothing');
-  assert.deepEqual(await store.updateSettings({ expectedRevision: 1, listenMinutes: 10 }), { version: 1, revision: 2, listenMinutes: 10 });
+  assert.deepEqual(await store.updateSettings({ expectedRevision: 1, listenMinutes: 10 }), { version: 1, revision: 2, listenMinutes: 10, labelDensity: 'all' });
   assert.deepEqual(await settingsFile(dir), { fromNewerExplore: 'kept', listenMinutes: 10, version: 1, revision: 2 });
 });
 

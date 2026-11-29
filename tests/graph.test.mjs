@@ -44,6 +44,10 @@ test('caption clashes: the idea nearer the selection keeps its caption, and no c
   const kept = items.filter(item => item.caption && !captionClashes(items).has(item.id));
   for (const a of kept) for (const b of kept) if (a !== b) assert.ok(!(a.caption.left < b.caption.right && b.caption.left < a.caption.right && a.caption.top < b.caption.bottom && b.caption.top < a.caption.bottom));
   assert.deepEqual([...captionClashes([{ ...items[1], rank: -2 }, items[0]])], ['selected'], 'rank decides who keeps it');
+  // #155: the selected idea is drawn above its neighbours, so its caption shows even over another idea's circle.
+  const over = { id: 'below', rank: 1, circle: { x: 50, y: 40, r: 20 }, caption: box(0, 300) };
+  assert.deepEqual([...captionClashes([{ ...items[0], raised: true }, over])], []);
+  assert.deepEqual([...captionClashes([items[0], over])], ['selected'], 'unraised, it gives way as before');
 });
 
 test('caption clashes stay linear and exact on a crowded map', () => {

@@ -23,6 +23,7 @@ import { renderElsewhereBar, inspectorElsewhere, runHereClicks } from './queued-
 import { discussionHtml, discussionRequest, discussionClicks, discussionFocus, openDiscussionsFilter } from './discussions.js';
 import { ideaEditorItems, editorShown, reviseEditorHtml, renameEditorHtml, canRename, closeSavedEditor, ideaEditorClicks } from './idea-editors.js';
 import { canvasCommands } from './canvas-commands.js';
+import { labelsControl, symbolsHtml } from './canvas-labels.js';
 import { branchRestorePanel } from './branch-restore.js';
 import { mapToolsLauncher } from './map-tools.js';
 import { backToTools, dialogRegistry, onFirstUse, writeHtml } from './dialogs.js';
@@ -189,7 +190,8 @@ function renderMap(fit = false, preserveView = false) {
   $('#workspace').classList.toggle('history-mode', historic);
   // A named group (UX-32, #262); what to do is its description, the line under the canvas and the keys (#246).
   $('#canvas').setAttribute('aria-label', historic ? (state.example ? 'An example map, read-only' : state.versionPreview ? 'A saved version, read-only' : 'Map growth history, read-only') : 'Map canvas');
-  $('#canvas-instruction').textContent = state.example ? 'Example · read-only · nothing here is saved' : historic ? (state.versionPreview ? 'Read-only · pan or zoom to inspect · choose an idea to see its findings as they were' : 'Read-only history · pan or zoom to inspect · choose an idea to see today’s findings') : 'Arrow keys move between ideas · Alt + arrow keys moves an idea · drag to arrange · scroll to pan, Ctrl + scroll to zoom · / finds an idea';
+  $('#canvas-instruction').textContent = state.example ? 'Example · read-only · nothing here is saved' : historic ? (state.versionPreview ? 'Read-only · pan or zoom to inspect · choose an idea to see its findings as they were' : 'Read-only history · pan or zoom to inspect · choose an idea to see today’s findings') : 'Arrow keys move between ideas · Alt + arrows move one · drag to arrange · scroll pans, Ctrl + scroll zooms · / finds an idea';
+  $('#canvas-instruction').title = $('#canvas-instruction').textContent; // Cut to one line on wide screens (#156).
   $('#focus-selected').disabled = !state.selected; $('#show-brief').disabled = $('#show-tools').disabled = !savedMap();
   $('#undo-last').disabled = historic || !savedMap(); $('#reset-layout').disabled = historic || !savedMap() || !Object.keys(state.map.view?.positions ?? {}).length; // #164
   layout();
@@ -215,7 +217,7 @@ function transform() { $('#world').style.transform = `translate(${state.x}px, ${
 // and at most once a frame while zooming. Panning moves captions and ideas together, so it changes nothing.
 let captionFrame = 0;
 const captions = captionPasses(() => hideClashingCaptions($('#nodes').children, { selected: state.selected, positions: state.positions, far: state.detail === 'far' }));
-const captionKey = () => `${state.scale}|${state.selected}|${state.detail}`;
+const captionKey = () => `${state.scale}|${state.selected}|${state.detail}|${$('#world').dataset.labels}`;
 function placeCaptions() {
   if (gesture || !state.map) return;
   captions.run(captionKey(), $('#canvas').clientWidth > 0);
@@ -286,7 +288,7 @@ async function openMap(id, { nodeId = null, push = true } = {}) {
     $('#find-node').value = ''; $('#node-results').hidden = true;
     writePreference('explore-map', id); showAddress({ push });
     // A link to an idea centres on it.
-    sinceVisit.open(map); renderMap(nodeId && nodeId !== map.rootId ? true : 'open'); renderRail(); checkGitStatus({ force: true });
+    sinceVisit.open(map); renderMap(nodeId && nodeId !== map.rootId ? true : 'open'); renderRail(); checkGitStatus({ force: true }); labels.load(); // A pull may have changed the shared label setting (#155).
   } catch (error) { toast(error.message); }
 }
 // Address routing (H2). The address bar always names the open map and the selected idea, so it can be copied as
@@ -437,6 +439,7 @@ const shortcuts = { 'zoom-in': when(() => true, () => zoom(1.2)), 'zoom-out': wh
 canvasCommands({ live: () => !!state.map, run: name => shortcuts[name]?.() === true, button: $('#reset-layout'),
   reset: async () => { state.liveLayout = null; state.graphKey = null; if (await act(null, 'reset-layout')) { fitMap(); toast('Layout reset. Everyone who opens this map now gets the automatic layout.'); } } });
 $('#undo-last').addEventListener('click', () => historyView.undoLast());
+const labels = labelsControl({ button: $('#labels-toggle'), world: $('#world'), api, toast, changed: () => placeCaptions() }); $('#symbols-list').innerHTML = symbolsHtml(); // #155
 // Loads the restart preview, or its next page of ideas to delete. If the branch changed meanwhile, the
 // preview starts again from the first page so it always matches what would be deleted.
 async function loadRestartPreview({ nodeId, questionId }, offset = 0) {

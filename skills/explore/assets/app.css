@@ -78,6 +78,14 @@ main{min-width:0;flex:1;display:flex;flex-direction:column}
 .canvas-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--line)}
 .legend{display:flex;font-size:var(--text-xs)}
 .legend span{display:flex;align-items:center;gap:6px}
+/* Symbols (#155): what each kind's symbol and each corner mark mean, opened over the canvas from the legend. */
+.symbols{position:relative}
+.symbols summary{cursor:pointer;text-decoration:underline dotted}
+.symbols-popover{position:absolute;bottom:calc(100% + 8px);left:0;z-index:12;display:flex;gap:20px;width:max-content;padding:10px 14px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);box-shadow:0 8px 30px var(--shadow)}
+.symbols-list{margin:0;padding:0;list-style:none}
+.symbols-list li{display:flex;align-items:center;gap:8px;white-space:nowrap;line-height:1.9}
+.symbol-mark{width:18px;text-align:center;font:var(--text-md)/1 Georgia,serif;color:var(--teal)}
+.symbol-badge{font:600 var(--text-xs)/1 'Segoe UI',sans-serif;color:var(--orange)}
 .legend i{height:6px;width:6px;border-radius:50%}
 .suggested-dot{border:1px solid var(--border)}
 .question-dot{background:var(--orange)}
@@ -359,6 +367,9 @@ body{background:var(--surface)}
 .node:hover .node-tooltip,.node:focus-visible .node-tooltip{opacity:1}
 #world:not([data-detail=far]) .node:not(.caption-cut):not(.caption-clash) .node-tooltip{display:none}
 #world[data-detail=far] .node.root:not(.caption-cut) .node-tooltip{display:none}
+/* Labels: only the selected idea (#155), a shared setting: the others name themselves on hover or focus. */
+#world[data-labels=selected] .node:not(.selected):not(.root) .node-caption{display:none}
+#world[data-labels=selected] .node:not(.selected):not(.root) .node-tooltip{display:block}
 .canvas.dragging,.canvas.dragging .node{cursor:grabbing}
 .canvas.dragging .node-tooltip{opacity:0}
 .detail{width:340px;background:linear-gradient(140deg,var(--paper),var(--soft));border:1px solid var(--line);border-top:2px solid var(--teal);padding:25px 26px;box-shadow:0 10px 40px var(--shadow);scrollbar-width:thin}
@@ -451,6 +462,9 @@ dialog::backdrop{background:#09121c66}
 .node-results small{color:var(--muted);font-size:var(--text-xs);margin-top:3px}
 /* One bar under the canvas (#156): the legend over the keys on the left, Focus selected with the zoom on the right. */
 .canvas-key{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1 1 18rem}
+@media(min-width:1101px){
+  .canvas-instruction{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
 .edge{stroke-width:calc(1px / var(--graph-scale,1))}
 .edge.lit{stroke-width:calc(1.5px / var(--graph-scale,1))}
 .edge.semantic{stroke-width:calc(1px / var(--graph-scale,1));stroke-dasharray:calc(4px / var(--graph-scale,1)) calc(6px / var(--graph-scale,1))}
@@ -872,7 +886,8 @@ dialog::backdrop{background:#09121c66}
 #world[data-detail=far] .node:not(.root) .node-caption{display:none}
 .node:not(.root) .node-caption{top:calc(100% + 8px / var(--graph-scale,1));max-width:calc(110px / var(--graph-scale,1));font-size:calc(.75rem / var(--graph-scale,1))}
 .node.caption-clash .node-caption{visibility:hidden}
-.node:not(.root) .caption-title{background:color-mix(in srgb,var(--paper) 88%,transparent);border-radius:calc(3px / var(--graph-scale,1));padding:0 calc(3px / var(--graph-scale,1))}
+/* Every caption, the starting idea's too, sits on a backdrop so edges behind it do not cross the words (#155). */
+.caption-title{background:color-mix(in srgb,var(--paper) 88%,transparent);border-radius:calc(3px / var(--graph-scale,1));padding:0 calc(3px / var(--graph-scale,1))}
 [data-detail=close] .caption-state{display:block}
 [data-detail=far] .node-symbol{visibility:hidden}
 [data-detail=far] .node-badge{color:transparent}
@@ -895,6 +910,7 @@ dialog::backdrop{background:#09121c66}
 .canvas-heading>div:first-child{flex:1 1 15rem}
 .canvas-heading>.heading-actions{display:flex;flex:none;align-items:center;gap:12px;justify-content:flex-end;min-width:auto}
 .heading-actions .saved-state-wrap{max-width:180px}
+.heading-actions .undo-last{font-size:1.125rem}
 @media(min-width:1101px){
   .canvas-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:20px;padding-top:10px;padding-bottom:10px}
   .canvas-heading>div:first-child{display:contents}
