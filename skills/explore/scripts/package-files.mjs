@@ -12,7 +12,7 @@ const scripts = [
   'server.mjs', 'asset-graph.mjs', 'package-files.mjs', 'store.mjs', 'views.mjs', 'job-types.mjs', 'contributor.mjs', 'files.mjs',
   'versions.mjs', 'options.mjs', 'map-jobs.mjs', 'question-actions.mjs', 'restart.mjs', 'map-validation.mjs', 'validate.mjs',
   'package-version.mjs', 'install.mjs', 'server-lock.mjs', 'support-report.mjs', 'git.mjs', 'library.mjs', 'search.mjs', 'links.mjs',
-  'reuse.mjs', 'listeners.mjs', 'neighbourhood.mjs', 'fields.mjs', 'result-checks.mjs', 'job-claims.mjs', 'transfer.mjs', 'context.mjs',
+  'reuse.mjs', 'listeners.mjs', 'neighbourhood.mjs', 'fields.mjs', 'result-checks.mjs', 'job-claims.mjs', 'runner.mjs', 'transfer.mjs', 'context.mjs',
   'brief.mjs', 'cli.mjs', 'doctor.mjs', 'branch-restore.mjs', 'viewer.mjs', 'stats.mjs', 'done-when.mjs', 'glossary.mjs', 'folds.mjs',
   'workspace-files.mjs', 'directions.mjs', 'relevance.mjs', 'completion.mjs', 'reconsider.mjs', 'hypotheses.mjs', 'assumptions.mjs',
   'limitations.mjs', 'claims.mjs', 'pinned-answers.mjs', 'guidance.mjs', 'challenge.mjs', 'record-drafts.mjs', 'handoff.mjs',

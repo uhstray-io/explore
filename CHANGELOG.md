@@ -30,6 +30,7 @@ Removed or simplified
 - **Or look around an example** no longer saves a map into `ideas/`: the example opens read-only in your browser with a "nothing here is saved" banner, **Start your own**, and three pointers through answering, exploring and accepting. Example maps saved before still open (#463).
 
 Working with your agent
+- Opt-in runner: start the server with `--runner .explore/runner.json` and queued work starts your agent's command when no agent is listening; the top bar shows Runner working, idle, paused or failed, and the agent dialog has **Stop runner**, which pauses it until you next change a map (#465).
 - With no server running, `create`, `next --wait 0`, `result`, `fail`, `read`, `brief`, `maps`, `act`, `export`, `import` and `answers` run directly, holding the server lock for that one command and printing `"mode": "direct"`, so a host that cannot keep a process running can still explore; you open the app later to answer (#457).
 - `server.mjs --detach` starts the server in the background and returns once it is ready, `cli.mjs stop` stops it cleanly, and `doctor` offers the start command only when starting is the next step (#443).
 - CLI errors are JSON with a code and one recovery step; a stopped server, an invalid claim and a mistyped option each say what happened (#443).
