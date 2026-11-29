@@ -61,7 +61,7 @@ test('the public CLI claims work, delivers results, and gives compact idle outpu
     assert.match(excerpt.excerpt, /explicit ownership/); assert.equal(excerpt.nextOffset, null);
     const actionFile = path.join(workspace, 'action.json');
     await writeFile(actionFile, JSON.stringify({ expectedRevision: read.revision, nodeId: created.rootId, type: 'activate' }));
-    await assert.rejects(cli(['act', '--map', created.mapId, '--file', actionFile]), /branch is complete/);
+    await assert.rejects(cli(['act', '--map', created.mapId, '--file', actionFile]), error => JSON.parse(error.stderr).code === 'user-only-action');
     await writeFile(actionFile, JSON.stringify({ expectedRevision: read.revision, nodeId: created.rootId, type: 'fork-revision', body: 'New scope to investigate separately.' }));
     await cli(['act', '--map', created.mapId, '--file', actionFile]);
     const branches = await cli(['read', '--map', created.mapId]);
@@ -200,6 +200,36 @@ test('act and result print the IDs of the ideas and questions they created, and 
   } finally { await app.close(); }
 });
 
+test('act sends only the agent actions; a user action exits non-zero and changes nothing (PRODUCT-20, #357)', async () => {
+  const workspace = await testDirectory('cli-agent-actions-');
+  const app = await startServer({ workspace, port: 0 });
+  const run = args => exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), ...args, '--workspace', workspace]);
+  try {
+    const map = await app.store.create({ title: 'Agent actions', idea: 'Only the user accepts.' });
+    const job = await app.store.claim('fixture');
+    await app.store.complete(map.id, job.jobId, job.claimKey, { summary: 'Done.', body: 'Finished.' });
+    const before = await app.store.get(map.id), action = path.join(workspace, 'action.json');
+    const user = [{ type: 'accept' }, { type: 'activate' }, { type: 'answer', questionId: 'q', answer: 'Yes.' }, { type: 'link', to: map.rootId, relation: 'related_to' },
+      { type: 'restore-version', versionId: 'v' }, { type: 'set-guidance', objective: 'x' }, { type: 'run-here', jobId: 'job-deadbeef' }, { type: 'no-such-action' },
+      { type: 'fork-revision', body: 'Changed.', start: true }, { type: 'fork-revision', body: 'Changed.', resolveReview: true }];
+    for (const input of user) {
+      await writeFile(action, JSON.stringify({ ...input, nodeId: map.rootId, expectedRevision: before.revision }));
+      const error = await run(['act', '--map', map.id, '--file', action]).then(() => null, e => e);
+      assert.ok(error, `${input.type} is refused`); assert.equal(error.code, 1); assert.equal(error.stdout, '');
+      const reply = JSON.parse(error.stderr);
+      assert.equal(reply.code, 'user-only-action'); assert.equal(reply.status, null, 'nothing reached the server');
+      assert.equal(reply.error, "This action is the user's; ask them to do it in Explore in the browser.");
+    }
+    assert.equal((await app.store.get(map.id)).revision, before.revision, 'nothing changed');
+    await writeFile(action, JSON.stringify({ type: 'suggest', nodeId: map.rootId, title: 'Paper copy', body: 'For offline days.', expectedRevision: before.revision }));
+    assert.equal(JSON.parse((await run(['act', '--map', map.id, '--file', action])).stdout).saved, true, 'suggest needs no flag');
+    const after = await app.store.get(map.id);
+    await writeFile(action, JSON.stringify({ type: 'fork-revision', nodeId: map.rootId, body: 'A changed premise.', start: false, expectedRevision: after.revision }));
+    await run(['act', '--map', map.id, '--file', action]);
+    assert.equal((await app.store.get(map.id)).nodes.find(n => n.revises === map.rootId).status, 'suggested', 'the agent forks; the user starts it');
+  } finally { await app.close(); }
+});
+
 test('stop shuts the server down cleanly and removes its connection and lock; only the agent token can ask (AGENT-19)', async () => {
   const workspace = await testDirectory('cli-stop-');
   let stopped = 0;
@@ -236,9 +266,8 @@ test('the CLI hands out and delivers other kinds of work the same way as branch 
     const map = await app.store.create({ title: 'Typed work', idea: 'Check typed jobs through the CLI.' });
     const investigation = await app.store.claim('fixture');
     await app.store.complete(map.id, investigation.jobId, investigation.claimKey, { summary: 'Done.', body: 'Finished.', questions: ['What next?'] });
-    const action = path.join(workspace, 'action.json');
-    await writeFile(action, JSON.stringify({ type: 'request-helper', nodeId: map.rootId, expectedRevision: (await app.store.get(map.id)).revision }));
-    await cli(['act', '--map', map.id, '--file', action]);
+    // The user asks for the work in the browser; a registered action is never the agent's (#357).
+    await app.store.action(map.id, { type: 'request-helper', nodeId: map.rootId, expectedRevision: (await app.store.get(map.id)).revision });
     const job = await cli(['next', '--worker', 'test']);
     assert.equal(job.jobType, 'test-helper'); assert.equal(job.claimKey, undefined); assert.equal(job.node.id, map.rootId);
     const result = path.join(workspace, 'note.json'); await writeFile(result, JSON.stringify({ note: 'A short note.' }));
@@ -292,8 +321,8 @@ test('CLI resumes a nontechnical exploration from a real saved answer without ac
     assert.equal((await cli(['next', '--map', map.mapId, '--wait', '0'])).idle, true);
     const paused = await app.store.get(map.mapId);
     assert.equal(paused.nodes[0].status, 'awaiting-answer'); assert.equal(paused.nodes[1].status, 'suggested');
-    await writeFile(input, JSON.stringify({ type: 'answer', expectedRevision: paused.revision, nodeId: map.rootId, questionId: paused.nodes[0].questions[0].id, answer: 'Participants will bring tools; I will lend two spare sets.' }));
-    await cli(['act', '--map', map.mapId, '--file', input]);
+    // The user answers in the browser.
+    await app.store.action(map.mapId, { type: 'answer', expectedRevision: paused.revision, nodeId: map.rootId, questionId: paused.nodes[0].questions[0].id, answer: 'Participants will bring tools; I will lend two spare sets.' });
     const resumed = await cli(['next', '--map', map.mapId, '--worker', 'fixture']);
     assert.equal(resumed.selected.questions[0].answer, 'Participants will bring tools; I will lend two spare sets.');
     await writeFile(input, JSON.stringify({ summary: 'A trial can use participant tools plus two spare sets.', body: 'User preference: participants bring tools; two sets can be lent. Interpretation: attendance may depend on access to tools. That remains untested.' }));

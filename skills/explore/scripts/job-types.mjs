@@ -69,6 +69,17 @@ export const retiredSettings = new Set(['researchModelHint']);
 const builtInActions = new Set(['activate', 'answer', 'suggest', 'cancel', 'cancel-job', 'accept', 'revise', 'fork-revision', 'position', 'restore-version', 'name-version', 'unname-version', 'change-answer', 'reaffirm', 'clear-finding']);
 const targets = new Set(['node', 'map']);
 
+// The only actions an agent takes (PRODUCT-20, #357): every other action is the user's, in the browser. The CLI's
+// `act` refuses the rest, and the server refuses them from the agent's token (#145). `fork-revision` is the agent's
+// only without `start` and `resolveReview`, which only the browser sends: the user choosing to explore is the go-ahead.
+export const agentActions = new Set(['suggest', 'fork-revision', 'cancel', 'cancel-job', 'position']);
+export const userOnlyMessage = "This action is the user's; ask them to do it in Explore in the browser.";
+export function isAgentAction(input) {
+  if (typeof input !== 'object' || input === null) return false;
+  if (!agentActions.has(input?.type)) return false;
+  return input.type !== 'fork-revision' || (input.start !== true && input.resolveReview !== true);
+}
+
 export function createRegistry({ jobTypes = {}, actions = {}, settings = {} } = {}) {
   for (const [type, definition] of Object.entries(jobTypes)) {
     if (type === INVESTIGATE) throw new Error('The investigate job type is built in.');

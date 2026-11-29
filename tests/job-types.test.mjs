@@ -3,9 +3,25 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, writeFile, access } from 'node:fs/promises';
 import path from 'node:path';
 import { Store, Problem, isCompleted, publicMap } from '../skills/explore/scripts/store.mjs';
-import { createRegistry } from '../skills/explore/scripts/job-types.mjs';
+import { createRegistry, agentActions, isAgentAction, defaultRegistry } from '../skills/explore/scripts/job-types.mjs';
 import { mapBrief } from '../skills/explore/scripts/brief.mjs';
 import { testRoot } from './helpers/temp.mjs';
+
+// PRODUCT-20 (#357): five agent actions; every other one is the user's, and the bridge reference says so once.
+test('the agent actions are five built-in actions, and fork-revision is the agent\'s only without start or resolveReview', async () => {
+  assert.deepEqual([...agentActions], ['suggest', 'fork-revision', 'cancel', 'cancel-job', 'position']);
+  for (const type of agentActions) assert.equal(Object.hasOwn(defaultRegistry.actions, type), false, `${type} is built in, so no registry can redefine it`);
+  for (const type of Object.keys(defaultRegistry.actions)) assert.equal(isAgentAction({ type }), false, `${type} is the user's`);
+  for (const input of [{ type: 'fork-revision', start: true }, { type: 'fork-revision', resolveReview: true }, { type: 'fork-revision', start: false, resolveReview: true }, { type: 'accept' }, { type: 'answer' }, { type: 'activate' }, null, [], 'suggest', {}])
+    assert.equal(isAgentAction(input), false, JSON.stringify(input));
+  for (const input of [{ type: 'suggest' }, { type: 'fork-revision' }, { type: 'fork-revision', start: false }, { type: 'cancel' }, { type: 'cancel-job' }, { type: 'position' }])
+    assert.equal(isAgentAction(input), true, JSON.stringify(input));
+  const bridge = await readFile(path.resolve('skills/explore/references/bridge.md'), 'utf8');
+  const mutations = bridge.slice(bridge.indexOf('## Mutations'), bridge.indexOf('\n## ', bridge.indexOf('## Mutations') + 1));
+  assert.ok(Buffer.byteLength(mutations) < 4000, `Mutations is ${Buffer.byteLength(mutations)} bytes`);
+  for (const type of agentActions) assert.match(mutations, new RegExp(`- \`${type}\``));
+  assert.match(mutations, /Every other action is the user's, in the browser\./);
+});
 
 // Test-only types: no user-visible job type exists yet. Feature issues register their own.
 const registry = createRegistry({
