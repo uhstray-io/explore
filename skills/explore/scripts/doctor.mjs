@@ -79,7 +79,7 @@ async function inspect({ workspace = process.cwd(), timeout = 2500 } = {}) {
   catch (error) {
     result.state = error.code === 'missing' ? 'not-started' : error.code;
     // The CLI's own message points to doctor; doctor itself says what it found.
-    add('connection', error.code === 'missing' ? 'info' : 'error', error.code === 'missing' ? 'No server has run for this workspace yet.' : error.message);
+    add('connection', error.code === 'missing' ? 'info' : 'error', error.code === 'missing' ? 'No server is running for this workspace.' : error.message);
     result.nextStep = error.code === 'missing' ? 'Run the start command; it returns once the server is ready and leaves it running.' : 'Use the current workspace path. If its runtime files were copied or became invalid, stop the owning workspace server and resolve those local runtime files before restarting; saved ideas do not need replacement.';
   }
   if (connection) {

@@ -26,7 +26,7 @@ test('doctor and usage work in a fresh path with spaces without creating runtime
   const result = JSON.parse((await run(workspace)).stdout);
   assert.equal(result.state, 'not-started'); assert.equal(result.ready, false);
   assert.equal(result.workspace, workspace); assert.equal(result.savedMaps, 0);
-  assert.equal(result.checks.find(check => check.name === 'connection').message, 'No server has run for this workspace yet.');
+  assert.equal(result.checks.find(check => check.name === 'connection').message, 'No server is running for this workspace.');
   const cli = await run(workspace, ['status']).then(() => null, error => JSON.parse(error.stderr));
   assert.equal(cli.code, 'missing'); assert.match(cli.error, /Run doctor/, 'the CLI still points to doctor');
   assert.ok(result.checks.every(check => check.status !== 'error'));
