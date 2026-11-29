@@ -68,8 +68,9 @@ test('a helper job on an idea runs its whole life without touching that idea', a
   assert.equal(done.status, 'completed'); assert.deepEqual(done.result, { note: 'Try a field test.' });
   assert.deepEqual(saved.nodes[0], root, 'status, findings, questions and revision stay as they were');
   assert.deepEqual(saved.growth, growth);
-  const repeat = await store.complete(map.id, packet.jobId, packet.claimKey, { note: 'Again.' });
+  const repeat = await store.complete(map.id, packet.jobId, packet.claimKey, { note: 'Try a field test.' });
   assert.equal(repeat.revision, saved.revision, 'a delivery retry changes nothing');
+  await assert.rejects(store.complete(map.id, packet.jobId, packet.claimKey, { note: 'Again.' }), error => error.code === 'already-completed');
 });
 
 test('a completed helper job never completes its idea', async () => {

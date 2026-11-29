@@ -22,6 +22,14 @@ test('the public CLI claims work, delivers results, and gives compact idle outpu
     assert.equal(job.mapId, created.mapId); assert.equal(job.claimKey, undefined); assert.equal(job.jobType, 'investigate');
     const resultFile = path.join(workspace, 'result.json'); await writeFile(resultFile, JSON.stringify({ summary: 'Scope clarified.', body: 'Shared notes need explicit ownership.' }));
     const saved = await cli(['result', '--job', job.jobId, '--file', resultFile]); assert.equal(saved.saved, true); assert.deepEqual(saved.warnings, []);
+    assert.equal(saved.repeat, undefined);
+    // The same result again is an idempotent retry; a different one is refused and exits 1 (AGENT-3).
+    await writeFile(resultFile, JSON.stringify({ body: 'Shared notes need explicit ownership.', summary: 'Scope clarified.' }));
+    const retried = await cli(['result', '--job', job.jobId, '--file', resultFile]);
+    assert.equal(retried.saved, true); assert.equal(retried.repeat, true); assert.equal(retried.revision, saved.revision);
+    await writeFile(resultFile, JSON.stringify({ summary: 'Revised.', body: 'Different findings.', questions: ['A new question?'] }));
+    await assert.rejects(cli(['result', '--job', job.jobId, '--file', resultFile]), error => error.code === 1 && error.stdout === ''
+      && /already completed with a different result; this one was not saved/.test(error.stderr));
     const idle = await cli(['next', '--wait', '0']); assert.equal(idle.idle, true); assert.ok(JSON.stringify(idle).length < 200);
     const read = await cli(['read', '--map', created.mapId]); assert.equal(read.nodes[0].summary, 'Scope clarified.');
     const excerpt = await cli(['read', '--map', created.mapId, '--node', created.rootId, '--section', 'findings']);
@@ -62,6 +70,9 @@ test('the CLI hands out and delivers other kinds of work the same way as branch 
     const result = path.join(workspace, 'note.json'); await writeFile(result, JSON.stringify({ note: 'A short note.' }));
     const saved = await cli(['result', '--job', job.jobId, '--file', result]);
     assert.equal(saved.job, 'completed');
+    assert.equal((await cli(['result', '--job', job.jobId, '--file', result])).repeat, true);
+    await writeFile(result, JSON.stringify({ note: 'A different note.' }));
+    await assert.rejects(cli(['result', '--job', job.jobId, '--file', result]), error => error.code === 1 && /different result; this one was not saved\.\s*$/.test(error.stderr));
     const after = await app.store.get(map.id);
     assert.deepEqual(after.jobs.find(j => j.id === job.jobId).result, { note: 'A short note.' });
     assert.equal(after.nodes[0].status, 'awaiting-answer');

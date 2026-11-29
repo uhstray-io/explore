@@ -44,7 +44,8 @@ test('a version holds the map exactly as it was, without claim data', async () =
   assert.equal(snapshot.revision, completed.revision);
   assert.equal(snapshot.nodes[0].summary, 'Found.');
   const raw = await readFile(path.join(store.directory, map.id, 'versions', `${latest.id}.json`), 'utf8');
-  assert.doesNotMatch(raw, /claimKey|claimHash|inputSignature/);
+  assert.doesNotMatch(raw, /claimKey|claimHash|inputSignature|resultSha256/);
+  assert.match(await readFile(store.file(map.id), 'utf8'), /resultSha256/, 'map.json keeps the result hash');
 });
 
 test('versions from two people merge as separate files and list in time order', async () => {
@@ -234,14 +235,14 @@ test('the browser lists versions, previews one without writing, and restores it'
     const before = await readFile(path.join(workspace, 'ideas', map.id, 'map.json'), 'utf8');
     const preview = await (await call(`/maps/${map.id}/versions/${target.id}`)).json();
     assert.equal(preview.map.nodes.length, 1); assert.equal(preview.counts.nodesRemoved, 1);
-    assert.doesNotMatch(JSON.stringify(preview), /claimKey|claimHash|inputSignature/);
+    assert.doesNotMatch(JSON.stringify(preview), /claimKey|claimHash|inputSignature|resultSha256/);
     assert.equal(await readFile(path.join(workspace, 'ideas', map.id, 'map.json'), 'utf8'), before);
     assert.equal((await call(`/maps/${map.id}/versions/nope`)).status, 404);
     assert.equal((await call(`/maps/map-00000000/versions`)).status, 404);
     const restored = await (await call(`/maps/${map.id}/action`, { expectedRevision: map.revision, expectedFingerprint: map.fingerprint, type: 'restore-version', version: target.id })).json();
     assert.equal(restored.nodes.length, 1);
     for (const name of await readdir(path.join(workspace, 'ideas', map.id, 'versions'))) {
-      assert.doesNotMatch(await readFile(path.join(workspace, 'ideas', map.id, 'versions', name), 'utf8'), /claimKey|claimHash|inputSignature/);
+      assert.doesNotMatch(await readFile(path.join(workspace, 'ideas', map.id, 'versions', name), 'utf8'), /claimKey|claimHash|inputSignature|resultSha256/);
     }
   } finally { await app.close(); }
 });
