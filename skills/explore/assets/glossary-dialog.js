@@ -9,14 +9,22 @@ export function glossaryHtml(map, { editing = null } = {}) {
   const agreed = agreedTerms(map), proposed = proposedTerms(map);
   const field = (id, label, value, max, rows = 0) => `<label for="${id}">${label}</label>${rows ? `<textarea id="${id}" maxlength="${max}" rows="${rows}">${esc(value)}</textarea>` : `<input id="${id}" maxlength="${max}" value="${esc(value)}">`}`;
   const term = entry => editing === entry.id
-    ? `<div class="glossary-entry editing">${field('glossary-edit-term', 'Term', entry.term, 80)}${field('glossary-edit-definition', 'Definition', entry.definition, 600, 3)}<div class="glossary-actions"><button type="button" class="primary" data-glossary-save="${esc(entry.id)}">Save</button><button type="button" class="text-button" data-glossary-cancel>Cancel</button></div></div>`
-    : `<div class="glossary-entry"><dt>${esc(entry.term)}</dt><dd>${esc(entry.definition)}</dd><div class="glossary-actions"><button type="button" class="text-button" data-glossary-edit="${esc(entry.id)}">Edit</button><button type="button" class="text-button" data-glossary-remove="${esc(entry.id)}">Remove</button></div></div>`;
+    ? `<div class="glossary-entry editing">${field('glossary-edit-term', 'Term', entry.term, 80)}${field('glossary-edit-definition', 'Definition', entry.definition, 600, 3)}`
+      + `<div class="glossary-actions"><button type="button" class="primary" data-glossary-save="${esc(entry.id)}">Save</button>`
+      + `<button type="button" class="text-button" data-glossary-cancel>Cancel</button></div></div>`
+    : `<div class="glossary-entry"><dt>${esc(entry.term)}</dt><dd>${esc(entry.definition)}</dd>`
+      + `<div class="glossary-actions"><button type="button" class="text-button" data-glossary-edit="${esc(entry.id)}">Edit</button>`
+      + `<button type="button" class="text-button" data-glossary-remove="${esc(entry.id)}">Remove</button></div></div>`;
   const proposal = entry => {
     const current = replacedTerm(map, entry); // The term Accept would change.
     const meaning = editing === entry.id
-      ? `${field('glossary-accept-definition', 'Definition to accept', entry.definition, 600, 3)}<div class="glossary-actions"><button type="button" class="primary" data-glossary-accept-edited="${esc(entry.id)}">Accept</button><button type="button" class="text-button" data-glossary-cancel>Cancel</button></div>`
+      ? `${field('glossary-accept-definition', 'Definition to accept', entry.definition, 600, 3)}`
+        + `<div class="glossary-actions"><button type="button" class="primary" data-glossary-accept-edited="${esc(entry.id)}">Accept</button>`
+        + `<button type="button" class="text-button" data-glossary-cancel>Cancel</button></div>`
       : `${current ? `<div class="glossary-compare"><p><small>Agreed now</small>${esc(current.definition)}</p><p><small>Proposed</small>${esc(entry.definition)}</p></div>` : `<dd>${esc(entry.definition)}</dd>`}`
-        + `<div class="glossary-actions"><button type="button" class="secondary" data-glossary-accept="${esc(entry.id)}">Accept</button><button type="button" class="text-button" data-glossary-edit-accept="${esc(entry.id)}">Edit and accept</button><button type="button" class="text-button" data-glossary-dismiss="${esc(entry.id)}">Dismiss</button></div>`;
+        + `<div class="glossary-actions"><button type="button" class="secondary" data-glossary-accept="${esc(entry.id)}">Accept</button>`
+        + `<button type="button" class="text-button" data-glossary-edit-accept="${esc(entry.id)}">Edit and accept</button>`
+        + `<button type="button" class="text-button" data-glossary-dismiss="${esc(entry.id)}">Dismiss</button></div>`;
     return `<div class="glossary-entry proposed"><dt>${esc(entry.term)}${current ? ' <small>would replace the agreed definition</small>' : ''}</dt>${meaning}</div>`;
   };
   return `<h3 class="section-label">Agreed terms</h3>${agreed.length ? `<dl class="glossary-list">${agreed.map(term).join('')}</dl>` : '<p class="form-note">No terms yet. Add one below, or accept one your agent proposes.</p>'}`
