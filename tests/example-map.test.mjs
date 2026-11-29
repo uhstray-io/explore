@@ -22,14 +22,8 @@ test('opening the example writes nothing: the route that saved it is gone and id
     assert.deepEqual((await user.call('/maps')).body.maps, []);
     assert.deepEqual((await readdir(path.join(workspace, 'ideas')).catch(() => [])).filter(name => name.startsWith('map-')), [], 'no map under ideas/');
   } finally { await close(); }
-  const source = await readFile(new URL('../skills/explore/assets/app.js', import.meta.url), 'utf8');
-  const from = source.indexOf('function openExample('), open = source.slice(from, source.indexOf('\n}', from));
-  assert.ok(from > 0);
-  assert.doesNotMatch(open, /api\(/, 'the app builds the example in the tab and never asks the server');
-  // One predicate turns off every feature that reads the server's copy, Map tools (and so its palette rows) included.
-  assert.match(source, /const savedMap = \(\) => \(state\.example \? null : state\.map\);/);
-  assert.match(source, /mapToolsLauncher\(\{ \$, map: \(\) => \(savedMap\(\) \? state\.visibleMap : null\) \}\)/);
-  assert.match(source, /historyPanel\(\{[^}]*savedMap \}\)/);
+  // That the page builds the example in the tab, asks the server nothing for it and turns off Map tools and History is
+  // checked in a real browser by scripts/browser-smoke.mjs.
 });
 
 test('the example shows each moment of the loop once, and is a valid map', () => {

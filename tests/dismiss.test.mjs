@@ -50,9 +50,8 @@ test('the tooltip opens on a click, Escape hides it where it is, and leaving or 
   wrap.fire('pointerleave', { pointerType: 'mouse' }); assert.deepEqual([...classes], []);
 });
 
-test('the command palette has a visible Close button, and the page wires backdrop clicks and the Git detail', async () => {
+// The page's wiring of backdrop clicks is checked in a real browser by scripts/browser-smoke.mjs.
+test('the command palette has a visible Close button', async () => {
   const html = await readFile(new URL('../skills/explore/assets/index.html', import.meta.url), 'utf8');
   assert.match(html, /<dialog id="command-dialog"[\s\S]*?<button type="button" class="close-dialog icon-button" aria-label="Close commands">×<\/button><\/dialog>/);
-  const app = await readFile(new URL('../skills/explore/assets/app.js', import.meta.url), 'utf8');
-  assert.match(app, /closeOnBackdrop\(\); dismissibleTooltip\(\$\('\.saved-state-wrap'\)\);/);
 });

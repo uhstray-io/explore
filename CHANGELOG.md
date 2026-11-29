@@ -98,6 +98,8 @@ Canvas and appearance
 - Hovering or focusing an idea whose whole title already shows under it no longer covers its neighbours with a tooltip repeating that title (#461).
 
 Fixes
+- The canvas updates its ideas in place instead of redrawing all of them on every change: on a 1,000-idea map a redraw takes about 17 ms instead of about 75 ms, the researching pulse no longer restarts and hover stays put; while the outline shows, the canvas waits (#469).
+- A message raised while a dialog is open, such as a failed save in Agent settings, now shows above the dialog instead of blurred under its backdrop (#469).
 - A background update no longer closes an open ⋯ menu in the inspector, collapses Saved for later, Dismissed, Why? or Show what changed, or wipes a Bad question reason or a re-explore premise you are typing; saving a form without a submit click and refocusing a connection's select no longer throw; maps removed from the workspace no longer leave their Since you were last here marker in the browser (#466).
 - Restoring or undoing to a version with a different map title or original idea now says so in its preview ("renames the map", "changes the original idea"); before, it could say it changed nothing (#458).
 - An internal error in the server answers with "Something went wrong in Explore. See the server log." and code `internal` instead of a JavaScript message, and refusals of an answer carry a code such as `completed` or `answered` (#458).
@@ -140,6 +142,7 @@ Agent guidance and output
 - The brief's hand-off line now tells the agent to ask you the pending questions and record only your words, instead of "answer pending questions" (#445).
 
 Project
+- `app.js` only wires the page together: the inspector, the poll and change queue, routing, selection, the canvas view, pointer and camera, the overview, Find an idea, ⋯ menus, Git status and the create dialog are modules that tests import instead of cutting code out of `app.js`; nothing you see changes (#469). The page's state declares every field in one sealed object, and leaving a map clears one list of them (#469).
 - `store.mjs` is split into map rules, investigation, view files, startup and settings modules, every map action (the core ones included) is a registry entry that no feature can silently replace, and the server's API is one route table; nothing you see changes, except that a merge request for an ID that is not a map is refused as "Map not found" (#462).
 - `docs/mcp-evaluation.md` compares a dependency-free MCP front end with staying CLI-only, and recommends staying CLI-only until a host test shows fewer failed deliveries (#457).
 - `node scripts/check.mjs` fails on an imported name a module never uses; the dead exports, unused imports and misplaced comments it and the review found are gone (#451).

@@ -410,6 +410,63 @@ try {
       await page.locator('#create-dialog .close-dialog').click();
     } finally { release(); await page.unroute('**/api/maps', handler); }
   });
+  // The page's wiring in app.js, which unit tests cannot import (UICODE-9, #214).
+  await check('the page reports its start, Connect your agent, a toast over a dialog and a backdrop click work, and the example asks the server nothing', async () => {
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    assert.deepEqual(await page.evaluate(() => [document.documentElement.dataset.started, document.documentElement.dataset.ready]), ['true', 'true'], 'startup-check.js reads these');
+    await page.evaluate(() => { document.querySelector('#queued-bar').hidden = false; }); // Shown whenever work waits for an agent.
+    await page.locator('#queued-connect').click();
+    await until(() => document.querySelector('#help-dialog').open);
+    // #217: a message raised while a dialog is open shows above its backdrop, not blurred under it. The settings save
+    // fails as it does with the server stopped.
+    await page.route('**/api/settings', route => (route.request().method() === 'POST' ? route.abort('connectionrefused') : route.continue()));
+    try {
+      await until(() => !document.querySelector('#listen-minutes').disabled);
+      await page.evaluate(() => { const select = document.querySelector('#listen-minutes'); select.value = select.options[select.options.length - 1].value; select.dispatchEvent(new Event('change')); });
+      await until(() => document.querySelector('#toast').classList.contains('visible'));
+      const onTop = await page.evaluate(() => {
+        const toast = document.querySelector('#toast'); toast.style.pointerEvents = 'auto'; // Only so hit testing can find it.
+        const box = toast.getBoundingClientRect(), hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        toast.style.pointerEvents = '';
+        return { inDialog: toast.parentElement.id, hit: hit === toast || toast.contains(hit) };
+      });
+      assert.deepEqual(onTop, { inDialog: 'help-dialog', hit: true }, 'the toast is inside the open dialog and nothing covers it');
+    } finally {
+      await page.unroute('**/api/settings');
+      errors.splice(0, Infinity, ...errors.filter(message => !/ERR_CONNECTION_REFUSED/.test(message))); // The refused save, on purpose.
+    }
+    await page.mouse.click(4, 4); // The backdrop, outside the dialog.
+    await until(() => !document.querySelector('#help-dialog').open);
+    const asked = [], listener = request => { if (new URL(request.url()).pathname.startsWith('/api/maps/')) asked.push(request.url()); };
+    page.on('request', listener);
+    try {
+      // The hero's link shows only in an empty workspace; this one has maps, so it is pressed from the page.
+      await page.evaluate(() => document.querySelector('#open-example').click());
+      await page.locator('#example-bar').waitFor();
+      await page.locator('#nodes .node').first().waitFor();
+      assert.deepEqual(await page.evaluate(() => ['#show-tools', '#show-history', '#show-brief'].map(selector => document.querySelector(selector).disabled)), [true, true, true],
+        'Map tools, History and the brief read the saved map, and the example has none');
+      await page.waitForTimeout(300);
+      assert.deepEqual(asked, [], 'nothing about the example is asked of the server');
+    } finally { page.off('request', listener); }
+  });
+  // #219: while the outline shows, a redraw leaves the hidden canvas alone; back on the map it shows what changed.
+  await check('while the outline shows the canvas is not redrawn, and returning to the map draws what changed', async () => {
+    await page.goto('about:blank'); await page.goto(`${app.address}/#${map.id}`);
+    await page.locator('#nodes .node').first().waitFor();
+    await page.locator('[data-view="outline"]').click(); await page.locator('#outline').waitFor();
+    await page.evaluate(() => {
+      globalThis.canvasWrites = 0;
+      const seen = new MutationObserver(records => { globalThis.canvasWrites += records.length; });
+      for (const selector of ['#nodes', '#edges']) seen.observe(document.querySelector(selector), { childList: true, subtree: true, attributes: true, characterData: true });
+    });
+    const saved = await current();
+    await app.store.action(map.id, { type: 'rename', nodeId: childId, title: 'Renamed while the outline showed', expectedRevision: saved.revision });
+    await until(() => document.querySelector('#outline').textContent.includes('Renamed while the outline showed'), undefined, { timeout: 10000 });
+    assert.equal(await page.evaluate(() => globalThis.canvasWrites), 0, 'the hidden canvas was not touched');
+    await page.locator('[data-view="map"]').click();
+    await until(() => [...document.querySelectorAll('#nodes .node')].some(node => node.getAttribute('aria-label').startsWith('Renamed while the outline showed')));
+  });
   assert.deepEqual(errors, [], 'browser console and page errors');
   const report = { at: new Date().toISOString(), browser: await browser.version(), executable: option('--browser-executable'), passed, errors, workspace, mode: 'headless; illustrative fixtures; no model invoked' };
   await writeFile(path.join(workspace, 'report.json'), JSON.stringify(report, null, 2));

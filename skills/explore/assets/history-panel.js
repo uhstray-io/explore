@@ -19,7 +19,8 @@ export function historyStepWords(step) {
 
 // `state` is the app's: the panel reads the map and sets the preview fields the canvas and inspector read
 // (historySource, historyStep, versionPreview, versionChoice). Whether it is open, the slider's step and the server's
-// list of versions are its own; `reset()` forgets them when another map opens. `redraw()` renders the map without
+// list of versions are its own; `reset()` forgets them when another map opens, while the preview fields are cleared with
+// the rest of the map's view by resetMapView (app-state.js). `redraw()` renders the map without
 // moving the view, and calls `render()` back; `busy()` is true while a drag or a save is in flight. `timers` lets tests
 // run the slider's debounce at once. `savedMap()` is the open map's saved copy, or null when it has none (the example).
 export function historyPanel({ $, state, api, act, toast, redraw, busy, savedMap = () => state.map, delay = 200, timers = { set: (run, ms) => setTimeout(run, ms), clear: id => clearTimeout(id) } }) {
@@ -118,7 +119,7 @@ export function historyPanel({ $, state, api, act, toast, redraw, busy, savedMap
   // Another map opened, or none: forget this one's history without drawing. The caller draws the page.
   function reset() {
     timers.clear(timer); request++; loading = null;
-    isOpen = false; stepAt = null; versions = null; clearPreview();
+    isOpen = false; stepAt = null; versions = null;
   }
   async function restore() {
     const choice = state.versionChoice; if (!choice) return;

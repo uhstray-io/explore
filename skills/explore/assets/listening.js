@@ -16,6 +16,11 @@ export const listenSetting = { default: defaultListenMinutes, validate: value =>
 // listens for this map. The localhost UI never runs research itself.
 export const continueText = listening => listening ? 'Your agent will continue this branch.' : 'The branch is queued; connect your agent to continue it.';
 export const answerSavedText = ({ continues, listening }) => continues ? `Answer saved. ${continueText(listening)}` : 'Answer saved.';
+// Whether the bridge the server reports has an agent listening for this map: any map when it names no scopes, or a
+// scope for this map or for every map (mapId null). With no map, any listener counts.
+export function listensFor(bridge, mapId) {
+  return Boolean(bridge.listening && (!mapId || !Array.isArray(bridge.scopes) || bridge.scopes.some(scope => scope.listening && (scope.mapId === null || scope.mapId === mapId))));
+}
 
 // A listener's state, counted from its last activity: the last job handed to it, or the last saved change to
 // a map it covers. It keeps listening until a whole window passes without either.
