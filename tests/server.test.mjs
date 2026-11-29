@@ -213,7 +213,16 @@ test('the agent\'s token takes only the agent\'s actions and writes; everything 
     current = await ok(app.token, `/maps/${map.id}/action`, { type: 'position', nodeId: map.rootId, x: 1, y: 2, expectedRevision: current.revision });
     current = await ok(app.token, `/maps/${map.id}/action`, { type: 'fork-revision', nodeId: map.rootId, body: 'A changed premise.', start: false, expectedRevision: current.revision });
     assert.equal(current.nodes.find(n => n.revises === map.rootId).status, 'suggested', 'never started by the agent');
-    await ok(app.token, '/maps', { title: 'Another', idea: 'Created by the agent for the user.' });
+    // The user starts work; the agent may stop it, a branch with cancel and map-level work with cancel-job.
+    const idea = current.nodes.find(n => n.title === 'Agent idea').id;
+    current = await ok(browser, `/maps/${map.id}/action`, { type: 'activate', nodeId: idea, expectedRevision: current.revision });
+    current = await ok(app.token, `/maps/${map.id}/action`, { type: 'cancel', nodeId: idea, expectedRevision: current.revision });
+    assert.equal(current.nodes.find(n => n.id === idea).status, 'interrupted');
+    current = await ok(browser, `/maps/${map.id}/action`, { type: 'request-map-job', jobType: 'check-answers', expectedRevision: current.revision });
+    const mapJob = current.jobs.at(-1);
+    current = await ok(app.token, `/maps/${map.id}/action`, { type: 'cancel-job', jobId: mapJob.id, expectedRevision: current.revision });
+    assert.equal(current.jobs.find(j => j.id === mapJob.id).status, 'cancelled');
+    await ok(app.token, '/maps',{ title: 'Another', idea: 'Created by the agent for the user.' });
   } finally { await app.close(); }
 });
 

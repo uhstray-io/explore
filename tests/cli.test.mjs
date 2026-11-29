@@ -244,7 +244,8 @@ test('next --until-work stops when the window closes or the server stops, and pr
   const address = `http://127.0.0.1:${server.address().port}`;
   await mkdir(path.join(workspace, '.explore'), { recursive: true });
   await writeFile(path.join(workspace, '.explore/connection.json'), JSON.stringify({ address, token: 'e'.repeat(64), workspace }), { mode: 0o600 });
-  const run = args => exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), ...args, '--wait', '0', '--workspace', workspace]).then(({ stdout }) => ({ code: 0, stdout }), error => error);
+  // The fake server answers at once whatever --wait says; 1 is the least --until-work takes.
+  const run = (args, node = []) => exec(process.execPath, [...node, path.join(skill, 'scripts/cli.mjs'), ...args, '--wait', '1', '--workspace', workspace]).then(({ stdout }) => ({ code: 0, stdout }), error => error);
   const idle = keepListening => ({ idle: true, message: 'No activated branches.', listen: { windowMinutes: 2, idleSeconds: keepListening ? 30 : 121, keepListening }, waitedSeconds: 0 });
   try {
     replies = [idle(true), idle(true), idle(false)]; polls = 0;
@@ -259,7 +260,27 @@ test('next --until-work stops when the window closes or the server stops, and pr
     replies = [packet]; const plain = await run(['next']);
     replies = [idle(true), packet]; const looped = await run(['next', '--until-work']);
     assert.equal(looped.stdout, plain.stdout, 'the packet is printed byte for byte as next prints it');
+    // Under Claude Code's 30-minute background limit: after at most 25 minutes it exits with the idle reply, even
+    // while the window is open. A clock that runs 1000 times fast stands in for the 25 minutes.
+    const fastClock = `data:text/javascript,${encodeURIComponent('const real = Date.now, start = real(); Date.now = () => start + (real() - start) * 1000;')}`;
+    const open = idle(true); open.listen.windowMinutes = 60;
+    replies = Array.from({ length: 10000 }, () => open); polls = 0;
+    const capped = await run(['next', '--until-work'], ['--import', fastClock]);
+    assert.equal(capped.code, 0); assert.deepEqual(JSON.parse(capped.stdout), open, 'it exits with the idle reply, still saying keepListening');
+    assert.ok(polls > 1 && polls < 10000, `it polled more than once and then stopped (${polls} polls)`);
   } finally { server.close(); }
+});
+
+test('next --until-work refuses --wait 0 against a real server, which would answer at once and be polled without a pause (#449)', async () => {
+  const workspace = await testDirectory('cli-until-work-wait-');
+  const app = await startServer({ workspace, port: 0 });
+  try {
+    const map = await app.store.create({ title: 'Queued', idea: 'Work that a refused call must not claim.' });
+    const failed = await exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), 'next', '--until-work', '--wait', '0', '--workspace', workspace]).then(() => null, error => error);
+    assert.ok(failed, 'it exits non-zero'); assert.equal(failed.code, 2, 'a usage error');
+    assert.match(failed.stderr, /--until-work needs --wait of at least 1/); assert.equal(failed.stdout, '');
+    assert.equal((await app.store.claim('after'))?.mapId, map.id, 'the queued job was not claimed');
+  } finally { await app.close(); }
 });
 
 test('act sends only the agent actions; a user action exits non-zero and changes nothing (PRODUCT-20, #357)', async () => {
