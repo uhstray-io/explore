@@ -57,7 +57,7 @@ test('names are cleaned, never contain the email, and render as literal Markdown
   const map = await explored(store);
   await store.action(map.id, { expectedRevision: map.revision, nodeId: map.rootId, type: 'answer', questionId: map.nodes[0].questions[0].id, answer: 'Yes.' }, { actor: { name: '<b>Ana</b>' } });
   const doc = await readFile(path.join(store.directory, map.id, 'nodes', `${map.rootId}.md`), 'utf8');
-  assert.match(doc, /Answered by &lt;b&gt;Ana&lt;\/b&gt;/); assert.doesNotMatch(doc, /<b>Ana/);
+  assert.match(doc, /Answered by \\<b\\>Ana\\<\\\/b\\>/); assert.doesNotMatch(doc, /(?<!\\)<b>Ana/);
 });
 
 test('the server attributes edits to the Git name and keeps it out of packets, briefs and the session', async () => {

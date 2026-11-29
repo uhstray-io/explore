@@ -1,5 +1,6 @@
 import { isWaiting } from './questions.js';
 import { plural } from './workspace-view.js';
+import { readPreference, writePreference } from './preferences.js';
 
 // Since you were last here (K2): what happened on a map since this browser last showed it, read from the map's
 // event log. It is worked out in the browser, never queues work and never writes to the map. The cursor is per
@@ -68,8 +69,8 @@ export function sinceVisitHtml(summary, { esc, when }) {
 //                           the moment the tab was shown again, whichever refresh brings it.
 export function sinceVisitPanel({ esc, openFilter, focusAfterDismiss }) {
   const box = document.querySelector('#since-visit'), key = mapId => `explore-seen:${mapId}`;
-  const read = mapId => { try { return JSON.parse(localStorage.getItem(key(mapId))); } catch { return null; } };
-  const remember = map => { try { localStorage.setItem(key(map.id), JSON.stringify(visitCursor(map))); } catch {} };
+  const read = mapId => { try { return JSON.parse(readPreference(key(mapId))); } catch { return null; } };
+  const remember = map => writePreference(key(map.id), JSON.stringify(visitCursor(map)));
   let summary = null, dismissed = false, away = document.hidden ? true : null; // null, true while hidden, or the return time.
   document.addEventListener('visibilitychange', () => { away = document.hidden ? true : away && new Date().toISOString(); });
   box.addEventListener('click', event => {

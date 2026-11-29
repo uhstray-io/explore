@@ -72,7 +72,7 @@ test('node Markdown, the summary read and the brief’s active work show the sto
   const { store, map, act, branch } = await workspace();
   await act({ type: 'activate', nodeId: branch.id, doneWhen: 'a <b>yes</b> or no' });
   const saved = await store.get(map.id);
-  assert.match(await readFile(path.join(path.dirname(store.file(map.id)), 'nodes', `${branch.id}.md`), 'utf8'), /Done when: a &lt;b&gt;yes&lt;\/b&gt; or no/);
+  assert.match(await readFile(path.join(path.dirname(store.file(map.id)), 'nodes', `${branch.id}.md`), 'utf8'), /Done when: a \\<b\\>yes\\<\/b\\> or no/);
   assert.match(contextExcerpt(saved, branch.id, { section: 'summary' }).excerpt, /Done when: a <b>yes<\/b> or no/);
   const brief = mapBrief(saved);
   assert.equal(brief.sections.find(section => section.id === 'active').items[0].doneWhen, 'a <b>yes</b> or no');
@@ -158,5 +158,5 @@ test('a stopping point that arrives with line breaks is shown on one line', asyn
   const loaded = await store.get(map.id);
   await store.save(loaded);
   const markdown = await readFile(path.join(path.dirname(file), 'nodes', `${branch.id}.md`), 'utf8');
-  assert.match(markdown, /Done when: two ## Findings Accepted: yes/); assert.doesNotMatch(markdown, /^## Findings$/m);
+  assert.match(markdown, /Done when: two \\#\\# Findings Accepted: yes/); assert.doesNotMatch(markdown, /^## Findings$/m);
 });

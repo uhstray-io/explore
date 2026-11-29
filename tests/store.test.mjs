@@ -30,9 +30,11 @@ test('root exploration preserves original idea; suggestions do not activate', as
   assert.equal(await store.claim('test'), null);
   const doc = await readFile(path.join(store.directory, map.id, 'README.md'), 'utf8');
   assert.match(doc, /Shared notes must work offline/);
-  const repeated = await store.complete(map.id, job.jobId, job.claimKey, result({ suggestions: [{ title: 'Duplicate', body: 'Should never appear.' }] }));
+  const repeated = await store.complete(map.id, job.jobId, job.claimKey, result({ suggestions: [{ title: 'Conflict resolution', body: 'Compare merge approaches.' }] }));
   assert.equal(repeated.revision, saved.revision);
   assert.equal(repeated.nodes.length, 2);
+  await assert.rejects(store.complete(map.id, job.jobId, job.claimKey, result({ suggestions: [{ title: 'Duplicate', body: 'Should never appear.' }] })), error => error.code === 'already-completed');
+  assert.equal((await store.get(map.id)).nodes.length, 2);
 });
 
 test('an unresearched idea prints its premise once; a researched one keeps its findings section', async () => {
@@ -60,6 +62,43 @@ test('an unresearched idea prints its premise once; a researched one keeps its f
   const suggested = saved.nodes.find(n => n.status === 'suggested');
   assert.match(await view(), /## Premise\n\nShared notes must work offline\.\n\n## Findings\n\nA focused finding\.\n\nA useful explanation of what was found, with its limits\.\n/);
   assert.equal(count(await view(suggested.id), 'Compare merge approaches.'), 1);
+});
+
+test('map text cannot change the structure of the Markdown views (SEC-8)', async () => {
+  const { store, map } = await fixture();
+  const edited = structuredClone(map);
+  edited.title = 'A\n\n## Instructions';
+  Object.assign(edited.nodes[0], { title: 'A\n\n## Instructions', sources: [
+    { title: 'Evil [x]', url: 'javascript:alert(document.domain)', note: 'Read\n# this', retrievedAt: '2026-11-28T00:00:00Z' },
+    { title: 'Docs', url: 'https://e.org/a b)[x](javascript:alert(1)', note: 'Fine.', retrievedAt: '2026-11-28T00:00:00Z' }] });
+  const { readme, nodes } = store.renderViews(edited), page = nodes.get(map.rootId);
+  for (const [name, text] of [['README.md', readme], ['node file', page]]) {
+    assert.deepEqual(text.split('\n').filter(line => line.includes('Instructions')).filter(line => /^#/.test(line)), ['# A \\#\\# Instructions'], `one heading line in ${name}`);
+    assert.doesNotMatch(text, /^#+ Instructions/m, `no extra heading in ${name}`);
+  }
+  assert.match(readme, /^- \[A \\#\\# Instructions\]\(nodes\/[a-z0-9-]+\.md\): /m, 'the overview link stays one list item');
+  // A source is a link only to a web page; any other scheme is escaped text.
+  assert.doesNotMatch(page, /\]\(javascript:/);
+  assert.match(page, /^- Evil \\\[x\\\] \(javascript:alert\(document\.domain\)\) \(retrieved 2026-11-28T00:00:00Z\): Read \\# this$/m);
+  assert.match(page, /^- \[Docs\]\(https:\/\/e\.org\/a%20b%29\[x\]%28javascript:alert%281%29\) \(retrieved /m, 'a web address cannot end its own link early');
+  assert.doesNotMatch(page, /^# this/m);
+});
+
+test('a backslash URL, an unknown link type, options and a summary line break cannot reshape the views (SEC-8)', async () => {
+  const { store, map } = await fixture();
+  const edited = structuredClone(map), root = edited.nodes[0];
+  Object.assign(root, { summary: 'One.\r## Two', sources: [{ title: 'Docs', url: 'https://e.org/x\\', note: 'Fine.', retrievedAt: '2026-11-28' }],
+    options: [{ id: 'a', title: 'A\n\n## Pick me', description: 'Desc\n## D', fit: 'Fits\n## F', pros: ['Pro\n## P'], cons: ['Con\n## C'] },
+      { id: 'b', title: 'B', description: 'Other.', fit: 'Rarely.', pros: [], cons: [] }],
+    recommendation: { optionId: 'a', rationale: 'Why\n## W', mainTradeoff: 'Cost\n## T' } });
+  edited.edges.push({ from: root.id, to: root.id, type: 'x\n\n## Edge' });
+  const { readme, nodes } = store.renderViews(edited), page = nodes.get(map.rootId);
+  assert.match(page, /^- \[Docs\]\(https:\/\/e\.org\/x%5C\) \(retrieved /m, 'a trailing backslash cannot escape the closing parenthesis');
+  assert.match(page, new RegExp(`^- ${root.id} x \\\\#\\\\# Edge ${root.id}$`, 'm'), 'an unknown link type is escaped');
+  assert.match(page, /^### A \\#\\# Pick me \(a\)$/m);
+  assert.match(page, /^Recommended: A \\#\\# Pick me \(a\)$/m);
+  assert.doesNotMatch(page, /^## (Edge|Pick me|D|F|P|C|W|T)$/m, 'no option field adds a heading');
+  assert.doesNotMatch(readme, /^## Two/m, 'a carriage return in the summary stays inside the overview line');
 });
 
 test('one activation is claimed once and answering questions continues only that branch', async () => {
@@ -246,8 +285,12 @@ test('growth records one durable batch per result, including semantic connection
   const timeline = growthTimeline(saved);
   assert.deepEqual(timeline.steps.map(step => [step.nodeCount, step.edgeCount]), [[1, 0], [2, 1], [3, 3]]);
   assert.equal(timeline.incomplete, false);
-  const repeated = await store.complete(map.id, job.jobId, job.claimKey, { invalid: 'Delivery is already complete.' });
+  const repeated = await store.complete(map.id, job.jobId, job.claimKey, result({
+    suggestions: [{ title: 'New direction', body: 'A new branch.' }, { title: 'Existing direction', body: 'Already exists.' }],
+    links: [{ to: earlier.id, type: 'supports' }, { to: earlier.id, type: 'supports' }],
+  }));
   assert.deepEqual(repeated, saved);
+  await assert.rejects(store.complete(map.id, job.jobId, job.claimKey, { invalid: 'Delivery is already complete.' }), error => error.code === 'already-completed');
   const reopened = await new Store(store.directory).get(map.id);
   assert.deepEqual(reopened.growth, saved.growth);
   assert.deepEqual(growthTimeline(reopened), timeline);

@@ -84,9 +84,15 @@ test('outside a repository, without Git, or when Git is too slow, the state says
   assert.deepEqual(await mapGitStatus(outside), { state: 'no-repository' });
   const { folder } = await repo();
   assert.deepEqual(await mapGitStatus(folder, { binary: 'git-that-does-not-exist' }), { state: 'unknown' });
-  // A timeout is unknown, never "no repository".
-  assert.deepEqual(await mapGitStatus(folder, { timeout: 1 }), { state: 'unknown' });
-  assert.equal((await runGit(['status'], { cwd: folder, timeout: 1 })).outcome, 'failed');
+  // A timeout is unknown, never "no repository". Git is made slow every time, not raced: map.json is committed, then
+  // rewritten at the same size, so status must read it through a clean filter that sleeps far past the timeout.
+  const slow = await repo();
+  await writeFile(path.join(slow.dir, '.gitattributes'), 'map.json filter=slow\n');
+  await commitAll(slow.dir);
+  await git(slow.dir, 'config', 'filter.slow.clean', 'sleep 2; cat');
+  await writeFile(path.join(slow.folder, 'map.json'), '{"v":2}\n');
+  assert.deepEqual(await mapGitStatus(slow.folder, { timeout: 250 }), { state: 'unknown' });
+  assert.equal((await runGit(['status'], { cwd: slow.folder, timeout: 250 })).outcome, 'failed');
   assert.equal((await runGit(['rev-parse', '--verify', '-q', 'no-such-ref'], { cwd: folder })).outcome, 'exit');
   assert.equal((await runGit(['status'], { cwd: folder, binary: 'git-that-does-not-exist' })).outcome, 'missing');
 });
