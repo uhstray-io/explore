@@ -10,6 +10,23 @@ import { createRegistry } from '../skills/explore/scripts/job-types.mjs';
 
 const exec = promisify(execFile);
 const skill = path.resolve('skills/explore');
+test('changes is no longer a command or a route; the committed Markdown views are diffed instead (#373)', async () => {
+  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const workspace = await mkdtemp(path.join(root, 'cli-changes-'));
+  const failed = await exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), 'changes', '--map', 'map-00000001', '--workspace', workspace]).then(() => null, error => error);
+  assert.ok(failed, 'it exits non-zero'); assert.match(failed.stderr, /Commands:/, 'with the usage');
+  assert.doesNotMatch(failed.stderr, /\bchanges --map\b/, 'which no longer lists it');
+  const app = await startServer({ workspace, port: 0 });
+  try {
+    const map = await app.store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
+    const response = await fetch(`${app.address}/api/maps/${map.id}/changes?since=HEAD`, { headers: { Authorization: `Bearer ${app.token}` } });
+    assert.equal(response.status, 404); await response.body?.cancel();
+    const page = await (await fetch(app.address + '/')).text();
+    assert.match(page, /id="tools-dialog"/); assert.doesNotMatch(page, /changes-dialog|Changes since/);
+    assert.equal((await fetch(app.address + '/changes-dialog.js')).status, 404, 'the dialog script is no longer served');
+  } finally { await app.close(); }
+  assert.match(await readFile(path.resolve('README.md'), 'utf8'), /git diff <commit> -- ideas\/<map-id>\/README\.md ideas\/<map-id>\/nodes/);
+});
 test('the public CLI claims work, delivers results, and gives compact idle output', async () => {
   const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'cli-'));
@@ -214,6 +231,13 @@ test('CLI discovers a large saved-map catalog and invalidates changed catalog pa
     const found = await cli(['maps', '--query', 'WORKSHOP 42']); assert.equal(found.matching, 1);
     await app.store.create({ title: 'Newest fixture', idea: 'Invalidates the catalog revision.' });
     await assert.rejects(cli(['maps', '--offset', '40', '--revision', first.revision]), /list changed/);
-    assert.equal((await cli(['status'])).maps.length, 20);
+    const status = await cli(['status']);
+    assert.equal(status.maps.length, 20);
+    // SEC-9 (#186): status gives a fresh launch link while no browser is connected, and none once one is.
+    assert.match(status.link, new RegExp(`^${app.address}/#k=[0-9a-f]{64}$`));
+    const code = new URL(status.link).hash.slice(3);
+    assert.equal((await fetch(`${app.address}/api/session`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) })).status, 200);
+    const busy = await cli(['status']);
+    assert.equal(busy.link, undefined); assert.equal(busy.browser, 'connected'); assert.equal(busy.maps.length, 20);
   } finally { await app.close(); }
 });

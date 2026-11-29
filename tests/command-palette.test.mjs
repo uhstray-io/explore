@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { availableCommands, commandPalette } from '../skills/explore/assets/command-palette.js';
-import { draftNeeded } from '../skills/explore/assets/command-palette.js';
 import { commandResults, ideaMatches } from '../skills/explore/assets/workspace-view.js';
 
 // Command palette (Z8, #66). A fake page whose controls behave like the real ones: marked with data-command or in a
@@ -40,7 +39,7 @@ function page() {
       control({ text: 'Add a direction', data: { command: 'add-direction', commandEditor: 'suggest', nodeId: selected }, parent: detail }),
       control({ tag: 'textarea', data: { command: 'answer', commandLabel: 'Answer', nodeId: selected, questionId: 'q-1' }, parent: form }),
       control({ text: 'Help me answer', data: { nodeId: selected, questionId: 'q-1' }, attributes: { role: 'menuitem' }, parent: questionMenu }),
-      control({ text: 'Tidy my wording', data: { nodeId: selected, questionId: 'q-1' }, attributes: { role: 'menuitem', 'data-needs-draft': '' }, parent: questionMenu, hidden: true }),
+      control({ text: 'Hidden item', data: { nodeId: selected, questionId: 'q-1' }, attributes: { role: 'menuitem' }, parent: questionMenu, hidden: true }),
       control({ text: 'Change answer', data: { nodeId: selected, questionId: 'q-2' }, attributes: { role: 'menuitem' }, parent: answeredMenu }),
       control({ text: 'Add a connection', attributes: { role: 'menuitem' }, parent: ideaMenu }),
     ];
@@ -65,10 +64,10 @@ test('ideas match by Find an idea’s rule; an empty query lists only actions; t
 test('only controls the user could reach are offered, named from the map', () => {
   const io = page();
   assert.deepEqual(labels(io), ['Map brief', 'Show: Unexplored', 'New exploration', 'Explore this branch: Offline sync', 'Add a direction: Offline sync', 'Answer (question: Which phones?)', 'Help me answer (question: Which phones?)', 'Add a connection: Offline sync']);
-  // "Zoom in" is not visible; Tidy needs a draft; "Change answer" sits in a collapsed section. Menu items are not hidden
-  // themselves, their menu is; only Tidy is rendered hidden until there is a draft.
-  io.draw({ draft: 'android', yourAnswersOpen: true });
-  assert.deepEqual(labels(io).slice(-4), ['Help me answer (question: Which phones?)', 'Tidy my wording (question: Which phones?)', 'Change answer (question: Who edits?)', 'Add a connection: Offline sync']);
+  // "Zoom in" is not visible; a menu item rendered hidden is never offered; "Change answer" sits in a collapsed section.
+  // Menu items are not hidden themselves, their menu is.
+  io.draw({ yourAnswersOpen: true });
+  assert.deepEqual(labels(io).slice(-3), ['Help me answer (question: Which phones?)', 'Change answer (question: Who edits?)', 'Add a connection: Offline sync']);
 });
 
 test('a command finds its control again after a redraw, and never acts on another idea', () => {
@@ -89,12 +88,6 @@ test('a command finds its control again after a redraw, and never acts on anothe
   explore.run(); commands.find(command => command.label === 'Add a connection: Offline sync').run();
   assert.equal(io.clicks.length, before, 'nothing on the other idea is clicked, from a button or the idea\'s own menu');
   assert.equal(toasts.filter(message => /no longer available/.test(message)).length, 2);
-});
-
-test('the draft rule is the one the ⋯ menu uses', () => {
-  const item = draft => ({ hasAttribute: name => name === 'data-needs-draft', closest: () => ({ querySelector: () => ({ value: draft }) }) });
-  assert.equal(draftNeeded(item('')), true); assert.equal(draftNeeded(item('  text ')), false);
-  assert.equal(draftNeeded({ hasAttribute: () => false }), false);
 });
 
 test('the palette opens from the button or Ctrl+K, runs the chosen option, and Escape returns focus', () => {

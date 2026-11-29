@@ -139,7 +139,7 @@ test('the browser previews exactly the answers it will send', async () => {
   const app = await startServer({ workspace: await mkdtemp(path.join(root, 'challenge-http-')), port: 0 });
   try {
     const { map, questions } = await setup(app.store);
-    const { token } = await (await fetch(`${app.address}/api/session`)).json();
+    const { token } = app;
     const selection = [{ nodeId: map.rootId, questionId: questions[1].id }], shown = await app.store.get(map.id);
     const preview = await (await fetch(`${app.address}/api/maps/${map.id}/job-preview?type=${CHALLENGE}&selection=${encodeURIComponent(JSON.stringify(selection))}`, { headers: { Authorization: `Bearer ${token}` } })).json();
     await app.store.action(map.id, { expectedRevision: (await app.store.get(map.id)).revision, type: 'request-map-job', jobType: CHALLENGE, selection });
