@@ -7,22 +7,16 @@ import { mapBrief } from '../skills/explore/scripts/brief.mjs';
 import { validateMap } from '../skills/explore/scripts/map-validation.mjs';
 import { restoreSummary } from '../skills/explore/assets/workspace-view.js';
 import { glossaryHtml } from '../skills/explore/assets/glossary-dialog.js';
-import { testRoot } from './helpers/temp.mjs';
+import { newMap } from './helpers/maps.mjs';
 
 // Map glossary (K9, #55): undo, packet room, the replacement rule, validation and the brief's bound.
 // Illustrative maps under .test-output, never ideas/.
-async function workspace() {
-  const root = testRoot; await mkdir(root, { recursive: true });
-  const store = new Store(path.join(await mkdtemp(path.join(root, 'glossary-rules-')), 'ideas'));
-  const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline for a survey crew.' });
-  const act = async input => store.action(map.id, { expectedRevision: (await store.get(map.id)).revision, ...input });
-  return { store, map, act };
-}
+const crew = { idea: 'Notes that work offline for a survey crew.' };
 const terms = map => (map.glossary || []).map(({ term, definition, status }) => ({ term, definition, status }));
 const entry = (id, term, fields = {}) => ({ id, term, definition: 'A meaning.', status: 'agreed', origin: 'user', createdAt: 'x', updatedAt: 'x', ...fields });
 
 test('Undo and restore include the glossary, and the preview says so', async () => {
-  const { store, map, act } = await workspace();
+  const { store, map, act } = await newMap('glossary-rules-', crew);
   await store.claim('agent', map.id).then(job => store.fail(map.id, job.jobId, job.claimKey, 'Stopped for the test.'));
   let saved = await act({ type: 'revise', nodeId: map.rootId, body: 'Notes for a survey crew of nine.' });
   saved = await act({ type: 'glossary-add', term: 'Crew', definition: 'The nine surveyors.' });
@@ -37,7 +31,7 @@ test('Undo and restore include the glossary, and the preview says so', async () 
 });
 
 test('the glossary never crowds out the selected idea: unused terms go before its findings', async () => {
-  const { store, map, act } = await workspace();
+  const { store, map, act } = await newMap('glossary-rules-', crew);
   const first = await store.claim('agent', map.id); await store.fail(map.id, first.jobId, first.claimKey, 'Stopped for the test.');
   const saved = await store.get(map.id), node = saved.nodes[0];
   node.prompt = 'p'.repeat(2400); node.body = 'b'.repeat(4000); node.summary = 'Short.';
@@ -53,7 +47,7 @@ test('the glossary never crowds out the selected idea: unused terms go before it
 });
 
 test('a proposal changes the agreed term with the same name, and removing a term keeps proposals', async () => {
-  const { store, map, act } = await workspace();
+  const { store, map, act } = await newMap('glossary-rules-', crew);
   const job = await store.claim('agent', map.id);
   let saved = await store.complete(map.id, job.jobId, job.claimKey, { summary: 'S.', body: 'B.', glossary: [{ term: 'Depot', definition: 'Agent meaning.' }, { term: 'sync', definition: 'Copy both ways.' }] });
   saved = await act({ type: 'glossary-add', term: 'depot', definition: 'My meaning.' });
@@ -68,7 +62,7 @@ test('a proposal changes the agreed term with the same name, and removing a term
 });
 
 test('a malformed glossary makes the map unreadable rather than breaking every save', async () => {
-  const { store, map } = await workspace();
+  const { store, map } = await newMap('glossary-rules-', crew);
   const base = JSON.parse(await readFile(store.file(map.id), 'utf8'));
   for (const glossary of [[null], [entry('term-1', 7)], 'terms']) {
     const { errors } = validateMap({ ...base, glossary }, { folderId: map.id });
@@ -78,7 +72,7 @@ test('a malformed glossary makes the map unreadable rather than breaking every s
 });
 
 test('a term counts as used only as a whole word, and typed work gets the glossary', async () => {
-  const { store, map, act } = await workspace();
+  const { store, map, act } = await newMap('glossary-rules-', crew);
   let saved = await store.get(map.id);
   saved.nodes[0].prompt = 'An important question about the depot.'; await store.save(saved);
   for (const [term, definition] of [['Ant', 'An insect.'], ['Zone', 'An area.'], ['Depot', 'A building.']]) await act({ type: 'glossary-add', term, definition });
@@ -96,7 +90,7 @@ test('the project brief declares that it keeps the glossary out', async () => {
 });
 
 test('the brief bounds the glossary with the rest and says where every term is', async () => {
-  const { store, map } = await workspace();
+  const { store, map } = await newMap('glossary-rules-', crew);
   const saved = await store.get(map.id);
   saved.glossary = Array.from({ length: 100 }, (_, i) => entry(`term-${i}`, `Term${i}`, { definition: 'd'.repeat(600), status: i < 80 ? 'agreed' : 'proposed' }));
   await store.save(saved);
@@ -110,7 +104,7 @@ test('typed work keeps its own content whole: the glossary gets only the room le
   const glossary = Array.from({ length: 10 }, (_, i) => entry(`term-${i}`, `Unrelated${i}`, { definition: 'd'.repeat(590) }));
   // Help me answer on an idea with long findings and eight long answers.
   {
-    const { store, map, act } = await workspace();
+    const { store, map, act } = await newMap('glossary-rules-', crew);
     const first = await store.claim('agent', map.id);
     let saved = await store.complete(map.id, first.jobId, first.claimKey, { summary: 'S.', body: 'b'.repeat(4000), questions: ['Which phones?'] });
     saved = await store.get(map.id);
@@ -123,7 +117,7 @@ test('typed work keeps its own content whole: the glossary gets only the room le
   }
   // Regenerate on an idea with sixty open questions: it reads them all and does not trim itself.
   {
-    const { store, map, act } = await workspace();
+    const { store, map, act } = await newMap('glossary-rules-', crew);
     const first = await store.claim('agent', map.id);
     let saved = await store.complete(map.id, first.jobId, first.claimKey, { summary: 'S.', body: 'B.', questions: ['Which phones?'] });
     saved = await store.get(map.id);

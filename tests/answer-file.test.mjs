@@ -10,6 +10,8 @@ import { answerFileMarkdown, parseAnswerFile, answerPreview, applyAnswers, openQ
 import { applyOverApi } from '../skills/explore/scripts/answers.mjs';
 import { answersDialog, answerPreviewHtml, answerFilename } from '../skills/explore/assets/answers-dialog.js';
 import { testRoot } from './helpers/temp.mjs';
+import { fakeDom } from './helpers/fake-dom.mjs';
+import { newMap, explore } from './helpers/maps.mjs';
 
 // Answer questions in a Markdown file (K11, #57). Illustrative fixtures only, never ideas/.
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
@@ -135,13 +137,8 @@ test('the CLI applies each answer on the map as last read, re-reads it when the 
 });
 
 async function workspace() {
-  const root = testRoot; await mkdir(root, { recursive: true });
-  const dir = await mkdtemp(path.join(root, 'answers-'));
-  const store = new Store(path.join(dir, 'ideas'));
-  const map = await store.create({ title: 'Shared notes', idea: 'Works offline.' });
-  const job = await store.claim('test');
-  await store.complete(map.id, job.jobId, job.claimKey, { summary: 'Found.', body: 'Details.', questions: ['Who decides?', 'When?'] });
-  return { dir, store, map: await store.get(map.id) };
+  const { dir, store, map } = await newMap('answers-', { title: 'Shared notes', idea: 'Works offline.' });
+  return { dir, store, map: await explore(store, map.id, { summary: 'Found.', body: 'Details.', questions: ['Who decides?', 'When?'] }) };
 }
 
 test('the CLI exports a file, previews an import without saving, and with --apply saves each answer so the branch continues', async () => {
@@ -182,21 +179,11 @@ test('the answer action refuses by the same rule the preview uses', async () => 
   await assert.rejects(act({ type: 'answer', nodeId: map.rootId, questionId: first.id, answer: 'Again.' }), error => error.status === 409 && /already answered/.test(error.message));
 });
 
-// A small fake DOM for the browser flow.
+// The shared fake DOM for the browser flow.
 function fakeDialog({ map, act, live = () => true }) {
-  const elements = new Map(), downloads = [];
-  const element = id => {
-    if (!elements.has(id)) {
-      const handlers = {};
-      elements.set(id, { id, innerHTML: '', textContent: '', value: '', hidden: false, disabled: false, open: false, files: [], focused: 0,
-        addEventListener(type, fn) { (handlers[type] ??= []).push(fn); }, fire(type, event = {}) { return Promise.all((handlers[type] || []).map(fn => fn(event))); },
-        showModal() { this.open = true; }, close() { this.open = false; }, click() { this.clicked = (this.clicked ?? 0) + 1; }, focus() { this.focused++; } });
-    }
-    return elements.get(id);
-  };
-  globalThis.document = { querySelector: selector => element(selector.replace(/^#/, '')) };
+  const dom = fakeDom(), downloads = [];
   answersDialog({ map, act, live, esc, download: (text, type, name) => downloads.push({ text, type, name }) });
-  return { element, downloads };
+  return { element: dom.element, downloads };
 }
 
 test('the browser exports a file, previews an import, and saves the ready answers one at a time, listing what failed', async () => {
@@ -227,7 +214,7 @@ test('the browser exports a file, previews an import, and saves the ready answer
       'the saved-for-later answer first, retried once after a re-read; the answered one never');
     assert.ok(disabledWhileSaving.every(Boolean), 'Save is disabled while saving'); assert.deepEqual(progress, ['Saving 1 of 2…', 'Saving 1 of 2…', 'Saving 2 of 2…']);
     assert.match(io.element('answers-summary').textContent, /^Saved 1 answer\. 2 were not saved\./); assert.match(io.element('answers-body').innerHTML, /The map changed\./);
-    assert.equal(io.element('answers-save').hidden, true, 'saving happens once'); assert.equal(io.element('answers-summary').focused, 1, 'focus moves to the outcome');
+    assert.equal(io.element('answers-save').hidden, true, 'saving happens once'); assert.equal(io.element('answers-summary').focusCount, 1, 'focus moves to the outcome');
     io.element('answers-file').files = [{ text: async () => text.replace('map=map-1a2b3c4d', 'map=map-00000000') }]; await io.element('answers-file').fire('change');
     assert.match(io.element('answers-status').textContent, /^Line 2: This file is for map map-00000000, not map-1a2b3c4d\. Nothing was saved\.$/, 'said in Answer in a file, where the user is');
     assert.equal(calls.length, 3, 'a rejected file saves nothing');

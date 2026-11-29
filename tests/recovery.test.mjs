@@ -9,22 +9,14 @@ import { runDoctor } from '../skills/explore/scripts/doctor.mjs';
 import { recoverHtml } from '../skills/explore/assets/recover-dialog.js';
 import { versionLabel } from '../skills/explore/assets/workspace-view.js';
 import { testRoot } from './helpers/temp.mjs';
+import { apiClient } from './helpers/server.mjs';
 
 // Recovery tools (J2, #44). Illustrative maps under .test-output, never ideas/.
 async function workspace() {
   const root = testRoot; await mkdir(root, { recursive: true });
   const dir = await mkdtemp(path.join(root, 'recovery-'));
   const app = await startServer({ workspace: dir, port: 0 });
-  return { dir, app, ...await client(app) };
-}
-// Authenticated API calls to a running server.
-async function client(app) {
-  const { token } = app;
-  const call = async (route, body) => {
-    const response = await fetch(`${app.address}/api${route}`, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
-    return { status: response.status, body: await response.json() };
-  };
-  return { token, call };
+  return { dir, app, ...apiClient(app) };
 }
 const anyPath = /[A-Za-z]:\\|\/Users\/|\/home\/|\.test-output/;
 // Every file in a folder and its bytes' hash, to prove nothing in it changed.
@@ -112,7 +104,7 @@ test('a map whose views cannot be written never stops the server: the others are
   try {
     again = await startServer({ workspace: dir, port: 0 });
     assert.notEqual(await readFile(readme, 'utf8'), 'An old view.', 'the good map’s views are regenerated');
-    const { call } = await client(again);
+    const { call } = apiClient(again);
     const listed = (await call('/maps?archived=include')).body.maps;
     assert.deepEqual(listed.map(map => map.id).sort(), [bad.id, good.id].sort());
     const failed = listed.find(map => map.id === bad.id);
@@ -167,7 +159,7 @@ for (const [name, change] of [
     change(saved.nodes[0]); await writeFile(file, JSON.stringify(saved, null, 2));
     const again = await startServer({ workspace: dir, port: 0 });
     try {
-      const { call } = await client(again);
+      const { call } = apiClient(again);
       const listed = (await call('/maps?archived=include')).body.maps;
       assert.deepEqual(listed.map(map => map.id).sort(), [odd.id, healthy.id].sort());
       const oddListed = listed.find(map => map.id === odd.id);

@@ -8,13 +8,9 @@ import { branchRestoration, previewBranchRestore } from '../skills/explore/scrip
 import { restorableHash } from '../skills/explore/scripts/versions.mjs';
 import { branchRestoreHtml } from '../skills/explore/assets/branch-restore.js';
 import { testRoot } from './helpers/temp.mjs';
+import { newStore } from './helpers/maps.mjs';
 
 // Restore one branch from a saved version (E2, #21). Illustrative maps under .test-output, never ideas/.
-async function workspace() {
-  const root = testRoot; await mkdir(root, { recursive: true });
-  const dir = await mkdtemp(path.join(root, 'branch-restore-'));
-  return { dir, store: new Store(path.join(dir, 'ideas')) };
-}
 // The Store's read-only rules (isComplete, hasConclusions, affectedBy); nothing is written.
 const rules = new Store(path.resolve(testRoot, 'branch-restore-rules'));
 const n = (id, parentId, extra = {}) => ({ id, parentId, title: `Idea ${id}`, kind: parentId ? 'research' : 'idea', prompt: `Premise ${id}.`, body: `Premise ${id}.`, summary: `Premise ${id}.`,
@@ -108,7 +104,7 @@ test('jobs for the branch are replaced by the version’s; other jobs stay', () 
 
 // A map whose branch "Sync" has findings, an answer and two sub-ideas, saved as a version; then later work.
 async function scenario() {
-  const { dir, store } = await workspace();
+  const { dir, store } = await newStore('branch-restore-');
   const act = async (map, input) => store.action(map.id, { expectedRevision: (await store.get(map.id)).revision, ...input });
   let map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
   let job = await store.claim('test', map.id); await store.complete(map.id, job.jobId, job.claimKey, { summary: 'Offline first.', body: 'Findings about offline use.' });

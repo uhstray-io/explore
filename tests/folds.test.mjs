@@ -9,7 +9,7 @@ import { tidyFolds } from '../skills/explore/scripts/folds.mjs';
 import { shownNodes } from '../skills/explore/assets/workspace-view.js';
 import { mapAtGrowthStep } from '../skills/explore/assets/history.js';
 import { foldMenuItems, hiddenLabel, branchBarHtml, revealPlan, shownSelection, foldsPanel } from '../skills/explore/assets/folds.js';
-import { testRoot } from './helpers/temp.mjs';
+import { newMap } from './helpers/maps.mjs';
 
 // Collapse and focus branches (Z6, #64). Illustrative fixtures only, never ideas/.
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
@@ -150,10 +150,7 @@ test('revealing saves the unfold while live, but in a read-only view opens the f
 });
 
 async function workspace() {
-  const root = testRoot; await mkdir(root, { recursive: true });
-  const store = new Store(path.join(await mkdtemp(path.join(root, 'folds-')), 'ideas'));
-  const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
-  const act = async fields => store.action(map.id, { expectedRevision: (await store.get(map.id)).revision, ...fields });
+  const { store, map, act } = await newMap('folds-');
   await act({ type: 'suggest', nodeId: map.rootId, title: 'Sync', body: 'How edits sync.' });
   const saved = await store.get(map.id), child = saved.nodes.find(node => node.id !== map.rootId);
   await act({ type: 'suggest', nodeId: child.id, title: 'Conflicts', body: 'When edits clash.' });

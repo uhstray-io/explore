@@ -14,16 +14,14 @@ import { restoreSummary, versionLabel } from '../skills/explore/assets/workspace
 import { briefPreview } from '../skills/explore/assets/brief-dialog.js';
 import { modes, goalInput, goalEdits, goalFieldsHtml, goalSectionHtml, goalEditorHtml } from '../skills/explore/assets/guidance.js';
 import { testRoot } from './helpers/temp.mjs';
+import { newMap, actor } from './helpers/maps.mjs';
 
 // The map's goal: mode, objective and success criteria (A1, #2). Illustrative maps under .test-output, never ideas/.
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 const goal = { mode: 'decide', objective: 'Pick a sync approach for the crew.', successCriteria: 'A recommendation with its trade-offs.' };
 async function workspace(input = {}) {
-  const root = testRoot; await mkdir(root, { recursive: true });
-  const store = new Store(path.join(await mkdtemp(path.join(root, 'guidance-')), 'ideas'));
-  const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline for a survey crew.', ...input });
-  const act = async fields => store.action(map.id, { expectedRevision: (await store.get(map.id)).revision, nodeId: map.rootId, ...fields });
-  return { store, map, act, folder: path.dirname(store.file(map.id)) };
+  const { store, map } = await newMap('guidance-', { idea: 'Notes that work offline for a survey crew.', ...input });
+  return { store, map, act: actor(store, map.id, { nodeId: map.rootId }), folder: path.dirname(store.file(map.id)) };
 }
 
 test('a map created with a goal keeps it, and the brief, its dialog and the README show it after the idea', async () => {
