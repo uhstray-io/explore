@@ -49,6 +49,7 @@ Small fixes around the map
 - In the Map brief and Branch brief, each item's title opens that idea; the raw record IDs are gone from the dialog and stay in the copied or downloaded Markdown (#PR).
 - Escape in the Maps rail closes it and puts focus back on **☷ Maps**; Escape in a map's ⋯ menu closes only the menu (#PR).
 - After you save the last open answer, focus moves to that saved answer instead of the whole inspector (#PR).
+- Screen readers hear when your agent's results arrive while the tab is open, for example "Battery has a question for you"; results a few seconds apart are one message (#PR).
 
 Fixes
 - A result that differs from the one already saved for a completed job is refused instead of reporting `saved: true` (#412); unknown top-level fields in a result are rejected (#401); the question limit per result is one number (#396).

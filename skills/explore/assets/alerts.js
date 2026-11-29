@@ -28,13 +28,17 @@ export function alertText(mapTitle, events) {
 export const badgeTitle = (count, base = 'Explore') => count ? `(${count}) ${base}` : base;
 // How often the app checks for changes: a hidden tab still checks, more slowly, so alerts can arrive.
 export const pollDelay = hidden => hidden ? 15000 : 2500;
+// Writes to a polite live region so the same words can be announced twice: emptied first, then filled.
+export const liveRegion = (element, wait = setTimeout) => text => { element.textContent = ''; wait(() => { element.textContent = text; }, 60); };
 
 // The page side. `notice(before, after)` takes each new snapshot of the open map. Everything unseen since the tab
 // was hidden makes up the count and the notification, which replaces the previous one and alerts again.
 // Clicking it opens the idea. The opt-in lives here too: only setEnabled(true) ever asks the browser.
-export function createAlerts({ open, doc = document, win = window, storage = preferences, groupMs = 3000 }) {
+// While the tab is shown (UX-8), results are announced instead: one polite message per group, through `announce(text)`,
+// naming the ideas only, as a notification would.
+export function createAlerts({ open, announce = () => {}, doc = document, win = window, storage = preferences, groupMs = 3000 }) {
   const base = doc.title, key = 'explore-notify';
-  let unseen = [], timer = null;
+  let unseen = [], timer = null, heard = [], spoken = null;
   const permission = () => typeof win.Notification === 'function' ? win.Notification.permission : 'unavailable';
   const wanted = () => storage.getItem(key) === 'on';
   doc.addEventListener('visibilitychange', () => { if (!doc.hidden) { unseen = []; doc.title = base; } });
@@ -48,8 +52,12 @@ export function createAlerts({ open, doc = document, win = window, storage = pre
   }
   return {
     notice(before, after) {
-      if (!doc.hidden) return;
       const events = resultEvents(before, after); if (!events.length) return;
+      if (!doc.hidden) {
+        heard = unique([...heard, ...events]); clearTimeout(spoken);
+        spoken = setTimeout(() => { spoken = null; const text = alertText(after.title, heard).body; heard = []; announce(text); }, groupMs);
+        return;
+      }
       unseen = unique([...unseen, ...events]); doc.title = badgeTitle(unseen.length, base);
       clearTimeout(timer); timer = setTimeout(() => send(after.title), groupMs); // Results a few seconds apart arrive as one.
     },
