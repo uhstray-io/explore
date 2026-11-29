@@ -10,7 +10,11 @@ export const selectionKey = Symbol('contextSelection');
 export const contextLimit = 40, omittedLimit = 20;
 export const selectionPolicy = 'Context is chosen by a heuristic, not proof of relevance; ideas in omitted were not read.';
 
-const stopwords = new Set(('the and for are but not you all any can had her was one our out has have him his how its may now see she too use what when where which while with this that than then them they their there these those from into onto over under about after again also because been before being both each few more most much must other some such only own same very will would could should just like your yours why whom whose here able').split(' '));
+const stopwords = new Set((
+  'the and for are but not you all any can had her was one our out has have him his how its may now see she too use what when where which while with ' +
+  'this that than then them they their there these those from into onto over under about after again also because been before being both each few more ' +
+  'most much must other some such only own same very will would could should just like your yours why whom whose here able'
+).split(' '));
 // The words of a text, as matching compares them: NFKC, lower case, letters and digits, three or more, no stopwords.
 export function terms(text) {
   return new Set((String(text ?? '').normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []).filter(word => !stopwords.has(word)));
