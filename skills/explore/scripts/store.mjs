@@ -31,7 +31,7 @@ import { includedKey } from './map-jobs.mjs';
 import { unwrapExport, mapSummary, maxImportIdeas } from './transfer.mjs';
 import { questionFeedback } from './question-actions.mjs';
 import { checkAgainstMap, existingChild } from './result-checks.mjs';
-import { sourceList } from './fields.mjs';
+import { sourceList, rejectUnknownFields } from './fields.mjs';
 import { reuseKey, contentKey } from './reuse.mjs';
 import { signature, signatureMatches, nearbyBrief, certaintyFields, ownFindings } from './neighbourhood.mjs';
 import { rankContext, admitContext, selectionKey } from './relevance.mjs';
@@ -58,6 +58,10 @@ function validTopicProfile(value) {
   need(topicProfileLabel(value), `topicProfile must be one of: ${Object.keys(topicProfiles).join(', ')}.`);
   return { topicProfile: value };
 }
+// Every top-level field an investigation result may carry. Any other one, such as a misspelt `suggestion`, would
+// otherwise be dropped in silence, and a dropped question completes a branch that should have waited for the user.
+const investigationResultFields = new Set(['summary', 'body', 'questions', 'suggestions', 'sources', 'links', 'topicProfile', 'options',
+  'optionsLimit', 'recommendation', 'limitations', 'claims', 'assumptions', 'glossary', 'hypothesis', 'execution']);
 // Ends every work packet's instruction (C12). Guidance only: Explore cannot see or filter what a host's search tool sends.
 export const searchPrivacy = 'Keep names, private figures and personal details out of search queries and URLs; if a search needs them, skip it and say so.';
 const changedOutside = 'This map changed outside Explore, for example after a pull. Read the updated map, then try again; your text has been kept.';
@@ -697,6 +701,7 @@ export class Store {
   // claims to passages of its sources (C2); that stays the agent's judgement.
   validateResult(result, map, node) {
     object(result, 'Result');
+    rejectUnknownFields(result, investigationResultFields, message => { throw new Problem(message); });
     need(JSON.stringify(result).length <= 150000, 'This result is too large. Shorten the findings, the options, the limitations, the claims or the assumptions.');
     const fail = message => { throw new Problem(message); };
     const checked = { ...this.validateResultFields(result, map, node), ...normalizeComparison(result, fail), ...normalizeGlossaryProposals(result, fail), ...normalizeAssumptions(result, fail) };

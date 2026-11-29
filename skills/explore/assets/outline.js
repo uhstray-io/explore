@@ -1,5 +1,6 @@
 import { treeOrder, branchIds, presentation } from './graph.js';
 import { hiddenLabel } from './folds.js';
+import { readPreference, writePreference } from './preferences.js';
 
 // The outline (Z7): every idea as an indented list in reading order, for keyboard and screen-reader use and for
 // scanning large maps. It follows the WAI-ARIA tree pattern with flat rows (aria-level, -setsize, -posinset) and
@@ -66,7 +67,7 @@ export function outlineHtml(rows, { esc, glyphs }) {
 export function outlinePanel({ $, $$, esc, glyphs, state, select, showMap, fold = () => false }) {
   const box = $('#outline');
   let view = 'map', rows = [], drawnFrom = null, drawnView = null, written = '', current = null, muted = null, quiet = null;
-  try { if (localStorage.getItem('explore-view') === 'outline') view = 'outline'; } catch {}
+  if (readPreference('explore-view') === 'outline') view = 'outline';
   const rowOf = id => (id ? $(`[data-outline-node="${CSS.escape(id)}"]`) : null);
   const set = (element, name, value) => { if (element.getAttribute(name) !== value) element.setAttribute(name, value); };
   // The tab stop, the selection and the filter, set on the rows in place.
@@ -110,7 +111,7 @@ export function outlinePanel({ $, $$, esc, glyphs, state, select, showMap, fold 
     // Focus in a row that is about to hide (a switch from the palette returns it there) goes to the map's idea.
     const lost = box.contains(document.activeElement) || document.activeElement === document.body;
     view = next;
-    try { localStorage.setItem('explore-view', view); } catch {}
+    writePreference('explore-view', view);
     show();
     if (view === 'outline') { current = state.selected; written = ''; render(); } else showMap({ refocus: lost });
   }

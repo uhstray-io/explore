@@ -4,6 +4,34 @@
 import { randomUUID } from 'node:crypto';
 import { stanceOf } from '../assets/stance.js';
 
+// The furthest a misspelt field may be from a known one, in edits, for the message to suggest it.
+const maxGuessDistance = 2;
+// Levenshtein distance between two strings.
+function editDistance(a, b) {
+  let previous = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) row[j] = Math.min(previous[j] + 1, row[j - 1] + 1, previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    previous = row;
+  }
+  return previous[b.length];
+}
+// Fails when `value` has a key outside the Set `known`, naming each such key and, when one is within
+// maxGuessDistance edits of a known key (ignoring case), the nearest one as the likely intended field.
+export function rejectUnknownFields(value, known, fail) {
+  const unknown = Object.keys(value).filter(key => !known.has(key));
+  if (!unknown.length) return;
+  const named = unknown.map(key => {
+    let guess = null, guessDistance = maxGuessDistance + 1;
+    for (const field of known) {
+      if (Math.abs(field.length - key.length) > maxGuessDistance) continue;
+      const distance = editDistance(key.toLowerCase(), field.toLowerCase());
+      if (distance < guessDistance) { guess = field; guessDistance = distance; }
+    }
+    return `\`${key}\`${guess ? ` (did you mean \`${guess}\`?)` : ''}`;
+  });
+  fail(`Unknown field${unknown.length > 1 ? 's' : ''} ${named.join(', ')}. Nothing was saved; fix the result and send the same result command again.`);
+}
 // A short new id for a record inside a map: `prefix-` and eight hex digits.
 export const shortId = prefix => `${prefix}-${randomUUID().slice(0, 8)}`;
 
