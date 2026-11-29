@@ -172,7 +172,7 @@ On 2026-11-28 the owner decided each `changes-invariant` issue from the whole-pr
 
 ## Rename notes
 
-- Dated records keep the old name: `prototypes/`, `docs/research/`, `docs/iterations/`, `.scratch/explore/issues/` and the unserved `skills/explore/assets/prototype.*` studies.
+- Dated records keep the old name: `prototypes/`, `docs/research/`, `docs/iterations/`, `.scratch/explore/issues/` and the unserved skill tree studies in `prototypes/skill-tree-studies/` (moved out of `skills/explore/assets/`).
 - Workspaces used before the rename may contain `.grill-my-mind/`. It is no longer read; stop any server started from it, then delete it. `.gitignore` still ignores it.
 - The browser's saved theme and last-opened map reset once, because their storage keys changed.
 - The owner's Copilot Explore plugin also ships a skill named `explore`. Installing both in Copilot would clash; Claude Code alone is unaffected.
