@@ -837,11 +837,13 @@ export class Store {
       const { definition, node: n, normalized, errors, warnings } = await this.prepareDelivery(map, job, result);
       if (errors.length) throw new Problem('This result breaks the exploration rules. Fix the listed items and send it again with the same claim.', 400, 'result-checks', errors);
       if (!isInvestigation(job)) {
-        // The result stays on the job record: only investigations change an idea.
+        // The result stays on the job record: only investigations change an idea, except that a
+        // regenerate-question job's store hook adds its new question to the idea.
         // Like an investigation, work whose idea changed while it ran is kept but marked stale.
         const stale = definition.isStale ? !!definition.isStale({ map, job, node: n }) : !!(job.inputSignature && n && !signatureMatches(map, n, job.inputSignature));
         Object.assign(job, { status: 'completed', finishedAt: now(), result: normalized, resultSha256, stale });
-        // A type may record its result for the user to review (map jobs add a proposal); it never changes ideas.
+        // A type may record its result for the user to review (map jobs add a proposal); only the regenerate-question
+        // type adds to an idea (its new question).
         if (definition.store) definition.store({ map, job, result: job.result, stale, makeId: id, at: now() });
         this.event(map, 'job-result', job.nodeId, `${definition.label}; ${job.id}`);
         return { map: await this.save(map), warnings: [] };
