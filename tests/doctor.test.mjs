@@ -7,6 +7,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { packageFiles } from '../skills/explore/scripts/doctor.mjs';
+import { ensureRuntime } from '../skills/explore/scripts/server-lock.mjs';
 
 const exec = promisify(execFile);
 const cli = path.resolve('skills/explore/scripts/cli.mjs');
@@ -214,4 +215,63 @@ test('the doctor checks every module the browser app imports', async () => {
     for (const [, imported] of (await readFile(path.join(assets, file), 'utf8')).matchAll(/from '\.\/([\w-]+\.js)'/g)) queue.push(imported);
   }
   assert.deepEqual([...seen].map(file => `assets/${file}`).filter(file => !packageFiles.includes(file)), []);
+});
+
+// SEC-11 (#187): the runtime folder's own .gitignore is the only thing keeping the token out of a project that
+// does not list .explore/ itself, so a foreign one is replaced and doctor says when Git would not ignore it.
+const gitIn = (cwd, ...args) => exec('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'init.defaultBranch=main', ...args], { cwd });
+const gitIgnoreCheck = async workspace => JSON.parse((await run(workspace)).stdout).checks.find(check => check.name === 'git-ignore');
+const untrackedRuntime = async workspace => (await gitIn(workspace, 'status', '--porcelain', '--untracked-files=all')).stdout.split('\n').filter(line => line.startsWith('?? .explore/'));
+
+test('a committed .explore/.gitignore with other content is rewritten at start, so git add leaves the runtime files out', async t => {
+  const workspace = await temporary('doctor-foreign-ignore-');
+  try { await gitIn(workspace, 'init', '-q'); } catch { t.skip('Git is not available.'); return; }
+  await mkdir(path.join(workspace, '.explore'));
+  await writeFile(path.join(workspace, '.explore/.gitignore'), '# kept so the folder exists\n');
+  await gitIn(workspace, 'add', '-A'); await gitIn(workspace, 'commit', '-q', '-m', 'keep the folder');
+  const before = await gitIgnoreCheck(workspace);
+  assert.equal(before?.status, 'warning');
+  assert.match(before.message, /Git does not ignore \.explore\/connection\.json/);
+  const app = await startServer({ workspace, port: 0 });
+  try {
+    assert.deepEqual(await untrackedRuntime(workspace), []);
+    assert.equal(await readFile(path.join(workspace, '.explore/.gitignore'), 'utf8'), '*\n');
+    assert.doesNotMatch((await gitIn(workspace, 'add', '-A', '--dry-run')).stdout, /connection\.json|server\.lock/);
+    assert.equal(await gitIgnoreCheck(workspace), undefined);
+  } finally { await app.close(); }
+});
+
+test('doctor gives no Git warning in a normal repository, or before the runtime folder exists', async t => {
+  const workspace = await temporary('doctor-normal-ignore-');
+  try { await gitIn(workspace, 'init', '-q'); } catch { t.skip('Git is not available.'); return; }
+  assert.equal(await gitIgnoreCheck(workspace), undefined);
+  const app = await startServer({ workspace, port: 0 });
+  try {
+    assert.deepEqual(await untrackedRuntime(workspace), []);
+    assert.equal(await gitIgnoreCheck(workspace), undefined);
+  } finally { await app.close(); }
+});
+
+test('the runtime .gitignore is kept when it holds only *, whatever its line ending, and replaced otherwise', async () => {
+  const workspace = await temporary('runtime-ignore-');
+  const file = path.join(workspace, '.explore/.gitignore');
+  await mkdir(path.dirname(file));
+  for (const text of ['*\r\n', '*']) {
+    await writeFile(file, text);
+    await ensureRuntime(workspace);
+    assert.equal(await readFile(file, 'utf8'), text);
+  }
+  for (const text of ['', '*\n!connection.json\n', '# keep\n']) {
+    await writeFile(file, text);
+    await ensureRuntime(workspace);
+    assert.equal(await readFile(file, 'utf8'), '*\n', JSON.stringify(text));
+  }
+});
+
+test('a folder named .gitignore in the runtime folder stops the start with a clear error and is left in place', async () => {
+  const workspace = await temporary('runtime-ignore-folder-');
+  const folder = path.join(workspace, '.explore/.gitignore');
+  await mkdir(folder, { recursive: true });
+  await assert.rejects(ensureRuntime(workspace), /\.explore\/\.gitignore is a folder.*Remove that folder/);
+  assert.deepEqual(await readdir(folder), []);
 });

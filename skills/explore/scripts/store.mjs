@@ -31,11 +31,11 @@ import { includedKey } from './map-jobs.mjs';
 import { unwrapExport, mapSummary, maxImportIdeas } from './transfer.mjs';
 import { questionFeedback } from './question-actions.mjs';
 import { checkAgainstMap, existingChild } from './result-checks.mjs';
-import { sourceList } from './fields.mjs';
+import { sourceList, rejectUnknownFields } from './fields.mjs';
 import { reuseKey, contentKey } from './reuse.mjs';
 import { signature, signatureMatches, nearbyBrief, certaintyFields, ownFindings } from './neighbourhood.mjs';
 import { rankContext, admitContext, selectionKey } from './relevance.mjs';
-import { nodeKinds, semanticRelations, mapFolderPattern, isOpenJob, openJobKey, unreadableMessages, readProblem, readMapFile, maxMapBytes, validateMap, unreadableReasons } from './map-validation.mjs';
+import { nodeKinds, semanticRelations, mapFolderPattern, validId as isExploreId, isOpenJob, openJobKey, unreadableMessages, readProblem, readMapFile, maxMapBytes, validateMap, unreadableReasons } from './map-validation.mjs';
 
 const now = () => new Date().toISOString();
 const id = prefix => `${prefix}-${randomUUID().slice(0, 8)}`;
@@ -58,6 +58,10 @@ function validTopicProfile(value) {
   need(topicProfileLabel(value), `topicProfile must be one of: ${Object.keys(topicProfiles).join(', ')}.`);
   return { topicProfile: value };
 }
+// Every top-level field an investigation result may carry. Any other one, such as a misspelt `suggestion`, would
+// otherwise be dropped in silence, and a dropped question completes a branch that should have waited for the user.
+const investigationResultFields = new Set(['summary', 'body', 'questions', 'suggestions', 'sources', 'links', 'topicProfile', 'options',
+  'optionsLimit', 'recommendation', 'limitations', 'claims', 'assumptions', 'glossary', 'hypothesis', 'execution']);
 // Ends every work packet's instruction (C12). Guidance only: Explore cannot see or filter what a host's search tool sends.
 export const searchPrivacy = 'Keep names, private figures and personal details out of search queries and URLs; if a search needs them, skip it and say so.';
 const changedOutside = 'This map changed outside Explore, for example after a pull. Read the updated map, then try again; your text has been kept.';
@@ -86,7 +90,13 @@ function text(value, field, max = 12000, optional = false) {
   need(value.length <= max, `${field} must be at most ${max} characters.`);
   return value.trim();
 }
-function validId(value) { need(typeof value === 'string' && /^[a-z0-9-]{1,64}$/.test(value), 'Invalid identifier.'); return value; }
+function validId(value) { need(isExploreId(value), 'Invalid identifier.'); return value; }
+// The generated view of one idea in a map's nodes/ folder, or null when its ID is not an Explore ID. A pulled
+// map.json may carry any string as an ID, and the file must never land outside that folder (SEC-1).
+function viewFile(folder, nodeId) {
+  const file = path.join(folder, `${nodeId}.md`);
+  return isExploreId(nodeId) && path.dirname(file) === folder ? file : null;
+}
 export { atomicJson } from './files.mjs';
 
 export class Store {
@@ -194,7 +204,7 @@ export class Store {
         throw error;
       }
       readable.push({ id: m.id, title: m.title, revision: m.revision, updatedAt: m.updatedAt, fingerprint: this.basis.get(m),
-        count: m.nodes.length, demo: !!m.demo, pending: m.jobs.filter(j => j.status === 'queued' && this.jobType(jobTypeOf(j))).length,
+        count: m.nodes.length, demo: !!m.demo, pending: this.runnableQueued(m).length,
         pinned: !!m.library?.pinned, archived: !!m.library?.archived, busy: m.jobs.some(j => j.status === 'queued' || j.status === 'running'),
         changedAt: m.history.at(-1)?.at ?? m.updatedAt });
     }
@@ -247,10 +257,14 @@ export class Store {
   track(map, fingerprint) { this.basis.set(map, fingerprint); }
   // The readable views of a map (scripts/views.mjs), with this Store's rule for a stale result.
   renderViews(map) { return renderViews(map, { resultIsStale: (shown, job) => this.resultIsStale(shown, job) }); }
+  // An idea whose ID is not an Explore ID gets no view (validate reports it as invalid-id); the others still do.
   async project(map, views = this.renderViews(map)) {
-    const dir = path.dirname(this.file(map.id));
-    await mkdir(path.join(dir, 'nodes'), { recursive: true });
-    for (const [id, text] of views.nodes) await writeFile(path.join(dir, 'nodes', `${id}.md`), text);
+    const dir = path.dirname(this.file(map.id)), nodes = path.join(dir, 'nodes');
+    await mkdir(nodes, { recursive: true });
+    for (const [id, text] of views.nodes) {
+      const file = viewFile(nodes, id);
+      if (file) await writeFile(file, text);
+    }
     // Views of ideas that no longer exist, after a restart or restore, are removed; map.json is the source.
     const current = new Set(map.nodes.map(n => `${n.id}.md`));
     for (const name of await readdir(path.join(dir, 'nodes'))) if (/^node-[a-z0-9-]+\.md$/.test(name) && !current.has(name)) await rm(path.join(dir, 'nodes', name), { force: true });
@@ -558,10 +572,11 @@ export class Store {
   }
   packet(map, job, { claimKey, budget = 15500, modelHint = null, project = projectForPacket(map) } = {}) {
     const node = map.nodes.find(n => n.id === job.nodeId);
+    const nodes = path.join(path.dirname(this.file(map.id)), 'nodes'), viewOf = id => { const file = viewFile(nodes, id); return file ? { file } : {}; }; // No path for an ID that is not an Explore ID (SEC-1).
     const clip = (s, length) => s.length > length ? s.slice(0, length) + '\n[Shortened; read the linked node for detail.]' : s;
     const selected = { id: node.id, title: node.title, kind: node.kind, stale: !!node.stale, premise: clip(node.prompt || node.body, 2400), summary: node.summary === node.prompt || node.summary === node.body ? '' : clip(node.summary, 700), body: clip(ownFindings(node), 4000),
       questions: node.questions.filter(q => q.answer || !q.supersededAt).slice(-8).map(q => ({ id: q.id, question: clip(q.text, 600), answer: q.answer ? clip(q.answer, 1000) : null, ...certaintyFields(q), ...(q.deferredAt ? { deferred: true } : {}), ...(q.rating ? { rating: q.rating } : {}), ...(q.dismissedAt ? { dismissed: true } : {}), ...(q.changedAt ? { changedAt: q.changedAt, previousAnswer: clip(q.previousAnswers?.at(-1)?.answer ?? '', 300) } : {}), ...(q.supersededAt ? { supersededAt: q.supersededAt } : {}) })),
-      sources: node.sources.slice(0, 6), file: path.join(path.dirname(this.file(map.id)), 'nodes', `${node.id}.md`),
+      sources: node.sources.slice(0, 6), ...viewOf(node.id),
       ...(node.doneWhen ? { doneWhen: clip(normalizeDoneWhen(node.doneWhen), doneWhenMax) } : {}) }; // The user's stopping point is never trimmed for budget.
     if (node.revisesAnswer) selected.revisesAnswer = { questionId: node.revisesAnswer.questionId, previousAnswer: clip(node.revisesAnswer.previousAnswer, 600), answer: clip(node.revisesAnswer.answer, 600) };
     const dismissed = node.questions.filter(q => q.dismissedAt && !q.supersededAt).map(q => clip(q.text, 300));
@@ -574,7 +589,7 @@ export class Store {
     if (node.limitations?.length) selected.limitations = node.limitations.map(({ id, kind, summary, optionIds }) => ({ id, kind, summary: clip(summary, 200), ...(optionIds ? { optionIds } : {}) }));
     const feedback = questionFeedback(map, 10);
     // The path to this idea, then ranked context admitted within the budget (C13).
-    const ranked = rankContext(map, node), entry = ({ node: n, reasons }) => ({ ...nearbyBrief(n), reasons, file: path.join(path.dirname(this.file(map.id)), 'nodes', `${n.id}.md`), ...scenarioTag(map, n) });
+    const ranked = rankContext(map, node), entry = ({ node: n, reasons }) => ({ ...nearbyBrief(n), reasons, ...viewOf(n.id), ...scenarioTag(map, n) });
     const packet = { mapId: map.id, mapTitle: map.title, mapRevision: map.revision, jobId: job.id, jobType: INVESTIGATE, claimKey,
       reason: job.reason, ...(modelHint ? { modelHint } : {}), ...goalForPacket(map), ...project, ...scenarioForPacket(map, node), ...glossaryForPacket(map, node), selected, context: [], omittedContext: 0, questionFeedback: [], omittedFeedback: feedback.omitted,
       retrieval: 'Use CLI read --map MAP --node NODE --section questions|sources|premise|findings|options|limitations|claims|assumptions|notes [--query TEXT or --question ID]. Pages return nextOffset and revision; pass both on continuation. Prefer excerpts over whole Markdown files.',
@@ -620,14 +635,29 @@ export class Store {
     packet.approximateTokens = Math.ceil(packet.contextCharacters / 4);
     return packet;
   }
+  // Queued jobs whose type this version of Explore can run; others wait for a newer version.
+  runnableQueued(map) { return map.jobs.filter(j => j.status === 'queued' && this.jobType(jobTypeOf(j))); }
+  // Maps with work this version can run, the one whose oldest queued job was created first leading, ties by map id.
+  // Not the library's order: pinning or editing a map must not move its queued work behind other maps' (CORE-11).
+  // A job saved without `createdAt` counts as oldest. Unreadable maps are skipped, as `claim` skips them.
+  async queuedOldestFirst() {
+    const waiting = [];
+    for (const { id, map, error } of await this.eachMap()) {
+      if (error) { if (unreadable(error)) continue; throw error; }
+      const queuedAt = this.runnableQueued(map).map(j => j.createdAt ?? '');
+      if (queuedAt.length) waiting.push({ id, oldest: queuedAt.sort()[0] }); // ISO timestamps sort as strings.
+    }
+    const order = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+    return waiting.sort((a, b) => order(a.oldest, b.oldest) || order(a.id, b.id));
+  }
   claim(worker, mapId) {
     return this.serial(async () => {
       text(worker, 'Worker', 100);
-      const maps = mapId ? [{ id: validId(mapId) }] : (await this.list()).filter(item => !item.unreadable).reverse();
+      const maps = mapId ? [{ id: validId(mapId) }] : await this.queuedOldestFirst();
       for (const item of maps) {
         let map;
         try { map = await this.get(item.id); }
-        catch (error) { if (error instanceof Problem && Object.hasOwn(unreadableMessages, error.code)) continue; throw error; }
+        catch (error) { if (unreadable(error)) continue; throw error; }
         for (const job of map.jobs.filter(j => j.status === 'queued')) {
           if (job.status !== 'queued') continue; // A completed repeat below can cancel later jobs.
           const investigation = isInvestigation(job);
@@ -671,6 +701,7 @@ export class Store {
   // claims to passages of its sources (C2); that stays the agent's judgement.
   validateResult(result, map, node) {
     object(result, 'Result');
+    rejectUnknownFields(result, investigationResultFields, message => { throw new Problem(message); });
     need(JSON.stringify(result).length <= 150000, 'This result is too large. Shorten the findings, the options, the limitations, the claims or the assumptions.');
     const fail = message => { throw new Problem(message); };
     const checked = { ...this.validateResultFields(result, map, node), ...normalizeComparison(result, fail), ...normalizeGlossaryProposals(result, fail), ...normalizeAssumptions(result, fail) };

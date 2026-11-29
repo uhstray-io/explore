@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, writeFile, unlink } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, readdir, writeFile, unlink, access } from 'node:fs/promises';
 import path from 'node:path';
 import { Store, searchPrivacy } from '../skills/explore/scripts/store.mjs';
+import { startServer } from '../skills/explore/scripts/server.mjs';
+import { validId } from '../skills/explore/scripts/map-validation.mjs';
 import { growthTimeline, mapAtGrowthStep } from '../skills/explore/assets/history.js';
 
 async function fixture() {
@@ -31,6 +33,33 @@ test('root exploration preserves original idea; suggestions do not activate', as
   const repeated = await store.complete(map.id, job.jobId, job.claimKey, result({ suggestions: [{ title: 'Duplicate', body: 'Should never appear.' }] }));
   assert.equal(repeated.revision, saved.revision);
   assert.equal(repeated.nodes.length, 2);
+});
+
+test('an unresearched idea prints its premise once; a researched one keeps its findings section', async () => {
+  const { store, map } = await fixture();
+  const view = async (id = map.rootId) => readFile(path.join(store.directory, map.id, 'nodes', `${id}.md`), 'utf8');
+  const count = (text, part) => text.split(part).length - 1;
+  const before = await view();
+  assert.equal(count(before, 'Shared notes must work offline.'), 1);
+  assert.match(before, /## Premise\n\nShared notes must work offline\.\n/);
+  assert.doesNotMatch(before, /## Findings|Current premise/);
+  // A long premise keeps a clipped copy as its summary; that copy is not printed again.
+  const long = `Notes sync between field devices ${'and keep working without a network '.repeat(30)}.`;
+  const edited = structuredClone(map);
+  Object.assign(edited.nodes[0], { prompt: long, body: long, summary: long.slice(0, 600) });
+  assert.equal(count(store.renderViews(edited).nodes.get(map.rootId), 'Notes sync between field devices'), 1);
+  // A summary or body that says something more than the premise is still shown, once, after Done when and labelled
+  // so it is not read as the premise or as findings; a body equal to the summary is not repeated.
+  Object.assign(edited.nodes[0], { prompt: 'The premise.', body: 'An earlier note on it.', summary: 'A short summary.', doneWhen: 'It is clear.' });
+  assert.match(store.renderViews(edited).nodes.get(map.rootId), /## Premise\n\nThe premise\.\n\nDone when: It is clear\.\n\n_Also recorded on this idea; not researched findings\._\n\nA short summary\.\n\nAn earlier note on it\.\n/);
+  Object.assign(edited.nodes[0], { body: 'A short summary.' });
+  assert.equal(count(store.renderViews(edited).nodes.get(map.rootId), 'A short summary.'), 1);
+  // A researched idea's view is as before: the premise, then its findings.
+  const job = await store.claim('test');
+  const saved = await store.complete(map.id, job.jobId, job.claimKey, result({ suggestions: [{ title: 'Conflict resolution', body: 'Compare merge approaches.' }] }));
+  const suggested = saved.nodes.find(n => n.status === 'suggested');
+  assert.match(await view(), /## Premise\n\nShared notes must work offline\.\n\n## Findings\n\nA focused finding\.\n\nA useful explanation of what was found, with its limits\.\n/);
+  assert.equal(count(await view(suggested.id), 'Compare merge approaches.'), 1);
 });
 
 test('one activation is claimed once and answering questions continues only that branch', async () => {
@@ -349,7 +378,8 @@ test('revising a paused branch preserves earlier answers and findings while supe
   assert.equal(await store.claim('one', map.id), null, 'revision does not start a new investigation');
   await assert.rejects(action(store, map.id, map.rootId, 'answer', { questionId: pending.id, answer: 'An invented answer.' }), error => error.status === 409);
   const document = await readFile(path.join(store.directory, map.id, 'nodes', `${map.rootId}.md`), 'utf8');
-  assert.match(document, /## Current premise \(not researched findings\)/);
+  assert.match(document, /## Premise\n\nA shared online library of observations\.\n/); assert.doesNotMatch(document, /## Findings/);
+  assert.equal(document.split('A shared online library of observations.').length - 1, 1, 'the revised premise is printed once');
   assert.match(document, /## Earlier investigation result/);
   assert.match(document, /Offline evidence/);
   assert.match(document, /Question from an earlier premise/);
@@ -420,4 +450,63 @@ test('changed dependencies invalidate their partial findings without touching un
   assert.equal(saved.nodes.find(n => n.id === dependent.id).stale, true);
   assert.equal(saved.nodes.find(n => n.id === dependent.id).status, 'interrupted');
   assert.deepEqual(saved.nodes.find(n => n.id === independent.id), beforeIndependent);
+});
+
+// SEC-1: a pulled map.json may carry any string as an idea ID. A view or packet path built from one that
+// is not an Explore ID would land wherever the ID points, such as the project's CLAUDE.md.
+const escapes = ['../../../escaped', '..\\..\\..\\escaped-back'];
+async function escapingMap() {
+  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const workspace = await mkdtemp(path.join(root, 'escape-'));
+  const store = new Store(path.join(workspace, 'ideas'));
+  const map = await store.create({ title: 'Traversal probe', idea: 'probe' });
+  const raw = JSON.parse(await readFile(store.file(map.id), 'utf8')), rootNode = raw.nodes[0];
+  // A chain root → escapes[0] → escapes[1], with work queued on the last, so both appear in its packet.
+  escapes.forEach((id, i) => {
+    const parentId = i ? escapes[i - 1] : rootNode.id;
+    raw.nodes.push({ ...structuredClone(rootNode), id, title: 'Escaped', parentId, status: i ? 'queued' : 'explored', prompt: 'SEC-PROBE: written outside the map folder.' });
+    raw.edges.push({ from: parentId, to: id, type: 'contains' });
+  });
+  raw.jobs.push({ id: 'job-0000beef', nodeId: escapes[1], status: 'queued', reason: 'Probe.', createdAt: rootNode.createdAt });
+  await writeFile(store.file(map.id), JSON.stringify(raw, null, 2));
+  return { workspace, store, map, nodes: path.join(store.directory, map.id, 'nodes') };
+}
+async function markdownFiles(folder) {
+  const found = [];
+  for (const entry of await readdir(folder, { withFileTypes: true, recursive: true })) if (entry.isFile() && entry.name.endsWith('.md')) found.push(path.join(entry.parentPath ?? entry.path, entry.name));
+  return found;
+}
+const exists = file => access(file).then(() => true, () => false);
+
+test('a node ID that is not an Explore ID never places a generated view outside nodes/', async () => {
+  const { workspace, store, map, nodes } = await escapingMap();
+  await new Store(store.directory).recover();
+  for (const file of await markdownFiles(workspace)) assert.ok(file === path.join(store.directory, map.id, 'README.md') || path.dirname(file) === nodes, `unexpected view ${path.relative(workspace, file)}`);
+  const views = await readdir(nodes);
+  assert.ok(views.length > 0);
+  for (const name of views) assert.ok(name.endsWith('.md') && validId(name.slice(0, -3)), `unexpected view ${name}`);
+});
+
+test('the server starts on a map with an escaping node ID and writes nothing at the workspace root', async () => {
+  const { workspace } = await escapingMap();
+  const app = await startServer({ workspace, port: 0 });
+  try {
+    assert.equal((await fetch(`${app.address}/api/session`)).status, 200);
+    assert.equal(await exists(path.join(workspace, 'escaped.md')), false);
+  } finally { await app.close(); }
+});
+
+test('an investigation packet never points at a file outside nodes/', async () => {
+  const { store, map, nodes } = await escapingMap();
+  const files = [], collect = value => {
+    if (Array.isArray(value)) value.forEach(collect);
+    else if (value && typeof value === 'object') for (const [key, item] of Object.entries(value)) key === 'file' ? files.push(item) : collect(item);
+  };
+  const first = await store.claim('test', map.id), second = await store.claim('test', map.id);
+  assert.equal(second.selected.id, escapes[1]); assert.equal('file' in second.selected, false);
+  const parent = second.context.find(item => item.id === escapes[0]);
+  assert.ok(parent, 'the escaping parent is in context'); assert.equal('file' in parent, false);
+  collect([first, second]);
+  assert.ok(files.length > 0);
+  for (const file of files) assert.equal(path.dirname(path.resolve(file)), nodes);
 });

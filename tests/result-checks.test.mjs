@@ -5,7 +5,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { Store } from '../skills/explore/scripts/store.mjs';
-import { checkAgainstMap } from '../skills/explore/scripts/result-checks.mjs';
+import { checkAgainstMap, QUESTIONS_PER_RESULT } from '../skills/explore/scripts/result-checks.mjs';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 
 // Result checks (K3, #51). Illustrative fixtures under .test-output, never ideas/.
@@ -51,6 +51,17 @@ test('re-asking a superseded question, a compound question, an existing branch a
   assert.deepEqual(codes(checkAgainstMap(result({ questions: [q('Is it rugged? Is it cheap?')] }), map, root).warnings), ['compound-question questions[0]']);
 });
 
+test('more than three questions in one result is a warning naming the fourth, never an error', () => {
+  const asks = n => ['Which phones?', 'Who pays for the radios?', 'Where do trips start?', 'When is the first trip?', 'Which language?'].slice(0, n).map(q);
+  assert.equal(QUESTIONS_PER_RESULT, 3, 'references/exploration.md: ask at most three in one result');
+  const three = checkAgainstMap(result({ questions: asks(3) }), map, root);
+  assert.deepEqual([codes(three.errors), codes(three.warnings)], [[], []]);
+  const four = checkAgainstMap(result({ questions: asks(4) }), map, root);
+  assert.deepEqual([codes(four.errors), codes(four.warnings)], [[], ['many-questions questions[3]']]);
+  assert.match(four.warnings[0].message, /asks 4 questions/); assert.match(four.warnings[0].message, /at most 3 questions in one result; the user answers them one at a time/);
+  assert.deepEqual(codes(checkAgainstMap(result({ questions: asks(5) }), map, root).warnings), ['many-questions questions[3]'], 'one warning per result');
+});
+
 async function running(questions = ['Who edits the notes?']) {
   const dir = path.resolve('.test-output'); await mkdir(dir, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(dir, 'checks-')), 'ideas'));
@@ -76,6 +87,20 @@ test('a rejected result changes nothing and the same claim can deliver a correct
   assert.deepEqual(done.resultWarnings, [{ code: 'existing-branch', field: 'suggestions[0]' }, { code: 'weak-source-note', field: 'sources[0]' }], 'codes only, no text');
 });
 
+test('a result with an unknown top-level field is rejected, naming the field and the likely intended one', async () => {
+  const { store, mapId, job } = await running();
+  const before = await store.get(mapId);
+  await assert.rejects(store.complete(mapId, job.jobId, job.claimKey, { summary: 'Done.', body: 'b', suggestion: [{ title: 'Typo field', body: 'Would be lost.' }] }),
+    error => error.status === 400 && /`suggestion`/.test(error.message) && /did you mean `suggestions`\?/.test(error.message) && /Nothing was saved/.test(error.message));
+  await assert.rejects(store.checkResult(mapId, job.jobId, job.claimKey, { summary: 'x', body: 'b', question: ['Lost?'], source: [], notes: 'x' }),
+    error => error.status === 400 && /Unknown fields `question` \(did you mean `questions`\?\), `source` \(did you mean `sources`\?\), `notes`\./.test(error.message),
+    'every unknown field is named; one with no close match gets no guess');
+  const after = await store.get(mapId);
+  assert.equal(after.revision, before.revision); assert.equal(after.jobs.find(j => j.id === job.jobId).status, 'running', 'the claim stays valid');
+  const saved = await store.complete(mapId, job.jobId, job.claimKey, { summary: 'Done.', body: 'b', suggestions: [{ title: 'Typo field', body: 'Kept.' }], execution: { delegated: false, model: 'm' } });
+  assert.equal(saved.jobs.find(j => j.id === job.jobId).status, 'completed', 'a corrected result with execution is accepted');
+});
+
 test('a suggestion matching an existing child is skipped and reported, never duplicated', async () => {
   const { store, mapId, rootId, job } = await running();
   await store.action(mapId, { expectedRevision: (await store.get(mapId)).revision, nodeId: rootId, type: 'suggest', title: 'Offline maps', body: 'x' });
@@ -95,6 +120,8 @@ test('checking a result reports errors and warnings without saving or touching t
   await assert.rejects(store.checkResult(mapId, job.jobId, job.claimKey, { body: 'No summary.' }), error => error.status === 400 && /Summary is required/.test(error.message), 'malformed fails as on delivery');
   const fine = await store.checkResult(mapId, job.jobId, job.claimKey, { summary: 'x', body: 'b' });
   assert.deepEqual(fine, { ok: true, errors: [], warnings: [] });
+  const four = await store.checkResult(mapId, job.jobId, job.claimKey, { summary: 'x', body: 'b', questions: ['Which phones?', 'Who pays for the radios?', 'Where do trips start?', 'When is the first trip?'] });
+  assert.deepEqual([four.ok, codes(four.warnings)], [true, ['many-questions questions[3]']], 'four questions pass with a warning');
   const after = await store.get(mapId);
   assert.equal(after.revision, before.revision); assert.deepEqual(after.jobs.find(j => j.id === job.jobId), before.jobs.find(j => j.id === job.jobId));
   await assert.rejects(store.checkResult(mapId, job.jobId, 'wrong-key', { summary: 'x', body: 'b' }), error => error.status === 409);
@@ -116,6 +143,9 @@ test('the CLI checks with --check, prints warnings on delivery and exits non-zer
     const map = await app.store.get(created.mapId);
     await app.store.action(created.mapId, { expectedRevision: map.revision, nodeId: created.rootId, type: 'answer', questionId: map.nodes[0].questions[0].id, answer: 'Only me.' });
     job = await cli(['next', '--worker', 'test']);
+    await writeFile(file, JSON.stringify({ summary: 'Done.', body: 'b', suggestion: [{ title: 'Typo field', body: 'Would be lost.' }] }));
+    const unknownField = await run(['result', '--job', job.jobId, '--file', file, '--check']).then(() => null, error => error);
+    assert.equal(unknownField?.code, 1, 'an unknown field fails the check'); assert.match(unknownField.stderr, /`suggestion` \(did you mean `suggestions`\?\)/);
     await writeFile(file, JSON.stringify({ summary: 'Again.', body: 'b', questions: ['Who edits the notes?'] }));
     const failedCheck = await run(['result', '--job', job.jobId, '--file', file, '--check']).then(() => null, error => error);
     assert.ok(failedCheck, 'a failed check exits non-zero'); const checked = JSON.parse(failedCheck.stdout);
