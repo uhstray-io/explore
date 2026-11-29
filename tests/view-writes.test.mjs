@@ -89,21 +89,24 @@ test('a failed write leaves no record behind, so the next save writes the view',
   assert.equal(await readFile(view, 'utf8'), store.renderViews(saved).nodes.get(parent.id));
 });
 
-test('a view that is a link is written even when the text it leads to matches, and is never read', { timeout: 30_000 }, async t => {
+test('a view that is a link is replaced even when the text it leads to matches, and is never read', { timeout: 30_000 }, async t => {
   const store = new Store(path.join(await folder(), 'ideas')), map = await sixIdeas(store), dir = path.dirname(store.file(map.id));
   const view = path.join(dir, 'nodes', `${map.nodes[2].id}.md`), target = path.join(dir, 'elsewhere.md'), text = await readFile(view, 'utf8');
   await writeFile(target, text); await rm(view);
   try { await symlink(target, view); } catch { t.skip('This system cannot create a file link.'); return; }
   const past = new Date(Date.now() - 3600_000); await utimes(target, past, past);
-  // A fresh Store compares with the files: a matching text behind a link does not count as already written.
+  // A fresh Store compares with the files: a matching text behind a link does not count as already written. The view
+  // is replaced by a regular file, and the file it led to is left alone (SEC-2).
   await act(new Store(store.directory), map.id, { type: 'position', nodeId: map.rootId, x: 3, y: 3 });
-  assert.notEqual((await stat(target)).mtimeMs, past.getTime());
-  // A clone can carry a view linked to an endless device; start-up must not read it.
+  assert.equal((await lstat(view)).isFile(), true);
+  assert.equal(await readFile(view, 'utf8'), text);
+  assert.equal((await stat(target)).mtimeMs, past.getTime());
+  // A clone can carry a view linked to an endless device; start-up must not read it, and replaces the link.
   if (process.platform !== 'win32') {
     const other = path.join(dir, 'nodes', `${map.nodes[3].id}.md`);
     await rm(other); await symlink('/dev/zero', other);
     await new Store(store.directory).recover();
-    assert.equal((await lstat(other)).isSymbolicLink(), true);
+    assert.equal((await lstat(other)).isFile(), true);
   }
 });
 
