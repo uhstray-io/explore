@@ -157,7 +157,12 @@ const shapes = {
     // Agent reviews the user keeps or dismisses item by item (F1, F2, F5, F6, K8): the app's map and the brief read each
     // one's items and the records it read.
     proposals: list({ optional: true, nullable: true, unreadable: true }),
-    mode: oneOf(new Set(Object.keys(modes)), { optional: true }), objective: rule(value => isText(value) && value.length <= goalMax, { optional: true }), successCriteria: rule(value => isText(value) && value.length <= goalMax, { optional: true }), guidanceUpdatedAt: text({ optional: true }), glossary: list({ optional: true, unreadable: true }), growth: rule(isGrowth, { code: 'invalid-growth', optional: true }) },
+    mode: oneOf(new Set(Object.keys(modes)), { optional: true }),
+    objective: rule(value => isText(value) && value.length <= goalMax, { optional: true }),
+    successCriteria: rule(value => isText(value) && value.length <= goalMax, { optional: true }),
+    guidanceUpdatedAt: text({ optional: true }),
+    glossary: list({ optional: true, unreadable: true }),
+    growth: rule(isGrowth, { code: 'invalid-growth', optional: true }) },
   // Generated views read every idea's title and summary and every source's title, so those must be text too.
   node: { id: anId(), title: text({ unreadable: true }), kind: oneOf(nodeKinds), status: oneOf(workStates), reviewState: oneOf(reviewStates),
     prompt: text({ optional: true }), doneWhen: text({ optional: true }), summary: text({ unreadable: true }), body: text({ optional: true }), parentId: anId({ optional: true, nullable: true }),
@@ -182,7 +187,10 @@ const shapes = {
   note: { text: text() },
   // `outcome` and `history` are only on maps from before #369, when Record outcome wrote them.
   hypothesis: { test: text(), outcome: oneOf(new Set(hypothesisOutcomes), { nullable: true, optional: true }), history: list({ optional: true }) },
-  question: { id: anId(), text: text(), answer: text({ optional: true, nullable: true }), previousAnswers: list({ optional: true, nullable: true, unreadable: true }), disproveIf: text({ optional: true }), promptedBy: rule(isPromptedBy, { optional: true, unreadable: true }), copiedFrom: rule(value => isRecord(value) && isText(value.nodeId) && isText(value.questionId), { optional: true }) },
+  question: { id: anId(), text: text(), answer: text({ optional: true, nullable: true }),
+    previousAnswers: list({ optional: true, nullable: true, unreadable: true }), disproveIf: text({ optional: true }),
+    promptedBy: rule(isPromptedBy, { optional: true, unreadable: true }),
+    copiedFrom: rule(value => isRecord(value) && isText(value.nodeId) && isText(value.questionId), { optional: true }) },
   assumption: { statement: text(), wouldChangeIf: text() },
   // Each earlier answer is shown with the day it was replaced, cut from its date.
   previousAnswer: { replacedAt: text({ optional: true, nullable: true, unreadable: true }) },
