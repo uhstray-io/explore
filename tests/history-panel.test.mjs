@@ -155,3 +155,13 @@ test('reset forgets the open map\'s history, and History is enabled only while a
   state.map = grownMap(); view.render();
   assert.equal(io.$('#show-history').disabled, false, 'a map with nothing saved yet still opens History');
 });
+
+test('the default timers call clearTimeout unbound, as a browser requires', () => {
+  const io = fakePage(), real = globalThis.clearTimeout;
+  // A browser throws "Illegal invocation" when clearTimeout runs as a method of another object.
+  globalThis.clearTimeout = function (id) { assert.ok(this === undefined || this === globalThis, 'clearTimeout called unbound'); return real(id); };
+  try {
+    const view = historyPanel({ $: io.$, state: { map: grownMap() }, api: async () => ({}), act: async () => true, esc, toast() {}, redraw() {}, busy: () => false });
+    view.reset();
+  } finally { globalThis.clearTimeout = real; }
+});
