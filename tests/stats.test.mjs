@@ -116,7 +116,7 @@ test('the dialog shows denominators and keeps failure reasons behind a disclosur
 
 test('helper jobs are not branches: only investigations are split into questions, finished and out of date', () => {
   const map = shaped();
-  map.jobs = [job('h1', 'completed', { type: 'clean-answer', result: {} }), job('h2', 'completed', { type: 'question-help', result: {} }), job('i1', 'completed', { result: { questions: ['Who?'] } })];
+  map.jobs = [job('h1', 'completed', { type: 'question-research', result: {} }), job('h2', 'completed', { type: 'regenerate-question', result: {} }), job('i1', 'completed', { result: { questions: ['Who?'] } })];
   assert.deepEqual(usageStats([{ id: map.id, map }]).jobs.completed, { investigations: 1, askedQuestions: 1, finishedBranch: 0, stale: 0, helpers: 2 });
 });
 
