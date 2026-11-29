@@ -28,7 +28,6 @@ import { branchRestorePanel } from './branch-restore.js';
 import { exportPanel } from './export-dialog.js';
 import { createAlerts, pollDelay } from './alerts.js';
 import { readPreference, writePreference, removePreference } from './preferences.js';
-import { storageDialog } from './storage-dialog.js';
 import { usageDialog } from './usage-dialog.js';
 import { recoverDialog } from './recover-dialog.js';
 import { mergeDialog } from './merge-dialog.js';
@@ -780,7 +779,6 @@ const rail = railPanel({ esc, maps: () => state.maps, currentId: () => state.map
 const showHelp = agentDialog({ api, toast, alerts, session: () => state.session || {}, map: () => state.map });
 $('#bridge-status').addEventListener('click', showHelp);
 $('#usage-open').addEventListener('click', usageDialog({ api, esc, openMap: id => openMap(id) }));
-$('#storage-open').addEventListener('click', storageDialog({ api, esc, titleOf: id => state.maps.find(map => map.id === id)?.title ?? id }));
 $('#create-form').addEventListener('submit', async event => {
   event.preventDefault();
   const form = event.target, button = event.submitter || form.querySelector('button[type="submit"]');

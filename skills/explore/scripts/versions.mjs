@@ -74,8 +74,8 @@ export function removable(versions, { keepNewest }) {
 export class Versions {
   // `headers` caches, per history folder, each version file's header (never its map) by path. A scan replaces its
   // folder's entry with exactly the files it found, so files removed outside Explore are let go. At most
-  // `folderCap` folders are kept, least recently scanned first. The storage inventory scans every map in turn, so
-  // a cap below a workspace's map count would make every scan miss: it is set far above any realistic workspace
+  // `folderCap` folders are kept, least recently scanned first. A pass that scans every map in turn would miss
+  // on every scan with a cap below a workspace's map count: it is set far above any realistic workspace
   // and only bounds a server left running across very many maps.
   constructor(directory, limits = {}) { this.directory = directory; this.limits = { ...versionLimits, ...limits }; this.headers = new Map(); this.folderCap = 1000; }
   folder(mapId) { return path.join(this.directory, mapId, 'versions'); }
@@ -154,11 +154,6 @@ export class Versions {
     }
   }
   async unlinkVersion(mapId, id) { const file = this.file(mapId, id); await unlink(file); this.headers.get(this.folder(mapId))?.delete(file); }
-  // Removes one version the shared rule allows: the storage cleanup's only way to delete history (J5).
-  async remove(mapId, id, { keepNewest }) {
-    need(removable(await this.scan(mapId), { keepNewest }).some(version => version.id === id), 'This version is kept: it is named, imported, among the newest, or needed by Undo.', 409);
-    await this.unlinkVersion(mapId, id);
-  }
   async name(mapId, id, name) {
     const file = this.file(mapId, id), versions = await this.scan(mapId);
     need(versions.some(version => version.id === id), 'Version not found.', 404);
