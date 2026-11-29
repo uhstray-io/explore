@@ -13,7 +13,7 @@ import { adrFilePreview, adrStatusPreview } from './adr.mjs';
 import { createListeners } from './listeners.mjs';
 import { defaultListenMinutes } from '../assets/listening.js';
 import { previewRestart } from './restart.mjs';
-import { usageStats } from './stats.mjs';
+import { featureUse } from './stats.mjs';
 import { viewerFile } from './viewer.mjs';
 import { previewBranchRestore } from './branch-restore.mjs';
 import { changesSince } from './changes.mjs';
@@ -120,7 +120,7 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
         const reusableRoute = url.pathname.match(/^\/api\/maps\/([a-z0-9-]+)\/reusable$/);
         if (req.method === 'GET' && reusableRoute) { const q = url.searchParams; return send(res, 200, await reusableResult(store, reusableRoute[1], { type: q.get('type'), nodeId: q.get('node'), questionId: q.get('question') })); }
         // Usage across saved maps (J1): read only; a map that cannot be read is listed, not counted.
-        if (req.method === 'GET' && url.pathname === '/api/stats') return send(res, 200, usageStats(await store.eachMap({ adopt: false }), { archived: url.searchParams.get('archived') === 'include' ? 'include' : 'exclude' }));
+        if (req.method === 'GET' && url.pathname === '/api/stats') return send(res, 200, featureUse(await store.eachMap({ adopt: false }), { archived: url.searchParams.get('archived') === 'include' ? 'include' : 'exclude' }));
         // Version history: listing and previewing never write anything. A branch preview (E2) shows what
         // restoring one idea and everything below it from that version would change.
         const branchRoute = url.pathname.match(/^\/api\/maps\/([a-z0-9-]+)\/versions\/([A-Za-z0-9-]+)\/branch$/);

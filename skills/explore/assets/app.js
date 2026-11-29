@@ -778,7 +778,7 @@ const rail = railPanel({ esc, maps: () => state.maps, currentId: () => state.map
     await refresh(); return true;
   } });
 $('#bridge-status').addEventListener('click', agentDialog({ api, toast, alerts, session: () => client.session || {}, map: () => state.map, offline: () => Boolean(state.offline) }));
-$('#usage-open').addEventListener('click', usageDialog({ api, esc, openMap: id => openMap(id) }));
+$('#usage-open').addEventListener('click', usageDialog({ api, esc }));
 $('#create-form').addEventListener('submit', async event => {
   event.preventDefault();
   const form = event.target, button = event.submitter || form.querySelector('button[type="submit"]');

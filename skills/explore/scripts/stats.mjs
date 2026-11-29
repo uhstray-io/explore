@@ -1,121 +1,83 @@
-import { isOpen, isWaiting, hasCurrentAnswer, effectiveAnswerState, answeredSince } from '../assets/questions.js';
-import { reviewWord, treeOrder, workLabels } from '../assets/graph.js';
-import { nodeKinds } from './map-validation.mjs';
-import { isInvestigation } from './job-types.mjs';
+// Feature use across saved maps (#350, replacing J1's structure and activity counts): which features each map has
+// used, read from the events the Store already records in `map.history` and the type of each job in `map.jobs` (the
+// `job-queued` event records the job's label, not its type). It reads and never writes, queues work or calls a model,
+// and nothing leaves the machine. A map that cannot be read, or holds data it cannot count, is listed as left out,
+// never counted as empty. Old maps whose events predate a feature simply show zero for it.
 
-// Usage across saved maps (J1): structure, questions and answers, agent jobs and weekly activity, computed only from
-// what the maps already hold. It reads and never writes, queues work or calls a model. Every count comes with what
-// it is out of; a map that cannot be read, or holds data it cannot count, is listed as left out, never counted as
-// empty. Totals are running sums, and every list is cut with a count of what it leaves out, so the reply stays bounded.
-const maxRows = 100, maxExcluded = 20, maxWeeks = 26, maxWorkers = 10, maxFailures = 5;
-const jobStatuses = new Set(['queued', 'running', 'completed', 'failed', 'cancelled', 'interrupted']);
+// Features the 2026-11-28 review removed. Old maps still carry their events, so they are named, not counted as Other.
+const removed = new Set(['Tidy my wording', 'Explain this question', 'Compare with my criteria', 'Inbox', 'Draft an ADR', 'ADR process']);
 
-// Counts by key with no inherited names, so agent-written text such as "constructor" is just a key. Values outside
-// `known` (when given) count as "other", so the keys stay few.
-const counter = known => {
-  const counts = Object.create(null);
-  return { add(key) { const name = known && !known.has(key) ? 'other' : String(key); counts[name] = (counts[name] || 0) + 1; }, counts };
+// Every event type the Store records, by feature. A test keeps this complete: a new event without a feature fails it.
+export const eventFeatures = {
+  'activated': 'Explore a direction', 'suggested': 'Add a direction', 'example-created': 'Example map',
+  'answered': 'Answer questions', 'answer-changed': 'Change an answer', 'answer-reworded': 'Save without re-running',
+  'answer-state-set': 'How sure an answer is', 'answer-deferred': 'Answer later',
+  'accepted': 'Review findings', 'reaffirmed': 'Review findings', 'cleared': 'Review findings',
+  'revised': 'Revise a premise', 'previous-premise': 'Revise a premise', 'revision-suggested': 'Revise a premise',
+  'cancelled': 'Stop work', 'job-cancelled': 'Stop work', 'repeat-stopped': 'Stop work',
+  'job-queued': 'Agent work', 'started': 'Agent work', 'result': 'Agent work', 'job-result': 'Agent work', 'stale-result': 'Agent work', 'failed': 'Agent work', 'interrupted': 'Agent work',
+  'question-rated': 'Rate a question', 'question-dismissed': 'Dismiss a question', 'question-restored': 'Dismiss a question',
+  'linked': 'Links between ideas', 'unlinked': 'Links between ideas',
+  'branch-restored': 'Restore a branch', 'branch-restarted': 'Restart a branch', 'version-restored': 'Restore a version', 'change-undone': 'Undo',
+  'proposal-reviewed': 'Keep or dismiss review points',
+  'glossary-added': 'Glossary', 'glossary-edited': 'Glossary', 'glossary-removed': 'Glossary', 'glossary-accepted': 'Glossary', 'glossary-dismissed': 'Glossary', 'glossary-proposed': 'Glossary',
+  'guidance-changed': 'Goal and mode', 'done-when-set': 'Done when', 'disprove-if-set': 'Assumptions register', 'outcome-recorded': 'Record outcome',
+  'alternative-suggested': 'What-if alternatives', 'alternative-preferred': 'What-if alternatives',
+  'commented': 'Discussions', 'discussion-resolved': 'Discussions', 'discussion-reopened': 'Discussions',
+  'assignment-requested': 'Assignments', 'assignment-taken': 'Assignments', 'assignment-passed': 'Assignments', 'assignment-done': 'Assignments',
+  'project-brief-edited': 'Project brief', 'project-brief-approved': 'Project brief', 'project-brief-discarded': 'Project brief', 'project-brief-cleared': 'Project brief',
+  'map-merged': 'Resolve a Git conflict',
+  'thought-added': 'Inbox', 'thought-edited': 'Inbox', 'thought-discarded': 'Inbox', 'thought-placed': 'Inbox',
+  'criteria-set': 'Compare with my criteria', 'reconsideration-adopted': 'Compare with my criteria', 'reconsideration-dismissed': 'Compare with my criteria',
+  'adr-settings-changed': 'ADR process', 'adr-question-answered': 'Draft an ADR', 'adr-saved': 'ADR process', 'adr-updated': 'ADR process',
+  'adr-proposed': 'ADR process', 'adr-accepted': 'ADR process', 'adr-deprecated': 'ADR process', 'adr-superseded': 'ADR process',
 };
-const plainCounts = ({ counts }) => ({ ...counts });
-const median = values => {
-  if (!values.length) return null;
-  const sorted = [...values].sort((a, b) => a - b), middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+// Every job type, by feature. A job without a type is a branch investigation.
+export const jobFeatures = {
+  'investigate': 'Branch investigations', 'check-answers': 'Check answers', 'challenge': 'Challenge decisions',
+  'question-research': 'Help me answer', 'regenerate-question': 'Regenerate a question', 'handoff': 'Implementation handoff', 'project-brief': 'Project brief',
+  'clean-answer': 'Tidy my wording', 'question-help': 'Explain this question', 'reconsider': 'Compare with my criteria', 'sort-thoughts': 'Inbox',
+  'adr-draft': 'Draft an ADR', 'adr-questions': 'Draft an ADR', 'adr-update': 'ADR process',
 };
-// A running total that keeps what a summary needs: how many, their sum, the largest.
-const tally = () => ({ count: 0, sum: 0, max: null, add(value) { this.count++; this.sum += value; this.max = this.max === null ? value : Math.max(this.max, value); } });
-const meanOf = total => (total.count ? total.sum / total.count : null);
-// A saved time as milliseconds: an ISO string or a number of milliseconds a date can hold; anything else is unknown.
-const time = value => { const at = typeof value === 'number' ? value : typeof value === 'string' ? Date.parse(value) : NaN; return Number.isFinite(at) && Number.isFinite(new Date(at).getTime()) ? at : null; };
-const isoTime = value => { const at = time(value); return at === null ? null : new Date(at).toISOString(); };
-// The Monday (UTC) that starts the week of `at`, as YYYY-MM-DD.
-const weekOf = at => { const day = new Date(at); day.setUTCHours(0, 0, 0, 0); day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7)); return day.toISOString().slice(0, 10); };
-
-// The rules, one per bucket.
-const reviewBucket = node => ({ 'needs review': 'needsReview', accepted: 'accepted', 'no longer relevant': 'cleared' }[reviewWord(node)] ?? 'unreviewed');
-const questionBucket = question => question.supersededAt ? 'superseded' : question.dismissedAt ? 'dismissed' : hasCurrentAnswer(question) ? 'answered' : isWaiting(question) ? 'waiting' : isOpen(question) ? 'later' : 'other';
-const jobOutcome = job => !isInvestigation(job) ? 'helpers' : job.stale ? 'stale' : job.result?.questions?.length ? 'askedQuestions' : 'finishedBranch';
-
-// Whether every idea, question and job is a record; a map that is not is left out whole, before anything counts.
-const isRecord = value => !!value && typeof value === 'object';
-function countable(map) {
-  return Array.isArray(map.nodes) && map.nodes.every(node => isRecord(node) && (node.questions ?? []).every(isRecord)) && (map.jobs ?? []).every(isRecord);
-}
-// One map's contribution. Only called for a countable map, and nothing below can throw.
-function countMap(map, totals) {
-  const ids = new Set(map.nodes.map(node => node.id)), depths = tally(), children = new Map();
-  for (const { node, depth } of treeOrder(map)) { depths.add(depth); if (ids.has(node.parentId)) children.set(node.parentId, (children.get(node.parentId) || 0) + 1); }
-  const row = { id: map.id, title: map.title, nodes: map.nodes.length, depth: depths.max ?? 0, meanDepth: meanOf(depths), questions: 0, answered: 0, completed: 0, failed: 0 };
-  const questions = map.nodes.flatMap(node => node.questions ?? []), jobs = map.jobs ?? [];
-  totals.maps.push({ map, row });
-  totals.nodesPerMap.push(map.nodes.length); totals.depthMax.add(depths.max ?? 0); if (depths.count) totals.depthMean.add(meanOf(depths));
-  for (const count of children.values()) totals.branching.add(count);
-  for (const node of map.nodes) { totals.kinds.add(node.kind); totals.work.add(node.status); totals.review[reviewBucket(node)]++; }
-  for (const question of questions) {
-    row.questions++; totals.questions.total++; const bucket = questionBucket(question);
-    if (bucket !== 'other') totals.questions[bucket]++;
-    if (question.rating === 'good') totals.feedback.good++;
-    if (question.rating === 'bad') totals.feedback.bad++;
-    if (question.dismissedAt) totals.feedback.dismissed++;
-    if (question.replacedBy && question.replacedBy !== 'pending') totals.feedback.regenerated++;
-    if (bucket !== 'answered') continue;
-    row.answered++; totals.answerStates.answered++;
-    const certainty = effectiveAnswerState(question);
-    if (!certainty.recorded) totals.answerStates.tentativeNotRecorded++; else totals.answerStates[certainty.state]++;
-    const at = time(answeredSince(question));
-    if (at === null) totals.unknownAnswers++; else totals.week(at).answers++;
-  }
-  for (const job of jobs) {
-    totals.byStatus.add(job.status);
-    if (typeof job.worker === 'string' && job.worker) totals.workers.add(job.worker.slice(0, 100)); else totals.unnamed++;
-    if (Number.isFinite(job.contextCharacters)) totals.packets.push(job.contextCharacters);
-    if (job.status === 'failed') { row.failed++; totals.failures.push({ mapId: map.id, mapTitle: map.title, at: isoTime(job.finishedAt), reason: String(job.error ?? 'No reason recorded.').slice(0, 300) }); }
-    if (job.status !== 'completed') continue;
-    row.completed++; const outcome = jobOutcome(job);
-    totals.completed[outcome]++; if (outcome !== 'helpers') totals.completed.investigations++;
-    const started = time(job.startedAt), finished = time(job.finishedAt);
-    if (started !== null && finished !== null && finished >= started) totals.runs.push((finished - started) / 1000); else totals.unknownRuns++;
-    if (finished === null) totals.unknownCompleted++; else totals.week(finished).completed++;
-  }
-}
+const maxExcluded = 20, maxOther = 40;
+const isRecord = value => !!value && typeof value === 'object' && !Array.isArray(value);
+// A saved time as an ISO string, or null when it is not one a date can hold.
+const isoTime = value => { const at = typeof value === 'string' ? Date.parse(value) : NaN; return Number.isFinite(at) ? new Date(at).toISOString() : null; };
+const named = feature => (removed.has(feature) ? `${feature} (removed)` : feature);
 
 // `entries` as Store.eachMap gives them: { id, map } or { id, error|problem }. `archived`: 'exclude' or 'include'.
-export function usageStats(entries, { archived = 'exclude' } = {}) {
-  const weeks = new Map();
-  const totals = { maps: [], nodesPerMap: [], depthMax: tally(), depthMean: tally(), branching: tally(),
-    kinds: counter(nodeKinds), work: counter(new Set(Object.keys(workLabels))), review: { accepted: 0, unreviewed: 0, needsReview: 0, cleared: 0 },
-    questions: { total: 0, answered: 0, waiting: 0, later: 0, superseded: 0, dismissed: 0 },
-    answerStates: { answered: 0, decided: 0, tentative: 0, assumption: 0, tentativeNotRecorded: 0 }, feedback: { good: 0, bad: 0, dismissed: 0, regenerated: 0 },
-    byStatus: counter(jobStatuses), completed: { investigations: 0, askedQuestions: 0, finishedBranch: 0, stale: 0, helpers: 0 },
-    failures: [], packets: [], runs: [], workers: counter(null), unnamed: 0, unknownRuns: 0, unknownAnswers: 0, unknownCompleted: 0,
-    week: at => { const key = weekOf(at); if (!weeks.has(key)) weeks.set(key, { week: key, answers: 0, completed: 0 }); return weeks.get(key); } };
-  const excluded = [];
-  let archivedLeftOut = 0;
+// Each feature row: { feature, maps (how many used it), uses, lastUsed (ISO or null) }; Other also lists its raw types.
+export function featureUse(entries, { archived = 'exclude' } = {}) {
+  const rows = new Map(), other = new Map(), excluded = [];
+  let counted = 0, archivedLeftOut = 0;
+  const count = (table, key, mapId, at) => {
+    if (!table.has(key)) table.set(key, { maps: new Set(), uses: 0, lastUsed: null });
+    const row = table.get(key); row.maps.add(mapId); row.uses++;
+    if (at && (!row.lastUsed || at > row.lastUsed)) row.lastUsed = at;
+  };
   for (const entry of entries) {
     if (!entry.map) { excluded.push({ id: entry.id, problem: entry.problem ?? entry.error?.code ?? 'unreadable' }); continue; }
-    if (archived !== 'include' && entry.map.library?.archived) { archivedLeftOut++; continue; }
-    if (countable(entry.map)) countMap(entry.map, totals); else excluded.push({ id: entry.id, problem: 'unexpected-shape' });
+    const map = entry.map, history = map.history ?? [], jobs = map.jobs ?? [];
+    if (archived !== 'include' && map.library?.archived) { archivedLeftOut++; continue; }
+    if (!Array.isArray(history) || !Array.isArray(jobs) || !history.every(isRecord) || !jobs.every(isRecord)) { excluded.push({ id: entry.id, problem: 'unexpected-shape' }); continue; }
+    counted++;
+    const record = (table, type, at) => {
+      const feature = Object.hasOwn(table, type) ? table[type] : null;
+      if (feature) count(rows, feature, entry.id, at); else count(other, `${table === jobFeatures ? 'job' : 'event'} ${String(type).slice(0, 80)}`, entry.id, at);
+    };
+    for (const event of history) record(eventFeatures, event.type, isoTime(event.at));
+    for (const job of jobs) record(jobFeatures, job.type ?? 'investigate', isoTime(job.createdAt));
   }
-  const changedAt = map => map.history?.at(-1)?.at ?? map.updatedAt ?? '';
-  const rows = totals.maps.sort((a, b) => Number(!!b.map.library?.pinned) - Number(!!a.map.library?.pinned) || String(changedAt(b.map)).localeCompare(String(changedAt(a.map)))).map(({ row }) => row);
-  const workers = Object.entries(totals.workers.counts).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-  const allWeeks = [...weeks.values()].sort((a, b) => a.week.localeCompare(b.week));
-  const recent = totals.failures.sort((a, b) => (time(b.at) ?? -Infinity) - (time(a.at) ?? -Infinity)).slice(0, maxFailures);
-  const nodesTally = tally(), packets = tally();
-  for (const value of totals.nodesPerMap) nodesTally.add(value);
-  for (const value of totals.packets) packets.add(value);
-  return {
-    maps: { counted: rows.length, archivedLeftOut, excluded: excluded.slice(0, maxExcluded), excludedMore: Math.max(0, excluded.length - maxExcluded) },
-    structure: { nodes: nodesTally.sum, nodesPerMap: { mean: meanOf(nodesTally), median: median(totals.nodesPerMap), max: nodesTally.max },
-      depth: { max: totals.depthMax.max, mean: meanOf(totals.depthMean) }, branching: { parents: totals.branching.count, mean: meanOf(totals.branching), max: totals.branching.max },
-      kinds: plainCounts(totals.kinds), work: plainCounts(totals.work), review: totals.review },
-    questions: totals.questions, answerStates: totals.answerStates, feedback: totals.feedback,
-    jobs: { total: Object.values(totals.byStatus.counts).reduce((sum, value) => sum + value, 0), byStatus: plainCounts(totals.byStatus), completed: totals.completed,
-      failures: { count: totals.failures.length, recent },
-      packet: { measured: packets.count, median: median(totals.packets), max: packets.max },
-      runTime: { known: totals.runs.length, unknown: totals.unknownRuns, medianSeconds: median(totals.runs) },
-      workers: { top: workers.slice(0, maxWorkers), more: Math.max(0, workers.length - maxWorkers), unnamed: totals.unnamed } },
-    activity: { weeks: allWeeks.slice(-maxWeeks), earlierWeeks: Math.max(0, allWeeks.length - maxWeeks), unknownAnswers: totals.unknownAnswers, unknownCompleted: totals.unknownCompleted },
-    perMap: { rows: rows.slice(0, maxRows), more: Math.max(0, rows.length - maxRows) },
-  };
+  const shape = (feature, row) => ({ feature, maps: row.maps.size, uses: row.uses, lastUsed: row.lastUsed });
+  const byUse = (a, b) => b.uses - a.uses || a.feature.localeCompare(b.feature);
+  const used = [...rows].map(([feature, row]) => shape(named(feature), row)).sort(byUse);
+  if (other.size) { // Last, whatever its count, with the raw types so a feature without a mapping is seen.
+    const types = [...other].map(([type, row]) => ({ type, uses: row.uses })).sort((a, b) => b.uses - a.uses || a.type.localeCompare(b.type));
+    const all = { maps: new Set([...other.values()].flatMap(row => [...row.maps])), uses: types.reduce((sum, type) => sum + type.uses, 0), lastUsed: [...other.values()].map(row => row.lastUsed).filter(Boolean).sort().at(-1) ?? null };
+    used.push({ ...shape('Other', all), types: types.slice(0, maxOther), moreTypes: Math.max(0, types.length - maxOther) });
+  }
+  const known = new Set([...Object.values(eventFeatures), ...Object.values(jobFeatures)]);
+  const unused = [...known].filter(feature => !rows.has(feature) && !removed.has(feature)).sort((a, b) => a.localeCompare(b));
+  return { maps: { counted, archivedLeftOut, excluded: excluded.slice(0, maxExcluded), excludedMore: Math.max(0, excluded.length - maxExcluded) },
+    features: used, unused };
 }
