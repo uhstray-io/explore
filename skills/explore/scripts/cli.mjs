@@ -5,6 +5,7 @@ import { runDoctor, readConnection } from './doctor.mjs';
 import { runtimePath, privateFolderMode, privateFileMode } from './server-lock.mjs';
 import { catalogRevision, searchTerms, matchesTerms } from './search.mjs';
 import { goalOf } from '../assets/guidance.js';
+import { maxWaitSeconds as maxWait } from '../assets/listening.js';
 import { validJobId } from './map-validation.mjs';
 
 const args = process.argv.slice(2);
@@ -67,7 +68,7 @@ function inFormat(output, format, name) {
   if (typeof output.markdown !== 'string') throw new Error(`The server did not provide a Markdown ${name}.`);
   return output.markdown;
 }
-const usage = `Explore agent bridge (Node 20+)\n\nCommands:\n  doctor                                 Read-only setup/reconnection diagnostics; server optional\n  doctor --support [--out FILE]          A redacted report to attach to a bug report; --out writes a new file\n  status                                 Launch link to open (once, within 10 minutes), bridge status, first map page\n  maps [--query TEXT] [--offset N --revision ID] [--limit 20]\n  maps --query TEXT --content          Search every map's ideas, answers and sources\n  maps --archived include|only           List archived maps too, or only them\n  create --file idea.json                 {title, idea, mode?, objective?, successCriteria?}\n  export --map ID --out FILE               Complete map as JSON (no claim data); refuses to overwrite\n  export --map ID --out FILE --format mermaid|canvas|svg|print [--node ID]\n                                         A diagram or printable page of the map, or of one idea and all below it\n  import --file FILE [--as-copy]          Import an export or map.json; prints a conflict instead of choosing\n  next --wait 25 --worker codex [--map ID]\n  result --job ID --file findings.json     {summary, body, questions?, suggestions?, sources?, links?, options?, recommendation?, limitations?, claims?, assumptions?, glossary?, hypothesis?}\n  result --job ID --file F --check        Check a result against the exploration rules without saving it\n  fail --job ID --reason "..."\n  read --map ID [--query TEXT] [--offset N --revision N] [--limit 20]\n  read --map ID --node ID [--section summary|premise|findings|questions|sources|options|limitations|claims|assumptions|notes|discussion|relationships]\n       [--query TEXT | --question ID] [--offset N --revision N] [--limit 4000]\n  brief --map ID [--node ID] [--format json|markdown]\n  usage [--map ID]                        Recorded CLI output sizes, not model tokens; server optional\n  act --map ID --file action.json         Requires expectedRevision\n  answers export --map ID --out FILE      The map's open questions as a Markdown file to answer in any editor\n  answers import --map ID --file FILE [--apply]\n                                         Preview the answers in a file; --apply saves each ready one. Only when the user asks\n\nAll commands accept --workspace PATH. Commands other than doctor/help/usage require an active server.\nOnly user-activated jobs are returned. Claims are saved locally for result delivery.\nList pages return at most 40 entries. Continue with nextOffset and revision using the same query.\nNode section reads return bounded text excerpts; --limit counts characters there.`;
+const usage = `Explore agent bridge (Node 20+)\n\nCommands:\n  doctor                                 Read-only setup/reconnection diagnostics; server optional\n  doctor --support [--out FILE]          A redacted report to attach to a bug report; --out writes a new file\n  status                                 Launch link to open (once, within 10 minutes), bridge status, first map page\n  maps [--query TEXT] [--offset N --revision ID] [--limit 20]\n  maps --query TEXT --content          Search every map's ideas, answers and sources\n  maps --archived include|only           List archived maps too, or only them\n  create --file idea.json                 {title, idea, mode?, objective?, successCriteria?}\n  export --map ID --out FILE               Complete map as JSON (no claim data); refuses to overwrite\n  export --map ID --out FILE --format mermaid|canvas|svg|print [--node ID]\n                                         A diagram or printable page of the map, or of one idea and all below it\n  import --file FILE [--as-copy]          Import an export or map.json; prints a conflict instead of choosing\n  next [--wait 25] --worker codex [--map ID]   Waits up to --wait seconds (0-300, default 25) for activated work\n  result --job ID --file findings.json     {summary, body, questions?, suggestions?, sources?, links?, options?, recommendation?, limitations?, claims?, assumptions?, glossary?, hypothesis?}\n  result --job ID --file F --check        Check a result against the exploration rules without saving it\n  fail --job ID --reason "..."\n  read --map ID [--query TEXT] [--offset N --revision N] [--limit 20]\n  read --map ID --node ID [--section summary|premise|findings|questions|sources|options|limitations|claims|assumptions|notes|discussion|relationships]\n       [--query TEXT | --question ID] [--offset N --revision N] [--limit 4000]\n  brief --map ID [--node ID] [--format json|markdown]\n  usage [--map ID]                        Recorded CLI output sizes, not model tokens; server optional\n  act --map ID --file action.json         Requires expectedRevision\n  answers export --map ID --out FILE      The map's open questions as a Markdown file to answer in any editor\n  answers import --map ID --file FILE [--apply]\n                                         Preview the answers in a file; --apply saves each ready one. Only when the user asks\n\nAll commands accept --workspace PATH. Commands other than doctor/help/usage require an active server.\nOnly user-activated jobs are returned. Claims are saved locally for result delivery.\nList pages return at most 40 entries. Continue with nextOffset and revision using the same query.\nNode section reads return bounded text excerpts; --limit counts characters there.`;
 const secrets = [];
 // `fields` are searched word by word; an item's ID only as the whole query, since a random hex ID would hold any short word.
 const page = (items, revision, fields = ['title']) => {
@@ -98,13 +99,13 @@ try {
     if (!['status', 'maps', 'create', 'next', 'result', 'fail', 'read', 'brief', 'usage', 'act', 'export', 'import', 'answers'].includes(command)) throw usageError(usage);
     const connection = command === 'usage' ? null : await readConnection(workspace);
     if (connection) secrets.push(connection.token);
-    async function api(route, data) {
+    async function api(route, data, { timeoutSeconds = 35 } = {}) {
       let response, value;
       // A stopped server, the commonest failure on hosts that kill background processes, says so (AGENT-6).
       try {
         response = await fetch(connection.address + route, { method: data ? 'POST' : 'GET',
           headers: { Authorization: `Bearer ${connection.token}`, ...(data ? { 'Content-Type': 'application/json' } : {}) },
-          ...(data ? { body: JSON.stringify(data) } : {}), redirect: 'error', signal: AbortSignal.timeout(35000) });
+          ...(data ? { body: JSON.stringify(data) } : {}), redirect: 'error', signal: AbortSignal.timeout(timeoutSeconds * 1000) });
         value = await response.json();
       } catch (error) {
         const timedOut = error?.name === 'TimeoutError' || error?.name === 'AbortError';
@@ -142,9 +143,12 @@ try {
       }
       case 'create': { const m = await api('/api/maps', await input()); output = { mapId: m.id, rootId: m.rootId, revision: m.revision }; break; }
       case 'next': {
-        const query = new URLSearchParams({ wait: option('wait', '0'), worker: option('worker', 'agent') });
+        // 25 seconds unless told otherwise (AGENT-12): a forgotten --wait never turns the loop into a hot spin.
+        const wait = option('wait', '25');
+        if (!/^\d+$/.test(wait) || Number(wait) > maxWait) throw usageError(`--wait must be a whole number of seconds from 0 to ${maxWait}.`);
+        const query = new URLSearchParams({ wait, worker: option('worker', 'agent') });
         if (option('map')) query.set('map', option('map'));
-        output = await api(`/api/next?${query}`);
+        output = await api(`/api/next?${query}`, undefined, { timeoutSeconds: Number(wait) + 10 });
         if (output.jobId) {
           await mkdir(path.join(runtime, 'claims'), { recursive: true, mode: privateFolderMode });
           await atomicJson(claimPath(output.jobId), { mapId: output.mapId, jobId: output.jobId, claimKey: output.claimKey }, { mode: privateFileMode });

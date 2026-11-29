@@ -11,7 +11,7 @@ import { exportMap } from './transfer.mjs';
 import { reusableResult } from './reuse.mjs';
 import { adrFilePreview, adrStatusPreview } from './adr.mjs';
 import { createListeners } from './listeners.mjs';
-import { defaultListenMinutes } from '../assets/listening.js';
+import { defaultListenMinutes, maxWaitSeconds } from '../assets/listening.js';
 import { previewRestart } from './restart.mjs';
 import { usageStats } from './stats.mjs';
 import { viewerFile } from './viewer.mjs';
@@ -152,8 +152,9 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
         if (req.method === 'GET' && url.pathname === '/api/next') {
           const workerName = (url.searchParams.get('worker') || 'agent').slice(0, 100);
           const mapId = url.searchParams.get('map') || null;
-          const wait = Math.max(0, Math.min(25, Number(url.searchParams.get('wait')) || 0));
-          const deadline = Date.now() + wait * 1000;
+          // Up to five minutes (AGENT-12), so a host whose shell allows long commands spends fewer turns polling.
+          const requested = Math.max(0, Number(url.searchParams.get('wait')) || 0), wait = Math.min(maxWaitSeconds, requested);
+          const started = Date.now(), deadline = started + wait * 1000;
           // Claiming a job saves the map, which restarts this listener's window like any other saved change.
           // Read on every poll, so a change in the browser applies at the next one. An unreadable settings file
           // falls back to the default rather than failing the poll.
@@ -167,7 +168,8 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
             if (Date.now() >= deadline) break;
             await new Promise(resolve => setTimeout(resolve, 500));
           } while (!closing);
-          return send(res, 200, { idle: true, message: 'No activated branches. Do not analyze the map again while waiting.', listen: listeners.listen(listener, windowMinutes) });
+          return send(res, 200, { idle: true, message: 'No activated branches. Do not analyze the map again while waiting.', listen: listeners.listen(listener, windowMinutes),
+            waitedSeconds: Math.round((Date.now() - started) / 1000), ...(requested > wait ? { clamped: true, wait } : {}) });
         }
         if (req.method !== 'POST') throw new Problem('Route not found.', 404);
         // A whole map may be imported; every other request stays small.

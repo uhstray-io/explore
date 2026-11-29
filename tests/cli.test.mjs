@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, access } from 'node:fs/promises';
 import path from 'node:path';
+import http from 'node:http';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { startServer } from '../skills/explore/scripts/server.mjs';
@@ -97,6 +98,39 @@ test('CLI errors are one JSON object on stderr with the code, status and a recov
   } finally { await app.close(); }
 });
 
+test('next waits 25 seconds by default, refuses a --wait it cannot use, and times out at the wait plus 10 seconds (AGENT-12, AGENT-6)', async () => {
+  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const workspace = await mkdtemp(path.join(root, 'cli-wait-'));
+  // A server that accepts the poll and never answers.
+  const held = [];
+  const server = http.createServer((req, res) => { held.push(res); });
+  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
+  const token = 'f'.repeat(64), address = `http://127.0.0.1:${server.address().port}`;
+  await mkdir(path.join(workspace, '.explore'), { recursive: true });
+  await writeFile(path.join(workspace, '.explore/connection.json'), JSON.stringify({ address, token, workspace }), { mode: 0o600 });
+  const run = args => exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), ...args, '--workspace', workspace]).then(() => null, error => error);
+  try {
+    for (const wait of ['abc', '301', '-1', '2.5']) {
+      const refused = await run(['next', '--wait', wait]);
+      assert.equal(refused?.code, 2, `--wait ${wait}`); assert.equal(JSON.parse(refused.stderr).code, 'usage');
+    }
+    assert.equal(held.length, 0, 'a refused --wait sends nothing');
+    const started = Date.now();
+    const timedOut = await run(['next', '--wait', '0']);
+    const reply = JSON.parse(timedOut.stderr);
+    assert.equal(timedOut.code, 1); assert.equal(reply.code, 'server-unreachable'); assert.match(reply.error, /timed out/);
+    assert.ok(Date.now() - started >= 9500, 'the CLI waited the wait plus 10 seconds');
+    assert.match(new URL(held[0].req.url, address).search, /wait=0/);
+    assert.ok(!timedOut.stderr.includes(token));
+    // Without --wait, the CLI asks the server to wait 25 seconds.
+    const waiting = exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), 'next', '--workspace', workspace]);
+    while (held.length < 2) await new Promise(resolve => setTimeout(resolve, 50));
+    assert.equal(new URL(held[1].req.url, address).searchParams.get('wait'), '25');
+    held[1].writeHead(200, { 'Content-Type': 'application/json' }); held[1].end(JSON.stringify({ idle: true, waitedSeconds: 25 }));
+    assert.equal(JSON.parse((await waiting).stdout).waitedSeconds, 25);
+  } finally { for (const res of held) res.destroy(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
+});
+
 test('the CLI hands out and delivers other kinds of work the same way as branch investigations', async () => {
   const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'cli-typed-'));
@@ -164,7 +198,7 @@ test('CLI resumes a nontechnical exploration from a real saved answer without ac
     const first = await cli(['next', '--map', map.mapId, '--worker', 'fixture']);
     await writeFile(input, JSON.stringify({ summary: 'A trial could test interest; available tools remain unknown.', body: 'User constraint: one evening of preparation. Interpretation: a small trial may fit. Unknown: whether equipment is supplied.', questions: ['Will participants bring tools or should the organizer supply them?'], suggestions: [{ title: 'Who would attend a trial?', body: 'Compare likely attendance with the available preparation time.', kind: 'research' }] }));
     await cli(['result', '--job', first.jobId, '--file', input]);
-    assert.equal((await cli(['next', '--map', map.mapId])).idle, true);
+    assert.equal((await cli(['next', '--map', map.mapId, '--wait', '0'])).idle, true);
     const paused = await app.store.get(map.mapId);
     assert.equal(paused.nodes[0].status, 'awaiting-answer'); assert.equal(paused.nodes[1].status, 'suggested');
     await writeFile(input, JSON.stringify({ type: 'answer', expectedRevision: paused.revision, nodeId: map.rootId, questionId: paused.nodes[0].questions[0].id, answer: 'Participants will bring tools; I will lend two spare sets.' }));
@@ -183,7 +217,7 @@ test('CLI resumes a nontechnical exploration from a real saved answer without ac
     assert.equal(records.at(-1).characters, rendered.length); assert.equal(records.at(-1).utf8Bytes, Buffer.byteLength(rendered));
     const finalMap = await app.store.get(map.mapId);
     assert.equal(finalMap.nodes[1].status, 'suggested'); assert.equal(finalMap.nodes[0].reviewState, 'unreviewed');
-    assert.equal((await cli(['next', '--map', map.mapId])).idle, true);
+    assert.equal((await cli(['next', '--map', map.mapId, '--wait', '0'])).idle, true);
   } finally { await app.close(); }
 });
 
