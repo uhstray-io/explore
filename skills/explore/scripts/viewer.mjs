@@ -4,7 +4,7 @@ import { workLabels, reviewWord, constellationLayout, treeOrder } from '../asset
 import { hasCurrentAnswer, isWaiting, certaintyText } from '../assets/questions.js';
 import { downloadName } from '../assets/workspace-view.js';
 import { maxIdeas, maxBytes, xml, summaryOf, findingsOf, hasWrittenFindings } from '../assets/export-formats.js';
-import { hasFindings } from './store.mjs';
+import { hasFindings } from './completion.mjs';
 import { need } from './problem.mjs';
 
 // A read-only viewer file (I4): one HTML page holding only the ideas the user chose, which anyone can open offline.

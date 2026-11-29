@@ -20,8 +20,8 @@ Where each feature lives. `tests/feature-index.test.mjs` checks that every path 
 | Options and a conditional recommendation | C1 #9 | - | `scripts/options.mjs` | `assets/workspace-view.js` | `tests/options.test.mjs` | `references/format.md` |
 | Claims linked to evidence | C2 #11 | - | `scripts/claims.mjs` | `assets/claims.js` | `tests/claims.test.mjs` | `references/format.md` |
 | Conflicts and evidence gaps | C3 #12 | - | `scripts/limitations.mjs` | `assets/limitations.js` | `tests/limitations.test.mjs` | `references/exploration.md` |
-| Topic profiles | C6 #13 | - | `scripts/store.mjs` | - | `tests/topic-profiles.test.mjs` | `references/topics/general.md` |
-| Private details out of web searches | C12 #15 | - | `scripts/store.mjs` | - | `tests/packet-instruction.test.mjs` | `references/exploration.md` |
+| Topic profiles | C6 #13 | - | `scripts/investigation.mjs` | - | `tests/topic-profiles.test.mjs` | `references/topics/general.md` |
+| Private details out of web searches | C12 #15 | - | `scripts/investigation.mjs`, `scripts/packet-trust.mjs` | - | `tests/packet-instruction.test.mjs` | `references/exploration.md` |
 | Relevant answers from elsewhere | C13 #16 | - | `scripts/relevance.mjs`, `scripts/neighbourhood.mjs` | - | `tests/relevance.test.mjs` | `references/bridge.md` |
 | Dependencies you add yourself | D1 #17 | `link`, `unlink` | `scripts/links.mjs` | `assets/workspace-view.js` | `tests/user-links.test.mjs` | `references/bridge.md` |
 | Review flagged findings | D3 #18 | - | `scripts/store.mjs` | `assets/workspace-view.js` | `tests/review-flagged.test.mjs` | `references/exploration.md` |

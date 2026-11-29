@@ -1,4 +1,5 @@
-import { Problem, isCompleted, hasFindings } from './store.mjs';
+import { Problem } from './problem.mjs';
+import { isCompleted, hasFindings } from './completion.mjs';
 import { normalizeDoneWhen } from '../assets/done-when.js';
 import { certaintyText, importanceName } from '../assets/questions.js';
 import { comparisonLines } from './options.mjs';

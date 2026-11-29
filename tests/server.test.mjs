@@ -5,7 +5,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import { startServer } from '../skills/explore/scripts/server.mjs';
-import { Problem } from '../skills/explore/scripts/store.mjs';
+import { Problem } from '../skills/explore/scripts/problem.mjs';
 import { createRegistry } from '../skills/explore/scripts/job-types.mjs';
 import { testRoot } from './helpers/temp.mjs';
 import { browserToken } from './helpers/browser.mjs';

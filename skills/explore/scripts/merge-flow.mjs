@@ -11,8 +11,8 @@ import { isRecord, canonical, listOf } from './fields.mjs';
 import { conflictSource, readVersions } from './merge-sources.mjs';
 import { need } from './problem.mjs';
 import { validateMap, isOpenJob, openJobKey, mapFolderPattern } from './map-validation.mjs';
-import { isInvestigation } from './job-types.mjs';
-import { fingerprintOf } from './store.mjs';
+import { isInvestigation } from './map-rules.mjs';
+import { fingerprintOf } from './files.mjs';
 import { downstreamOf } from '../assets/graph.js';
 
 const title = (map, id) => map.nodes.find(node => node.id === id)?.title ?? id;

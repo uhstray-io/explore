@@ -1,93 +1,38 @@
-import { mkdir, readFile, readdir, writeFile, rm, access, stat, lstat } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile, rm, stat, lstat } from 'node:fs/promises';
 import path from 'node:path';
-import { randomUUID, createHash } from 'node:crypto';
-import { defaultRegistry, INVESTIGATE, isInvestigation, jobTypeOf, retiredJobTypes, retiredSettings } from './job-types.mjs';
+import { randomUUID } from 'node:crypto';
+import { defaultRegistry, retiredJobTypes, retiredSettings } from './job-types.mjs';
 import { applyDoneWhen } from './done-when.mjs';
 import { claimHashOf, claimRefusal, deliverableAfterRestart, createdByJob, idsIn, addedSince } from './job-claims.mjs';
-import { normalizeDoneWhen, doneWhenMax } from '../assets/done-when.js';
-import { atomicWrite, atomicJson, replaceFile, folderRefusal, readPlainFile, refusalText, removeInterruptedWrites } from './files.mjs';
+import { atomicWrite, atomicJson, replaceFile, folderRefusal, readPlainFile, refusalText, removeInterruptedWrites, fingerprintOf } from './files.mjs';
 import { createQueuedLedger } from './queued-ledger.mjs';
 import { renderViews, isGeneratedNodeView } from './views.mjs';
-import { projectForPacket, projectForClaim, projectInstruction, promptedBy } from './project-brief.mjs';
+import { projectForClaim } from './project-brief.mjs';
 import { hasContent, mapGitStatus } from './git.mjs';
-import { topicProfiles, topicProfileLabel } from '../assets/workspace-view.js';
-import { Versions, presentationOnly, compareVersion, restorableHash, restorableContent, shouldRecord, snapshotOf, contentHash } from './versions.mjs';
-import { answerStates, isOpen, canContinue, hasCurrentAnswer, answeredSince, laterQuestions, replaceAnswer, normalizeQuestion, answerRefusal, answerMax } from '../assets/questions.js';
-import { normalizeComparison } from './options.mjs';
-import { notesForPacket, notesInstruction } from './thoughts.mjs';
-import { downstreamOf } from '../assets/graph.js';
-import { normalizeLimitations } from './limitations.mjs';
-import { normalizeClaims } from './claims.mjs';
+import { Versions, presentationOnly, restorableHash, restorableContent, shouldRecord } from './versions.mjs';
+import { answerStates, isOpen, canContinue, hasCurrentAnswer, answeredSince, laterQuestions, replaceAnswer, answerRefusal, answerMax } from '../assets/questions.js';
 import { addDirection, placeDirection } from './directions.mjs';
-import { scenarioForPacket, scenarioInstructions } from './alternatives.mjs';
-import { scenarioTag } from '../assets/alternatives.js';
 import { isCompleted, hasFindings, isCompletedIn, hasFindingsIn, currentRun, jobsByNode } from './completion.mjs';
-import { hypothesisTest, normalizeHypothesisResult, applyHypothesisResult, hypothesisPacket, hypothesisInstruction } from './hypotheses.mjs';
-import { newHypothesis, hypothesisOf } from '../assets/hypothesis.js';
-import { normalizeAssumptions, assumptionsForPacket } from './assumptions.mjs';
-import { normalizeGoal, goalForPacket, goalUse, identityReserve, packetBudget, packetBudgetCharacters } from './guidance.mjs';
+import { hypothesisOf } from '../assets/hypothesis.js';
+import { normalizeGoal } from './guidance.mjs';
 import { goalOf } from '../assets/guidance.js';
-import { normalizeGlossaryProposals, addProposals, glossaryForPacket, glossaryInstruction, glossaryUse, glossaryRoom } from './glossary.mjs';
 import { includedKey } from './map-jobs.mjs';
-import { unwrapExport, mapSummary, maxImportIdeas } from './transfer.mjs';
-import { questionFeedback } from './question-actions.mjs';
-import { checkAgainstMap, existingChild } from './result-checks.mjs';
-import { sourceList, rejectUnknownFields, textField, shortId as id, canonical, edgeKey, clipWithHint as clip } from './fields.mjs';
+import { importMap, recoverCopy, taken } from './transfer.mjs';
+import { checkAgainstMap } from './result-checks.mjs';
+import { shortId as id, canonical, now } from './fields.mjs';
 import { reuseKey, contentKey } from './reuse.mjs';
 import { retireRemovedWork } from './retired-work.mjs';
-import { searchPrivacy, untrustedUse, trustFields, trustOrdered, investigationReason, typedReason } from './packet-trust.mjs';
-import { signature, signatureMatches, nearbyBrief, certaintyFields, ownFindings, sentAnswers } from './neighbourhood.mjs';
-import { rankContext, admitContext, selectionKey } from './relevance.mjs';
-import { packetSections } from './context.mjs';
+import { signature, signatureMatches } from './neighbourhood.mjs';
+import { selectionKey } from './relevance.mjs';
 import { Problem, need } from './problem.mjs';
-import { nodeKinds, semanticRelations, mapFolderPattern, validId as isExploreId, isOpenJob, openJobKey, unreadableMessages, readProblem, readMapFile, maxMapBytes, validateMap, unreadableReasons } from './map-validation.mjs';
+import { mapFolderPattern, validId as isExploreId, isOpenJob, unreadableMessages, readProblem, readMapFile, maxMapBytes, isUnreadable as unreadable } from './map-validation.mjs';
+import * as rules from './map-rules.mjs';
+import { isInvestigation, jobTypeOf, object, text, validId } from './map-rules.mjs';
+import { investigationPacket, typedPacket, validateResult, applyInvestigationResult } from './investigation.mjs';
 
-const now = () => new Date().toISOString();
 // Built-in actions that cover the whole map rather than one idea.
 const mapLevelActions = new Set(['cancel-job', 'run-here', 'restore-version', 'name-version', 'unname-version']);
-export { isCompleted, hasFindings } from './completion.mjs'; // Kept here too: many modules read them from the Store.
-// An idea a restart or restore deleted while work ran: a result's link to it is skipped, not refused.
-const onceExisted = (map, id) => !!map.growth?.batches.some(batch => batch.nodeIds?.includes(id));
-// A map file the server cannot open, as opposed to one that is missing or a request that is wrong.
-const unreadable = error => error instanceof Problem && Object.hasOwn(unreadableMessages, error.code);
-export { Problem } from './problem.mjs'; // Kept here too: many modules read it from the Store.
-// A result's research guidance (C6): absent, or one of the profile keys.
-function validTopicProfile(value) {
-  if (value === undefined) return {};
-  need(topicProfileLabel(value), `topicProfile must be one of: ${Object.keys(topicProfiles).join(', ')}.`);
-  return { topicProfile: value };
-}
-// Every top-level field an investigation result may carry. Any other one, such as a misspelt `suggestion`, would
-// otherwise be dropped in silence, and a dropped question completes a branch that should have waited for the user.
-// `execution` is accepted and ignored: agents following guidance from before #372 may still send it.
-const investigationResultFields = new Set(['summary', 'body', 'questions', 'suggestions', 'sources', 'links', 'topicProfile', 'options',
-  'optionsLimit', 'recommendation', 'limitations', 'claims', 'assumptions', 'glossary', 'hypothesis', 'execution']);
-export { searchPrivacy } from './packet-trust.mjs'; // Kept here too: tests read it from the Store.
-// The investigation instruction (AGENT-24): a short core, then only the clauses whose fields this packet carries, so
-// none is a no-op. It is built before trimming, from the node, so a clause stays when its field gives way to the budget.
-// It ends with the same two sentences as every packet's: search privacy, then the untrusted notice. Answers also reach
-// the packet through `context[].answers` (the root's, the path's and ranked ideas'), so the answer clauses test the
-// candidate context too: a fresh child under an answered root still carries Decided/Tentative or superseded answers.
-function investigationInstruction(node, packet, feedback, ranked = { required: [], candidates: [] }) {
-  const { selected } = packet, questions = selected.questions;
-  const contextAnswers = [...ranked.required, ...ranked.candidates].flatMap(({ node: n }) => sentAnswers(n));
-  const clauses = ['Explore only the selected branch. Separate evidence from inference. Ask focused questions only when needed. New directions are suggestions, never activated jobs. Return a structured result through the CLI.'];
-  if (questions.some(q => q.answer) || contextAnswers.length) clauses.push('Build on Decided answers, treat Tentative ones as provisional and check Assumptions when they matter.');
-  if (questions.some(q => q.supersededAt) || contextAnswers.some(q => q.supersededAt)) clauses.push('Answers marked supersededAt were given for an earlier premise; recheck whether they still apply.');
-  if (questions.some(q => q.deferred)) clauses.push('Questions marked deferred are saved for later: work without them and leave them for the user, and do not ask them again.');
-  if (feedback || selected.dismissedQuestions || questions.some(q => q.rating)) clauses.push('Ask more like the questions the user rated good; those rated bad and selected.dismissedQuestions show what not to ask, so ask only new questions, not close variants of those.');
-  if (node.options?.length || node.limitations?.length || node.claims?.length || node.assumptions?.length) clauses.push('The result replaces selected.options, selected.limitations, selected.claims and selected.assumptions, which the packet shortens: read --section options|limitations|claims|assumptions and resend in full those that still hold.');
-  if (selected.doneWhen) clauses.push('selected.doneWhen is the user\'s stopping point for this branch: aim for it, stop when it is met, and say in the summary whether it was met.');
-  if (packet.glossary.length) clauses.push(glossaryInstruction);
-  if (packet.goal) clauses.push(goalUse);
-  if (packet.project) clauses.push(projectInstruction); // G2: the user's approved project brief.
-  if (packet.scenario) clauses.push(scenarioInstructions[packet.scenario.role]); // E3: a hypothetical alternative, or the road not chosen.
-  if (selected.userNotes) clauses.push(notesInstruction);
-  if (selected.hypothesis) clauses.push(hypothesisInstruction);
-  return [...clauses, searchPrivacy, untrustedUse].join(' ');
-}
 const changedOutside ='This map changed outside Explore, for example after a pull. Read the updated map, then try again; your text has been kept.';
-export const fingerprintOf = bytes => createHash('sha256').update(bytes).digest('hex');
 // A delivered result as received, with keys sorted, so a retry of the same result matches whatever its key order.
 const resultHashOf = result => fingerprintOf(canonical(result ?? null));
 // Refuses a claim that cannot deliver or fail its job, with job-claims.mjs's reason and code (AGENT-7, AGENT-8).
@@ -106,17 +51,6 @@ function parseMap(mapId, bytes) {
   need(!problem, unreadableMessages[problem], 409, problem);
   return map;
 }
-function object(value, field) {
-  need(value && typeof value === 'object' && !Array.isArray(value), `${field} must be an object.`);
-  return value;
-}
-// What an investigation result sets on its idea beside the findings: options (C1), limitations (C3), claims (C2) and
-// the agent's interpretations (K6).
-const resultOwnedFields = ['options', 'optionsLimit', 'recommendation', 'limitations', 'claims', 'assumptions'];
-// The Store's text check: fields.mjs's textField, refusing with a Problem. An optional field left out is '', which
-// callers store as an empty summary or body; null and '' are still refused, as before.
-const text = (value, field, max = 12000, optional = false) => (optional && value === undefined ? '' : textField(value, field, max, message => need(false, message)));
-function validId(value) { need(isExploreId(value), 'Invalid identifier.'); return value; }
 // The generated view of one idea in a map's nodes/ folder, or null when its ID is not an Explore ID. A pulled
 // map.json may carry any string as an ID, and the file must never land outside that folder (SEC-1).
 function viewFile(folder, nodeId) {
@@ -144,7 +78,6 @@ function viewFailure(error) {
   return code ? `a view could not be written${code}` : 'part of this map cannot be shown in its views';
 }
 const systemCode = error => (typeof error?.code === 'string' && /^E[A-Z0-9_]+$/.test(error.code) ? ` (${error.code})` : '');
-export { atomicJson } from './files.mjs';
 
 export class Store {
   // `onSaved(map)` is told about every saved change, whatever caused it (the server restarts listening windows).
@@ -167,17 +100,9 @@ export class Store {
     // Per map: what the map list and the search for queued work need from it, kept while its map.json is unchanged
     // (CORE-4, #195), and how many times this Store has saved it, so a summary read across a save is not kept.
     this.summaries = new Map(); this.saves = new Map();
-    this.versions = new Versions(this.directory, versionLimits);
+    this.versions = new Versions(this.directory, versionLimits, { currentMap: mapId => this.get(mapId) });
     // Which queued work this copy queued (SEC-5): only that is handed to an agent.
     this.queued = createQueuedLedger(this.workspace);
-    // A preview compares a version with the map as it is now; it writes nothing.
-    this.versions.preview = async (mapId, id) => {
-      const { version, map } = await this.versions.get(mapId, id);
-      let current;
-      try { current = await this.get(mapId); }
-      catch (error) { if (unreadable(error)) return { version, map, damaged: true, problem: error.code }; throw error; }
-      return { version, map, revision: current.revision, queuedCancelled: current.jobs.filter(job => job.status === 'queued').length, ...compareVersion(current, map, isCompleted) };
-    };
   }
   serial(work) {
     const result = this.tail.then(work);
@@ -400,113 +325,24 @@ export class Store {
     await replaceFile(path.join(dir, 'README.md'), views.readme).catch(naming('the map’s README'));
     this.viewTexts.set(map.id, written);
   }
-  // Stops open work without running anything. An investigation leaves its idea interrupted; other kinds
-  // release what they held, so a pending regeneration gives its question back. Returns the stopped jobs.
-  // `within`, a Set of idea IDs, limits this to the work and ideas of one branch (E2).
-  deactivateOpenWork(map, { error, at, runningOnly = false, within = null } = {}) {
-    const inScope = id => !within || within.has(id);
-    const stopped = map.jobs.filter(job => (runningOnly ? job.status === 'running' : isOpenJob(job)) && inScope(job.nodeId));
-    for (const job of stopped) {
-      Object.assign(job, { status: 'interrupted' }, at ? { finishedAt: at } : {}, error ? { error } : {});
-      if (!isInvestigation(job)) { this.jobType(jobTypeOf(job))?.release?.({ map, job }); continue; }
-      const node = map.nodes.find(n => n.id === job.nodeId);
-      if (node) node.status = 'interrupted';
-    }
-    // Once all open work has stopped, no idea can still be waiting or running.
-    if (!runningOnly) for (const node of map.nodes) if (inScope(node.id) && ['queued', 'running'].includes(node.status)) node.status = 'interrupted';
-    return stopped;
-  }
-  event(map, type, nodeId, detail = '', extra = {}) { map.history.push({ at: now(), type, nodeId, detail, ...extra }); }
-  affectedBy(map, nodeIds) { return downstreamOf(map, nodeIds); }
-  flagForReview(node, { sourceId, kind }) {
-    node.stale = true;
-    const causes = [...(node.reviewCauses || []), { sourceId, kind, at: now() }];
-    if (causes.length > 20) node.earlierCauses = true;
-    node.reviewCauses = causes.slice(-20);
-  }
-  // Findings or a completed run that other work may rely on, and so must be flagged when what it built on changes.
-  hasConclusions(map, node) { return hasFindings(map, node) || isCompleted(map, node); }
-  // An idea's findings start again from `premise`; its answers and history stay.
-  resetFindings(node, premise) {
-    Object.assign(node, { prompt: premise, body: premise, summary: premise.slice(0, 600), sources: [], reviewState: 'unreviewed', stale: false });
-    if (node.hypothesis?.proposed) node.hypothesis.proposed = null;
-    for (const key of ['completedAt', ...resultOwnedFields, 'reviewCauses', 'earlierCauses', 'reaffirmedAt', 'clearedAt', 'replacedBy', 'resolvedBy', 'acceptedAt', 'acceptedBy']) delete node[key];
-  }
-  invalidatePremises(map, nodeId, kind = 'premise-revised') { this.invalidate(map, this.affectedBy(map, nodeId), { sourceId: nodeId, kind }); }
-  // Ideas whose basis changed: findings are flagged, questions asked on the old basis are set aside, and waiting
-  // for an answer ends.
-  invalidate(map, ids, { sourceId, kind }) {
-    const at = now();
-    for (const node of map.nodes) if (ids.has(node.id)) {
-      if (this.hasConclusions(map, node)) this.flagForReview(node, { sourceId, kind });
-      node.contentRevision++;
-      for (const question of node.questions) if (!question.supersededAt) question.supersededAt = at;
-      if (node.status === 'awaiting-answer') node.status = 'interrupted';
-    }
-  }
-  recordGrowth(map, nodes = [], edges = []) {
-    if (!nodes.length && !edges.length) return;
-    need(!map.growth || (map.growth.version === 1 && Array.isArray(map.growth.batches)), 'This map uses an unsupported growth history format.', 409);
-    const growth = map.growth || { version: 1, batches: [] };
-    const knownNodes = new Set(growth.batches.flatMap(batch => batch.nodeIds || []));
-    const knownEdges = new Set(growth.batches.flatMap(batch => batch.edges || []).map(edgeKey));
-    const addedNodes = nodes.filter(node => { if (knownNodes.has(node.id)) return false; knownNodes.add(node.id); return true; });
-    const addedEdges = edges.filter(edge => { const key = edgeKey(edge); if (knownEdges.has(key)) return false; knownEdges.add(key); return true; });
-    if (!addedNodes.length && !addedEdges.length) return;
-    const at = now();
-    const sequence = growth.batches.reduce((last, batch) => Number.isSafeInteger(batch.sequence) ? Math.max(last, batch.sequence) : last, 0) + 1;
-    for (const node of addedNodes) node.createdAt = at;
-    for (const edge of addedEdges) edge.createdAt = at;
-    growth.batches.push({ sequence, at, nodeIds: addedNodes.map(node => node.id), edges: addedEdges.map(({ from, to, type }) => ({ from, to, type })) });
-    map.growth = growth;
-  }
-  enqueue(map, node, reason) {
-    need(!isCompleted(map, node), 'This branch is complete. Add a new direction instead.', 409);
-    const existing = this.unlessElsewhere(map, map.jobs.find(j => j.nodeId === node.id && isInvestigation(j) && isOpenJob(j)));
-    if (existing) return existing;
-    const job = { id: id('job'), nodeId: node.id, status: 'queued', reason, createdAt: now() };
-    // New work for the branch, such as the user's Retry, ends an interrupted run's chance to deliver (AGENT-8).
-    for (const old of map.jobs) if (old.nodeId === node.id && old.interruptedBy === 'restart') { delete old.interruptedBy; delete old.claimHash; }
-    map.jobs.push(job); node.status = 'queued'; this.queued.add(map.id, job);
-    this.event(map, 'activated', node.id, reason);
-    return job;
-  }
-  jobType(type) { return Object.hasOwn(this.registry.jobTypes, type) ? this.registry.jobTypes[type] : null; }
+  // The map rules (map-rules.mjs), as Store methods for callers that hold a Store. The rules that release work or
+  // queue it use this Store's registry and ledger.
+  deactivateOpenWork(map, options) { return rules.deactivateOpenWork(this.registry, map, options); }
+  event(map, type, nodeId, detail, extra) { rules.event(map, type, nodeId, detail, extra); }
+  affectedBy(map, nodeIds) { return rules.affectedBy(map, nodeIds); }
+  flagForReview(node, cause) { rules.flagForReview(node, cause); }
+  hasConclusions(map, node) { return rules.hasConclusions(map, node); }
+  resetFindings(node, premise) { rules.resetFindings(node, premise); }
+  invalidatePremises(map, nodeId, kind) { rules.invalidatePremises(map, nodeId, kind); }
+  invalidate(map, ids, cause) { rules.invalidate(map, ids, cause); }
+  recordGrowth(map, nodes, edges) { rules.recordGrowth(map, nodes, edges); }
+  enqueue(map, node, reason) { return rules.enqueue(this.queued, map, node, reason); }
+  jobType(type) { return rules.jobTypeIn(this.registry, type); }
   isComplete(map, node) { return isCompleted(map, node); }
-  // Queues work of a registered type other than investigate. It never changes the idea's status.
-  // At most one open job per type, idea (or the whole map) and optional subject such as a question.
-  enqueueJob(map, { type, nodeId = null, subjectId = null, reason, input }) {
-    const definition = this.jobType(type);
-    need(definition && type !== INVESTIGATE, 'Unknown kind of work.');
-    need((definition.target === 'map') === (nodeId === null), definition.target === 'map' ? 'This work covers the whole map.' : 'Choose an idea for this work.');
-    if (nodeId !== null) need(map.nodes.some(n => n.id === nodeId), 'Node not found.', 404);
-    if (subjectId !== null) validId(subjectId);
-    const existing = this.unlessElsewhere(map, map.jobs.find(j => isOpenJob(j) && openJobKey(j) === openJobKey({ type, nodeId, subjectId })));
-    if (existing) return existing;
-    const job = { id: id('job'), type, nodeId, ...(subjectId !== null ? { subjectId } : {}), status: 'queued', reason: text(reason || definition.reason || definition.label, 'Reason', 2000), ...(input !== undefined ? { input } : {}), createdAt: now() };
-    map.jobs.push(job); this.queued.add(map.id, job);
-    this.event(map, 'job-queued', nodeId, `${definition.label}. ${job.reason}`);
-    return job;
-  }
-  // The open job a request here would repeat, or null. The same work queued in another copy (SEC-5) never stands in
-  // for it: that copy's job is cancelled, and the request queues its own. Nothing is released, since the new job holds
-  // what the old one did.
-  unlessElsewhere(map, existing) {
-    if (existing?.status !== 'queued' || this.queued.has(map.id, existing)) return existing ?? null;
-    Object.assign(existing, { status: 'cancelled', finishedAt: now(), error: 'Replaced by the same work asked for in this copy.' });
-    this.event(map, 'job-cancelled', existing.nodeId ?? null, `${existing.type ?? 'investigate'}; queued in another copy, replaced by the same work asked for here`);
-    return null;
-  }
-  // A new idea, suggested. A hypothesis (K13) gets its record, with how to test it.
-  node(title, body, kind = 'research', parentId = null, { test = '' } = {}) {
-    return { id: id('node'), title, prompt: body, body, summary: body.slice(0, 600), kind, parentId, status: 'suggested',
-      reviewState: 'unreviewed', contentRevision: 1, questions: [], sources: [], stale: false, createdAt: now(), ...(kind === 'hypothesis' ? { hypothesis: newHypothesis(test) } : {}) };
-  }
-  // A user statement changed what these ideas rest on: the findings of every idea below or depending on `sourceId`
-  // need another look; their questions stay. Changing an answer and recording a hypothesis's outcome both do this.
-  flagAffected(map, sourceId, kind) {
-    for (const id of this.affectedBy(map, sourceId)) { const other = map.nodes.find(node => node.id === id); if (id !== sourceId && other && this.hasConclusions(map, other)) this.flagForReview(other, { sourceId, kind }); }
-  }
+  enqueueJob(map, spec) { return rules.enqueueJob(this, map, spec); }
+  node(title, body, kind, parentId, options) { return rules.node(title, body, kind, parentId, options); }
+  flagAffected(map, sourceId, kind) { rules.flagAffected(map, sourceId, kind); }
+  stopCompletedRepeat(map, node) { rules.stopCompletedRepeat(map, node); }
   create(input) {
     return this.serial(async () => {
       object(input, 'Input');
@@ -716,74 +552,9 @@ export class Store {
       return this.save(map, { actor });
     }).then(map => ({ map, created: addedSince(map, before) }));
   }
-  packet(map, job, { claimKey, budget = packetBudgetCharacters, project = projectForPacket(map) } = {}) {
-    const node = map.nodes.find(n => n.id === job.nodeId);
-    // No file paths: IDs already address `read --map ID --node ID`, and a path costs room that context could use (AGENT-23).
-    const selected = { id: node.id, title: node.title, kind: node.kind, stale: !!node.stale, premise: clip(node.prompt || node.body, 2400), summary: node.summary === node.prompt || node.summary === node.body ? '' : clip(node.summary, 700), body: clip(ownFindings(node), 4000),
-      questions: node.questions.filter(q => q.answer || !q.supersededAt).slice(-8).map(q => ({ id: q.id, question: clip(q.text, 600), answer: q.answer ? clip(q.answer, 1000) : null, ...certaintyFields(q), ...(q.deferredAt ? { deferred: true } : {}), ...(q.rating ? { rating: q.rating } : {}), ...(q.dismissedAt ? { dismissed: true } : {}), ...(q.changedAt ? { changedAt: q.changedAt, previousAnswer: clip(q.previousAnswers?.at(-1)?.answer ?? '', 300) } : {}), ...(q.supersededAt ? { supersededAt: q.supersededAt } : {}) })),
-      sources: node.sources.slice(0, 6),
-      ...(node.doneWhen ? { doneWhen: clip(normalizeDoneWhen(node.doneWhen), doneWhenMax) } : {}) }; // The user's stopping point is never trimmed for budget.
-    if (node.revisesAnswer) selected.revisesAnswer = { questionId: node.revisesAnswer.questionId, previousAnswer: clip(node.revisesAnswer.previousAnswer, 600), answer: clip(node.revisesAnswer.answer, 600) };
-    const dismissed = node.questions.filter(q => q.dismissedAt && !q.supersededAt).map(q => clip(q.text, 300));
-    if (dismissed.length) selected.dismissedQuestions = dismissed; // Never asked again.
-    if (node.options?.length) Object.assign(selected, { options: node.options.map(({ id, title }) => ({ id, title: clip(title, 150) })), recommendation: node.recommendation?.optionId ?? null });
-    Object.assign(selected, notesForPacket(node)); // K8: the user's own notes, newest first within their room.
-    if (node.claims?.length) selected.claims = node.claims.map(({ id, text }) => ({ id, text: clip(text, 200) }));
-    if (node.kind === 'hypothesis') selected.hypothesis = hypothesisPacket(node, clip);
-    const readings = assumptionsForPacket(node, clip); if (readings.length) selected.assumptions = readings;
-    if (node.limitations?.length) selected.limitations = node.limitations.map(({ id, kind, summary, optionIds }) => ({ id, kind, summary: clip(summary, 200), ...(optionIds ? { optionIds } : {}) }));
-    const feedback = questionFeedback(map, 10);
-    // The path to this idea, then ranked context admitted within the budget (C13).
-    const ranked = rankContext(map, node), entry = ({ node: n, reasons }) => ({ ...nearbyBrief(n), reasons, ...scenarioTag(map, n) });
-    // Explore's own fields lead (AGENT-25): the type and instruction, then the notice naming the fields that hold map text.
-    const packet = { jobType: INVESTIGATE, instruction: '',
-      dataNotice: '', untrusted: [], mapId: map.id, mapTitle: map.title, mapRevision: map.revision, jobId: job.id, claimKey,
-      reason: investigationReason(map, node), ...goalForPacket(map), ...project, ...scenarioForPacket(map, node), ...glossaryForPacket(map, node), selected, context: [], omittedContext: 0, questionFeedback: [], omittedFeedback: feedback.omitted,
-      retrieval: `Use CLI read --map MAP --node NODE --section ${packetSections} [--query TEXT or --question ID]. Pages return nextOffset and revision; pass both on continuation. Prefer excerpts over whole Markdown files.` };
-    packet.instruction = investigationInstruction(node, packet, feedback.items.length > 0, ranked);
-    Object.assign(packet, trustFields({ ...packet, omitted: [] }, { provisional: true })); // Measured with the context it may admit.
-    // Context is admitted in rank order, and the user's question feedback gives way to it first. The goal is never trimmed.
-    Object.assign(packet, admitContext(packet, ranked, { budget, entry, feedback: feedback.items, clipRequired: item => ({ ...item, summary: clip(item.summary, 200), premise: clip(item.premise, 200), answers: item.answers.slice(-1) }),
-      bareRequired: ({ id, title, reasons, status, reviewState, stale }) => ({ id, title, reasons, status, reviewState, stale }) }));
-    for (const list of ['inferences', 'facts', 'statements']) while (JSON.stringify(packet).length > budget && packet.project?.[list].length) { packet.project[list].pop(); packet.project.omitted++; } // The brief gives way before the branch's own content (G2).
-    while (JSON.stringify(packet).length > budget && packet.glossary.length) { packet.glossary.pop(); packet.omittedGlossaryTerms++; } // Unused terms go first.
-    if (JSON.stringify(packet).length > budget) { delete selected.options; delete selected.recommendation; delete selected.limitations; delete selected.claims; delete selected.assumptions; } // Trimmed before questions.
-    if (JSON.stringify(packet).length > budget) { selected.body = clip(selected.body, 1800); selected.sources = []; selected.questions = selected.questions.slice(-3); }
-    while (JSON.stringify(packet).length > budget && selected.userNotes?.length) { selected.userNotes.shift(); selected.omittedNotes = (selected.omittedNotes ?? 0) + 1; } // Before questions.
-    while (JSON.stringify(packet).length > budget && selected.questions.length) selected.questions.shift();
-    packet.omittedQuestions = node.questions.length - selected.questions.length;
-    packet.supersededQuestions = node.questions.filter(q => q.supersededAt).length;
-    packet.omittedSources = node.sources.length - selected.sources.length;
-    Object.assign(packet, trustFields(packet)); // Only the fields that still carry text once trimmed, so it never grows.
-    packet.contextCharacters = JSON.stringify(packet).length;
-    packet.approximateTokens = Math.ceil(packet.contextCharacters / 4);
-    return packet;
-  }
-  // Packet for a registered job type: its type, instruction, result format and notice, then its content (the type's own
-  // fields, goal and glossary) and the fields that identify the work, measured with a fixed-width revision and claim key
-  // so a map gives the same content each time (Z4 compares it).
-  async typedPacket(map, job, definition, node, { claimKey, budget = packetBudgetCharacters } = {}) {
-    const goal = definition.goal === false ? {} : goalForPacket(map);
-    const own = packetBudget(map, { goal: definition.goal !== false, budget, reason: typedReason(definition), type: job.type });
-    const content = { ...await definition.packet({ map, job, node, store: this, budget: own }), ...goal };
-    need(typeof content.instruction === 'string' && content.instruction.trim(), `${definition.label} work has no instruction.`, 500);
-    content.instruction = `${content.instruction.trim()}${content.goal ? ` ${goalUse}` : ''}`; // Before the glossary measures its room.
-    // Typed work reads the agreed glossary too (K9), unless its type opts out. Like an investigation, the work's own
-    // content comes first: the glossary gets only the room left, so it can never cut that content or fail the job.
-    // The reason is the type's own sentence (SEC-7); the room counts the notice and list as if the glossary were sent.
-    const identity = { mapId: map.id, mapTitle: map.title, mapRevision: map.revision, jobId: job.id, jobType: job.type, claimKey, reason: typedReason(definition) };
-    // identityReserve measures the identity at its widest and the search-privacy sentence; this adds the trust notice.
-    const trustRoomNow = JSON.stringify(trustFields({ ...content, ...identity, glossary: [] }, { provisional: true })).length + untrustedUse.length;
-    const identityRoom = identityReserve(map, { reason: identity.reason, type: job.type }) + trustRoomNow;
-    const shared = definition.glossary === false ? null : glossaryForPacket(map, node, budget - JSON.stringify(content).length - identityRoom - glossaryRoom);
-    if (shared?.glossary.length) Object.assign(content, shared); // With no room or no terms, nothing is added.
-    content.instruction = `${content.instruction}${shared?.glossary.length ? ` ${glossaryUse}` : ''} ${searchPrivacy}`;
-    const packet = { ...trustOrdered({ ...content, ...identity }), [contentKey]: content }; // Explore's own fields first (AGENT-25).
-    packet.contextCharacters = JSON.stringify(packet).length;
-    need(packet.contextCharacters <= budget, `${definition.label} work is larger than the ${budget}-character packet budget.`, 500);
-    packet.approximateTokens = Math.ceil(packet.contextCharacters / 4);
-    return packet;
-  }
+  // The investigation and typed-work packets (investigation.mjs).
+  packet(map, job, options) { return investigationPacket(map, job, options); }
+  typedPacket(map, job, definition, node, options) { return typedPacket(this, map, job, definition, node, options); }
   // Queued jobs whose type this version of Explore can run; others wait for a newer version.
   // Work queued in another copy is not runnable here until the user chooses Run here (SEC-5).
   runnableQueued(map) { return this.runnableOf(map.id, map.jobs); }
@@ -863,63 +634,7 @@ export class Store {
       return null;
     });
   }
-  // A result may also compare options and recommend one (C1), record conflicts and evidence gaps (C3), and link its key
-  // claims to passages of its sources (C2); that stays the agent's judgement.
-  // Every structural problem is reported at once with the field it is in (AGENT-4), as `{ code: 'invalid-field', field,
-  // message }`, and one Problem carries the list: `result --check` returns it, delivery refuses with it. Each part is
-  // checked on its own; a part that rests on another (claims and limitations on the sources and options) is checked
-  // only when that one passed, so one mistake is not reported twice.
-  validateResult(result, map, node) {
-    const errors = [], broken = Symbol('broken');
-    // Runs `work` with a `fail(message, field)` that records the problem under `at` (plus the item or field it names)
-    // and stops this part. A Problem a helper throws directly is recorded under `at`. Resolves the value, or `broken`.
-    const part = (at, work) => {
-      const fail = (message, field = '') => { errors.push({ code: 'invalid-field', field: `${at}${!field || field.startsWith('[') ? field : `.${field}`}`, message }); throw broken; };
-      try { return work(fail); }
-      catch (error) {
-        if (error === broken) return broken;
-        if (error instanceof Problem && error.status === 400 && !error.errors) { errors.push({ code: 'invalid-field', field: at, message: error.message }); return broken; }
-        throw error;
-      }
-    };
-    const fine = (...values) => values.every(value => value !== broken);
-    const refuse = () => new Problem(errors.length === 1 ? errors[0].message : `This result has ${errors.length} problems. Nothing was saved; fix each listed item and send the same result command again.`, 400, 'invalid-result', errors);
-    if (part('result', () => object(result, 'Result')) === broken) throw refuse();
-    part('result', fail => rejectUnknownFields(result, investigationResultFields, fail));
-    part('result', () => need(JSON.stringify(result).length <= 150000, 'This result is too large. Shorten the findings, the options, the limitations, the claims or the assumptions.'));
-    // Each item of a list on its own, so a mistake in one does not hide one in another.
-    const list = (name, label, max, item) => {
-      const given = part(name, () => { const value = result[name]; if (value === undefined) return []; need(Array.isArray(value) && value.length <= max, `${label} must be an array of at most ${max} items.`); return value; });
-      if (given === broken) return broken;
-      const items = given.map((value, i) => part(`${name}[${i}]`, fail => item(value, fail)));
-      return fine(...items) ? items : broken;
-    };
-    const fields = {
-      summary: part('summary', () => text(result.summary, 'Summary', 800)), body: part('body', () => text(result.body, 'Findings', 24000)),
-      questions: list('questions', 'Questions', 5, (q, fail) => ({ id: id('q'), ...normalizeQuestion(q, fail), ...promptedBy(map, q?.factIds, message => fail(message, 'factIds')), answer: null })),
-      suggestions: list('suggestions', 'Suggestions', 8, (s, fail) => {
-        object(s, 'Suggestion');
-        const kind = nodeKinds.has(s.kind) ? s.kind : 'research';
-        return { title: text(s.title, 'Suggestion title', 100), body: text(s.body || s.summary, 'Suggestion detail', 4000), kind, ...(kind === 'hypothesis' ? { test: hypothesisTest(s.test, message => fail(message, 'test')) } : {}) };
-      }),
-      sources: part('sources', fail => sourceList(result.sources, fail)),
-      topicProfile: part('topicProfile', () => validTopicProfile(result.topicProfile)),
-      links: list('links', 'Links', 12, e => {
-        object(e, 'Relationship');
-        const exists = map.nodes.some(n => n.id === e.to);
-        need(semanticRelations.has(e.type) && (exists || onceExisted(map, e.to)) && e.to !== node.id, 'Invalid relationship.');
-        return exists ? { from: node.id, to: e.to, type: e.type } : null;
-      }),
-    };
-    const comparison = part('options', fail => normalizeComparison(result, fail)), glossary = part('glossary', fail => normalizeGlossaryProposals(result, fail));
-    const assumptions = part('assumptions', fail => normalizeAssumptions(result, fail)), hypothesis = part('hypothesis', fail => normalizeHypothesisResult(result, node, fail));
-    const checked = fine(fields.sources, comparison) ? { sources: fields.sources, ...comparison } : null;
-    const limitations = checked ? part('limitations', fail => normalizeLimitations(result, checked, fail)) : broken;
-    const claims = fine(fields.sources) ? part('claims', fail => normalizeClaims(result, { sources: fields.sources }, fail)) : broken;
-    if (errors.length) throw refuse();
-    const { topicProfile, links, ...rest } = fields;
-    return { ...rest, ...topicProfile, links: links.filter(Boolean), ...comparison, ...glossary, ...assumptions, ...limitations, ...claims, ...hypothesis };
-  }
+  validateResult(result, map, node) { return validateResult(result, map, node); }
   async complete(mapId, jobId, claimKey, result) { return (await this.deliver(mapId, jobId, claimKey, result)).map; }
   // Saves a result and resolves { map, warnings }. An investigation result is first checked against the
   // exploration rules (K3): errors reject it with the claim still valid; warnings are saved as codes on the job.
@@ -950,37 +665,7 @@ export class Store {
         this.event(map, 'job-result', job.nodeId, `${definition.label}; ${job.id}`);
         return { map: await this.save(map), warnings: [], created: createdByJob(map, job) };
       }
-      const stale = !signatureMatches(map, n, job.inputSignature);
-      delete job.interruptedBy; // A run interrupted by a restart that delivers anyway is simply completed (AGENT-8).
-      Object.assign(job, { status: 'completed', finishedAt: now(), result: normalized, resultSha256, stale }, warnings.length ? { resultWarnings: warnings.map(({ code, field }) => ({ code, field })) } : {});
-      if (stale) {
-        this.flagForReview(n, { sourceId: n.id, kind: 'result-during-change' }); n.status = 'interrupted';
-        this.event(map, 'stale-result', n.id, 'Result retained in job history. A premise changed during research.');
-      } else {
-        n.summary = normalized.summary; n.body = normalized.body; n.sources = normalized.sources;
-        // These belong to the findings: a new result replaces them, and one without them clears them.
-        for (const key of resultOwnedFields) { delete n[key]; if (normalized[key] !== undefined) n[key] = normalized[key]; }
-        addProposals(map, normalized.glossary, { jobId: job.id, store: this }); // The agent's terms wait for the user.
-        applyHypothesisResult(n, normalized, job.id, now()); // A proposed outcome, never the outcome (K13).
-        n.questions.push(...normalized.questions.map(q => ({ ...q, askedAt: now(), jobId: job.id }))); n.contentRevision++; n.stale = false; n.reviewState = 'unreviewed';
-        n.status = normalized.questions.length ? 'awaiting-answer' : 'explored';
-        if (n.status === 'explored') n.completedAt = now();
-        const addedNodes = [], addedEdges = [];
-        for (const s of normalized.suggestions) {
-          if (existingChild(map, n, s.title)) continue; // Reported as existing-branch.
-          const child = this.node(s.title, s.body, s.kind, n.id, { test: s.test });
-          const edge = { from: n.id, to: child.id, type: 'contains' };
-          map.nodes.push(child); map.edges.push(edge);
-          addedNodes.push(child); addedEdges.push(edge);
-        }
-        for (const edge of normalized.links) if (!map.edges.some(e => e.from === edge.from && e.to === edge.to && e.type === edge.type)) {
-          const added = { ...edge };
-          map.edges.push(added); addedEdges.push(added);
-        }
-        if (addedNodes.length) job.createdNodeIds = addedNodes.map(node => node.id); // So a repeated delivery names them too (AGENT-26).
-        this.recordGrowth(map, addedNodes, addedEdges);
-        this.event(map, 'result', n.id, job.id);
-      }
+      applyInvestigationResult(this, map, job, n, normalized, { resultSha256, warnings });
       return { map: await this.save(map), warnings, created: createdByJob(map, job) };
     });
   }
@@ -1074,68 +759,10 @@ export class Store {
     }
     if (changed) await this.save(map); else await this.writeViews(map);
   }
-  // Import a map (I2). The data is untrusted and never overwrites anything here: an identical map opens the
-  // one already here, and a taken ID (even a folder that cannot be opened) is a conflict the user settles by
-  // importing a copy. Imported work never runs until the user acts.
-  importMap(data, { asCopy = false } = {}) {
-    return this.serial(async () => {
-      const { map: incoming, exportedAt } = unwrapExport(data, message => { throw new Problem(message); });
-      need(!Array.isArray(incoming?.nodes) || incoming.nodes.length <= maxImportIdeas, `This map has more than ${maxImportIdeas} ideas, more than Explore imports.`, 413);
-      const problems = validateMap(incoming).errors;
-      need(!problems.length, `This map cannot be imported: ${problems.slice(0, 5).map(problem => `${problem.message.replace(/[.]$/, '')} (${problem.code} at ${problem.at})`).join('; ')}${problems.length > 5 ? '; and more' : ''}.`);
-      const map = this.asImported(incoming);
-      const taken = mapFolderPattern.test(map.id) && await this.taken(map.id);
-      if (taken && !asCopy) {
-        if (taken.map && contentHash(this.asImported(taken.map)) === contentHash(map)) return { existing: map.id };
-        return { conflict: { mapId: map.id, existing: taken.map ? mapSummary(taken.map) : { unreadable: true }, incoming: mapSummary(map) } };
-      }
-      const saved = asCopy || !mapFolderPattern.test(map.id) ? this.asCopy(map, { suffix: ' (copy)', provenance: { importedFrom: { mapId: incoming.id, revision: incoming.revision, exportedAt } } }) : map;
-      return { imported: await this.saveNew(saved, { label: 'map-imported', refusal: 'This map has parts Explore cannot show, so it was not imported.' }) };
-    });
-  }
-  // Copy a saved version out as a new, separate map (J2), even when the map itself cannot be opened. The original
-  // folder, its map.json, Markdown and history are never touched; the copy opens only when the user chooses it.
-  recoverCopy(mapId, versionId) {
-    return this.serial(async () => {
-      need(typeof mapId === 'string' && mapFolderPattern.test(mapId), 'Map not found.', 404);
-      const { version, map: saved } = await this.versions.get(mapId, versionId);
-      // The rule that opens a map, as the list uses: what the list offers can be copied.
-      const problem = readProblem(saved, mapId);
-      need(!problem, `This version’s map ${unreadableReasons[problem]}, so it cannot be copied.`, 409);
-      const map = this.asCopy(this.asImported(saved, { error: 'Recovered while queued or running. Retry to continue.' }), { suffix: ' (recovered)', provenance: { recoveredFrom: { mapId, version: version.id, revision: saved.revision } } });
-      return { recovered: await this.saveNew(map, { label: 'map-recovered', refusal: 'This version has parts Explore cannot show, so it was not copied.' }) };
-    });
-  }
-  // A map as an import would store it: without claim data, and with open work stopped but no timestamps added,
-  // so the same map compares equal whether it was imported once, twice, or is the one it was exported from.
-  asImported(map, { error = 'Imported while queued or running. Retry to continue.' } = {}) {
-    const copy = snapshotOf(map);
-    this.deactivateOpenWork(copy, { error });
-    return copy;
-  }
-  // A separate copy of a map (I2 import as a copy, J2 recovery): a new ID, a title that says it is a copy within the
-  // 100-character limit, and where it came from. Pin and archive state stay with the original.
-  asCopy(map, { suffix, provenance }) {
-    const { library, ...rest } = map;
-    return { ...rest, id: id('map'), title: `${map.title.slice(0, 100 - suffix.length)}${suffix}`, createdAt: now(), ...provenance };
-  }
-  // Saves a map that is new here, refusing first if its views cannot be generated.
-  async saveNew(map, { label, refusal }) {
-    try { this.renderViews(map); } catch { throw new Problem(refusal); }
-    await this.save(this.isNew(map), { labels: [label] });
-    return map.id;
-  }
-  // Whether a map ID is in use here: { map } when it opens, { map: null } for a folder that exists but cannot
-  // be opened, false when it is free.
-  async taken(mapId) {
-    try { return { map: await this.get(mapId) }; }
-    catch (error) {
-      if (!(error instanceof Problem)) throw error;
-      if (unreadable(error)) return { map: null };
-      if (error.code !== 'not-found') return false;
-      return access(path.dirname(this.file(mapId))).then(() => ({ map: null }), () => false);
-    }
-  }
+  // Import (I2), recovery copies (J2) and whether a map ID is in use (transfer.mjs).
+  importMap(data, options) { return importMap(this, data, options); }
+  recoverCopy(mapId, versionId) { return recoverCopy(this, mapId, versionId); }
+  taken(mapId) { return taken(this, mapId); }
   settingsFile() { return path.join(this.directory, 'settings.json'); }
   // Shared settings live in the repo beside the maps, so everyone who opens it gets the same experience.
   // Fields saved by a newer Explore version are kept when this version saves; retired fields are ignored on read
@@ -1204,13 +831,6 @@ export class Store {
     if (job.stale) return true;
     const definition = this.jobType(jobTypeOf(job));
     return !!(job.status === 'completed' && definition?.recheck && definition.isStale({ map, job, node: map.nodes.find(n => n.id === job.nodeId) ?? null, signatures }));
-  }
-  stopCompletedRepeat(map, node) {
-    for (const job of map.jobs.filter(j => j.nodeId === node.id && isInvestigation(j) && isOpenJob(j))) {
-      job.status = 'cancelled'; job.finishedAt = now(); job.error = 'Completed branches stay complete. Add a new direction.';
-    }
-    node.status = 'explored';
-    this.event(map, 'repeat-stopped', node.id, 'Legacy repeat investigation stopped; saved content and job history preserved.');
   }
 }
 

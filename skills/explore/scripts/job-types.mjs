@@ -12,14 +12,15 @@
 //   map-level job has `nodeId: null`, and `node` is null in its contexts. "Problem" is scripts/problem.mjs.
 //
 //   Hook             Needed  Called by (file: function)              Given                                  Returns / means
-//   label            yes     store: enqueueJob, typedPacket, events  -                                      the name events and errors use
+//   label            yes     map-rules: enqueueJob; investigation:   -                                      the name events and errors use
+//                            typedPacket; store: events
 //   target           yes     store: action; map-jobs: request        -                                      'node' or 'map'
-//   packet           yes     store: typedPacket                      { map, job, node, store, budget }      the type's packet fields with `instruction` (below)
+//   packet           yes     investigation: typedPacket              { map, job, node, store, budget }      the type's packet fields with `instruction` (below)
 //   validate         yes     store: prepareDelivery                  result, { map, job, node, store }      the normalized result kept on the job, or throws a Problem
-//   reason           no      store: enqueueJob; packet-trust:        -                                      the packet's `reason` sentence (SEC-7), never the
+//   reason           no      map-rules: enqueueJob; packet-trust:    -                                      the packet's `reason` sentence (SEC-7), never the
 //                            typedReason                                                                    stored job's; defaults to one naming `label`
-//   glossary         no      store: typedPacket                      -                                      false keeps the agreed glossary (K9) out of its packets
-//   goal             no      store: typedPacket; guidance:           -                                      false keeps the map's goal (A1) out of its packets
+//   glossary         no      investigation: typedPacket              -                                      false keeps the agreed glossary (K9) out of its packets
+//   goal             no      investigation: typedPacket; guidance:   -                                      false keeps the map's goal (A1) out of its packets
 //                            packetBudget
 //   prepare          no      map-jobs: request-map-job;              { map, input, store }                  the job's `input`, after refusing what cannot be asked or
 //                            store: previewMapJob                                                           cannot fit; a map type needs it to be requested at all
@@ -27,8 +28,8 @@
 //   recheck          no      store: resultIsStale                    -                                      true asks isStale again whenever the map is shown;
 //                                                                                                           `signatures` is a memo for signatureMatches (#154)
 //   store            no      store: deliver                          { map, job, result, stale, makeId, at } saves the result into the map (proposals, a question)
-//   release          no      store: deactivateOpenWork, claim,       { map, job }                           undoes what queueing reserved when work stops unfinished
-//                            fail, action (cancel-job)
+//   release          no      map-rules: deactivateOpenWork; store:   { map, job }                           undoes what queueing reserved when work stops unfinished
+//                            claim, fail, action (cancel-job)
 //   beforeSave       no      store: save                             map                                    keeps the type's own invariants before every save
 //   reusable         no      reuse: reusableResult; store: claim     -                                   true lets an identical earlier result be offered (Z4)
 //   outdatedRecords  no      store: publicMap (proposals)            map, proposal                          the records a proposal read that changed since
@@ -69,14 +70,13 @@ import { assumptionActions } from './assumptions.mjs';
 import { listenSetting } from '../assets/listening.js';
 import { jobTypeWidth } from './guidance.mjs';
 import { retiredJobTypes as retiredByReading } from './retired-work.mjs';
+import { INVESTIGATE } from './map-rules.mjs';
 
 // Kinds of work Explore no longer offers: no registry may reuse their names, and an old map's queued or running one
 // is cancelled when the server starts, so nothing waits on it. Its finished jobs stay in the history. The kinds
 // retired-work.mjs handles when a map is read are included; reconsider: Compare with my criteria (#370);
 // sort-thoughts: the inbox's agent sort (#371).
 export const retiredJobTypes = new Set([...retiredByReading, 'reconsider', 'sort-thoughts']);
-
-export const INVESTIGATE = 'investigate';
 
 const builtInJobTypes = { [INVESTIGATE]: { label: 'Branch investigation', target: 'node' } };
 // How long an agent keeps listening for work (K1): the server reads it, so every registry has it.
@@ -127,6 +127,3 @@ export function createRegistry({ jobTypes = {}, actions = {}, settings = {} } = 
 
 // Map-wide reviews such as Check answers are part of every default registry.
 export const defaultRegistry = createRegistry({ jobTypes: { ...mapJobTypes, ...questionJobTypes, ...challengeJobTypes, ...handoffJobTypes, ...projectBriefJobTypes }, actions: { ...mapJobActions, ...questionActions, ...restartActions, ...doneWhenActions, ...pinnedAnswerActions, ...glossaryActions, ...foldActions, ...goalActions, ...branchRestoreActions, ...linkActions, ...libraryActions, ...assumptionActions, ...thoughtActions, ...discussionActions, ...projectBriefActions, ...alternativeActions } });
-
-export function jobTypeOf(job) { return job.type || INVESTIGATE; }
-export function isInvestigation(job) { return jobTypeOf(job) === INVESTIGATE; }

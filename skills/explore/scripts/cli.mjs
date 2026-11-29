@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { readFile, writeFile, mkdir, appendFile, access, rm } from 'node:fs/promises';
-import { atomicJson } from './store.mjs';
+import { atomicJson } from './files.mjs';
 import { runDoctor, readConnection } from './doctor.mjs';
 import { runtimePath, privateFolderMode, privateFileMode } from './server-lock.mjs';
 import { catalogRevision, searchTerms, matchesTerms } from './search.mjs';

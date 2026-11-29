@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { readMapFile } from '../skills/explore/scripts/map-validation.mjs';
-import { isInvestigation, jobTypeOf } from '../skills/explore/scripts/job-types.mjs';
+import { isInvestigation, jobTypeOf } from '../skills/explore/scripts/map-rules.mjs';
 import { QUESTIONS_PER_RESULT } from '../skills/explore/scripts/result-checks.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
