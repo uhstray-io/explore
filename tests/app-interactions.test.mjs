@@ -297,6 +297,23 @@ test('the inspector says who answered and who accepted, and nothing for unattrib
   assert.doesNotMatch(h.markup(), /Accepted by/);
 });
 
+test('the inspector reads findings first, then what to do, then where the idea sits; empty sections are left out (UX-9)', () => {
+  const h = harness();
+  const [node, other] = h.state.visibleMap.nodes;
+  Object.assign(node, { status: 'awaiting-answer', body: 'What the agent found.', sources: [{ title: 'A source', url: 'https://example.com', note: 'Why it matters' }],
+    questions: [{ id: 'q-1', text: 'Which way?' }] });
+  h.document.activeElement = null; h.render(true);
+  const headings = markup => [...markup.matchAll(/<h3 class="section-label">([^<]+)<\/h3>/g)].map(match => match[1]);
+  assert.deepEqual(headings(h.markup()), ['Notes & findings', 'Sources & evidence'], 'an idea with no neighbours, links, impact or threads shows none of those sections');
+  assert.doesNotMatch(h.markup(), /Impact|Connected thinking|discussion-heading/);
+  other.parentId = node.id; h.state.visibleMap = { ...h.state.visibleMap, edges: [{ from: node.id, to: other.id, type: 'contains' }, { from: other.id, to: node.id, type: 'depends_on', addedBy: 'user' }] }; // A new map object, as each fetch brings.
+  h.render(true);
+  const markup = h.markup(), at = text => markup.indexOf(text);
+  assert.deepEqual(headings(markup), ['Notes & findings', 'Sources & evidence', 'Nearby ideas', 'Connected thinking', 'Impact']);
+  assert.ok(at('detail-summary') < at('Notes & findings') && at('Sources & evidence') < at('class="detail-actions"') && at('class="detail-actions"') < at('Which way?')
+    && at('Which way?') < at('Add a direction') && at('Add a direction') < at('Nearby ideas'), 'Read, then Act, then Context');
+});
+
 test('the inspector reports the branch investigation, not later helper work on the same idea', () => {
   const h = harness();
   h.state.visibleMap.nodes[0].status = 'interrupted';

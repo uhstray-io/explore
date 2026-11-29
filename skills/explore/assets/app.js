@@ -538,8 +538,15 @@ function renderDetail(force = false) {
     // A resolved finding re-renders before the walk-through moves on; leaving is up to Done or an empty queue.
     if (index >= 0) reviewHtml = reviewStepHtml({ map: state.map, nodeId: n.id, index, total: queue.length });
   }
-  $('#detail').innerHTML = `${reviewHtml}<div class="detail-kind"><span class="kind-tag"><b aria-hidden="true">${glyphs[kind]}</b>${kind.charAt(0).toUpperCase() + kind.slice(1)}</span><span class="status-label ${pending ? 'pending' : ''}">${esc(presentation(n).label)}</span>${nodeMenuHtml(n, { live: !historic, items: [doneWhenMenuItem(n, { completed, live: !historic }), ...ideaEditorItems(n, { live: !historic, completed }), foldMenuItems(n, { map: state.visibleMap, view: state.view, live: !historic })] })}</div>${state.linkFallbackFor === n.id && state.map ? `<div class="copy-fallback"><label for="link-fallback">Copy this link</label><input id="link-fallback" readonly value="${esc(nodeReference(state.map.id, n))}"></div>` : ''}<h2>${esc(n.title)}</h2><p class="detail-summary">${esc(n.summary)}</p>${scenarioHtml(state.visibleMap, n, { live: !historic })}${basisHtml(n)}${n.id === state.map?.rootId ? goalSectionHtml(state.visibleMap) : ''}${n.acceptedBy?.name ? `<p class="accepted-by">Accepted by ${esc(n.acceptedBy.name)}</p>` : ''}${optionsHtml(n, option => optionLimitationNotes(n, option), reconsideredHtml(state.visibleMap, n))}${limitationsHtml(n, { live: !historic, map: state.visibleMap })}
-    ${historic ? `<p class="state-note history-detail-note">${esc(readOnlyNote(state))}</p>` : ''}
+  // Three bands (UX-9): Read (what the agent found), Act (what the user can do now) and Context (where the idea sits).
+  // Sections with nothing to say are left out, so the findings come first.
+  const read = `<p class="detail-summary">${esc(n.summary)}</p>${scenarioHtml(state.visibleMap, n, { live: !historic })}${basisHtml(n)}${n.acceptedBy?.name ? `<p class="accepted-by">Accepted by ${esc(n.acceptedBy.name)}</p>` : ''}
+    ${n.body && n.body !== n.summary ? `<h3 class="section-label">${n.status === 'suggested' ? 'What to explore' : 'Notes & findings'}</h3><div class="prose">${prose(n.body)}</div>` : ''}
+    ${job?.stale && job.result ? `<h3 class="section-label">Result from the earlier premise</h3><div class="prose">${prose(job.result.body)}</div>` : ''}
+    ${claimsHtml(n)}${n.sources.length ? `<h3 class="section-label">Sources & evidence</h3>${n.sources.map(s => `<a class="evidence-link" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)} <span aria-hidden="true">↗</span><small>${esc(s.note)}</small></a>`).join('')}` : ''}
+    ${optionsHtml(n, option => optionLimitationNotes(n, option), reconsideredHtml(state.visibleMap, n))}${limitationsHtml(n, { live: !historic, map: state.visibleMap })}
+    ${hypothesisHtml(n)}${notesHtml(n)}${n.id === state.map?.rootId ? goalSectionHtml(state.visibleMap) : ''}`;
+  const actions = `${historic ? `<p class="state-note history-detail-note">${esc(readOnlyNote(state))}</p>` : ''}
     ${state.versionPreview && n.id !== state.versionPreview.map.rootId ? branchRestore.html(n.id) : ''}
     ${n.stale ? `<p class="state-note warning">An earlier premise changed. These findings need another look before you rely on them.${!historic && !reviewHtml ? ` <button type="button" class="text-button" data-review-start="${esc(n.id)}">Review this</button>` : ''}</p>` : ''}
     ${completed && !historic ? '<p class="state-note">This branch is complete. Add a new direction to keep exploring; these findings stay here.</p>' : ''}
@@ -550,19 +557,17 @@ function renderDetail(force = false) {
     ${!historic ? `<div class="detail-actions">${elsewhere.action}${canExplore(n, completed) ? `<button class="primary" data-explore="${esc(n.id)}" data-command="explore" data-node-id="${esc(n.id)}">${n.status === 'suggested' ? 'Explore this branch' : 'Retry exploration'}</button>` : ''}${!completed && ['queued', 'running'].includes(n.status) ? `<button class="secondary" data-cancel="${esc(n.id)}" data-command="cancel" data-node-id="${esc(n.id)}">Stop exploration</button>` : ''}${n.status === 'explored' && n.reviewState !== 'accepted' && !n.stale ? `<button class="secondary" data-accept="${esc(n.id)}" data-command="accept" data-node-id="${esc(n.id)}">Accept finding</button>` : ''}<button class="secondary" data-branch-brief="${esc(n.id)}" data-command="branch-brief" data-node-id="${esc(n.id)}">Branch brief</button></div>` : ''}
     ${doneWhenSection(n, { completed, live: !historic, editing: state.doneWhenEditing === n.id, drafts: state.drafts })}
     ${pinnedAnswersHtml(state.visibleMap, pins, { selectedId: n.id, open: questions.some(isBlocking), live: !historic })}
-    ${questionHtml}${discussionHtml(state.visibleMap, n, { live: !historic, drafts: state.drafts, starting: editorShown(state.editors, n.id, 'discussion'), me: state.contributor })}
-    ${nearby.length ? `<h3 class="section-label">Nearby ideas</h3>${nearby.slice(0, 12).map(node => `<button class="relationship" data-select="${esc(node.id)}">${node.id === n.parentId ? 'Back to parent' : esc(presentation(node).label)}<strong>${esc(node.title)}</strong></button>`).join('')}${nearby.length > 12 ? '<p class="form-note">More directions are available through Find an idea.</p>' : ''}` : ''}
-    ${hypothesisHtml(n)}
-    ${!historic ? impactHtml(state.visibleMap, n) : ''}
-    ${notesHtml(n)}
-    ${n.body && n.body !== n.summary ? `<h3 class="section-label">${n.status === 'suggested' ? 'What to explore' : 'Notes & findings'}</h3><div class="prose">${prose(n.body)}</div>` : ''}
-    ${job?.stale && job.result ? `<h3 class="section-label">Result from the earlier premise</h3><div class="prose">${prose(job.result.body)}</div>` : ''}
-    ${claimsHtml(n)}${n.sources.length ? `<h3 class="section-label">Sources & evidence</h3>${n.sources.map(s => `<a class="evidence-link" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)} <span aria-hidden="true">↗</span><small>${esc(s.note)}</small></a>`).join('')}` : ''}
-    ${connectionsHtml(n, state.visibleMap, { live: !historic })}
+    ${questionHtml}
     ${!historic ? `<details data-editor="suggest"><summary data-command="add-direction" data-command-editor="suggest" data-node-id="${esc(n.id)}">Add a direction</summary><form id="suggest-form" data-node-id="${esc(n.id)}"><label for="branch-title">What's worth exploring?</label><input id="branch-title" name="title" maxlength="100" data-draft="${esc(n.id)}-title" value="${esc(state.drafts[`${n.id}-title`] ?? '')}" required><label for="branch-body">A little context</label><textarea id="branch-body" name="body" rows="3" maxlength="4000" data-draft="${esc(n.id)}-branch">${esc(state.drafts[`${n.id}-branch`] ?? '')}</textarea>${directionKindHtml(n.id, { drafts: state.drafts })}<button type="submit" class="secondary">Add suggested branch</button></form></details>
-    ${!historic ? linkEditorHtml(n, state.visibleMap, { drafts: state.drafts, shown: state.editors[`${n.id}:link`] === true }) : ''}
     ${reviseEditorHtml(n, { completed, drafts: state.drafts, shown: editorShown(state.editors, n.id, 'revise') })}` : ''}
-    ${!historic && n.id === state.map?.rootId ? goalEditorHtml(state.map, { drafts: state.drafts }) : ''}
+    ${!historic && n.id === state.map?.rootId ? goalEditorHtml(state.map, { drafts: state.drafts }) : ''}`;
+  const context = `${nearby.length ? `<h3 class="section-label">Nearby ideas</h3>${nearby.slice(0, 12).map(node => `<button class="relationship" data-select="${esc(node.id)}">${node.id === n.parentId ? 'Back to parent' : esc(presentation(node).label)}<strong>${esc(node.title)}</strong></button>`).join('')}${nearby.length > 12 ? '<p class="form-note">More directions are available through Find an idea.</p>' : ''}` : ''}
+    ${connectionsHtml(n, state.visibleMap, { live: !historic })}${!historic ? linkEditorHtml(n, state.visibleMap, { drafts: state.drafts, shown: state.editors[`${n.id}:link`] === true }) : ''}
+    ${!historic ? impactHtml(state.visibleMap, n) : ''}
+    ${discussionHtml(state.visibleMap, n, { live: !historic, drafts: state.drafts, starting: editorShown(state.editors, n.id, 'discussion'), me: state.contributor })}`;
+  $('#detail').innerHTML = `${reviewHtml}<div class="detail-kind"><span class="kind-tag"><b aria-hidden="true">${glyphs[kind]}</b>${kind.charAt(0).toUpperCase() + kind.slice(1)}</span><span class="status-label ${pending ? 'pending' : ''}">${esc(presentation(n).label)}</span>${nodeMenuHtml(n, { live: !historic, items: [doneWhenMenuItem(n, { completed, live: !historic }), ...ideaEditorItems(n, { live: !historic, completed }), foldMenuItems(n, { map: state.visibleMap, view: state.view, live: !historic })] })}</div>${state.linkFallbackFor === n.id && state.map ? `<div class="copy-fallback"><label for="link-fallback">Copy this link</label><input id="link-fallback" readonly value="${esc(nodeReference(state.map.id, n))}"></div>` : ''}<h2>${esc(n.title)}</h2>${read}
+    ${actions}
+    ${context}
     ${runNoteHtml(job, state.visibleMap)}`;
   // The user's open or closed choice wins; otherwise a disclosure stays as rendered (closed, or new help open).
   for (const editor of detail.querySelectorAll('details[data-editor]')) editor.open = state.editors[`${n.id}:${editor.dataset.editor}`] ?? editor.open;

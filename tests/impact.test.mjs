@@ -123,7 +123,7 @@ test('the inspector says the band and what a change would reach, and lists the a
   assert.doesNotMatch(html, /<fast>/);
   const direct = { rootId: 'p', nodes: [idea('p', null), idea('q', null)], edges: [dependsOn('q', 'p')] };
   assert.match(impactHtml(direct, direct.nodes[0]), /data-select="q">Depends on it<strong>Idea q<\/strong>/);
-  assert.match(impactHtml(map, map.nodes.find(node => node.id === 'x')), /Low impact<\/span> <span class="impact-reason">\(0 ideas affected, not counting suggestions; medium starts at 5, or at 1 through dependencies\)<\/span><\/p><p class="impact-sentence">Changing this affects no other ideas\.<\/p>$/);
+  assert.equal(impactHtml(map, map.nodes.find(node => node.id === 'x')), '', 'an idea whose change reaches nothing shows no Impact section (UX-9)');
 });
 
 test('the sentence says how many affected ideas are untouched suggestions, which leave the band low', () => {
