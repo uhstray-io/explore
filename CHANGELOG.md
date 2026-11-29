@@ -46,6 +46,7 @@ Map tools and history
 Canvas and appearance
 - Large maps lay out about ten times faster: 2,000 ideas take under 200 ms instead of over 2 seconds, so the page no longer freezes when a result arrives (#PRNUM).
 - Ideas already on the canvas stay where they are when a result adds new ones; only the new ideas are placed. Reopening a map can show a different arrangement once (#PRNUM).
+- Dragging an idea on a large map stays smooth: only its own connections are redrawn as it moves (#PRNUM).
 
 Fixes
 - A result that differs from the one already saved for a completed job is refused instead of reporting `saved: true` (#412); unknown top-level fields in a result are rejected (#401); the question limit per result is one number (#396).
