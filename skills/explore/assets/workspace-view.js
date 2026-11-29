@@ -409,6 +409,15 @@ export function gitStatusLabel(status) {
     default: return 'Saved in this repo';
   }
 }
+// The connection label in the top bar. A tab that must be reloaded says so first, then a reconnect in
+// progress (UX-6), then a server that cannot be reached, then whether an agent serves this map.
+export function bridgeLabel({ stale = '', reconnecting = false, offline = false, connected = false, listening = false } = {}) {
+  if (stale) return 'Reload to continue';
+  if (reconnecting) return 'Reconnecting…';
+  if (offline) return 'Server disconnected';
+  if (connected) return 'Agent is listening';
+  return listening ? 'Agent on another map' : 'Connect your agent';
+}
 // What hovering or focusing the label shows: the branch, how it compares with its upstream, and when this was checked.
 export function gitStatusDetail(status) {
   if (status?.state === 'no-repository') return 'This map is not inside a Git repository.';
