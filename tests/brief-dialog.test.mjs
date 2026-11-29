@@ -73,5 +73,23 @@ test('brief preview treats saved HTML and links as text while preserving stale a
   assert.match(html, /&lt;script&gt;/);
   assert.match(html, /Explored · needs review/);
   assert.match(html, /2 more records/);
-  assert.match(html, /node-123/);
+  assert.match(html, /title="node-123"/, 'the ID stays a tooltip for whoever needs it');
+});
+
+test('each item title opens its idea and closes the brief; no record ID is visible text (UX-28)', async () => {
+  const brief = { counts: { nodes: 2, explored: 1, accepted: 0, stale: 0, awaitingAnswer: 0 }, markdown: '- node-f5d27177 · q-d99c72b7', title: 'Map', revision: 2, sections: [
+    { label: 'Recorded user answers', items: [{ title: 'Offline sync', question: 'Which phones?', text: 'Android', nodeId: 'node-f5d27177', questionId: 'q-d99c72b7', status: 'explored' }] },
+  ] };
+  const html = briefPreview(brief);
+  assert.match(html, /<button type="button" class="text-button brief-item-link" data-focus-node="node-f5d27177" title="node-f5d27177 · q-d99c72b7"><strong>Offline sync<\/strong><\/button>/);
+  assert.doesNotMatch(html.replace(/<[^>]*>/g, ''), /node-|q-d99/, 'no ID in the visible text');
+  const doc = fakeDocument(); globalThis.document = doc;
+  try {
+    const show = briefDialog({ api: async () => brief, map: () => ({ id: 'map-1' }), download() {} });
+    await show();
+    assert.equal(doc.element('brief-dialog').open, true);
+    await doc.element('brief-content').fire('click', { target: { closest: selector => (selector === '[data-focus-node]' ? {} : null) } });
+    assert.equal(doc.element('brief-dialog').open, false, 'the page then chooses the idea through its data-focus-node handler');
+    await doc.element('brief-content').fire('click', { target: { closest: () => null } });
+  } finally { delete globalThis.document; }
 });
