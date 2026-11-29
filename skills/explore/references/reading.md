@@ -1,6 +1,6 @@
 # Reading, setup details, export and import
 
-Read this when the brief and a node section are not enough, when setup or the runtime folder needs troubleshooting, or when the user asks to export, import or answer in a file.
+Read this when the brief and a node section are not enough, when setup or the runtime folder needs troubleshooting, when the user has no browser where the server runs, or when the user asks to export, import or answer in a file.
 
 ## Bounded discovery and reading
 
@@ -21,6 +21,15 @@ Successful CLI commands append content-free counts to `.explore/context-usage.js
 `doctor` and `usage` also work while the server is stopped. Neither creates the runtime directory nor adds its own output to the usage log.
 
 No additional provider connection is required to open a saved map. Existing format-1 snapshots remain readable. On restart, historical repeat jobs on already completed branches are cancelled while stored content and job history are retained; unfinished investigations remain retryable.
+
+## No browser on this machine
+
+When the server runs where the user has no browser, such as over SSH, in a dev container or on a remote machine, the user forwards its port to a machine that has one and opens the launch link there. The server listens only on `127.0.0.1` and refuses a request whose address is not exactly the one it printed, so forward the same port number and open the link as printed, with `127.0.0.1` rather than `localhost`:
+
+- **SSH:** from the user's own machine, `ssh -L 4317:127.0.0.1:4317 user@host` (using the port in the link), then open the link in a local browser.
+- **VS Code Remote-SSH or a dev container:** forward the port in the Ports view with the same local port, then open the link itself, not the address VS Code offers when that one says `localhost` or another port. A forward through a web address (Codespaces, tunnels) changes the host name and is refused.
+
+Give the user the link from `status` and these steps; do not open it on the remote machine. Answering, choosing branches and accepting findings stay the user's, in that browser: never relay them through `act`. If the user cannot forward a port, say so: their maps and questions stay saved until they open the app from a machine that can reach the server.
 
 ## Setup problems
 

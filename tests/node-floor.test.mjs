@@ -16,7 +16,7 @@ test('package.json engines, doctor and the CI matrix share one Node floor', asyn
 
 test('every statement of the Node requirement names the same floor', async () => {
   const statements = {
-    'README.md': /Requires Node\.js (\d+) or later\./,
+    'README.md': /Node\.js (\d+) or later/,
     'AGENTS.md': /Windows with Node (\d+), /,
     'skills/explore/SKILL.md': /Requires Node\.js (\d+)\+/,
     'skills/explore/references/bridge.md': /Requires Node (\d+)\+\./,

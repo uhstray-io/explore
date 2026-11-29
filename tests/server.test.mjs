@@ -145,6 +145,9 @@ test('the server refuses a foreign Host and cross-site requests, and sends its s
     const rebound = await rawRequest(app, { headers: { Host: 'rebinding.example:80' } });
     assert.equal(rebound.status, 403); assert.match(rebound.text, /Unexpected host/);
     assert.equal(rebound.headers['x-content-type-options'], 'nosniff', 'a refusal carries the headers too');
+    // references/reading.md ("No browser on this machine") tells a forwarded user to keep the port and open 127.0.0.1.
+    const { port } = new URL(app.address);
+    for (const host of [`localhost:${port}`, `127.0.0.1:${Number(port) + 1}`]) assert.equal((await rawRequest(app, { headers: { Host: host } })).status, 403, host);
     for (const site of ['cross-site', 'same-site']) {
       const refused = await rawRequest(app, { headers: { 'Sec-Fetch-Site': site } });
       assert.equal(refused.status, 403, site); assert.match(refused.text, /Cross-site/);
