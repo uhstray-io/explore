@@ -37,6 +37,10 @@ export const overviewFilters = [
   { id: 'unexplored', label: 'Unexplored', empty: 'Every suggested direction has been explored or started.', matches: node => node.status === 'suggested' },
   { id: 'stale', label: 'Needs review', empty: 'No findings are flagged by a changed premise.', matches: node => Boolean(node.stale) },
 ].map(filter => ({ ...filter, kind: 'progress', lines: summaryLine }));
+// The progress chips above the canvas (UX-2, #234): a chip with nothing in it is left out, except the three the bar
+// always shows so it keeps its place, and the open filter, so its control stays.
+const steadyChips = new Set(['answer', 'queued', 'unexplored']);
+export const progressChips = (groups, open = null) => groups.filter(group => group.kind === 'progress' && (steadyChips.has(group.id) || group.nodes.length > 0 || group.id === open));
 
 // More filters (Z9): how settled answers are and how much open questions matter. `lines(node)` lists that idea's
 // matching questions, each { text, detail } (detail: the start of the answer).

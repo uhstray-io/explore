@@ -75,6 +75,15 @@ Canvas and appearance
 - Ideas already on the canvas stay where they are when a result adds new ones; only the new ideas are placed. Reopening a map can show a different arrangement once (#459).
 - The app loads one stylesheet, `app.css`, instead of two that overrode each other; nothing looks different (#459).
 - Dragging an idea on a large map stays smooth: only its own connections are redrawn as it moves (#459).
+- Input, button and filter borders and unexplored ideas are drawn in a darker colour, and muted text is darker in the light theme, so both meet WCAG contrast (#461).
+- Interface text is larger (nothing below 12 px, findings at 14 px) and follows your browser's font-size setting; on a phone the top bar drops the "Explore /" breadcrumb so its buttons fit (#461).
+- Every idea on the canvas has a caption at the default zoom, cut to 28 characters; where two captions would overlap, or a caption would cover another idea, the one farther from the selected idea is hidden. Zoomed far out, only the map's own caption shows (#461).
+- The canvas gets more of the screen (527 px instead of about 400 on a 1440×900 laptop): the progress filters are one row of chips beside Find an idea, a chip showing 0 is hidden except Needs your answer, Queued and Unexplored, More filters ends that row, Focus selected idea and the "Queued safely" line with **Connect your agent** sit in the canvas toolbar, and on wide screens Jot a direction moves up beside the map title (#461).
+- The canvas is one Tab stop, on the selected idea: arrow keys move to the parent (Up), first child (Down) and siblings (Left, Right), Home to the starting idea, skipping folded ideas, and the view follows; Alt with the arrows still moves an idea (#461).
+- Screen readers announce the canvas as a map named "Constellation" with its keys as the description, and the selected idea as current instead of a pressed toggle (#461).
+- On a phone, tapping an idea or choosing one from a list scrolls its inspector into view; **↑ Back to map**, or Escape in the inspector, returns to the idea on the canvas, and the inspector no longer sits under the canvas's toolbar (#461).
+- The README and the welcome screen name the supported browsers (Chrome and Edge 111, Firefox 121, Safari 16.2 or later); in a browser where the app cannot start, the connection label says so, with the first error, instead of "Checking connection" forever (#461).
+- Hovering or focusing an idea whose whole title already shows under it no longer covers its neighbours with a tooltip repeating that title (#461).
 
 Fixes
 - Restoring or undoing to a version with a different map title or original idea now says so in its preview ("renames the map", "changes the original idea"); before, it could say it changed nothing (#458).

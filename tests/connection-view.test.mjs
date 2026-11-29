@@ -43,7 +43,7 @@ test('a stopped server shows the restart banner once as an alert, hides the queu
   assert.deepEqual(cuts, [true, false, true], 'the saved label is redrawn only when the cut changes');
 });
 
-test('queued work shows a status line above the canvas only while no agent listens, live and connected (UX-24)', async () => {
+test('queued work shows a status line in the canvas toolbar only while no agent listens, live and connected (UX-24)', async () => {
   const listening = { value: false }, elements = { '#bridge-status': element(), '#bridge-status span': element(), '#queued-bar': element(), '#connection-banner': element() };
   const state = { map: queued, bridge: { listening: false }, historyStep: null };
   const show = createConnectionView({ $: selector => elements[selector], client: { stale: '' }, state, listening: () => listening.value });
@@ -56,6 +56,8 @@ test('queued work shows a status line above the canvas only while no agent liste
   const canvas = page.slice(page.indexOf('<div id="canvas"'), page.indexOf('<div id="outline"'));
   assert.doesNotMatch(canvas, /queued|canvas-hint/, 'nothing about the queue overlays the canvas');
   assert.match(page, /<div id="queued-bar" class="queued-bar" role="status" hidden>.*<button type="button" id="queued-connect" class="secondary">Connect your agent<\/button><\/div>/);
+  // #234: it sits in the canvas toolbar, after the legend, so it takes no height from the canvas.
+  assert.match(page, /<div class="canvas-toolbar"><div class="legend">.*?<\/div><div id="queued-bar"/);
   const app = await readFile(new URL('../skills/explore/assets/app.js', import.meta.url), 'utf8');
   assert.match(app, /\$\('#queued-connect'\)\.addEventListener\('click', showAgent\)/, 'it opens the same dialog as the agent button');
 });

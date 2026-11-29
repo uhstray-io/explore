@@ -127,7 +127,7 @@ test('every pan or zoom sets the detail level from the app state and moves the m
   assert.ok(from >= 0 && to > from, 'transform is still in app.js');
   const writes = [], world = { style: { setProperty() {} }, dataset: new Proxy({}, { set(target, key, value) { writes.push(value); target[key] = value; return true; } }) };
   const state = { x: 0, y: 0, scale: 1 }, calls = [];
-  const context = vm.createContext({ state, detailLevel, $: selector => (selector === '#world' ? world : { textContent: '' }), minimap: { view: () => calls.push('view') } });
+  const context = vm.createContext({ state, detailLevel, requestAnimationFrame: () => 1, captionPasses: () => ({ run() {}, due: () => false }), $:selector => (selector === '#world' ? world : { textContent: '' }), minimap: { view: () => calls.push('view') } });
   vm.runInContext(app.slice(from, to), context);
   context.transform(); assert.equal(state.detail, 'standard'); assert.deepEqual(writes, ['standard']); assert.equal(calls.length, 1);
   state.scale = 1.25; context.transform(); assert.equal(state.detail, 'standard', 'below the way up');
@@ -139,5 +139,8 @@ test('every pan or zoom sets the detail level from the app state and moves the m
 test('caption visibility does not depend on where rules sit in the stylesheet', async () => {
   const css = await readFile(new URL('../skills/explore/assets/app.css', import.meta.url), 'utf8');
   assert.doesNotMatch(css, /\.node:not\(\.selected\) \.node-caption/, 'the old hiding rule is gone');
-  assert.match(css, /\.node-caption\{display:none\}\n\.node\.major\.selected \.node-caption,:is\(\[data-detail=near\],\[data-detail=close\]\) \.node-caption\{display:block\}\n#world\[data-detail=far\] \.node:not\(\.root\) \.node-caption\{display:none\}/);
+  // Every idea is captioned (#233): only zooming far out hides captions, the root's excepted, and a clash hides one.
+  assert.doesNotMatch(css, /(^|\n)\.node-caption\{display:none\}/);
+  assert.match(css, /\n#world\[data-detail=far\] \.node:not\(\.root\) \.node-caption\{display:none\}\n/);
+  assert.match(css, /\n\.node\.caption-clash \.node-caption\{visibility:hidden\}\n/);
 });

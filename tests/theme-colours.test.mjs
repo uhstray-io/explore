@@ -101,3 +101,30 @@ test('error text, hover and focus colours come from tokens and stay legible in b
   assert.ok(contrast(dark['--muted'], solid(dark['--soft'])) >= 4.5, 'dark: the hovered dialog close glyph');
   assert.ok(contrast(light['--muted'], solid(light['--hover'])) >= 3, 'light: the 24px icon glyph counts as large text');
 });
+
+// WCAG 2.2 (#245): text tokens reach 4.5:1 (1.4.3) and component boundaries, --border, 3:1 (1.4.11) on every ground
+// they sit on, in both themes; --line stays for decorative dividers.
+test('text tokens reach 4.5:1 and --border 3:1 on paper, surface and soft, in both themes', async () => {
+  const { light, dark } = tokens(await stylesheets()), low = [];
+  for (const [name, theme] of [['light', light], ['dark', dark]]) {
+    for (const text of ['--ink', '--muted', '--blue', '--teal', '--orange']) for (const ground of ['--paper', '--surface', '--soft']) {
+      const ratio = contrast(solid(theme[text]), solid(theme[ground]));
+      if (ratio < 4.5) low.push(`${name} ${text} on ${ground}: ${ratio.toFixed(2)}`);
+    }
+    for (const ground of ['--paper', '--surface']) {
+      const ratio = contrast(solid(theme['--border']), solid(theme[ground]));
+      if (ratio < 3) low.push(`${name} --border on ${ground}: ${ratio.toFixed(2)}`);
+    }
+  }
+  assert.deepEqual(low, []);
+  assert.equal(contrast('#777777', '#ffffff').toFixed(2), '4.48', 'the formula matches WCAG');
+});
+
+test('form controls, buttons, filter chips and unexplored ideas draw their edge with --border', async () => {
+  const all = (await stylesheets()).flatMap(sheet => sheet.rules.filter(rule => !rule.at));
+  const declared = (selector, property) => all.filter(rule => rule.selector === selector).flatMap(rule => rule.declarations).filter(([p]) => p === property).map(([, v]) => v).join(' ');
+  for (const selector of ['input,textarea', '.secondary', '.overview-filters button', '.more-filters-group button', '.zoom-controls', '.view-switch'])
+    assert.match(`${declared(selector, 'border')} ${declared(selector, 'border-color')}`, /var\(--border\)/, `${selector} uses --border`);
+  assert.equal(declared('.node.suggested', 'border-color'), 'var(--border)');
+  assert.equal(declared('.node', 'color'), 'var(--border)', 'an unexplored idea’s glyph');
+});

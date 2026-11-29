@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { servedAssets, assetsDirectory } from '../skills/explore/scripts/asset-graph.mjs';
+import { typeScaleProblems } from '../scripts/type-scale.mjs';
 
 // The app's one stylesheet (#220), read as rules with the media query each sits in.
 export function cssRules(text) {
@@ -42,6 +43,18 @@ test('every class and id the stylesheet names is used by a served file, and no r
   }
   assert.deepEqual([...unused], [], 'classes or ids no served file names');
   assert.deepEqual(repeated, [], 'rules repeated word for word');
+});
+
+test('text is sized in rem and is never smaller than 12 px (#244)', async () => {
+  assert.deepEqual(typeScaleProblems(await stylesheet()), []);
+  const sample = ':root{--text-xs:.75rem;--text-tiny:.6rem}\na{font-size:11px}\nb{font:bold 10px/1 serif}\nc{font-size:var(--text-tiny)}\nd{font:calc(.5rem / var(--s,1)) serif}\ne{font:600 var(--text-xs)/14px x;font-size:clamp(2rem,3vw,3rem)}\nf{font:inherit}\ng{font-size:clamp(.5rem,1vw,1rem)}\nh{font-size:.6em;font-size:smaller;font-size:80%;font-size:var(--gap)}';
+  assert.deepEqual(typeScaleProblems(sample), [
+    'line 2: font-size:11px is not in rem', 'line 3: font:bold 10px/1 serif is not in rem',
+    'line 4: font-size:var(--text-tiny) is below 0.75rem (12 px)', 'line 5: font:calc(.5rem / var(--s,1)) serif is below 0.75rem (12 px)',
+    'line 8: font-size:clamp(.5rem,1vw,1rem) is below 0.75rem (12 px)',
+    'line 9: cannot read the size in font-size:.6em', 'line 9: cannot read the size in font-size:smaller',
+    'line 9: cannot read the size in font-size:80%', 'line 9: cannot read the size in font-size:var(--gap)',
+  ]);
 });
 
 test('the parser sees media queries and repeated selectors', () => {

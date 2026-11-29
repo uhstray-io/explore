@@ -31,6 +31,8 @@ Focused progress navigation, map and branch briefs, a read-only growth timeline,
 
 Requires Node.js 20 or later. No package installation or API key is needed for the local application.
 
+The app runs in current Chrome, Edge, Firefox and Safari: at least Chrome and Edge 111, Firefox 121 and Safari 16.2 (the versions that added `color-mix()`, `:has()` and `Array.prototype.toSorted`, per MDN's compatibility data). In an older browser the page says it could not start instead of staying on "Checking connection".
+
 ```sh
 node skills/explore/scripts/server.mjs
 ```

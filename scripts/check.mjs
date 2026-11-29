@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { readVersionFile } from '../skills/explore/scripts/package-version.mjs';
 import { versionProblems } from './version-check.mjs';
 import { skillProblems, FRONTMATTER_RULES } from './skill-frontmatter.mjs';
+import { typeScaleProblems } from './type-scale.mjs';
 import { brokenReferenceLinks, brokenRepositoryLinks } from './reference-links.mjs';
 import { vocabularyProblems } from './vocabulary.mjs';
 
@@ -35,7 +36,9 @@ for (const file of readableFiles) {
 if (longLines.length) throw new Error(`Lines over 300 characters (#171): ${longLines.join(', ')}`);
 const versionErrors = versionProblems({ packageJson: JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')), versionJson: await readVersionFile(path.join(root, 'skills/explore')) });
 if (versionErrors.length) throw new Error(versionErrors.join(' '));
+const typeErrors = typeScaleProblems(await readFile(path.join(root, 'skills/explore/assets/app.css'), 'utf8'));
+if (typeErrors.length) throw new Error(`app.css type scale (rem, 12 px or larger): ${typeErrors.join('; ')}`);
 // The words CONTEXT.md retired stay out of the page and its modules (UX-25).
 const retired = await vocabularyProblems(path.join(root, 'skills/explore/assets'));
 if (retired.length) throw new Error(`Retired words in what the app shows (see CONTEXT.md): ${retired.join('; ')}`);
-console.log(`JavaScript syntax and imports, skill metadata (${FRONTMATTER_RULES}), package version, line lengths in the reformatted files, reference links in SKILL.md and references/, links in every other Markdown file, and the app's vocabulary passed.`);
+console.log(`JavaScript syntax and imports, skill metadata (${FRONTMATTER_RULES}), package version, line lengths in the reformatted files, the app's type scale, reference links in SKILL.md and references/, links in every other Markdown file, and the app's vocabulary passed.`);
