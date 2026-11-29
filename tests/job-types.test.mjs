@@ -2,16 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, writeFile, access } from 'node:fs/promises';
 import path from 'node:path';
-import { Store, Problem, isCompleted, publicMap } from '../skills/explore/scripts/store.mjs';
-import { createRegistry, agentActions, isAgentAction, defaultRegistry, knownHooks } from '../skills/explore/scripts/job-types.mjs';
+import { Store, publicMap } from '../skills/explore/scripts/store.mjs';
+import { Problem } from '../skills/explore/scripts/problem.mjs';
+import { isCompleted } from '../skills/explore/scripts/completion.mjs';
+import { createRegistry, composeRegistry, agentActions, isAgentAction, defaultRegistry, knownHooks } from '../skills/explore/scripts/job-types.mjs';
 import { mapBrief } from '../skills/explore/scripts/brief.mjs';
 import { testRoot } from './helpers/temp.mjs';
 
 // PRODUCT-20 (#357): five agent actions; every other one is the user's, and the actions reference says so once.
 test('the agent actions are five built-in actions, and fork-revision is the agent\'s only without start or resolveReview', async () => {
   assert.deepEqual([...agentActions], ['suggest', 'fork-revision', 'cancel', 'cancel-job', 'position']);
-  for (const type of agentActions) assert.equal(Object.hasOwn(defaultRegistry.actions, type), false, `${type} is built in, so no registry can redefine it`);
-  for (const type of Object.keys(defaultRegistry.actions)) assert.equal(isAgentAction({ type }), false, `${type} is the user's`);
+  for (const type of agentActions) assert.throws(() => createRegistry({ actions: { [type]: { target: 'node', apply() {} } } }), /is built in/, `${type} is built in, so no registry can redefine it`);
+  for (const type of Object.keys(defaultRegistry.actions).filter(type => !agentActions.has(type))) assert.equal(isAgentAction({ type }), false, `${type} is the user's`);
   for (const input of [{ type: 'fork-revision', start: true }, { type: 'fork-revision', resolveReview: true }, { type: 'fork-revision', start: false, resolveReview: true }, { type: 'accept' }, { type: 'answer' }, { type: 'activate' }, null, [], 'suggest', {}])
     assert.equal(isAgentAction(input), false, JSON.stringify(input));
   for (const input of [{ type: 'suggest' }, { type: 'fork-revision' }, { type: 'fork-revision', start: false }, { type: 'cancel' }, { type: 'cancel-job' }, { type: 'position' }])
@@ -34,6 +36,19 @@ test('the agent actions are five built-in actions, and fork-revision is the agen
     // AGENT-1 (#266): the reference every agent reads stays small; the rest is read on its branch.
     if (file === 'bridge.md') assert.ok(Buffer.byteLength(text) <= 20480, `bridge.md is ${Buffer.byteLength(text)} bytes`);
   }
+});
+
+// CORE-6 (#197): every action is a registry entry, and no name can be defined twice, core or not.
+test('composing two modules that define the same action or job type throws, and no core action can be replaced', () => {
+  const action = { target: 'node', apply() {} };
+  assert.throws(() => composeRegistry([{ actions: { 'answer-later-copy': action } }, { actions: { 'answer-later-copy': action } }]), /Two modules define the answer-later-copy action/);
+  for (const type of ['answer-later', 'set-answer-state', 'run-here', 'answer', 'restore-version']) {
+    assert.ok(Object.hasOwn(defaultRegistry.actions, type), `${type} is a registry action`);
+    assert.throws(() => composeRegistry([{ actions: { [type]: action } }]), new RegExp(`The ${type} action is built in`));
+  }
+  const type = { label: 'Probe', target: 'node', packet: () => ({ instruction: 'Probe.' }), validate: result => result };
+  assert.throws(() => composeRegistry([{ jobTypes: { probe: type } }, { jobTypes: { probe: type } }]), /Two modules define the probe job type/);
+  assert.equal(defaultRegistry.actions['name-version'].saves, false, 'naming a version saves no map');
 });
 
 // CORE-13 (#204): the header's hook table is the contract, and a key outside it is refused by name.

@@ -12,14 +12,15 @@
 //   map-level job has `nodeId: null`, and `node` is null in its contexts. "Problem" is scripts/problem.mjs.
 //
 //   Hook             Needed  Called by (file: function)              Given                                  Returns / means
-//   label            yes     store: enqueueJob, typedPacket, events  -                                      the name events and errors use
+//   label            yes     map-rules: enqueueJob; investigation:   -                                      the name events and errors use
+//                            typedPacket; store: events
 //   target           yes     store: action; map-jobs: request        -                                      'node' or 'map'
-//   packet           yes     store: typedPacket                      { map, job, node, store, budget }      the type's packet fields with `instruction` (below)
+//   packet           yes     investigation: typedPacket              { map, job, node, store, budget }      the type's packet fields with `instruction` (below)
 //   validate         yes     store: prepareDelivery                  result, { map, job, node, store }      the normalized result kept on the job, or throws a Problem
-//   reason           no      store: enqueueJob; packet-trust:        -                                      the packet's `reason` sentence (SEC-7), never the
+//   reason           no      map-rules: enqueueJob; packet-trust:    -                                      the packet's `reason` sentence (SEC-7), never the
 //                            typedReason                                                                    stored job's; defaults to one naming `label`
-//   glossary         no      store: typedPacket                      -                                      false keeps the agreed glossary (K9) out of its packets
-//   goal             no      store: typedPacket; guidance:           -                                      false keeps the map's goal (A1) out of its packets
+//   glossary         no      investigation: typedPacket              -                                      false keeps the agreed glossary (K9) out of its packets
+//   goal             no      investigation: typedPacket; guidance:   -                                      false keeps the map's goal (A1) out of its packets
 //                            packetBudget
 //   prepare          no      map-jobs: request-map-job;              { map, input, store }                  the job's `input`, after refusing what cannot be asked or
 //                            store: previewMapJob                                                           cannot fit; a map type needs it to be requested at all
@@ -27,8 +28,8 @@
 //   recheck          no      store: resultIsStale                    -                                      true asks isStale again whenever the map is shown;
 //                                                                                                           `signatures` is a memo for signatureMatches (#154)
 //   store            no      store: deliver                          { map, job, result, stale, makeId, at } saves the result into the map (proposals, a question)
-//   release          no      store: deactivateOpenWork, claim,       { map, job }                           undoes what queueing reserved when work stops unfinished
-//                            fail, action (cancel-job)
+//   release          no      map-rules: deactivateOpenWork; store:   { map, job }                           undoes what queueing reserved when work stops unfinished
+//                            claim, fail, action (cancel-job)
 //   beforeSave       no      store: save                             map                                    keeps the type's own invariants before every save
 //   reusable         no      reuse: reusableResult; store: claim     -                                   true lets an identical earlier result be offered (Z4)
 //   outdatedRecords  no      store: publicMap (proposals)            map, proposal                          the records a proposal read that changed since
@@ -43,11 +44,38 @@
 //   field that carries text, as map text (packet-trust.mjs). `budget` is already reduced by the room all of that takes
 //   and by the goal (packetBudget, identityReserve in guidance.mjs), so the type's own fields may use all of it.
 //
-// Actions: { target: 'node' | 'map', apply({ map, node, input, store }) }
-//   Store.action skips the idea lookup only for map-level actions. Every action still
-//   needs `expectedRevision` and runs through the Store's serial queue.
+// Actions: { target: 'node' | 'map', apply({ map, node, input, store, actor }), saves }
+//   Every action, the core ones in core-actions.mjs included, is an entry here. Store.action skips the idea lookup
+//   only for map-level actions, and saves the map after `apply` unless `saves` is false (naming a version, Run here).
+//   Every action still needs `expectedRevision` and runs through the Store's serial queue.
 //
 // Settings fields: { default, validate(value) } stored in the shared `ideas/settings.json`.
+
+/**
+ * The Store a hook or an action receives as `store` (#172). Pure map rules (event, node, flagForReview, ...) are not
+ * reached through it: import them from map-rules.mjs. Only what needs this copy's registry, queued-work ledger or files
+ * goes through the Store.
+ * @typedef {object} HandlerStore
+ * @property {string} workspace The project folder the maps belong to; the project brief (G2) reads its files.
+ * @property {(mapId: string) => Promise<object>} get Reads a map, adopting what is on disk.
+ * @property {(map: object, node: object, reason: string) => object} enqueue Queues the idea's branch investigation.
+ * @property {(map: object, spec: { type: string, nodeId?: string | null, subjectId?: string | null, reason?: string, input?: unknown }) => object} enqueueJob
+ *   Queues work of a registered type; repeats the open job for the same type, idea and subject.
+ * @property {(type: string) => object | null} jobType A registered job type's definition, or null.
+ * @property {(map: object, options?: { error?: string, at?: string, runningOnly?: boolean, within?: Set<string> }) => object[]} deactivateOpenWork
+ *   Stops open work and releases what it held; resolves the stopped jobs.
+ * @property {object} versions The map's version history (versions.mjs: get, list, scan, record, name).
+ * @property {(mapId: string, work: () => Promise<unknown>) => Promise<unknown>} withMapLock Runs `work` between that map's saves.
+ * @property {{ has(mapId: string, job: object): boolean, runHere(mapId: string, job: object): Promise<void> }} queued
+ *   Which queued work this copy queued (SEC-5).
+ * @property {(map: object, job: object, definition: object, node: object | null, options?: { claimKey?: string, budget?: number }) => Promise<object>} typedPacket
+ *   The packet typed work would be sent (investigation.mjs).
+ * @property {(map: object, job: object, signatures?: Map<string, string>) => boolean} resultIsStale Whether a delivered result is stale now.
+ */
+/**
+ * What an action's `apply` receives. `node` is null for a map-level action; `actor` is the Git contributor, if known.
+ * @typedef {{ map: object, node: object | null, input: object, store: HandlerStore, actor: { name: string } | null }} ActionContext
+ */
 import { mapJobTypes, mapJobActions } from './map-jobs.mjs';
 import { questionJobTypes, questionActions } from './question-actions.mjs';
 import { restartActions } from './restart.mjs';
@@ -69,6 +97,9 @@ import { assumptionActions } from './assumptions.mjs';
 import { listenSetting } from '../assets/listening.js';
 import { jobTypeWidth } from './guidance.mjs';
 import { retiredJobTypes as retiredByReading } from './retired-work.mjs';
+import { INVESTIGATE } from './map-rules.mjs';
+import { coreActions } from './core-actions.mjs';
+import { retiredSettings } from './settings.mjs';
 
 // Kinds of work Explore no longer offers: no registry may reuse their names, and an old map's queued or running one
 // is cancelled when the server starts, so nothing waits on it. Its finished jobs stay in the history. The kinds
@@ -76,17 +107,11 @@ import { retiredJobTypes as retiredByReading } from './retired-work.mjs';
 // sort-thoughts: the inbox's agent sort (#371).
 export const retiredJobTypes = new Set([...retiredByReading, 'reconsider', 'sort-thoughts']);
 
-export const INVESTIGATE = 'investigate';
-
 const builtInJobTypes = { [INVESTIGATE]: { label: 'Branch investigation', target: 'node' } };
 // How long an agent keeps listening for work (K1): the server reads it, so every registry has it.
 const builtInSettings = { listenMinutes: listenSetting };
-// Settings Explore no longer has. An older settings file may still carry them: they are ignored on read, dropped on
-// the next save, and no registry may reuse their names. The research-model hint (Z5) was removed by #372.
-export const retiredSettings = new Set(['researchModelHint']);
-// Store.action handles these itself; a registry entry may not replace them. Keep it in step with the switch in
-// Store.action (a test checks): `act --help` lists the user-only actions from it.
-export const builtInActions = new Set(['activate', 'answer', 'suggest', 'cancel', 'cancel-job', 'accept', 'revise', 'fork-revision', 'position', 'restore-version', 'name-version', 'unname-version', 'change-answer', 'reaffirm', 'clear-finding', 'set-answer-state', 'answer-later', 'run-here']);
+// What every registry has: the investigation, the listening window and the core actions (core-actions.mjs).
+const core = { jobTypes: builtInJobTypes, actions: coreActions, settings: builtInSettings };
 const targets = new Set(['node', 'map']);
 // Every hook in the table at the top of this file, and nothing else.
 export const knownHooks = new Set(['label', 'target', 'packet', 'validate', 'reason', 'glossary', 'goal', 'prepare', 'isStale', 'recheck', 'store',
@@ -103,30 +128,44 @@ export function isAgentAction(input) {
   return input.type !== 'fork-revision' || (input.start !== true && input.resolveReview !== true);
 }
 
-export function createRegistry({ jobTypes = {}, actions = {}, settings = {} } = {}) {
-  for (const [type, definition] of Object.entries(jobTypes)) {
-    if (type === INVESTIGATE) throw new Error('The investigate job type is built in.');
-    if (type.length > jobTypeWidth) throw new Error(`Job type ${type} is longer than ${jobTypeWidth} characters, the width its packet's identity is measured at.`);
-    if (retiredJobTypes.has(type)) throw new Error(`The ${type} job type was removed; older maps still hold its jobs, so its name may not be reused.`);
-    const unknown = Object.keys(definition).filter(key => !knownHooks.has(key));
-    if (unknown.length) throw new Error(`Job type ${type} has keys that are not hooks: ${unknown.join(', ')}. The hooks are listed at the top of job-types.mjs.`);
-    if (!targets.has(definition.target) || typeof definition.packet !== 'function' || typeof definition.validate !== 'function' || !definition.label)
-      throw new Error(`Job type ${type} needs a label, a target of node or map, and packet and validate functions.`);
-  }
-  for (const [type, definition] of Object.entries(actions)) {
-    if (builtInActions.has(type)) throw new Error(`The ${type} action is built in.`);
-    if (!targets.has(definition.target) || typeof definition.apply !== 'function') throw new Error(`Action ${type} needs a target of node or map and an apply function.`);
-  }
-  for (const [key, field] of Object.entries(settings)) {
-    if (Object.hasOwn(builtInSettings, key)) throw new Error(`The ${key} setting is built in.`);
-    if (['version', 'revision', 'expectedRevision', 'unreadable'].includes(key) || retiredSettings.has(key) || typeof field.validate !== 'function' || !('default' in field))
-      throw new Error(`Setting ${key} needs a default and a validate function, and may not reuse a reserved name.`);
-  }
-  return { jobTypes: { ...builtInJobTypes, ...jobTypes }, actions: { ...actions }, settings: { ...builtInSettings, ...settings } };
+function checkJobType(type, definition) {
+  if (type.length > jobTypeWidth) throw new Error(`Job type ${type} is longer than ${jobTypeWidth} characters, the width its packet's identity is measured at.`);
+  if (retiredJobTypes.has(type)) throw new Error(`The ${type} job type was removed; older maps still hold its jobs, so its name may not be reused.`);
+  const unknown = Object.keys(definition).filter(key => !knownHooks.has(key));
+  if (unknown.length) throw new Error(`Job type ${type} has keys that are not hooks: ${unknown.join(', ')}. The hooks are listed at the top of job-types.mjs.`);
+  if (!targets.has(definition.target) || typeof definition.packet !== 'function' || typeof definition.validate !== 'function' || !definition.label)
+    throw new Error(`Job type ${type} needs a label, a target of node or map, and packet and validate functions.`);
 }
+function checkAction(type, definition) {
+  if (!targets.has(definition.target) || typeof definition.apply !== 'function') throw new Error(`Action ${type} needs a target of node or map and an apply function.`);
+}
+function checkSetting(key, field) {
+  if (['version', 'revision', 'expectedRevision', 'unreadable'].includes(key) || retiredSettings.has(key) || typeof field.validate !== 'function' || !('default' in field))
+    throw new Error(`Setting ${key} needs a default and a validate function, and may not reuse a reserved name.`);
+}
+const kinds = [['jobTypes', 'job type', checkJobType], ['actions', 'action', checkAction], ['settings', 'setting', checkSetting]];
+
+// One registry from feature modules, each `{ jobTypes, actions, settings }`, after the core entries. A name defined
+// twice is refused, whichever modules define it, so no feature silently replaces another's or a core entry.
+export function composeRegistry(modules) {
+  const registry = { jobTypes: {}, actions: {}, settings: {} };
+  for (const module of [core, ...modules]) for (const [part, noun, check] of kinds) {
+    for (const [name, definition] of Object.entries(module[part] ?? {})) {
+      if (Object.hasOwn(core[part], name) && module !== core) throw new Error(`The ${name} ${noun} is built in.`);
+      if (Object.hasOwn(registry[part], name)) throw new Error(`Two modules define the ${name} ${noun}.`);
+      if (module !== core) check(name, definition);
+      registry[part][name] = definition;
+    }
+  }
+  return registry;
+}
+export function createRegistry({ jobTypes = {}, actions = {}, settings = {} } = {}) { return composeRegistry([{ jobTypes, actions, settings }]); }
 
 // Map-wide reviews such as Check answers are part of every default registry.
-export const defaultRegistry = createRegistry({ jobTypes: { ...mapJobTypes, ...questionJobTypes, ...challengeJobTypes, ...handoffJobTypes, ...projectBriefJobTypes }, actions: { ...mapJobActions, ...questionActions, ...restartActions, ...doneWhenActions, ...pinnedAnswerActions, ...glossaryActions, ...foldActions, ...goalActions, ...branchRestoreActions, ...linkActions, ...libraryActions, ...assumptionActions, ...thoughtActions, ...discussionActions, ...projectBriefActions, ...alternativeActions } });
-
-export function jobTypeOf(job) { return job.type || INVESTIGATE; }
-export function isInvestigation(job) { return jobTypeOf(job) === INVESTIGATE; }
+export const defaultRegistry = composeRegistry([
+  { jobTypes: mapJobTypes, actions: mapJobActions }, { jobTypes: questionJobTypes, actions: questionActions }, { jobTypes: challengeJobTypes },
+  { jobTypes: handoffJobTypes }, { jobTypes: projectBriefJobTypes, actions: projectBriefActions }, { actions: restartActions }, { actions: doneWhenActions },
+  { actions: pinnedAnswerActions }, { actions: glossaryActions }, { actions: foldActions }, { actions: goalActions }, { actions: branchRestoreActions },
+  { actions: linkActions }, { actions: libraryActions }, { actions: assumptionActions }, { actions: thoughtActions }, { actions: discussionActions },
+  { actions: alternativeActions },
+]);

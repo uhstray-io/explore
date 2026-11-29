@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { testDirectory } from './helpers/temp.mjs';
-import { Store, searchPrivacy } from '../skills/explore/scripts/store.mjs';
+import { Store } from '../skills/explore/scripts/store.mjs';
+import { searchPrivacy } from '../skills/explore/scripts/packet-trust.mjs';
 import { untrustedUse } from '../skills/explore/scripts/packet-trust.mjs';
 import { glossaryInstruction } from '../skills/explore/scripts/glossary.mjs';
 

@@ -11,6 +11,7 @@ import { markdownText } from '../assets/workspace-view.js';
 import { briefFiles, briefLimits, briefSections, fileState, isRecord, projectBriefOf, PROJECT_BRIEF, STATEMENT } from '../assets/project-brief.js';
 
 import { Problem, need } from './problem.mjs';
+import { event } from './map-rules.mjs';
 
 const fail = message => need(false, message);
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -175,7 +176,7 @@ export const projectBriefActions = {
   // Saves edits to the draft: the facts, inferences and unknowns kept (by id, or by index for unknowns), and the user's
   // statements in full. On an approved brief without a draft, the approved one is copied into the draft first. A fact
   // the user rewrote comes back as a statement, so it has no file.
-  'update-project-brief': { target: 'map', apply: ({ map, input, store }) => {
+  'update-project-brief': { target: 'map', apply: ({ map, input }) => {
     const brief = projectBriefOf(map), base = brief.draft ?? (brief.approved ? unapproved(brief.approved) : null);
     need(base, 'There is no brief to edit yet. Ask for one first.', 409);
     const keep = isRecord(input.keep) ? input.keep : {};
@@ -193,27 +194,27 @@ export const projectBriefActions = {
       });
     }
     map.projectBrief = { ...brief, draft };
-    store.event(map, 'project-brief-edited', map.rootId, 'The user edited the project brief.');
+    event(map, 'project-brief-edited', map.rootId, 'The user edited the project brief.');
   } },
   // Approves the draft, statements and all: from now on investigations receive it. Until then the approved one stays.
-  'approve-project-brief': { target: 'map', apply: ({ map, store, actor }) => {
+  'approve-project-brief': { target: 'map', apply: ({ map, actor }) => {
     const brief = projectBriefOf(map);
     need(brief.draft, 'There is no draft to approve.', 409);
     map.projectBrief = { ...brief, approved: { ...brief.draft, approvedAt: new Date().toISOString(), ...(actor?.name ? { approvedBy: { name: actor.name } } : {}) }, draft: null };
-    store.event(map, 'project-brief-approved', map.rootId, 'The user approved the project brief.');
+    event(map, 'project-brief-approved', map.rootId, 'The user approved the project brief.');
   } },
   // Discards the draft and every edit in it; an approved brief stays as it is. (A brief still being written is stopped with Stop.)
-  'cancel-project-brief': { target: 'map', apply: ({ map, store }) => {
+  'cancel-project-brief': { target: 'map', apply: ({ map }) => {
     const brief = projectBriefOf(map);
     need(brief.draft, 'There is no draft to discard.', 409);
     map.projectBrief = { ...brief, draft: null };
-    store.event(map, 'project-brief-discarded', map.rootId, 'The user discarded the project brief draft.');
+    event(map, 'project-brief-discarded', map.rootId, 'The user discarded the project brief draft.');
   } },
   // Removes the whole brief; investigations no longer receive it.
-  'clear-project-brief': { target: 'map', apply: ({ map, store }) => {
+  'clear-project-brief': { target: 'map', apply: ({ map }) => {
     need(isRecord(map.projectBrief), 'There is no project brief.', 409);
     delete map.projectBrief;
-    store.event(map, 'project-brief-cleared', map.rootId, 'The user cleared the project brief.');
+    event(map, 'project-brief-cleared', map.rootId, 'The user cleared the project brief.');
   } },
 };
 

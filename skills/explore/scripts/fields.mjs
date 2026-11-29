@@ -1,5 +1,5 @@
 // Field checks shared by the validators of agent results, and the small helpers every script shares (shortId, clip,
-// isRecord, canonical, edgeKey). Each check takes `fail(message)`, which throws the caller's own refusal, so the
+// isRecord, canonical, edgeKey, now). Each check takes `fail(message)`, which throws the caller's own refusal, so the
 // Store, options and job types report problems the same way.
 
 import { randomUUID } from 'node:crypto';
@@ -48,6 +48,8 @@ export const listOf = value => (Array.isArray(value) ? value.filter(isRecord) : 
 export const canonical = value => JSON.stringify(value, (key, item) => (isRecord(item) ? Object.fromEntries(Object.keys(item).sort().map(name => [name, item[name]])) : item));
 // A connection's identity: its two ideas and its type. IDs and types never hold spaces.
 export const edgeKey = edge => `${edge.from} ${edge.type} ${edge.to}`;
+// The current time as an ISO timestamp, as every saved record carries it.
+export const now = () => new Date().toISOString();
 
 // Trimmed text of at most `max` characters. An optional field that is undefined, null or '' is absent.
 export function textField(value, field, max, fail, { optional = false } = {}) {

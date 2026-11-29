@@ -4,12 +4,13 @@ import { snapshotOf } from './versions.mjs';
 import { branchIds } from '../assets/graph.js';
 import { peopleRemoved, peopleOnIdeas, dropOnIdeas } from './people.mjs';
 import { need } from './problem.mjs';
-import { canonical, edgeKey as linkKey } from './fields.mjs';
+import { canonical, edgeKey as linkKey, now } from './fields.mjs';
+import { isCompleted } from './completion.mjs';
+import { hasConclusions, affectedBy, flagForReview, invalidate, event } from './map-rules.mjs';
 
 // Restore one branch from a saved version (E2): an idea and everything below it come back as they were, and the
 // rest of the map stays as it is now. The user previews exactly what changes; the action recomputes the same plan,
 // refuses if it differs from the preview, and saves once, so E1's Undo reverses it. No research is queued.
-// `rules` is the Store: its isComplete, hasConclusions and affectedBy read a map and change nothing.
 
 // Jobs as versions keep them: claim data that works only on one machine is never a difference.
 const savedJobs = jobs => snapshotOf({ jobs }).jobs.sort((a, b) => (a.id < b.id ? -1 : 1));
@@ -69,18 +70,18 @@ function differences(current, merged, was, then) {
 // Restored ideas that change are flagged when what they relied on outside the branch changed since the version:
 // an ancestor, or a prerequisite they depend on (one deleted since counts as changed). Outside ideas that depend on
 // what changes go through the usual invalidation: flagged when they have conclusions, their questions set aside.
-function flagsOf(current, historical, after, top, then, changes, rules) {
+function flagsOf(current, historical, after, top, then, changes) {
   const nowById = new Map(current.nodes.map(node => [node.id, node])), thenById = new Map(historical.nodes.map(node => [node.id, node]));
   const reliedOn = new Set();
   for (let id = top.parentId; nowById.has(id) && !reliedOn.has(id); id = nowById.get(id).parentId) reliedOn.add(id);
   for (const edge of [...after.edges, ...historical.edges]) if (edge.type === 'depends_on' && then.has(edge.from) && !then.has(edge.to)) reliedOn.add(edge.to);
   const changedSince = [...reliedOn].filter(id => nowById.get(id)?.contentRevision !== thenById.get(id)?.contentRevision);
   const moving = new Set([...changes.changed, ...changes.readded].map(node => node.id));
-  const flagInside = changedSince.length ? after.nodes.filter(node => moving.has(node.id) && rules.hasConclusions(after, node)).map(node => node.id) : [];
+  const flagInside = changedSince.length ? after.nodes.filter(node => moving.has(node.id) && hasConclusions(after, node)).map(node => node.id) : [];
   const exists = new Set(after.nodes.map(node => node.id)), touched = new Set([...then, ...changes.removed.map(node => node.id)]);
-  const reached = new Set([...rules.affectedBy(after, [...moving]), ...rules.affectedBy(current, changes.removed.map(node => node.id))]);
+  const reached = new Set([...affectedBy(after, [...moving]), ...affectedBy(current, changes.removed.map(node => node.id))]);
   const outsideAffected = [...reached].filter(id => !touched.has(id) && exists.has(id));
-  const flagOutside = outsideAffected.filter(id => rules.hasConclusions(after, after.nodes.find(node => node.id === id)));
+  const flagOutside = outsideAffected.filter(id => hasConclusions(after, after.nodes.find(node => node.id === id)));
   const setAside = outsideAffected.reduce((sum, id) => sum + nowById.get(id).questions.filter(question => !question.supersededAt).length, 0);
   return { reliedOn, changedSince, flagInside, outsideAffected, flagOutside, setAside };
 }
@@ -88,7 +89,7 @@ function flagsOf(current, historical, after, top, then, changes, rules) {
 // What restoring the branch at `nodeId` from `historical` would make of `current`. Never changes its inputs.
 // `conflicts` lists what blocks it; everything else describes the result, and `hash` names both the map it starts
 // from and the result, so the action can refuse a plan the user did not see.
-export function branchRestoration(current, historical, nodeId, rules) {
+export function branchRestoration(current, historical, nodeId) {
   need(nodeId !== current.rootId && nodeId !== historical.rootId, 'The map’s first idea cannot be restored on its own. Restore the whole version instead.');
   const top = historical.nodes.find(node => node.id === nodeId);
   need(top, 'That idea is not in this version.', 404);
@@ -97,9 +98,9 @@ export function branchRestoration(current, historical, nodeId, rules) {
   const changes = differences(current, merged, was, then);
   if (!conflicts.length && changes.nothing) conflicts.push({ code: 'unchanged', message: 'This branch already matches that version.', nodeIds: [] });
   const after = { ...current, nodes: merged.nodes, edges: merged.edges, jobs: merged.jobs };
-  const flags = flagsOf(current, historical, after, top, then, changes, rules);
+  const flags = flagsOf(current, historical, after, top, then, changes);
   const nowById = new Map(current.nodes.map(node => [node.id, node]));
-  const reopened = merged.restored.filter(node => nowById.has(node.id) && rules.isComplete(current, nowById.get(node.id)) && !rules.isComplete(after, node)).map(node => node.id);
+  const reopened = merged.restored.filter(node => nowById.has(node.id) && isCompleted(current, nowById.get(node.id)) && !isCompleted(after, node)).map(node => node.id);
   const state = id => [id, nowById.get(id)?.contentRevision ?? null, nowById.get(id)?.status ?? null];
   const removed = new Set(changes.removed.map(node => node.id)); // Requests (H7) and discussions (H6) on these go with them.
   const hash = createHash('sha256').update(canonical({ nodeId,
@@ -116,7 +117,7 @@ const page = (list, offset, limit) => { const from = Math.max(0, Math.trunc(Numb
 export async function previewBranchRestore(store, mapId, versionId, { nodeId, offset, limit } = {}) {
   const current = await store.get(mapId), { version, map: snapshot } = await store.versions.get(mapId, versionId);
   need(!readProblem(snapshot, mapId), 'This version is damaged and cannot be restored. Choose another version.', 409);
-  const plan = branchRestoration(current, snapshot, nodeId, store);
+  const plan = branchRestoration(current, snapshot, nodeId);
   const titles = new Map([...snapshot.nodes, ...current.nodes].map(node => [node.id, node.title]));
   const idea = id => ({ id, title: titles.get(id) ?? 'A removed idea' }), first = list => list.slice(0, 50);
   const link = edge => ({ from: edge.from, to: edge.to, type: edge.type, fromTitle: idea(edge.from).title, toTitle: idea(edge.to).title });
@@ -137,16 +138,16 @@ export const branchRestoreActions = {
   'restore-branch': { target: 'map', apply: async ({ map, input, store }) => {
     const { map: snapshot } = await store.versions.get(map.id, input.version);
     need(!readProblem(snapshot, map.id), 'This version is damaged and cannot be restored. Choose another version.', 409);
-    const plan = branchRestoration(map, snapshot, input.nodeId, store);
+    const plan = branchRestoration(map, snapshot, input.nodeId);
     need(!plan.conflicts.length, plan.conflicts[0]?.message, 409);
     need(input.previewHash === plan.hash, 'This branch or its version changed since the preview. Preview the restore again.', 409);
     Object.assign(map, { nodes: plan.nodes, edges: plan.edges, jobs: plan.jobs });
     dropOnIdeas(map, plan.removed);
     map.view = { ...map.view, positions: plan.positions };
     // Work that was active in the version comes back interrupted, as in a whole-map restore; work elsewhere is untouched.
-    store.deactivateOpenWork(map, { at: new Date().toISOString(), error: 'Interrupted by restoring an earlier version of this branch. Retry to continue.', within: plan.branch });
-    for (const id of plan.flagInside) store.flagForReview(map.nodes.find(node => node.id === id), { sourceId: plan.flagSource, kind: 'restored-context-changed' });
-    store.invalidate(map, new Set(plan.outsideAffected), { sourceId: input.nodeId, kind: 'branch-restored' });
-    store.event(map, 'branch-restored', input.nodeId, input.version);
+    store.deactivateOpenWork(map, { at: now(), error: 'Interrupted by restoring an earlier version of this branch. Retry to continue.', within: plan.branch });
+    for (const id of plan.flagInside) flagForReview(map.nodes.find(node => node.id === id), { sourceId: plan.flagSource, kind: 'restored-context-changed' });
+    invalidate(map, new Set(plan.outsideAffected), { sourceId: input.nodeId, kind: 'branch-restored' });
+    event(map, 'branch-restored', input.nodeId, input.version);
   } },
 };
