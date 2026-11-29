@@ -56,26 +56,64 @@ test('expired listener scopes stop advertising coverage', async t => {
 });
 
 // AGENT-12: a poll may wait up to 300 seconds, says how long it waited, and keeps presence live throughout.
-// The clock is moved forward rather than waited for; the poll loop still sleeps 500 ms between checks.
+// The clock is moved forward rather than waited for. A waiting poll sleeps until a save (#151), so a save to another
+// map wakes it to notice its deadline has passed.
 test('a long poll waits as asked, up to 300 seconds, and presence stays live while it waits', async t => {
   const { app, get } = await fixture();
+  const a = await app.store.create({ title: 'Map A', idea: 'Explore map A.' });
+  await app.store.claim('setup', a.id); // Nothing left to claim on A.
   const realNow = Date.now; let offset = 0;
   t.mock.method(Date, 'now', () => realNow() + offset);
-  const settle = () => new Promise(resolve => setTimeout(resolve, 700)); // Longer than one turn of the poll loop.
+  const settle = () => new Promise(resolve => setTimeout(resolve, 100));
+  const wakeUp = title => app.store.create({ title, idea: 'A save elsewhere.' });
   try {
-    const long = get('/next?worker=long-poll&wait=40');
+    const long = get(`/next?worker=long-poll&map=${a.id}&wait=40`);
     await settle();
-    offset = 30000; await settle();
-    offset = 45000; await settle(); // Past the 40-second presence expiry since the poll began.
+    offset = 45000; // Past the 40-second presence expiry since the poll began, though nothing has woken the poll.
     assert.equal((await get('/maps')).bridge.listening, true, 'presence stays live during a 40-second poll');
+    await wakeUp('Map B');
     const idle = await long;
     assert.equal(idle.idle, true); assert.ok(idle.waitedSeconds >= 40 && idle.waitedSeconds <= 47, `waited ${idle.waitedSeconds}`);
     assert.equal(idle.clamped, undefined);
-    const clamped = get('/next?worker=long-poll&wait=400');
-    await settle(); offset += 301000;
+    const clamped = get(`/next?worker=long-poll&map=${a.id}&wait=400`);
+    await settle(); offset += 301000; await wakeUp('Map C');
     const reply = await clamped;
     assert.equal(reply.clamped, true); assert.equal(reply.wait, 300); assert.ok(reply.waitedSeconds >= 300);
-    assert.equal((await get('/next?worker=long-poll&wait=0')).waitedSeconds, 0);
+    assert.equal((await get(`/next?worker=long-poll&map=${a.id}&wait=0`)).waitedSeconds, 0);
+  } finally { await app.close(); }
+});
+
+// #151: a waiting poll wakes as soon as work is saved, not on a timer, and one whose client leaves or whose server
+// closes ends at once and leaves no timer behind.
+test('a waiting poll wakes on the save that queues work, and ends at once when its client leaves or the server closes', async () => {
+  const { app, get } = await fixture();
+  const timers = () => process.getActiveResourcesInfo().filter(kind => kind === 'Timeout').length;
+  try {
+    let a = await app.store.create({ title: 'Map A', idea: 'Explore map A.' });
+    const initial = await app.store.claim('setup', a.id);
+    a = await app.store.complete(a.id, initial.jobId, initial.claimKey, {
+      summary: 'The framing is complete.', body: 'One direction remains.', suggestions: [{ title: 'Next', body: 'When chosen.' }],
+    });
+    const waiting = get(`/next?map=${a.id}&worker=quick&wait=60`);
+    await new Promise(resolve => setTimeout(resolve, 150));
+    const queuedAt = Date.now();
+    await app.store.action(a.id, { type: 'activate', nodeId: a.nodes[1].id, expectedRevision: a.revision });
+    assert.equal((await waiting).mapId, a.id);
+    assert.ok(Date.now() - queuedAt < 400, `woke ${Date.now() - queuedAt} ms after the save`);
+
+    const before = timers(), leaving = new AbortController();
+    const abandoned = fetch(`${app.address}/api/next?map=${a.id}&worker=leaving&wait=60`, { headers: { Authorization: `Bearer ${app.token}` }, signal: leaving.signal }).catch(() => 'aborted');
+    await new Promise(resolve => setTimeout(resolve, 150));
+    assert.ok(timers() > before, 'the poll is waiting on its backstop timer');
+    leaving.abort(); assert.equal(await abandoned, 'aborted');
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.equal(timers(), before, 'the abandoned poll left no timer');
+
+    const pending = get(`/next?map=${a.id}&worker=closing&wait=60`).catch(() => 'closed');
+    await new Promise(resolve => setTimeout(resolve, 150));
+    const closingAt = Date.now(); await app.close();
+    assert.ok(Date.now() - closingAt < 2000, 'close does not wait for the poll'); await pending;
+    assert.equal(timers(), before, 'the closed poll left no timer');
   } finally { await app.close(); }
 });
 

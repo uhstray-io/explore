@@ -31,6 +31,8 @@ const assets = fileURLToPath(new URL('../assets/', import.meta.url));
 // Only the files the app loads are served, found once at start from the page and its imports (#224).
 const served = new Set(servedAssets(assets));
 export const internalMessage = 'Something went wrong in Explore. See the server log.';
+// How often a waiting `next` checks again with no save to wake it (#151): a backstop, not the signal.
+const fallbackPollMs = 5000;
 // The writes the agent bridge makes with its token (#145): create and import a map, a launch link, stop, deliver, fail
 // or release claimed work (#167), and an action, which must then be one of the agent's own (isAgentAction).
 const agentWrites = /^\/api\/(?:maps|import|launch|shutdown|maps\/[a-z0-9-]+\/(?:action|result|fail|release))$/;
@@ -66,9 +68,19 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
   const token = randomBytes(32).toString('hex');
   const listeners = createListeners();
   const access = await createBrowserAccess(runtime);
-  const store = new Store(dataDirectory || path.join(workspace, 'ideas'), { workspace, ...(registry ? { registry } : {}), onSaved: map => listeners.noteActivity(map.id) });
-  const contributor = gitContributor(workspace), version = await packageVersion();
   let address, worker = '', closing = false;
+  // `next` waits for a saved change rather than re-checking on a timer (#151). Work is claimable only once it is
+  // queued in this copy (#181), which saves through this Store, so a save is the signal. `saves` counts them, so a
+  // waiter that checked before a save never sleeps past it. Shutdown wakes every waiter too.
+  let saves = 0; const wakers = new Set();
+  const wake = () => { saves++; for (const done of [...wakers]) done(); };
+  // Resolves at the first save after `seen`, shutdown, the client leaving, or `ms`, and leaves no timer or handler behind.
+  const changeAfter = (seen, ms, res) => saves !== seen || closing || res.destroyed ? Promise.resolve() : new Promise(resolve => {
+    const done = () => { clearTimeout(timer); wakers.delete(done); res.off('close', done); resolve(); };
+    const timer = setTimeout(done, ms); wakers.add(done); res.once('close', done);
+  });
+  const store = new Store(dataDirectory || path.join(workspace, 'ideas'), { workspace, ...(registry ? { registry } : {}), onSaved: map => { listeners.noteActivity(map.id); wake(); } });
+  const contributor = gitContributor(workspace), version = await packageVersion();
   const bridgeStatus = () => ({ ...listeners.status(), worker });
   if (!direct) try { await store.recover(); } catch (error) { await releaseOwnLock(); throw error; }
   // Every answer names the Explore version, so a tab left open across an update knows to reload (UX-6).
@@ -157,14 +169,20 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
       // falls back to the default rather than failing the poll.
       const windowMinutes = await store.getSettings().then(settings => settings.listenMinutes, () => defaultListenMinutes);
       const listener = listeners.seen(mapId, workerName, windowMinutes);
-      do {
-        if (res.destroyed || closing) return handled;
-        const packet = await store.claim(workerName, mapId || undefined);
-        worker = workerName; listeners.waiting(listener);
-        if (packet) return packet;
-        if (Date.now() >= deadline) break;
-        await new Promise(resolve => setTimeout(resolve, 500));
-      } while (!closing);
+      const endPoll = listeners.polling(listener);
+      try {
+        do {
+          if (res.destroyed || closing) return handled;
+          const seen = saves;
+          const packet = await store.claim(workerName, mapId || undefined);
+          worker = workerName;
+          if (packet) return packet;
+          const left = deadline - Date.now();
+          if (left <= 0) break;
+          // A slow re-check as well, for anything that changes the maps without a save here.
+          await changeAfter(seen, Math.min(left, fallbackPollMs), res);
+        } while (!closing);
+      } finally { endPoll(); }
       return { idle: true, message: 'No work is waiting. Poll again without re-reading the map.', listen: listeners.listen(listener, windowMinutes),
         waitedSeconds: Math.round((Date.now() - started) / 1000), ...(requested > wait ? { clamped: true, wait } : {}) };
     }],
@@ -240,7 +258,7 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
   let closed;
   function close() {
     return closed ??= (async () => {
-      closing = true;
+      closing = true; wake();
       server.closeAllConnections();
       await new Promise(resolve => server.close(resolve));
       await store.tail;
