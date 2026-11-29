@@ -97,18 +97,13 @@ try {
     let release, seen;
     const gate = new Promise(resolve => { release = resolve; });
     const started = new Promise(resolve => { seen = resolve; });
-    const inFlight = new Set();
-    const handler = route => {
-      const run = (async () => {
-        if (route.request().method() === 'POST' && route.request().postDataJSON().type === type) { seen(); await gate; }
-        await route.continue();
-      })();
-      inFlight.add(run); return run;
+    const handler = async route => {
+      if (route.request().method() === 'POST' && route.request().postDataJSON().type === type) { seen(); await gate; }
+      await route.continue();
     };
-    const pattern = `**/api/maps/${map.id}/action`;
-    await page.route(pattern, handler);
+    await page.route(`**/api/maps/${map.id}/action`, handler);
     // Let held requests finish before unrouting, so a failed check reports its own error instead of "Route is already handled".
-    const remove = async () => { release(); await Promise.allSettled(inFlight); await page.unroute(pattern, handler); };
+    const remove = async () => { release(); await page.unrouteAll({ behavior: 'wait' }); };
     return { started, release, remove };
   };
   await check('a slow direction save preserves text entered for the next direction', async () => {
@@ -126,7 +121,7 @@ try {
       assert.equal(await page.locator('#branch-body').inputValue(), 'Keep this newer draft');
       assert.equal((await current()).nodes.filter(node => node.title === 'First saved direction').length, 1);
       assert.equal((await current()).nodes.filter(node => node.title === 'Next unsaved direction').length, 0);
-    } finally { pending.release(); await pending.remove(); }
+    } finally { await pending.remove(); }
   });
   await check('polling preserves keyboard focus on form buttons and disclosures', async () => {
     for (const selector of ['#suggest-form button', 'details[data-editor="revise"] summary']) {
@@ -143,18 +138,19 @@ try {
     const pending = await holdAction('answer');
     try {
       await page.locator(save).click(); await pending.started;
-      // While the save is held, the next question is already on screen, empty and focused; the answer is not stored yet.
+      // While the save is held, the next question is already on screen, empty and focused.
       await page.locator(`#detail form[data-question="${second.id}"]`).waitFor();
       assert.equal(await page.locator('#detail form[data-question]').count(), 1);
       assert.equal(await page.locator('#detail .question-counter').innerText(), 'Question 2 of 2');
       assert.equal(await page.locator('textarea[name="answer"]').inputValue(), '');
       assert.equal(await page.locator('textarea[name="answer"]').evaluate(element => document.activeElement === element), true);
-      assert.ok(!(await current()).nodes[0].questions[0].answer, 'the answer stays local until the server confirms it');
+      await page.locator('textarea[name="answer"]').fill('The field lead reviews each export.'); // Typed before the first save returns.
       const savedResponse = page.waitForResponse(response => response.url().endsWith(`/api/maps/${map.id}/action`) && response.request().postDataJSON()?.questionId === first.id);
-      pending.release(); await savedResponse;
-    } finally { pending.release(); await pending.remove(); }
+      pending.release(); await savedResponse; await page.waitForTimeout(50);
+      assert.equal(await page.locator('textarea[name="answer"]').inputValue(), 'The field lead reviews each export.', 'the first save must not wipe the next answer');
+      assert.equal(await page.locator('textarea[name="answer"]').evaluate(element => document.activeElement === element), true);
+    } finally { await pending.remove(); }
     assert.equal((await current()).nodes[0].questions[0].answer, 'Only explicit exports may leave the device.');
-    await page.locator('textarea[name="answer"]').fill('The field lead reviews each export.');
     await page.locator(save).click();
     await page.locator('#detail .status-label').filter({ hasText: 'Queued' }).waitFor();
     await page.locator('#detail .state-note').filter({ hasText: 'all for now' }).waitFor(); // The batch is complete.
@@ -223,6 +219,7 @@ try {
   await check('a listener for another map does not hide queued work or overflow a phone layout', async () => {
     // Finish the changed-premise branch queued earlier, so the listener's own map has nothing to claim.
     const forked = await app.store.claim('browser-fixture', map.id);
+    assert.equal((await current()).nodes.find(node => node.id === forked.selected.id).revises, rootId);
     await app.store.complete(map.id, forked.jobId, forked.claimKey, { summary: 'Illustrative finding for the changed premise.', body: 'Fixture completion.' });
     const { token } = await (await fetch(`${app.address}/api/session`)).json();
     const response = await fetch(`${app.address}/api/next?map=${map.id}&worker=browser-scoped-fixture`, { headers: { Authorization: `Bearer ${token}` } });
