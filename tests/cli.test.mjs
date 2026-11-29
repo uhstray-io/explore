@@ -10,6 +10,24 @@ import { createRegistry } from '../skills/explore/scripts/job-types.mjs';
 
 const exec = promisify(execFile);
 const skill = path.resolve('skills/explore');
+test('changes is no longer a command or a route; the committed Markdown views are diffed instead (#373)', async () => {
+  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const workspace = await mkdtemp(path.join(root, 'cli-changes-'));
+  const failed = await exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), 'changes', '--map', 'map-00000001', '--workspace', workspace]).then(() => null, error => error);
+  assert.ok(failed, 'it exits non-zero'); assert.match(failed.stderr, /Commands:/, 'with the usage');
+  assert.doesNotMatch(failed.stderr, /\bchanges --map\b/, 'which no longer lists it');
+  const app = await startServer({ workspace, port: 0 });
+  try {
+    const map = await app.store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
+    const { token } = await (await fetch(app.address + '/api/session')).json();
+    const response = await fetch(`${app.address}/api/maps/${map.id}/changes?since=HEAD`, { headers: { Authorization: `Bearer ${token}` } });
+    assert.equal(response.status, 404); await response.body?.cancel();
+    const page = await (await fetch(app.address + '/')).text();
+    assert.match(page, /id="tools-dialog"/); assert.doesNotMatch(page, /changes-dialog|Changes since/);
+    assert.equal((await fetch(app.address + '/changes-dialog.js')).status, 404, 'the dialog script is no longer served');
+  } finally { await app.close(); }
+  assert.match(await readFile(path.resolve('README.md'), 'utf8'), /git diff <commit> -- ideas\/<map-id>\/README\.md ideas\/<map-id>\/nodes/);
+});
 test('the public CLI claims work, delivers results, and gives compact idle output', async () => {
   const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'cli-'));
