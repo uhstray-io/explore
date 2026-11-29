@@ -1,21 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { Store } from '../skills/explore/scripts/store.mjs';
 import { mapBrief } from '../skills/explore/scripts/brief.mjs';
 import { contextExcerpt } from '../skills/explore/scripts/context.mjs';
 import { doneWhenSection, doneWhenClick, doneWhenKey, doneWhenMenuItem, canSetDoneWhen } from '../skills/explore/assets/done-when.js';
-import { testRoot } from './helpers/temp.mjs';
+import { newMap, explore } from './helpers/maps.mjs';
+import { skillDirectory } from './helpers/paths.mjs';
 
 // "Done when" for a branch (K4, #52). Illustrative maps under .test-output, never ideas/.
 async function workspace() {
-  const root = testRoot; await mkdir(root, { recursive: true });
-  const store = new Store(path.join(await mkdtemp(path.join(root, 'done-when-')), 'ideas'));
-  let map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
-  const job = await store.claim('test', map.id); await store.complete(map.id, job.jobId, job.claimKey, { summary: 'Offline first.', body: 'Findings.' });
-  map = await store.get(map.id);
-  const act = async input => store.action(map.id, { expectedRevision: (await store.get(map.id)).revision, ...input });
+  const { store, map: created, act } = await newMap('done-when-');
+  let map = await explore(store, created.id);
   map = await act({ type: 'suggest', nodeId: map.rootId, title: 'Sync', body: 'How notes sync.' });
   return { store, map, act, branch: map.nodes[1] };
 }
@@ -103,7 +99,7 @@ test('the inspector offers the field under Explore, shows it with Edit while unf
 });
 
 test('the agent guidance stops at the user’s stopping point and says whether it was met', async () => {
-  const guide = await readFile(path.resolve('skills/explore/references/exploration.md'), 'utf8');
+  const guide = await readFile(path.join(skillDirectory, 'references/exploration.md'), 'utf8');
   assert.match(guide, /doneWhen/); assert.match(guide, /whether the stopping point was met/);
 });
 

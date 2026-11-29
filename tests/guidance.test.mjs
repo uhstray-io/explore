@@ -1,29 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { Store } from '../skills/explore/scripts/store.mjs';
 import { mapBrief } from '../skills/explore/scripts/brief.mjs';
 import { validateMap } from '../skills/explore/scripts/map-validation.mjs';
-import { startServer } from '../skills/explore/scripts/server.mjs';
 import { mapJobTypes, CHECK_ANSWERS } from '../skills/explore/scripts/map-jobs.mjs';
 import { packetBudget } from '../skills/explore/scripts/guidance.mjs';
 import { restoreSummary, versionLabel } from '../skills/explore/assets/workspace-view.js';
 import { briefPreview } from '../skills/explore/assets/brief-dialog.js';
 import { modes, goalInput, goalEdits, goalFieldsHtml, goalSectionHtml, goalEditorHtml } from '../skills/explore/assets/guidance.js';
-import { testRoot } from './helpers/temp.mjs';
+import { serverFixture } from './helpers/server.mjs';
+import { skillDirectory } from './helpers/paths.mjs';
+import { newMap, actor } from './helpers/maps.mjs';
 
 // The map's goal: mode, objective and success criteria (A1, #2). Illustrative maps under .test-output, never ideas/.
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 const goal = { mode: 'decide', objective: 'Pick a sync approach for the crew.', successCriteria: 'A recommendation with its trade-offs.' };
 async function workspace(input = {}) {
-  const root = testRoot; await mkdir(root, { recursive: true });
-  const store = new Store(path.join(await mkdtemp(path.join(root, 'guidance-')), 'ideas'));
-  const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline for a survey crew.', ...input });
-  const act = async fields => store.action(map.id, { expectedRevision: (await store.get(map.id)).revision, nodeId: map.rootId, ...fields });
-  return { store, map, act, folder: path.dirname(store.file(map.id)) };
+  const { store, map } = await newMap('guidance-', { idea: 'Notes that work offline for a survey crew.', ...input });
+  return { store, map, act: actor(store, map.id, { nodeId: map.rootId }), folder: path.dirname(store.file(map.id)) };
 }
 
 test('a map created with a goal keeps it, and the brief, its dialog and the README show it after the idea', async () => {
@@ -166,11 +163,8 @@ test('one set of fields serves the create dialog and the editor: No mode is a ch
 });
 
 test('the CLI creates a map with a goal, refuses to change it with act, and read and brief return the user\'s change', async () => {
-  const root = testRoot; await mkdir(root, { recursive: true });
-  const workspaceDir = await mkdtemp(path.join(root, 'guidance-cli-'));
-  const app = await startServer({ workspace: workspaceDir, port: 0 });
-  const skill = path.resolve('skills/explore');
-  const cli = async args => JSON.parse((await promisify(execFile)(process.execPath, [path.join(skill, 'scripts/cli.mjs'), ...args, '--workspace', workspaceDir])).stdout);
+  const { app, workspace: workspaceDir } = await serverFixture({}, 'guidance-cli-');
+  const cli = async args => JSON.parse((await promisify(execFile)(process.execPath, [path.join(skillDirectory, 'scripts/cli.mjs'), ...args, '--workspace', workspaceDir])).stdout);
   try {
     const file = path.join(workspaceDir, 'idea.json'); await writeFile(file, JSON.stringify({ title: 'CLI goal', idea: 'Shared notes.', ...goal }));
     const created = await cli(['create', '--file', file]);

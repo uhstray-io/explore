@@ -1,23 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { Store } from '../skills/explore/scripts/store.mjs';
 import { mapBrief } from '../skills/explore/scripts/brief.mjs';
-import { testRoot } from './helpers/temp.mjs';
+import { newMap } from './helpers/maps.mjs';
 
 // Map glossary (K9, #55). Illustrative maps under .test-output, never ideas/.
-async function workspace() {
-  const root = testRoot; await mkdir(root, { recursive: true });
-  const store = new Store(path.join(await mkdtemp(path.join(root, 'glossary-')), 'ideas'));
-  const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline for a survey crew.' });
-  const act = async input => store.action(map.id, { expectedRevision: (await store.get(map.id)).revision, ...input });
-  return { store, map, act };
-}
+const crew = { idea: 'Notes that work offline for a survey crew.' };
 const terms = map => (map.glossary || []).map(({ term, definition, status }) => ({ term, definition, status }));
 
 test('a term the user adds reaches the next branch packet with its exact definition, and changes no idea', async () => {
-  const { store, map, act } = await workspace();
+  const { store, map, act } = await newMap('glossary-', crew);
   const before = (await store.get(map.id)).nodes.map(n => [n.contentRevision, !!n.stale]);
   let saved = await act({ type: 'glossary-add', term: 'Crew', definition: 'The nine surveyors who share one depot.' });
   assert.deepEqual(terms(saved), [{ term: 'Crew', definition: 'The nine surveyors who share one depot.', status: 'agreed' }]);
@@ -38,7 +31,7 @@ test('a term the user adds reaches the next branch packet with its exact definit
 });
 
 test('the agent proposes; proposals stay out of packets until the user accepts, and a replacement keeps one entry', async () => {
-  const { store, map, act } = await workspace();
+  const { store, map, act } = await newMap('glossary-', crew);
   let saved = await act({ type: 'glossary-add', term: 'Sync', definition: 'Copying notes to the server.' });
   const sync = saved.glossary[0].id;
   let job = await store.claim('agent', map.id);
@@ -76,7 +69,7 @@ test('the agent proposes; proposals stay out of packets until the user accepts, 
 });
 
 test('dismissing a proposal removes it', async () => {
-  const { store, map, act } = await workspace();
+  const { store, map, act } = await newMap('glossary-', crew);
   const job = await store.claim('agent', map.id);
   let saved = await store.complete(map.id, job.jobId, job.claimKey, { summary: 'S.', body: 'B.', glossary: [{ term: 'Depot', definition: 'A building.' }] });
   saved = await act({ type: 'glossary-dismiss', termId: saved.glossary[0].id });
@@ -85,7 +78,7 @@ test('dismissing a proposal removes it', async () => {
 });
 
 test('a large glossary stays within the packet: terms the idea uses first, then alphabetical, with omissions counted', async () => {
-  const { store, map } = await workspace();
+  const { store, map } = await newMap('glossary-', crew);
   const saved = await store.get(map.id);
   saved.glossary = Array.from({ length: 30 }, (_, i) => ({ id: `term-${i}`, term: `Word${String(i).padStart(2, '0')}`, definition: 'd'.repeat(300), status: 'agreed', origin: 'user', createdAt: 'x', updatedAt: 'x' }));
   saved.glossary.push({ id: 'term-used', term: 'Surveyor', definition: 'A crew member.', status: 'agreed', origin: 'user', createdAt: 'x', updatedAt: 'x' }, { id: 'term-prop', term: 'Offline', definition: 'Proposed only.', status: 'proposed', origin: 'agent', createdAt: 'x', updatedAt: 'x' });
@@ -101,7 +94,7 @@ test('a large glossary stays within the packet: terms the idea uses first, then 
 });
 
 test('older maps without a glossary load and send an empty one; README and brief show agreed and proposed apart', async () => {
-  const { store, map, act } = await workspace();
+  const { store, map, act } = await newMap('glossary-', crew);
   const packet = await store.claim('agent', map.id);
   assert.deepEqual(packet.glossary, []); assert.equal(packet.omittedGlossaryTerms, 0);
   let saved = await store.complete(map.id, packet.jobId, packet.claimKey, { summary: 'S.', body: 'B.', glossary: [{ term: 'Depot', definition: 'A building.' }] });
