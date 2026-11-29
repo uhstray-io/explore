@@ -7,7 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { Problem } from '../skills/explore/scripts/problem.mjs';
 import { createRegistry } from '../skills/explore/scripts/job-types.mjs';
-import { testRoot } from './helpers/temp.mjs';
+import { testRoot, testDirectory } from './helpers/temp.mjs';
 import { browserToken } from './helpers/browser.mjs';
 
 test('HTTP workspace runs the complete queue/question/result/restart loop', async () => {
@@ -120,6 +120,51 @@ test('a server restarted on the same port accepts the browser token, and one for
     assert.equal((await maps(token)).status, 200, 'the open tab carries on');
     await app.close(); app = await startServer({ workspace: other, port });
     assert.equal((await maps(token)).status, 401, 'another workspace is not adopted');
+  } finally { await app.close(); }
+});
+
+// TEST-12 (#176): the HTTP boundary that keeps other web pages and programs out. fetch cannot set Host, so these use http.request.
+const rawRequest = (app, { path: route = '/', method = 'GET', headers = {}, body } = {}) => new Promise((resolve, reject) => {
+  const { port } = new URL(app.address);
+  const request = http.request({ host: '127.0.0.1', port, path: route, method, headers: { Host: new URL(app.address).host, ...headers } }, response => {
+    const chunks = []; response.on('data', chunk => chunks.push(chunk));
+    response.on('end', () => resolve({ status: response.statusCode, headers: response.headers, text: Buffer.concat(chunks).toString('utf8') }));
+  });
+  request.on('error', reject); request.end(body);
+});
+test('the server refuses a foreign Host and cross-site requests, and sends its security headers', async () => {
+  const workspace = await testDirectory('boundary-');
+  const app = await startServer({ workspace, port: 0 });
+  try {
+    const ok = await rawRequest(app);
+    assert.equal(ok.status, 200);
+    assert.equal(ok.headers['x-content-type-options'], 'nosniff'); assert.equal(ok.headers['referrer-policy'], 'no-referrer');
+    const policy = ok.headers['content-security-policy'];
+    assert.match(policy, /default-src 'self'/); assert.match(policy, /script-src 'self'/); assert.match(policy, /frame-ancestors 'none'/);
+    assert.doesNotMatch(policy, /unsafe-inline|unsafe-eval/);
+    const rebound = await rawRequest(app, { headers: { Host: 'rebinding.example:80' } });
+    assert.equal(rebound.status, 403); assert.match(rebound.text, /Unexpected host/);
+    assert.equal(rebound.headers['x-content-type-options'], 'nosniff', 'a refusal carries the headers too');
+    for (const site of ['cross-site', 'same-site']) {
+      const refused = await rawRequest(app, { headers: { 'Sec-Fetch-Site': site } });
+      assert.equal(refused.status, 403, site); assert.match(refused.text, /Cross-site/);
+    }
+    for (const site of ['same-origin', 'none']) assert.equal((await rawRequest(app, { headers: { 'Sec-Fetch-Site': site } })).status, 200, site);
+  } finally { await app.close(); }
+});
+
+test('a POST needs a JSON content type (415) and stays inside its size limit (413), 8 MiB only for an import', async () => {
+  const workspace = await testDirectory('limits-');
+  const app = await startServer({ workspace, port: 0 });
+  try {
+    const post = (route, body, type = 'application/json') => rawRequest(app, { path: route, method: 'POST', body,
+      headers: { Authorization: `Bearer ${app.token}`, ...(type ? { 'Content-Type': type } : {}), 'Content-Length': Buffer.byteLength(body) } });
+    for (const type of ['text/plain', null]) { const refused = await post('/api/maps', '{}', type); assert.equal(refused.status, 415, `${type}: ${refused.text}`); }
+    const small = JSON.stringify({ padding: 'x'.repeat(180001) });
+    assert.equal((await post('/api/maps', small)).status, 413);
+    const refused = await post('/api/import', JSON.stringify({ padding: 'x'.repeat(8 * 1024 * 1024) }));
+    assert.equal(refused.status, 413, 'the import limit is 8 MiB');
+    assert.notEqual((await post('/api/import', JSON.stringify({ padding: 'x'.repeat(300000) }))).status, 413, 'an import may exceed the ordinary 180 KB');
   } finally { await app.close(); }
 });
 
