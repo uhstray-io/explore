@@ -15,8 +15,10 @@ const run = args => exec(process.execPath, [path.join(root, 'scripts/test.mjs'),
 test('a test name runs only that file, and --test-name-pattern narrows it to matching tests', async () => {
   const result = await run(['listen-window', '--test-reporter=tap', '--test-name-pattern=window is 2, 10']);
   assert.equal(result.code, 0);
-  assert.match(result.stdout, /# tests 1\b/);
-  assert.match(result.stdout, /window is 2, 10, 30 or 60 minutes/);
+  // Older Node counts skipped tests in the totals, so count the tests that actually ran.
+  const ran = result.stdout.split('\n').filter(line => /^ok \d+ - /.test(line) && !line.includes('# SKIP'));
+  assert.equal(ran.length, 1);
+  assert.match(ran[0], /window is 2, 10, 30 or 60 minutes/);
 });
 
 test('an unknown name exits 2 and lists the available names', async () => {
