@@ -53,7 +53,7 @@ test('work queued in a pulled map.json is never claimed, while the server runs o
   const saved = await restarted.get(map.id);
   assert.deepEqual(saved.jobs.filter(job => job.status === 'queued').map(job => job.id), ['job-0000aaaa', 'job-0000beef'], 'left queued, not failed or cancelled');
   const view = restarted.view(saved);
-  assert.deepEqual(view.jobs.filter(job => job.queuedElsewhere).map(job => [job.id, job.label]), [['job-0000aaaa', 'Branch investigation'], ['job-0000beef', 'Project brief']]);
+  assert.deepEqual(view.jobs.filter(job => job.queuedElsewhere).map(job => [job.id, job.label]), [['job-0000aaaa', 'Branch investigation'], ['job-0000beef', 'Project context']]);
   assert.equal((await restarted.list()).find(entry => entry.id === map.id).pending, 0, 'the library counts no work waiting here');
 });
 

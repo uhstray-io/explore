@@ -49,7 +49,7 @@ For a neighborhood workshop, “Marketing,” “Budget,” and “Operations”
 - “One trial evening or a recurring program?” Compare the evidence each option would give about demand against the organizer's available time.
 - “Tools supplied or brought by participants?” Check accessibility and shared-equipment needs; the answer changes who can attend and the practical cost.
 
-These are examples of useful distinctions, not branches to insert into unrelated maps. Avoid duplicating existing directions or researching an unselected child. A suggestion is an invitation for the user to activate it. Its proposed outcomes are hypotheses, not conclusions.
+These are examples of useful distinctions, not branches to insert into unrelated maps. Avoid duplicating existing directions or researching an unselected child. A suggestion is an invitation for the user to choose Explore this branch. Its proposed outcomes are hypotheses, not conclusions.
 
 Suggest a `hypothesis` instead of a research direction when the work runs on a testable guess, as in diagnosing a problem or testing a design: its body is the claim, "I think X is true", and its `test` the smallest check that could refute it. When you explore one, design that test, gather evidence for and against, and propose an outcome in `hypothesis`. Then end with one question, "What did the test show?", with Supported, Refuted and Inconclusive as options: the user's answer is the outcome, and they may save it for later until they have run the test. Never answer it for them.
 
@@ -110,9 +110,9 @@ When you cite a source, say whether it `supports` the finding, `challenges` it o
 
 A packet with `scenario` says which road the work is on. With `role: "alternative"` it is a road not taken: the user kept their original answer and asked what would follow from another. Reason from `alternativeAnswer` as given, and say where it leads differently from `originalAnswer`, but never write as if it were the user's decision, and never carry its conclusions into other branches as settled. With `role: "unchosen"` the work rests on `originalAnswer`, which the user no longer prefers: explore as asked from `originalAnswer`, say where the work depends on it, and never present it as their current direction, which is `alternativeAnswer`. Context ideas marked `unchosen` are members of a what-if group the user did not pick, the original included; `preferred` is their current direction. A branch from an older map may carry `selected.revisesAnswer` instead: reason from its `answer`, and compare with `previousAnswer` only to explain the difference.
 
-## Use the project brief
+## Use the project context
 
-A packet's `project` is the user's reviewed summary of their project. Its facts quote the user's files, its statements are the user's own words, and its inferences are an earlier reading, never facts. A fact from a file listed in `changedFiles` (or marked `fileChanged`) is unverified until the user refreshes the brief: do not build on it as settled. When a fact or statement is what makes a question worth asking, name it in the question's `factIds`, so the user sees what prompted it.
+A packet's `project` is the user's reviewed summary of their project. Its facts quote the user's files, its statements are the user's own words, and its inferences are an earlier reading, never facts. A fact from a file listed in `changedFiles` (or marked `fileChanged`) is unverified until the user refreshes it: do not build on it as settled. When a fact or statement is what makes a question worth asking, name it in the question's `factIds`, so the user sees what prompted it.
 
 ## Use the map's words
 

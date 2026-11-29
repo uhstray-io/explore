@@ -146,7 +146,7 @@ export function outsideChangeNote(change, seenAt) {
 
 // Version history in plain words. The first label of a change describes it best.
 const versionWords = {
-  activated: 'Exploration started', answered: 'Answer saved', result: 'Agent result', suggested: 'Direction added',
+  activated: 'Chose to explore', answered: 'Answer saved', result: 'Agent result', suggested: 'Direction added',
   accepted: 'Finding accepted', revised: 'Premise revised', 'revision-suggested': 'Changed premise added', cancelled: 'Exploration stopped',
   failed: 'Exploration could not finish', 'stale-result': 'Result kept for review', 'job-queued': 'Help requested', 'job-result': 'Help received',
   'job-cancelled': 'Help stopped', 'version-restored': 'Restored an earlier version', 'branch-restored': 'Restored one branch', 'map-merged': 'Merged from Git', 'change-undone': 'Undid a change', linked: 'Connection added', unlinked: 'Connection removed', 'answer-state-set': 'Certainty changed', 'answer-deferred': 'Question saved for later', 'before-outside-change': 'Before a pull or branch switch',
@@ -155,7 +155,7 @@ const versionWords = {
   'branch-restarted': 'Branch restarted', 'before-restart': 'Before a restart', 'map-imported': 'Map imported', 'glossary-added': 'Glossary term added', 'guidance-changed': 'Goal and mode changed', 'glossary-edited': 'Glossary term edited', 'glossary-removed': 'Glossary term removed', 'glossary-accepted': 'Glossary term accepted', 'glossary-dismissed': 'Proposed term dismissed', 'done-when-set': 'Stopping point set', 'map-recovered': 'Recovered from a version',
   // Requests to look at a branch, from before #365 folded them into discussions: older versions still name them.
   'assignment-requested': 'Someone asked to look at a branch', 'assignment-taken': 'Request taken', 'assignment-passed': 'Request passed on', 'assignment-done': 'Request marked done',
-  'proposal-reviewed': 'Agent work reviewed', 'adr-saved': 'Decision record saved', 'alternative-suggested': 'What-if alternative added', 'alternative-preferred': 'Current direction chosen', commented: 'Comment added', 'project-brief-edited': 'Project brief edited', 'project-brief-approved': 'Project brief approved', 'project-brief-discarded': 'Project brief draft discarded', 'project-brief-cleared': 'Project brief cleared', 'discussion-resolved': 'Discussion resolved', 'discussion-reopened': 'Discussion reopened', 'discussion-passed': 'Discussion passed on',
+  'proposal-reviewed': 'Agent work reviewed', 'adr-saved': 'Decision record saved', 'alternative-suggested': 'What-if alternative added', 'alternative-preferred': 'Current direction chosen', commented: 'Comment added', 'project-brief-edited': 'Project context edited', 'project-brief-approved': 'Project context approved', 'project-brief-discarded': 'Project context draft discarded', 'project-brief-cleared': 'Project context cleared', 'discussion-resolved': 'Discussion resolved', 'discussion-reopened': 'Discussion reopened', 'discussion-passed': 'Discussion passed on',
 };
 export function versionLabel(version) {
   if (version.name) return version.name;
@@ -232,7 +232,7 @@ export function restoreSummary({ counts, reopened, queuedCancelled = 0 }, { undo
     counts.termsChanged && `changes the glossary`,
     counts.thoughtsChanged && 'changes the earlier thoughts',
     (counts.discussionsChanged || counts.assignmentsChanged) && 'changes discussions', // Including requests saved before #365.
-    counts.briefChanged && 'changes the project brief',
+    counts.briefChanged && 'changes the project context',
     counts.reviewsChanged && 'changes agents\' suggestions or your reviews of them',
     counts.guidanceChanged && 'changes the goal and mode',
   ].filter(Boolean);

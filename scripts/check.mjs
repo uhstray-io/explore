@@ -6,6 +6,7 @@ import { readVersionFile } from '../skills/explore/scripts/package-version.mjs';
 import { versionProblems } from './version-check.mjs';
 import { skillProblems, FRONTMATTER_RULES } from './skill-frontmatter.mjs';
 import { brokenReferenceLinks, brokenRepositoryLinks } from './reference-links.mjs';
+import { vocabularyProblems } from './vocabulary.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 // One process parses and links every module without running it (see module-check.mjs): a syntax error, a missing file
@@ -25,4 +26,7 @@ const brokenElsewhere = await brokenRepositoryLinks(root);
 if (brokenElsewhere.length) throw new Error(`Broken repository links: ${brokenElsewhere.join('; ')}`);
 const versionErrors = versionProblems({ packageJson: JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')), versionJson: await readVersionFile(path.join(root, 'skills/explore')) });
 if (versionErrors.length) throw new Error(versionErrors.join(' '));
-console.log(`JavaScript syntax and imports, skill metadata (${FRONTMATTER_RULES}), package version, and reference links in SKILL.md and references/, and links in every other Markdown file passed.`);
+// The words CONTEXT.md retired stay out of the page and its modules (UX-25).
+const retired = await vocabularyProblems(path.join(root, 'skills/explore/assets'));
+if (retired.length) throw new Error(`Retired words in what the app shows (see CONTEXT.md): ${retired.join('; ')}`);
+console.log(`JavaScript syntax and imports, skill metadata (${FRONTMATTER_RULES}), package version, reference links in SKILL.md and references/, links in every other Markdown file, and the app's vocabulary passed.`);

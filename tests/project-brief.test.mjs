@@ -345,8 +345,8 @@ test('maps without a brief, and jobs without a type, load and behave as before; 
   const newer = structuredClone(map); newer.projectBrief = { version: 2, anything: true };
   assert.equal(readProblem(newer), 'unsupported-version', 'a brief a newer Explore wrote waits for it');
   const counts = compareVersion(map, await ctx.store.get(ctx.map.id).then(m => ({ ...m, projectBrief: undefined })), () => false).counts;
-  assert.equal(counts.briefChanged, true); assert.match(restoreSummary({ counts, reopened: [] }), /changes the project brief/);
-  assert.equal(versionLabel({ labels: ['project-brief-approved'] }), 'Project brief approved');
+  assert.equal(counts.briefChanged, true); assert.match(restoreSummary({ counts, reopened: [] }), /changes the project context/);
+  assert.equal(versionLabel({ labels: ['project-brief-approved'] }), 'Project context approved');
 });
 
 test('restoring a version brings the brief back as it was', async () => {
@@ -398,11 +398,11 @@ const draftFixture = () => ({ files: [{ path: 'README.md', bytes: 1, sha256: 'a'
 test('the dialog labels each item for what it is, lists refused paths, warns of changed files, keeps what is typed, and only shows in history', () => {
   const draft = draftFixture(), map = { jobs: [], proposals: [], projectBrief: { version: 1, draft, approved: null } };
   let html = projectBriefHtml({ map, listening: false, live: true, status: { files: [{ path: 'README.md', sha256: 'a', status: 'changed' }] }, editing: null });
-  assert.match(html, /README\.md is changed since the brief was written\. Facts from it are unverified/);
+  assert.match(html, /README\.md is changed since the project context was written\. Facts from it are unverified/);
   assert.match(html, /<span class="brief-label">Your statement<\/span><\/p><p>Mine &lt;b&gt;\.<\/p>/); assert.match(html, /<span class="brief-label">Fact<\/span> · purpose<\/p><p>Works &lt;offline&gt;\.<\/p>/);
   assert.match(html, /<summary>From README\.md <span class="warning">\(changed since\)<\/span><\/summary><blockquote>Notes &lt;that&gt; work\.<\/blockquote>/);
   assert.match(html, /Agent inference<\/span> · architecture<\/p><p>Local-first\. <span class="form-note">\(from f1\)<\/span><\/p>/); assert.match(html, /Not found in these files<\/span> · constraints/);
-  assert.match(html, /data-brief-approve>Approve brief/); assert.match(html, /data-brief-remove="facts:f1"/); assert.match(html, /data-brief-edit="f1"/); assert.match(html, /data-brief-remove="statements:statement-1"/);
+  assert.match(html, /data-brief-approve>Approve</); assert.match(html, /data-brief-remove="facts:f1"/); assert.match(html, /data-brief-edit="f1"/); assert.match(html, /data-brief-remove="statements:statement-1"/);
   assert.doesNotMatch(html, /data-brief-ask/, 'no new request while a draft waits');
   assert.doesNotMatch(projectBriefHtml({ map, listening: false, status: { files: [{ path: 'README.md', sha256: 'b', status: 'changed' }] } }), /changed since/, 'another version\'s baseline is not this one');
   html = projectBriefHtml({ map, listening: false, live: true, editing: 'f1' });
@@ -414,7 +414,7 @@ test('the dialog labels each item for what it is, lists refused paths, warns of 
   const empty = projectBriefHtml({ map: { jobs: [], proposals: [] }, listening: false, live: true, errors: [{ path: '.env <x>', message: 'Never read.' }], paths: '.env <x>' });
   assert.match(empty, /<textarea id="project-brief-paths"[^>]*>\.env &lt;x&gt;<\/textarea><ul class="state-note warning" id="project-brief-errors" role="alert"><li><code>\.env &lt;x&gt;<\/code>: Never read\.<\/li><\/ul>/);
   const approved = projectBriefHtml({ map: { jobs: [], proposals: [], projectBrief: { version: 1, draft: null, approved: { ...draft, statements: [] } } }, listening: false, live: true });
-  assert.match(approved, /Approved brief[\s\S]*data-brief-start-edit>Edit[\s\S]*data-brief-refresh>Refresh from files[\s\S]*data-brief-clear>Clear brief/);
+  assert.match(approved, /Approved project context[\s\S]*data-brief-start-edit>Edit[\s\S]*data-brief-refresh>Refresh from files[\s\S]*data-brief-clear>Clear</);
   assert.doesNotMatch(approved, /data-brief-remove/, 'the approved brief is edited through a draft');
 });
 
@@ -444,7 +444,7 @@ test('the dialog asks for the files typed, lists each refused one, rewrites a fa
     assert.match(io.body.innerHTML, /<li><code>\.env<\/code>: Never read\.<\/li>/, 'each refused path, by name'); assert.equal(io.focused.at(-1), '#project-brief-paths', 'announced; the paths stay to fix');
     map = { ...map, revision: 4, projectBrief: { version: 1, draft, approved: null } }; io.dialog.mapChanged();
     await tick();
-    assert.deepEqual(routes, ['/maps/map-1/project-brief']); assert.match(io.body.innerHTML, /README\.md is changed since the brief was written/);
+    assert.deepEqual(routes, ['/maps/map-1/project-brief']); assert.match(io.body.innerHTML, /README\.md is changed since the project context was written/);
     io.dialog.mapChanged(); await tick();
     assert.equal(routes.length, 1, 'once per revision'); assert.deepEqual(io.dialog.status().files, [{ path: 'README.md', sha256: 'a', status: 'changed' }]);
     assert.equal(statusChanges, 1, 'the inspector is told, so a question a changed file prompted says so');
@@ -463,7 +463,7 @@ test('the dialog asks for the files typed, lists each refused one, rewrites a fa
     await io.click({ briefAdd: '' });
     assert.deepEqual(calls.at(-1)[2].statements, [{ text: 'Half typed' }]); assert.match(io.body.innerHTML, /<textarea id="brief-statement"[^>]*><\/textarea>/, 'added, so the box is empty again');
     await io.click({ briefApprove: '' });
-    assert.deepEqual(calls.at(-1), [null, 'approve-project-brief', {}]); assert.match(io.toasts.at(-1), /Investigations receive this brief from now on/);
+    assert.deepEqual(calls.at(-1), [null, 'approve-project-brief', {}]); assert.match(io.toasts.at(-1), /research receives this from now on/);
     await io.click({ briefCheck: '' }); await tick();
     assert.equal(routes.length, 2, 'Check files asks again');
   } finally { delete globalThis.document; }

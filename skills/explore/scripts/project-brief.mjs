@@ -153,7 +153,7 @@ async function validateBrief(result, { job, store }) {
 
 export const projectBriefJobTypes = {
   [PROJECT_BRIEF]: {
-    label: 'Project brief', target: 'map', goal: false, glossary: false, // The files alone: no goal or glossary to lean on.
+    label: 'Project context', target: 'map', goal: false, glossary: false, // The files alone: no goal or glossary to lean on.
     reason: 'The user asked for a brief of their project from chosen files.',
     prepare: async ({ input, store }) => ({ files: await checkFiles(store.workspace, input.options?.files) }),
     // Checked again here: a job pulled with someone else's map.json names only paths that pass now, or fails unread.

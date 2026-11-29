@@ -340,7 +340,7 @@ test('queued branches promise pickup only when a listener covers their map', () 
     h.state.visibleMap.nodes[0].status = 'queued';
     h.document.activeElement = null; h.render();
     assert.equal(h.markup().includes('Your agent will pick up this branch next.'), connected);
-    assert.equal(h.markup().includes('Saved in the queue. Connect your agent to start this investigation.'), !connected);
+    assert.equal(h.markup().includes('Saved in the queue. Connect your agent to start exploring it.'), !connected);
   }
 });
 

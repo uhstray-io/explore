@@ -34,7 +34,7 @@ export function historyPanel({ $, state, api, act, toast, redraw, busy, delay = 
     const open = isOpen && !!state.map;
     panel.hidden = !open; button.setAttribute('aria-expanded', String(open)); button.disabled = !state.map;
     button.dataset.commandLabel = open ? 'Return to live' : 'History';
-    $('#show-brief').textContent = state.historyStep !== null && !state.versionPreview ? 'Today’s brief' : 'Map brief';
+    $('#show-brief').textContent = state.historyStep !== null && !state.versionPreview ? 'Map brief for today' : 'Map brief';
     if (!open) return;
     const list = steps(), at = Math.max(0, Math.min(stepAt ?? list.length - 1, list.length - 1)), step = list[at];
     const label = step ? `Step ${at + 1} of ${list.length} · ${historyStepWords(step)}` : versions ? 'Nothing saved yet. Each change you save is kept here.' : 'Loading history…';

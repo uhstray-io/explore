@@ -139,7 +139,7 @@ test('one set of fields serves the create dialog and the editor: No mode is a ch
   const create = goalFieldsHtml({ prefix: 'create' });
   assert.equal((create.match(/<input type="radio" name="mode"/g) || []).length, 6); assert.doesNotMatch(create, /checked/);
   assert.match(create, /value=""[^>]*><span><strong>No mode<\/strong><\/span>/);
-  assert.match(create, /value="challenge"[^>]*><span><strong>Challenge<\/strong> assumptions, counterexamples and failure conditions/);
+  assert.match(create, /value="challenge"[^>]*><span><strong>Stress-test<\/strong> assumptions, counterexamples and failure conditions/);
   assert.match(create, /id="create-objective" name="objective" rows="2" maxlength="2000"/); assert.doesNotMatch(create, /data-draft/);
   const form = values => ({ get: key => values[key] ?? null });
   assert.deepEqual(goalInput(form({ mode: 'design', objective: '  A plan.  ', successCriteria: '' })), { mode: 'design', objective: '  A plan.  ' });

@@ -61,7 +61,7 @@ For first use or connection problems, run `node skills/explore/scripts/cli.mjs d
 
 ## Saved design prototypes
 
-**Constellation/version 1 is now the live UI.** It renders real saved sessions and uses the existing agent bridge; there are no simulated research timers in the working app. Suggested nodes remain gray until activated. Queued, researching, unanswered, explored, accepted, and stale states remain distinct. Findings and available sources appear in the inspector.
+**The map canvas (Constellation, version 1 of the prototypes) is now the live UI.** It renders real saved sessions and uses the existing agent bridge; there are no simulated research timers in the working app. Suggested ideas stay gray until you choose Explore this branch. The app's words are defined in [CONTEXT.md](CONTEXT.md). Queued, researching, unanswered, explored, accepted, and stale states remain distinct. Findings and available sources appear in the inspector.
 
 [Two standalone HTML snapshots](prototypes/README.md) preserve the earlier Constellation study and original card map for comparison. Those files simulate research and reset on reload; `node scripts/verify-prototypes.mjs` checks that they are unchanged. Version 2 is no longer an active choice. Old `?variant=` links open the live workspace. [Issue 08](docs/history/planning/issues/08-live-constellation.md) records integration and verification.
 

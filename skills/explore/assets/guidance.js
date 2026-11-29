@@ -7,7 +7,7 @@ export const modes = {
   decide: { label: 'Decide', focus: 'choices, criteria and trade-offs' },
   design: { label: 'Design', focus: 'intended outcomes, constraints, interfaces and feasibility' },
   diagnose: { label: 'Diagnose', focus: 'symptoms, reproduction, evidence and alternative causes' },
-  challenge: { label: 'Challenge', focus: 'assumptions, counterexamples and failure conditions' },
+  challenge: { label: 'Stress-test', focus: 'assumptions, counterexamples and failure conditions' },
 };
 export const goalFields = ['mode', 'objective', 'successCriteria'];
 export const goalMax = 2000;
@@ -49,7 +49,7 @@ export function goalFieldsHtml({ prefix, chosen = null, values = {}, drafts = {}
   const mode = (draftKey ? drafts[`${prefix}-mode:${draftKey}`] : undefined) ?? chosen;
   const choice = (key, label, focus) => `<label class="mode-choice"><input type="radio" name="mode" value="${key}"${mode === key ? ' checked' : ''}${draft('mode')}><span><strong>${esc(label)}</strong>${focus ? ` ${esc(focus)}` : ''}</span></label>`;
   return `<fieldset class="mode-choices"><legend>What kind of exploration is this?</legend>${choice('', 'No mode', '')}${Object.entries(modes).map(([key, entry]) => choice(key, entry.label, entry.focus)).join('')}</fieldset>`
-    + `<label for="${prefix}-objective">Objective <span>(optional)</span></label><textarea id="${prefix}-objective" name="objective" rows="2" maxlength="${goalMax}" placeholder="What you want from this exploration"${draft('objective')}>${value('objective')}</textarea>`
+    + `<label for="${prefix}-objective">Objective <span>(optional)</span></label><textarea id="${prefix}-objective" name="objective" rows="2" maxlength="${goalMax}" placeholder="What you want from this map"${draft('objective')}>${value('objective')}</textarea>`
     + `<label for="${prefix}-success">What done looks like <span>(optional)</span></label><textarea id="${prefix}-success" name="successCriteria" rows="2" maxlength="${goalMax}" placeholder="A recommendation you can act on"${draft('successCriteria')}>${value('successCriteria')}</textarea>`;
 }
 

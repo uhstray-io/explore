@@ -53,7 +53,7 @@ export function projectBriefDialog({ map, act, api, toast, live, listening, onSt
       target.disabled = true; state.errors = [];
       const ok = await act(null, 'request-map-job', { jobType: PROJECT_BRIEF, options: { files } }, { onError: (message, error) => { state.errors = error?.errors ?? [{ path: 'Files', message }]; } });
       target.disabled = false;
-      if (ok) { state.paths = null; toast(listening() ? 'Your agent will write the brief next.' : 'Queued. Connect your agent to write the brief.'); }
+      if (ok) { state.paths = null; toast(listening() ? 'Your agent will write the project context next.' : 'Queued. Connect your agent to write the project context.'); }
       render(); focus(ok ? '#project-brief-status' : '#project-brief-paths'); return; // The refusals are announced; the paths stay to fix.
     }
     if (data.projectBriefStop) { if (await act(null, 'cancel-job', { jobId: data.projectBriefStop })) toast('Stopped.'); render(); focus('#project-brief-paths'); return; }
@@ -75,10 +75,10 @@ export function projectBriefDialog({ map, act, api, toast, live, listening, onSt
       const text = state.adding ?? body.querySelector('#brief-statement')?.value ?? '';
       await update({ statements: [...statementsOf(), { text }] }, () => { state.adding = null; }); focus('#brief-statement'); return;
     }
-    if ('briefStartEdit' in data) { if (await update({})) toast('The approved brief is copied into a draft. It stays in use until you approve the draft.'); focus('#project-brief-draft'); return; }
-    if ('briefApprove' in data) { if (await act(null, 'approve-project-brief', {})) toast('Approved. Investigations receive this brief from now on.'); render(); focus('#project-brief-approved'); return; }
+    if ('briefStartEdit' in data) { if (await update({})) toast('The approved project context is copied into a draft. It stays in use until you approve the draft.'); focus('#project-brief-draft'); return; }
+    if ('briefApprove' in data) { if (await act(null, 'approve-project-brief', {})) toast('Approved. Your agent\'s research receives this from now on.'); render(); focus('#project-brief-approved'); return; }
     if ('briefDiscard' in data) { if (await act(null, 'cancel-project-brief', {})) toast('Draft discarded.'); render(); focus('#project-brief-approved', '#project-brief-paths'); return; }
-    if ('briefClear' in data) { if (await act(null, 'clear-project-brief', {})) toast('Brief cleared.'); render(); check({ force: true }); focus('#project-brief-paths'); }
+    if ('briefClear' in data) { if (await act(null, 'clear-project-brief', {})) toast('Project context cleared.'); render(); check({ force: true }); focus('#project-brief-paths'); }
   });
   return {
     open: tool.open,

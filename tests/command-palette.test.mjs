@@ -125,11 +125,11 @@ test('the palette offers each Map tools tool and the rail utilities, and nothing
     getAttribute(name) { return this.attributes[name] ?? null; }, hasAttribute(name) { return name in this.attributes; }, checkVisibility: () => false, matches: () => false,
     closest(selector) { for (let at = this; at; at = at.parent) if (selector === '[hidden], .hidden' && at.hidden) return at; return null; }, click() { clicks.push(this.dataset.commandLabel); } });
   const rail = label => ({ ...row(label), parent: page, dataset: { command: label.toLowerCase(), commandLabel: undefined }, textContent: label, click() { clicks.push(label); } });
-  const controls = ['Review my answers', 'Assumptions', 'Sources', 'Glossary', 'Implementation handoff', 'Project brief', 'Export', 'Answer in a file'].map(label => row(label, label === 'Sources'));
+  const controls = ['Review my answers', 'Assumptions', 'Sources', 'Glossary', 'Implementation handoff', 'Project context', 'Export', 'Answer in a file'].map(label => row(label, label === 'Sources'));
   controls.push(rail('Usage'), rail('Import a map'));
   const io = { $: () => null, $$: selector => (selector === '[data-command]' ? controls : []) };
   const offered = query => commandResults(availableCommands({ ...io, map: null, openEditor() {}, toast() {} }), [], query).actions;
-  for (const [query, label] of [['glossary', 'Glossary'], ['assumptions', 'Assumptions'], ['export', 'Export'], ['handoff', 'Implementation handoff'], ['usage', 'Usage'], ['import', 'Import a map'], ['review my answers', 'Review my answers'], ['project brief', 'Project brief'], ['answer in a file', 'Answer in a file']]) {
+  for (const [query, label] of [['glossary', 'Glossary'], ['assumptions', 'Assumptions'], ['export', 'Export'], ['handoff', 'Implementation handoff'], ['usage', 'Usage'], ['import', 'Import a map'], ['review my answers', 'Review my answers'], ['project context', 'Project context'], ['answer in a file', 'Answer in a file']]) {
     const found = offered(query);
     assert.deepEqual(found.map(command => command.label), [label], query);
     found[0].run(); assert.equal(clicks.at(-1), label, `running "${query}" opens that tool`);
