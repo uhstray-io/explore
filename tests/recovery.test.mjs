@@ -18,7 +18,7 @@ async function workspace() {
 }
 // Authenticated API calls to a running server.
 async function client(app) {
-  const { token } = await (await fetch(`${app.address}/api/session`)).json();
+  const { token } = app;
   const call = async (route, body) => {
     const response = await fetch(`${app.address}/api${route}`, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
     return { status: response.status, body: await response.json() };

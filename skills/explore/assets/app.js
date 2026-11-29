@@ -1,7 +1,7 @@
 import { constellationLayout, connectionPath, presentation, overviewView, focusedView, detailLevel, branchComplete } from './graph.js';
 import { growthTimeline, mapAtGrowthStep, readOnlyNote } from './history.js';
 import { railPanel } from './rail.js';
-import { agentDialog } from './agent-dialog.js';
+import { agentDialog, offlineNotice } from './agent-dialog.js';
 import { changesDialog } from './changes-dialog.js';
 import { glossaryDialog } from './glossary-dialog.js';
 import { sourcesDialog } from './sources-dialog.js';
@@ -27,7 +27,7 @@ import { discussionHtml, discussionRequest, discussionClick, discussionFocus, op
 import { branchRestorePanel } from './branch-restore.js';
 import { exportPanel } from './export-dialog.js';
 import { createAlerts, pollDelay } from './alerts.js';
-import { createApi } from './api.js';
+import { createApi, launchCode } from './api.js';
 import { readPreference, writePreference, removePreference } from './preferences.js';
 import { storageDialog } from './storage-dialog.js';
 import { usageDialog } from './usage-dialog.js';
@@ -69,17 +69,16 @@ let dark = (themeQuery || readPreference('explore-theme', 'light')) === 'dark';
 function theme() { document.documentElement.dataset.theme = dark ? 'dark' : 'light'; $('#theme-toggle').setAttribute('aria-pressed', String(dark)); $('#theme-toggle').dataset.commandLabel = dark ? 'Light mode' : 'Dark mode'; writePreference('explore-theme', dark ? 'dark' : 'light'); }
 $('#theme-toggle').onclick = () => { dark = !dark; theme(); }; theme();
 // Legacy prototype links now open the real workspace; theme is a preference, not a route.
-const currentUrl = new URL(location.href); currentUrl.searchParams.delete('variant'); currentUrl.searchParams.delete('theme'); history.replaceState(null, '', currentUrl);
+// The launch link's one-time code (SEC-9) leaves the address bar here, before anything reads the fragment.
+const startCode = launchCode(location.hash);
+const currentUrl = new URL(location.href); currentUrl.searchParams.delete('variant'); currentUrl.searchParams.delete('theme'); if (startCode) currentUrl.hash = ''; history.replaceState(null, '', currentUrl);
 function toast(message) {
   // While the tab is hidden, a message waits to be shown when the user comes back.
   if (document.hidden) { state.heldToasts = [...(state.heldToasts || []), message]; return; }
   $('#toast').textContent = message; $('#toast').classList.add('visible'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('#toast').classList.remove('visible'), 6500); }
-// A server restarted under this tab is reconnected to without a reload (UX-6); see api.js.
-const client = createApi({
-  onReconnecting() { connectionView(); },
-  onReconnected() { refresh(); },
-  onStale(message) { toast(message); connectionView(true); },
-});
+// The token this tab was given, and how a restart or a stopped server is handled; see api.js.
+let tabStorage = null; try { tabStorage = sessionStorage; } catch {}
+const client = createApi({ storage: tabStorage, onStale() { connectionView(); } });
 const api = client.request;
 function prose(value) {
   return String(value || '').split(/\n\s*\n/).map(block => {
@@ -91,14 +90,22 @@ function prose(value) {
 function agentListening(mapId = state.map?.id) {
   return Boolean(state.bridge.listening && (!mapId || !Array.isArray(state.bridge.scopes) || state.bridge.scopes.some(scope => scope.listening && (scope.mapId === null || scope.mapId === mapId))));
 }
+// While the server cannot be reached, or this tab can no longer use it, nothing on the page claims that work is
+// queued or saved, and a banner says what to do (UX-7).
 function connectionView(offline = false) {
-  const connected = agentListening() && !offline && !client.reconnecting && !client.stale;
+  const cut = offline || !!client.stale, connected = agentListening() && !cut, changed = Boolean(state.cut) !== cut;
+  state.offline = offline; state.cut = cut;
   $('#bridge-status').classList.toggle('connected', connected);
-  $('#bridge-status span').textContent = bridgeLabel({ stale: client.stale, reconnecting: client.reconnecting, offline, connected, listening: state.bridge.listening });
+  $('#bridge-status span').textContent = bridgeLabel({ stale: client.stale, offline, connected, listening: state.bridge.listening });
   $('#bridge-status').title = client.stale;
   const hint = $('#empty-hint');
-  hint.classList.toggle('hidden', !state.map || state.historyStep !== null || connected || !state.map.jobs.some(j => j.status === 'queued' && !j.unsupported));
+  hint.classList.toggle('hidden', cut || !state.map || state.historyStep !== null || connected || !state.map.jobs.some(j => j.status === 'queued' && !j.unsupported));
   hint.textContent = 'Queued safely. Use the agent button above to continue.';
+  const banner = $('#connection-banner'), notice = client.stale || (offline ? offlineNotice(client.session, location.port) : '');
+  // An alert the first time, so a screen reader announces it once; after that a polite status.
+  if (notice && banner.hidden) { banner.setAttribute('role', state.bannerShown ? 'status' : 'alert'); state.bannerShown = true; }
+  banner.hidden = !notice; if (banner.textContent !== notice) banner.textContent = notice;
+  if (changed && state.map) showGitStatus();
 }
 function renderRail() { rail.render(); }
 // One refresh at a time: a caller waits for the one already running instead of skipping it, so a tab shown again
@@ -139,7 +146,7 @@ async function refreshOnce() {
       }
     }
     if ((state.detailDeferred || previouslyListening !== agentListening()) && version === openVersion && state.map) renderDetail();
-  } catch { connectionView(true); }
+  } catch (error) { connectionView(Boolean(error.offline)); } // Any other failure is not a stopped server.
 }
 function layout() {
   const source = state.historySource || state.map;
@@ -223,7 +230,7 @@ function selectNode(nodeId) {
 function showGitStatus() {
   const historic = state.historyStep !== null, label = $('#saved-state');
   const status = state.gitStatus?.mapId === state.map?.id ? state.gitStatus.value : null;
-  label.textContent = historic ? (state.versionPreview ? 'Saved version, read-only' : 'Read-only history') : gitStatusLabel(status);
+  label.textContent = historic ? (state.versionPreview ? 'Saved version, read-only' : 'Read-only history') : state.cut ? 'Not connected' : gitStatusLabel(status);
   label.disabled = historic; $('#saved-state-detail').textContent = historic ? '' : gitStatusDetail(status);
   label.classList.toggle('git-conflict', !historic && status?.state === 'conflict');
 }
@@ -710,7 +717,7 @@ function act(nodeId, type, extra = {}, { onError = toast, route = 'action' } = {
         // The refusal already explained any pull, so it is not announced again later.
         if (onError === toast) state.outsideSeen[mapId] = current.outsideChange?.at;
         if (state.map?.id === mapId) { state.map = current; renderMap(); }
-      } catch { connectionView(true); }
+      } catch (failure) { connectionView(Boolean(failure.offline)); }
       return false;
     } finally { state.mutating = false; }
   };
@@ -782,7 +789,7 @@ const rail = railPanel({ esc, maps: () => state.maps, currentId: () => state.map
     }
     await refresh(); return true;
   } });
-const showHelp = agentDialog({ api, toast, alerts, session: () => client.session || {}, map: () => state.map });
+const showHelp = agentDialog({ api, toast, alerts, session: () => client.session || {}, map: () => state.map, offline: () => Boolean(state.offline) });
 $('#bridge-status').addEventListener('click', showHelp);
 $('#usage-open').addEventListener('click', usageDialog({ api, esc, openMap: id => openMap(id) }));
 $('#storage-open').addEventListener('click', storageDialog({ api, esc, titleOf: id => state.maps.find(map => map.id === id)?.title ?? id }));
@@ -987,13 +994,22 @@ $('#nodes').addEventListener('keydown', async event => {
 window.addEventListener('resize', () => { if (state.map && state.historyStep === null) { if (state.overview) fitMap(); else centerSelected(); } });
 // Editing the address, Back and Forward all fire hashchange: every Explore entry has its own fragment.
 window.addEventListener('hashchange', async () => { if (!(await followAddress()) && !location.hash.slice(1)) showWelcome(); });
-try {
-  const session = await client.connect();
-  $('#workspace-name').textContent = session.version ? `${session.workspace} · Explore ${session.version}` : session.workspace;
-  // Contributions are attributed by Git name; say plainly when there is none.
-  api('/contributor').then(person => { state.contributor = person.name; $('#contributor').textContent = person.name ? `You: ${person.name} (from Git)` : 'Answers aren’t attributed: Git has no user name.'; }).catch(() => {});
-  await refresh();
-  const saved = readPreference('explore-map');
-  if (!(await followAddress()) && saved && state.maps.some(m => m.id === saved)) await openMap(saved, { push: false });
-  schedulePoll();
-} catch (error) { toast(`Cannot connect to the workspace: ${error.message}`); connectionView(true); }
+// A server that cannot be reached at load is tried again at the poll's pace; without a link or a kept token
+// the banner asks for one and nothing is sent (SEC-9).
+async function start() {
+  try {
+    const session = await client.connect(startCode);
+    $('#workspace-name').textContent = session.version ? `${session.workspace} · Explore ${session.version}` : session.workspace;
+    // Contributions are attributed by Git name; say plainly when there is none.
+    api('/contributor').then(person => { state.contributor = person.name; $('#contributor').textContent = person.name ? `You: ${person.name} (from Git)` : 'Answers aren’t attributed: Git has no user name.'; }).catch(() => {});
+    await refresh();
+    const saved = readPreference('explore-map');
+    if (!(await followAddress()) && saved && state.maps.some(m => m.id === saved)) await openMap(saved, { push: false });
+    schedulePoll();
+  } catch (error) {
+    connectionView(Boolean(error.offline));
+    if (error.offline) setTimeout(start, pollDelay(document.hidden));
+    else if (!client.stale) toast(`Cannot connect to the workspace: ${error.message}`);
+  }
+}
+start();

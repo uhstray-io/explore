@@ -162,3 +162,5 @@ body{background:var(--surface)}.app-shell{background:var(--surface);min-height:5
 /* What-if alternatives (E3): an idea in a group says what it is; Compare shows two side by side. */
 .scenario{margin:8px 0;padding:8px 10px;border:1px dashed var(--line);border-radius:8px}.scenario.current{border-style:solid;border-color:var(--teal)}.scenario p{margin:0;font-size:14px}.what-if{margin:8px 0}
 .compare-columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.compare-side{padding:8px 10px;border:1px solid var(--line);border-radius:8px}.compare-side h3{margin:0 0 4px;font-size:15px}.compare-side dl{margin:6px 0 0}.compare-side dt{margin-top:6px;font-size:11px;color:var(--muted)}.compare-side dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+/* A stopped server, or a tab that needs a new link (UX-7): stays under the top bar until the page reconnects. */
+.connection-banner{margin:8px 18px 0;padding:10px 14px;border:1px solid var(--orange);border-left-width:4px;border-radius:8px;color:var(--ink);font-size:13px;line-height:1.45;overflow-wrap:anywhere}.connection-banner[hidden]{display:none}

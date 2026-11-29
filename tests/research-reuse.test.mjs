@@ -171,7 +171,7 @@ test('the browser asks the server only when the user asks again, and the answer 
     await app.store.action(map.id, { expectedRevision: (await app.store.get(map.id)).revision, nodeId: map.rootId, type: 'request-research', questionId: question.id });
     packet = await app.store.claim('agent', map.id);
     await app.store.complete(map.id, packet.jobId, packet.claimKey, research);
-    const { token } = await (await fetch(app.address + '/api/session')).json();
+    const { token } = app;
     const get = async query => (await fetch(`${app.address}/api/maps/${map.id}/reusable?${new URLSearchParams(query)}`, { headers: { Authorization: `Bearer ${token}` } })).json();
     const revision = (await app.store.get(map.id)).revision;
     assert.deepEqual(await get({ type: RESEARCH, node: map.rootId, question: question.id }), { jobId: packet.jobId });

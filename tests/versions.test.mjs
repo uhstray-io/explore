@@ -222,7 +222,7 @@ test('the browser lists versions, previews one without writing, and restores it'
   const workspace = await mkdtemp(path.join(root, 'versions-http-'));
   const app = await startServer({ workspace, port: 0 });
   try {
-    const { token } = await (await fetch(app.address + '/api/session')).json();
+    const { token } = app;
     const call = (route, body, authorized = true) => fetch(app.address + '/api' + route, { method: body ? 'POST' : 'GET', headers: { ...(authorized ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
     let map = await (await call('/maps', { title: 'Shared notes', idea: 'Works offline.' })).json();
     const packet = await (await call('/next?worker=test')).json();

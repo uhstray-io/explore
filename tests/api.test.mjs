@@ -1,118 +1,112 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createApi, otherWorkspace, otherVersion } from '../skills/explore/assets/api.js';
+import { createApi, launchCode, reconnectMessage, otherVersion, offlineMessage, tokenKey } from '../skills/explore/assets/api.js';
 
-// UX-6 (#235): a fake server whose token changes when it "restarts", so the client's reconnect can be
-// driven without HTTP. It records every call as [url, token]; `held` delays a route's answer, which is
-// decided when the request arrives, as a real server's would be.
+// A fake server: one launch code, browser tokens it accepts, and a version it names in every answer.
+// `restart` keeps the accepted tokens, as a server restarted on the same workspace does; `otherWorkspace`
+// forgets them. It records every call as [url, token].
 function fakeServer() {
-  const server = { token: 't1', workspacePath: '/work/a', version: '1.0.0', calls: [], sessionReads: 0, held: {}, sessionGate: null, sessionFails: false, down: false };
-  const json = (status, data) => ({ ok: status < 400, status, json: async () => data });
-  server.restart = (changes = {}) => { server.token = `t${Number(server.token.slice(1)) + 1}`; Object.assign(server, changes); };
+  const server = { code: 'c'.repeat(64), tokens: new Set(), version: '1.0.0', calls: [], down: false, reply: null };
+  const json = (status, data) => ({ ok: status < 400, status, headers: new Map([['X-Explore-Version', server.version]]), json: async () => data });
+  server.otherWorkspace = () => server.tokens.clear();
   server.sent = url => server.calls.filter(([called]) => called === url).map(([, token]) => token);
   server.fetch = async (url, options = {}) => {
     if (server.down) throw new TypeError('Failed to fetch');
     const token = options.headers?.Authorization?.replace('Bearer ', '');
     server.calls.push([url, token]);
+    if (server.reply) return server.reply;
+    const info = { workspacePath: '/work/a', version: server.version };
     if (url === '/api/session') {
-      server.sessionReads++;
-      await server.sessionGate;
-      return server.sessionFails ? json(500, { error: 'Unavailable' }) : json(200, { token: server.token, workspacePath: server.workspacePath, version: server.version });
+      if (JSON.parse(options.body).code !== server.code) return json(401, { error: 'This link was already used or has expired.', code: 'launch-code' });
+      server.code = null; const granted = `t${server.tokens.size + 1}`; server.tokens.add(granted);
+      return json(200, { token: granted, ...info });
     }
-    const response = token === server.token ? json(200, { route: url, body: options.body ? JSON.parse(options.body) : null }) : json(401, { error: 'Open the workspace again to reconnect.' });
-    await server.held[url];
-    return response;
+    if (!server.tokens.has(token)) return json(401, { error: 'Open the workspace again to reconnect.' });
+    if (url === '/api/workspace') return json(200, info);
+    return json(200, { route: url, body: options.body ? JSON.parse(options.body) : null });
   };
   return server;
 }
-const connected = async (server, hooks = {}) => { const client = createApi({ fetch: server.fetch, ...hooks }); await client.connect(); return client; };
-const gate = () => { let open; const promise = new Promise(resolve => { open = resolve; }); return { promise, open }; };
-const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+function memory(initial = {}) {
+  const values = new Map(Object.entries(initial));
+  return { values, getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
+}
 
-test('a request refused after a restart reads the session again and is sent once more with the new token', async () => {
-  const server = fakeServer(), events = [];
-  const client = await connected(server, { onReconnecting: active => events.push(`${active ? 'reconnecting' : 'settled'} ${client.reconnecting}`), onReconnected: session => events.push(`kept ${session.token}`) });
-  assert.equal(client.reconnecting, false);
-  assert.equal((await client.request('/maps')).route, '/api/maps');
-  server.restart();
+test('the launch code is read only from a #k= fragment', () => {
+  assert.equal(launchCode(`#k=${'a'.repeat(64)}`), 'a'.repeat(64));
+  for (const hash of ['', '#map-1', `#k=${'a'.repeat(63)}`, `#k=${'A'.repeat(64)}`, `#map-1&k=${'a'.repeat(64)}`]) assert.equal(launchCode(hash), '');
+});
+
+test('the page trades the launch code for a token, keeps it for reloads, and sends it with every request', async () => {
+  const server = fakeServer(), storage = memory();
+  const client = createApi({ fetch: server.fetch, storage });
+  assert.equal((await client.connect(server.code)).workspacePath, '/work/a');
+  assert.equal(storage.values.get(tokenKey), 't1'); assert.equal(client.session.token, undefined, 'the token is not part of the session');
   assert.deepEqual(await client.request('/maps/m1/action', { type: 'explore' }), { route: '/api/maps/m1/action', body: { type: 'explore' } });
-  assert.equal(client.session.token, 't2');
-  assert.deepEqual(events, ['reconnecting true', 'kept t2', 'settled false']);
-  assert.deepEqual(server.sent('/api/maps/m1/action'), ['t1', 't2'], 'the mutation is sent once more, after one refusal');
-  assert.equal(server.sessionReads, 2);
+  assert.deepEqual(server.sent('/api/maps/m1/action'), ['t1']);
+  // A reload: no code any more, so the kept token reconnects. A used code falls back to it too.
+  for (const code of ['', 'c'.repeat(64)]) {
+    const reloaded = createApi({ fetch: server.fetch, storage });
+    assert.equal((await reloaded.connect(code)).version, '1.0.0');
+    assert.equal((await reloaded.request('/maps')).route, '/api/maps');
+  }
 });
 
-test('requests refused together share one read of the session', async () => {
-  const server = fakeServer(); const client = await connected(server);
-  server.restart();
-  const reading = gate(); server.sessionGate = reading.promise;
-  const pending = [client.request('/maps'), client.request('/contributor'), client.request('/maps/m1/action', { type: 'position' })];
-  await settle(); reading.open();
-  assert.deepEqual((await Promise.all(pending)).map(result => result.route), ['/api/maps', '/api/contributor', '/api/maps/m1/action']);
-  assert.equal(server.sessionReads, 2, 'one read at load and one for the three refusals');
-});
-
-test('a refusal that arrives after the token was renewed is sent again without another read', async () => {
-  const server = fakeServer(); const client = await connected(server);
-  server.restart();
-  const slow = gate(); server.held['/api/maps/m1'] = slow.promise;
-  const late = client.request('/maps/m1'); // sent with t1, answered only later
-  assert.equal((await client.request('/maps')).route, '/api/maps'); // renews to t2
-  slow.open();
-  assert.equal((await late).route, '/api/maps/m1');
-  assert.deepEqual(server.sent('/api/maps/m1'), ['t1', 't2']);
-  assert.equal(server.sessionReads, 2);
-});
-
-test('a session for another workspace is not adopted, and nothing is sent again', async () => {
+test('without a code or a kept token the page asks for a new link and sends nothing', async () => {
   const server = fakeServer(), stale = [];
-  const client = await connected(server, { onStale: message => stale.push(message) });
-  server.restart({ workspacePath: '/work/b' });
-  await assert.rejects(client.request('/maps/m1/action', { type: 'explore' }), { message: otherWorkspace, code: 'reload-required' });
-  assert.deepEqual(server.sent('/api/maps/m1/action'), ['t1'], 'the refused mutation is not retried');
-  assert.equal(client.stale, otherWorkspace); assert.equal(client.session.token, 't1', 'the other workspace’s token is not kept');
-  // Every later request says to reload, without reaching the server.
-  const before = server.calls.length;
-  await assert.rejects(client.request('/maps'), { message: otherWorkspace });
-  assert.equal(server.calls.length, before); assert.deepEqual(stale, [otherWorkspace]);
+  const client = createApi({ fetch: server.fetch, storage: memory(), onStale: message => stale.push(message) });
+  await assert.rejects(client.connect(), { message: reconnectMessage, code: 'reconnect-required' });
+  assert.equal(server.calls.length, 0); assert.deepEqual(stale, [reconnectMessage]);
+  await assert.rejects(client.request('/maps'), { message: reconnectMessage });
+  assert.equal(server.calls.length, 0);
+  // A kept token the server no longer accepts, and a used code with nothing kept, end the same way.
+  const refused = createApi({ fetch: server.fetch, storage: memory({ [tokenKey]: 'old' }) });
+  await assert.rejects(refused.connect(), { message: reconnectMessage });
+  const used = fakeServer(); used.code = null;
+  await assert.rejects(createApi({ fetch: used.fetch, storage: memory() }).connect('c'.repeat(64)), { message: reconnectMessage });
+  // Storage the browser refuses is treated as empty.
+  const blocked = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } };
+  const fresh = fakeServer();
+  assert.equal((await createApi({ fetch: fresh.fetch, storage: blocked }).connect(fresh.code)).workspacePath, '/work/a');
 });
 
-test('a session from another Explore version is not adopted either', async () => {
-  const server = fakeServer(); const client = await connected(server);
-  server.restart({ version: '2.0.0' });
-  await assert.rejects(client.request('/maps'), { message: otherVersion, code: 'reload-required' });
-  assert.deepEqual(server.sent('/api/maps'), ['t1']);
-});
-
-test('when the session cannot be read, the refusal is reported as before and a later request reconnects', async () => {
-  const server = fakeServer(), events = [];
-  const client = await connected(server, { onReconnecting: active => events.push(active) });
-  server.restart(); server.sessionFails = true;
-  await assert.rejects(client.request('/maps'), { message: 'Open the workspace again to reconnect.' });
-  assert.deepEqual(server.sent('/api/maps'), ['t1']); assert.deepEqual(events, [true, false]); assert.equal(client.stale, '');
-  server.sessionFails = false;
-  assert.equal((await client.request('/maps')).route, '/api/maps');
-  await assert.rejects(createApi({ fetch: async () => ({ ok: false, status: 500, json: async () => ({}) }) }).connect(), /session is unavailable/);
-});
-
-test('a server that is down is reported as a network error, without reading the session', async () => {
-  const server = fakeServer(); const client = await connected(server);
+test('after a restart on the same workspace the tab carries on; another workspace or version is not adopted', async () => {
+  const server = fakeServer(), stale = [];
+  const client = createApi({ fetch: server.fetch, storage: memory(), onStale: message => stale.push(message) });
+  await client.connect(server.code);
   server.down = true;
-  await assert.rejects(client.request('/maps'), TypeError);
-  assert.equal(server.sessionReads, 1);
+  await assert.rejects(client.request('/maps'), { message: offlineMessage, offline: true });
+  server.down = false; // Restarted on the same workspace: the token is still accepted.
+  assert.equal((await client.request('/maps')).route, '/api/maps');
+  server.otherWorkspace();
+  await assert.rejects(client.request('/maps/m1/action', { type: 'explore' }), { message: reconnectMessage, code: 'reconnect-required' });
+  const before = server.calls.length;
+  await assert.rejects(client.request('/maps'), { message: reconnectMessage });
+  assert.equal(server.calls.length, before, 'nothing more is sent'); assert.deepEqual(stale, [reconnectMessage]);
+
+  const updated = fakeServer(), other = createApi({ fetch: updated.fetch, storage: memory() });
+  await other.connect(updated.code); updated.version = '2.0.0';
+  await assert.rejects(other.request('/maps'), { message: otherVersion });
+  assert.equal(other.stale, otherVersion);
 });
 
-test('a request is sent at most twice, even when its retry is refused again', async () => {
-  const server = fakeServer();
-  const read = server.fetch;
-  // The server restarts again right after each session read, so every retry carries an outdated token.
-  const restartsAfterRead = async (url, options) => { const response = await read(url, options); if (url === '/api/session') server.restart(); return response; };
-  const unlucky = createApi({ fetch: restartsAfterRead }); await unlucky.connect();
-  await assert.rejects(unlucky.request('/maps/m1/action', { type: 'explore' }), { message: 'Open the workspace again to reconnect.' });
-  assert.equal(server.sent('/api/maps/m1/action').length, 2);
+test('a server that cannot be reached, or an answer that is not JSON, gives a plain message (UX-7)', async () => {
+  const server = fakeServer(), client = createApi({ fetch: server.fetch, storage: memory() });
+  await client.connect(server.code);
+  server.down = true;
+  const error = await client.request('/maps').catch(error => error);
+  assert.equal(error.message, offlineMessage); assert.equal(error.offline, true); assert.ok(error.cause instanceof TypeError);
+  assert.doesNotMatch(error.message, /Failed to fetch/);
+  server.down = false;
+  server.reply = { ok: false, status: 502, headers: new Map(), json: async () => { throw new SyntaxError('Unexpected token <'); } };
+  await assert.rejects(client.request('/maps'), { message: 'The server sent an unexpected reply (HTTP 502).' });
+  server.reply = { ok: false, status: 409, headers: new Map(), json: async () => ({ error: 'This map changed.', code: 'stale-revision', errors: [{ code: 'x' }] }) };
+  await assert.rejects(client.request('/maps'), { message: 'This map changed.', code: 'stale-revision', errors: [{ code: 'x' }] });
+  server.reply = null;
+  await assert.rejects(createApi({ fetch: async () => { throw new TypeError('NetworkError when attempting to fetch resource.'); } }).connect('c'.repeat(64)), { message: offlineMessage });
 });
 
-test('a request before the first session read says the page is not connected yet', async () => {
+test('a request before the first connection says the page is not connected yet', async () => {
   const server = fakeServer(), client = createApi({ fetch: server.fetch });
   await assert.rejects(client.request('/maps'), { message: 'Not connected to the workspace yet.' });
   assert.equal(server.calls.length, 0); assert.equal(client.session, null);

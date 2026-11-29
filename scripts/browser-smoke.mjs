@@ -38,8 +38,22 @@ try {
   const waitRevision = revision => page.waitForResponse(response => response.url().endsWith(`/api/maps/${map.id}`) && response.request().method() === 'GET').then(async response => {
     assert.ok((await response.json()).revision >= revision); await page.waitForTimeout(50);
   });
-  await page.goto(`${app.address}/#${map.id}`);
-  await page.locator('#nodes .node').first().waitFor();
+  // SEC-9 (#186): without the launch link the page asks for one and calls no API; with it, the code leaves the
+  // address bar at once and the tab keeps working across a reload.
+  await check('the app connects only through the launch link, and the code leaves the address bar', async () => {
+    const apiCalls = [];
+    page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) apiCalls.push(request.url()); });
+    await page.goto(`${app.address}/#${map.id}`);
+    await page.locator('#connection-banner').filter({ hasText: 'Open the link Explore printed' }).waitFor();
+    assert.deepEqual(apiCalls, []);
+    await page.goto(app.link);
+    await page.locator('#bridge-status span').filter({ hasText: 'Connect your agent' }).waitFor();
+    assert.doesNotMatch(page.url(), /k=/);
+    assert.equal(await page.locator('#connection-banner').isVisible(), false);
+    await page.evaluate(id => { location.hash = id; }, map.id);
+    await page.locator('#nodes .node').first().waitFor();
+    await page.reload(); await page.locator('#nodes .node').first().waitFor();
+  });
   await check('desktop layout, theme, and nearby navigation', async () => {
     assert.equal(await page.locator('#nodes .node').count(), 3);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -174,19 +188,23 @@ try {
     await page.reload(); await page.locator('#nodes .node').first().waitFor();
     assert.equal(await node.evaluate(element => parseFloat(element.style.left)), saved.x + 24);
   });
-  // UX-6 (#235): a restart makes a new token; the open tab reads the session again and carries on, no reload.
-  await check('an open tab reconnects after the server restarts on the same port', async () => {
+  // UX-6 (#235), UX-7 (#236): while the server is down a banner says how to restart it and nothing claims to be
+  // saved; restarted on the same workspace and port, it accepts the tab's token and the tab carries on, no reload.
+  await check('an open tab shows the stopped server, then reconnects after it restarts on the same port', async () => {
     const port = Number(new URL(app.address).port), seen = errors.length;
-    // Within one poll (2.5 s), the refused poll reads the session again and the label recovers.
-    const reread = page.waitForResponse(response => response.url().endsWith('/api/session'), { timeout: 2500 + 1000 });
-    await app.close(); app = await startServer({ workspace, port });
-    await reread;
-    await page.waitForFunction(() => ['Connect your agent', 'Agent is listening'].includes(document.querySelector('#bridge-status span').textContent), null, { timeout: 1000 });
+    await app.close();
+    await page.locator('#connection-banner').filter({ hasText: 'Explore’s local server stopped' }).waitFor({ timeout: 2500 + 1000 });
+    assert.match(await page.locator('#connection-banner').textContent(), new RegExp(`--port ${port}`));
+    assert.equal(await page.locator('#saved-state').textContent(), 'Not connected');
+    assert.equal(await page.locator('#empty-hint').isVisible(), false);
+    app = await startServer({ workspace, port });
+    await page.waitForFunction(() => ['Connect your agent', 'Agent is listening'].includes(document.querySelector('#bridge-status span').textContent), null, { timeout: 2500 + 1000 });
+    assert.equal(await page.locator('#connection-banner').isVisible(), false);
     const node = page.locator(`[data-node="${rootId}"]`), x = await node.evaluate(element => parseFloat(element.style.left));
     await node.focus(); await node.press('Alt+ArrowRight');
     await page.waitForFunction(({ id, x }) => parseFloat(document.querySelector(`[data-node="${id}"]`).style.left) === x, { id: rootId, x: x + 24 });
     assert.equal((await current()).view.positions[rootId].x, x + 24, 'an action after the restart is saved');
-    // The browser logs the refused poll (401), and any poll made while the server was down.
+    // The browser logs each poll made while the server was down.
     errors.splice(seen, Infinity, ...errors.slice(seen).filter(message => !/Failed to load resource|ERR_CONNECTION_REFUSED/.test(message)));
   });
   await check('completed findings remain complete and a chosen changed premise starts beside them', async () => {
@@ -236,7 +254,7 @@ try {
     const forked = await app.store.claim('browser-fixture', map.id);
     assert.equal((await current()).nodes.find(node => node.id === forked.selected.id).revises, rootId);
     await app.store.complete(map.id, forked.jobId, forked.claimKey, { summary: 'Illustrative finding for the changed premise.', body: 'Fixture completion.' });
-    const { token } = await (await fetch(`${app.address}/api/session`)).json();
+    const { token } = app;
     const response = await fetch(`${app.address}/api/next?map=${map.id}&worker=browser-scoped-fixture`, { headers: { Authorization: `Bearer ${token}` } });
     assert.equal((await response.json()).idle, true);
     await page.locator('#bridge-status').filter({ hasText: 'Agent on another map' }).waitFor();

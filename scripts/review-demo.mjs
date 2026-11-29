@@ -36,6 +36,6 @@ latest = await store.action(map.id, { type: 'activate', nodeId: photo.id, expect
 console.log(`Review data: ${workspace}\nMap: ${map.id}\nAll content and actions are illustrative fixtures. The owner's ideas directory was not accessed.`);
 if (process.argv.includes('--serve')) {
   const app = await startServer({ workspace, port: 0 });
-  console.log(`Open ${app.address}/#${map.id}\nKeep this process running while reviewing. This server does not run research automatically.`);
+  console.log(`Open ${app.link}\nThe map is ${map.id} under Maps. The link works once, within 10 minutes; reloading that tab keeps working.\nKeep this process running while reviewing. This server does not run research automatically.`);
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => app.close().then(() => process.exit(0)));
 }

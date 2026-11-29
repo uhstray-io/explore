@@ -89,7 +89,7 @@ test('the storage routes need the session token', async () => {
   const app = await startServer({ workspace: await mkdtemp(path.join(root, 'storage-http-')), port: 0 });
   try {
     assert.equal((await fetch(`${app.address}/api/storage`)).status, 401);
-    const { token } = await (await fetch(`${app.address}/api/session`)).json();
+    const { token } = app;
     const report = await (await fetch(`${app.address}/api/storage`, { headers: { Authorization: `Bearer ${token}` } })).json();
     assert.ok(Array.isArray(report.maps)); assert.equal(typeof report.totals.bytes, 'number');
     const preview = await fetch(`${app.address}/api/storage/preview`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ keepNewest: 10 }) });

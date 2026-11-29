@@ -17,7 +17,7 @@ test('HTTP workspace runs the complete queue/question/result/restart loop', asyn
     assert.match(await (await fetch(app.address + '/graph.js')).text(), /export function constellationLayout/);
     assert.equal(await (await fetch(app.address + '/?variant=paths')).text(), html);
     assert.equal((await fetch(app.address + '/prototype.js')).status, 404);
-    const { token } = await (await fetch(app.address + '/api/session')).json();
+    const { token } = app;
     const request = async (route, body) => {
       const res = await fetch(app.address + '/api' + route, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
       assert.ok(res.ok, await res.clone().text()); return res.json();
@@ -50,26 +50,72 @@ test('one server owns a workspace at a time', async () => {
   finally { await app.close(); }
 });
 
-// UX-6 (#235): the contract an open tab relies on to reconnect. A server restarted on the same port refuses
-// the old token, and its session stays readable without one, naming the same workspace and version.
-test('a server restarted on the same port refuses the old token and serves a new one from the session', async () => {
+// SEC-9 (#186): nothing hands a token out unasked. The browser trades the launch link's one-time code for its
+// own token, and only the agent bridge asks for a new link, while no browser is connected.
+const exchange = (app, code) => fetch(app.address + '/api/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(code === undefined ? {} : { code }) });
+const codeOf = link => new URL(link).hash.slice(3);
+test('the browser gets its token only by trading the launch code, once', async () => {
   const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
-  const workspace = await mkdtemp(path.join(root, 'restart-session-'));
+  const workspace = await mkdtemp(path.join(root, 'launch-code-'));
+  const app = await startServer({ workspace, port: 0 });
+  try {
+    const as = token => ({ headers: { Authorization: `Bearer ${token}` } });
+    const unasked = await fetch(app.address + '/api/session');
+    assert.equal(unasked.status, 405); assert.doesNotMatch(await unasked.text(), new RegExp(app.token));
+    assert.match(app.link, /^http:\/\/127\.0\.0\.1:\d+\/#k=[0-9a-f]{64}$/);
+    const code = codeOf(app.link);
+    for (const wrong of ['f'.repeat(64), 1, undefined]) assert.equal((await exchange(app, wrong)).status, 401);
+    const granted = await exchange(app, code);
+    assert.equal(granted.status, 200);
+    const { token, ...info } = await granted.json();
+    assert.match(token, /^[0-9a-f]{64}$/); assert.notEqual(token, app.token);
+    assert.deepEqual(Object.keys(info).sort(), ['dataDirectory', 'skillPath', 'version', 'workspace', 'workspacePath']);
+    assert.equal((await exchange(app, code)).status, 401, 'the code works once');
+    assert.equal((await fetch(app.address + '/api/maps', as(token))).status, 200);
+    assert.equal((await fetch(app.address + '/api/maps', as(token.slice(0, -1) + (token.endsWith('0') ? '1' : '0')))).status, 401);
+    const shown = await fetch(app.address + '/api/workspace', as(token));
+    assert.equal(shown.headers.get('x-explore-version'), info.version); assert.deepEqual(await shown.json(), info);
+    // Neither the connection file nor the kept hashes give the browser's token to a program that reads .explore/.
+    for (const file of await readdir(path.join(workspace, '.explore'))) {
+      if (file.endsWith('.json')) assert.doesNotMatch(await readFile(path.join(workspace, '.explore', file), 'utf8'), new RegExp(token), file);
+    }
+    const launch = token => fetch(app.address + '/api/launch', { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: '{}' });
+    assert.equal((await launch(token)).status, 403, 'a browser does not mint links');
+    const busy = await launch(app.token);
+    assert.equal(busy.status, 409); assert.equal((await busy.json()).code, 'browser-connected');
+  } finally { await app.close(); }
+});
+
+test('the agent bridge gets a new launch link while no browser is connected, and it replaces the old one', async () => {
+  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const workspace = await mkdtemp(path.join(root, 'launch-link-'));
+  const app = await startServer({ workspace, port: 0 });
+  try {
+    const response = await fetch(app.address + '/api/launch', { method: 'POST', headers: { Authorization: `Bearer ${app.token}`, 'Content-Type': 'application/json' }, body: '{}' });
+    const { link } = await response.json();
+    assert.equal(response.status, 200); assert.ok(link.startsWith(`${app.address}/#k=`)); assert.notEqual(link, app.link);
+    assert.equal((await exchange(app, codeOf(app.link))).status, 401);
+    assert.equal((await exchange(app, codeOf(link))).status, 200);
+  } finally { await app.close(); }
+});
+
+// UX-6 (#235): the contract an open tab relies on to reconnect. A server restarted on the same port makes a
+// new agent token but accepts the browser's token, whose hash it keeps in .explore/; a server for another
+// workspace on that port refuses it.
+test('a server restarted on the same port accepts the browser token, and one for another workspace does not', async () => {
+  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const workspace = await mkdtemp(path.join(root, 'restart-session-')), other = await mkdtemp(path.join(root, 'restart-other-'));
   let app = await startServer({ workspace, port: 0 });
   try {
-    const before = await (await fetch(app.address + '/api/session')).json();
-    const port = Number(new URL(app.address).port), maps = token => fetch(app.address + '/api/maps', { headers: { Authorization: `Bearer ${token}` } });
-    assert.equal((await maps(before.token)).status, 200);
+    const { token } = await (await exchange(app, codeOf(app.link))).json();
+    const before = app.token, port = Number(new URL(app.address).port), maps = token => fetch(app.address + '/api/maps', { headers: { Authorization: `Bearer ${token}` } });
     await app.close(); app = await startServer({ workspace, port });
     assert.equal(new URL(app.address).port, String(port));
-    const refused = await maps(before.token);
-    assert.equal(refused.status, 401); assert.equal((await refused.json()).error, 'Open the workspace again to reconnect.');
-    const response = await fetch(app.address + '/api/session');
-    assert.equal(response.status, 200, 'the session is readable without a token');
-    const after = await response.json();
-    assert.notEqual(after.token, before.token);
-    assert.equal(after.workspacePath, before.workspacePath); assert.equal(after.version, before.version);
-    assert.equal((await maps(after.token)).status, 200);
+    const refused = await maps(before);
+    assert.equal(refused.status, 401, 'the agent token is new at each start'); assert.equal((await refused.json()).error, 'Open the workspace again to reconnect.');
+    assert.equal((await maps(token)).status, 200, 'the open tab carries on');
+    await app.close(); app = await startServer({ workspace: other, port });
+    assert.equal((await maps(token)).status, 401, 'another workspace is not adopted');
   } finally { await app.close(); }
 });
 
@@ -85,7 +131,7 @@ test('brief is authenticated, read-only, scoped, and does not expose worker clai
     const before = await app.store.get(map.id);
     const route = `${app.address}/api/maps/${map.id}/brief`;
     assert.equal((await fetch(route)).status, 401);
-    const { token } = await (await fetch(app.address + '/api/session')).json();
+    const { token } = app;
     const headers = { Authorization: `Bearer ${token}` };
     const brief = await (await fetch(route, { headers })).json();
     assert.equal(brief.counts.awaitingAnswer, 1);
@@ -106,7 +152,7 @@ test('shared settings are authenticated, validated, revision-checked and saved b
   const registry = createRegistry({ settings: { 'test-minutes': { default: 2, validate: value => { if (![2, 10].includes(value)) throw new Problem('Choose 2 or 10 minutes.'); return value; } } } });
   const app = await startServer({ workspace, port: 0, registry });
   try {
-    const { token } = await (await fetch(app.address + '/api/session')).json();
+    const { token } = app;
     const call = (body, authorized = true) => fetch(app.address + '/api/settings', { method: body ? 'POST' : 'GET',
       headers: { ...(authorized ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
     assert.equal((await call(undefined, false)).status, 401);
@@ -134,7 +180,7 @@ test('a conflicted map no longer stops the server; it is listed as unreadable an
   await writeFile(file, `<<<<<<< HEAD\n${raw}=======\n${raw}>>>>>>> teammate\n`);
   app = await startServer({ workspace, port: 0 });
   try {
-    const { token } = await (await fetch(app.address + '/api/session')).json();
+    const { token } = app;
     const get = route => fetch(app.address + '/api' + route, { headers: { Authorization: `Bearer ${token}` } });
     const { maps } = await (await get('/maps')).json();
     assert.deepEqual(maps.find(m => m.id === bad.id), { id: bad.id, unreadable: true, problem: 'conflict-markers' });
@@ -152,7 +198,7 @@ test('map responses name their version and report a pull; edits from the old vie
   const workspace = await mkdtemp(path.join(root, 'outside-http-'));
   const app = await startServer({ workspace, port: 0 });
   try {
-    const { token } = await (await fetch(app.address + '/api/session')).json();
+    const { token } = app;
     const call = (route, body) => fetch(app.address + '/api' + route, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
     const created = await (await call('/maps', { title: 'Shared notes', idea: 'Works offline.' })).json();
     assert.match(created.fingerprint, /^[a-f0-9]{64}$/); assert.equal(created.outsideChange, null);
@@ -176,7 +222,7 @@ test('HTTP saves preserve UTF-8 characters split across request chunks', async (
   const workspace = await mkdtemp(path.join(root, 'unicode-http-'));
   const app = await startServer({ workspace, port: 0 });
   try {
-    const { token } = await (await fetch(app.address + '/api/session')).json();
+    const { token } = app;
     const idea = 'Keep the café notes 🧠 intact.';
     const bytes = Buffer.from(JSON.stringify({ title: 'Unicode notes', idea }));
     const boundaries = [0, bytes.indexOf(Buffer.from('é')) + 1, bytes.indexOf(Buffer.from('🧠')) + 2, bytes.length];

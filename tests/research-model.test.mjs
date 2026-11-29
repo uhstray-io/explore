@@ -90,7 +90,7 @@ test('the settings route saves and clears the hint, rejects a bad one, and next 
   const dir = await mkdtemp(path.join(root, 'model-http-'));
   const app = await startServer({ workspace: dir, port: 0 });
   try {
-    const { token } = await (await fetch(app.address + '/api/session')).json();
+    const { token } = app;
     const call = async (route, body) => fetch(app.address + '/api' + route, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
     assert.equal((await (await call('/settings')).json()).researchModelHint, '');
     assert.equal((await call('/settings', { expectedRevision: 0, researchModelHint: 'two\nlines' })).status, 400);

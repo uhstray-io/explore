@@ -537,7 +537,7 @@ test('the server starts on a map with an escaping node ID and writes nothing at 
   const { workspace } = await escapingMap();
   const app = await startServer({ workspace, port: 0 });
   try {
-    assert.equal((await fetch(`${app.address}/api/session`)).status, 200);
+    assert.equal((await fetch(`${app.address}/api/workspace`, { headers: { Authorization: `Bearer ${app.token}` } })).status, 200);
     assert.equal(await exists(path.join(workspace, 'escaped.md')), false);
   } finally { await app.close(); }
 });

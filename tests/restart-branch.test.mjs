@@ -230,7 +230,7 @@ test('the browser previews a restart without writing, then confirms it', async (
   const app = await startServer({ workspace, port: 0 });
   try {
     const f = await fixture(undefined, app.store), venue = f.find('Venue');
-    const { token } = await (await fetch(app.address + '/api/session')).json();
+    const { token } = app;
     const request = async (route, body) => {
       const res = await fetch(app.address + '/api' + route, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
       return { status: res.status, data: await res.json() };

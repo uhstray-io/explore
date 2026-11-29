@@ -23,6 +23,7 @@ import { createStorage } from './storage.mjs';
 import { packageVersion } from './package-version.mjs';
 import { ensureRuntime, inspectLock, lockIsFree, privateFileMode } from './server-lock.mjs';
 import { briefWithStatus, BriefProblem } from './project-brief.mjs';
+import { createBrowserAccess, sameSecret, launchCodeMinutes } from './browser-access.mjs';
 import { previewMerge, applyMerge } from './merge-flow.mjs';
 
 const assets = fileURLToPath(new URL('../assets/', import.meta.url));
@@ -44,15 +45,26 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
   const connectionPath = path.join(runtime, 'connection.json');
   const token = randomBytes(32).toString('hex');
   const listeners = createListeners();
+  const access = await createBrowserAccess(runtime);
   const store = new Store(dataDirectory || path.join(workspace, 'ideas'), { workspace, ...(registry ? { registry } : {}), onSaved: map => listeners.noteActivity(map.id) });
   const contributor = gitContributor(workspace), version = await packageVersion();
   let address, worker = '', closing = false;
   const storage = createStorage(store, { runtime });
   const bridgeStatus = () => ({ ...listeners.status(), worker });
   try { await store.recover(); } catch (error) { await unlink(lockPath); throw error; }
+  // Every answer names the Explore version, so a tab left open across an update knows to reload (UX-6).
   const send = (res, status, data) => {
-    if (!res.writableEnded) { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(data)); }
+    if (!res.writableEnded) { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Explore-Version': version }); res.end(JSON.stringify(data)); }
   };
+  const readJson = async (req, limit) => {
+    if (!req.headers['content-type']?.startsWith('application/json')) throw new Problem('Use application/json.', 415);
+    const chunks = []; let bytes = 0;
+    for await (const chunk of req) { bytes += chunk.length; if (bytes > limit) throw new Problem('Request is too large.', 413); chunks.push(chunk); }
+    try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new Problem('Invalid JSON.'); }
+  };
+  // What the page shows about its workspace. Never a token.
+  const workspaceInfo = () => ({ version, workspace: path.basename(workspace), workspacePath: workspace, skillPath: fileURLToPath(new URL('../SKILL.md', import.meta.url)), dataDirectory: store.directory });
+  const launchLink = () => `${address}/#k=${access.mint()}`;
   const server = http.createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
@@ -62,9 +74,24 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
       if (req.headers.origin && req.headers.origin !== address) throw new Problem('Cross-origin requests are not allowed.', 403);
       if (req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(req.headers['sec-fetch-site'])) throw new Problem('Cross-site requests are not allowed.', 403);
       const url = new URL(req.url, address);
-      if (req.method === 'GET' && url.pathname === '/api/session') return send(res, 200, { token, version, workspace: path.basename(workspace), workspacePath: workspace, skillPath: fileURLToPath(new URL('../SKILL.md', import.meta.url)), dataDirectory: store.directory });
+      // SEC-9 (#186): the browser trades the launch link's code for its token; nothing hands a token out unasked.
+      if (url.pathname === '/api/session') {
+        if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); throw new Problem('Open the link Explore printed, or run status for a new one.', 405); }
+        const browserToken = await access.exchange((await readJson(req, 4096))?.code);
+        if (!browserToken) throw new Problem('This link was already used or has expired. Run status for a new one.', 401, 'launch-code');
+        return send(res, 200, { token: browserToken, ...workspaceInfo() });
+      }
       if (url.pathname.startsWith('/api/')) {
-        if (req.headers.authorization !== `Bearer ${token}`) throw new Problem('Open the workspace again to reconnect.', 401);
+        const bearer = req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];
+        const agent = sameSecret(bearer, token);
+        if (!agent && !access.accepts(bearer)) throw new Problem('Open the workspace again to reconnect.', 401);
+        if (req.method === 'GET' && url.pathname === '/api/workspace') return send(res, 200, workspaceInfo());
+        // A fresh launch link for the agent to give the user (`cli.mjs status`), only while no browser is connected.
+        if (req.method === 'POST' && url.pathname === '/api/launch') {
+          if (!agent) throw new Problem('Only the agent bridge asks for a launch link.', 403);
+          if (access.connected()) throw new Problem('A browser is already connected to this workspace.', 409, 'browser-connected');
+          return send(res, 200, { link: launchLink() });
+        }
         if (req.method === 'GET' && url.pathname === '/api/maps') {
           // Archived maps leave the default list, except one with work waiting, which is never hidden (I1).
           const archived = url.searchParams.get('archived') || 'exclude';
@@ -149,13 +176,8 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
           return send(res, 200, { idle: true, message: 'No activated branches. Do not analyze the map again while waiting.', listen: listeners.listen(listener, windowMinutes) });
         }
         if (req.method !== 'POST') throw new Problem('Route not found.', 404);
-        if (!req.headers['content-type']?.startsWith('application/json')) throw new Problem('Use application/json.', 415);
-        const chunks = []; let bytes = 0;
         // A whole map may be imported; every other request stays small.
-        const limit = url.pathname === '/api/import' ? 8 * 1024 * 1024 : 180000;
-        for await (const chunk of req) { bytes += chunk.length; if (bytes > limit) throw new Problem('Request is too large.', 413); chunks.push(chunk); }
-        const raw = Buffer.concat(chunks).toString('utf8');
-        let body; try { body = JSON.parse(raw); } catch { throw new Problem('Invalid JSON.'); }
+        const body = await readJson(req, url.pathname === '/api/import' ? 8 * 1024 * 1024 : 180000);
         if (url.pathname === '/api/maps') return send(res, 201, store.view(await store.create(body)));
         if (url.pathname === '/api/demo') return send(res, 201, store.view(await store.demo()));
         if (url.pathname === '/api/settings') return send(res, 200, await store.updateSettings(body));
@@ -201,7 +223,9 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
     await store.tail;
     await unlink(connectionPath); await unlink(lockPath);
   }
-  return { address, store, close };
+  // `link` is the first launch link, printed at start; `launch()` makes a new one. `token` is the agent
+  // bridge's, the one in connection.json.
+  return { address, token, link: launchLink(), launch: launchLink, store, close };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -212,7 +236,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   } else {
     try {
       const app = await startServer({ workspace: option('--workspace', process.cwd()), port: Number(option('--port', 4317)) });
-      console.log(`Explore is ready at ${app.address}\nSaved maps: ${app.store.directory}\nAgent bridge: waiting for the invoking agent. No model runs automatically.`);
+      console.log(`Explore is ready at ${app.address}\nOpen ${app.link}\nThe link works once, within ${launchCodeMinutes} minutes; cli.mjs status gives a new one.\nSaved maps: ${app.store.directory}\nAgent bridge: waiting for the invoking agent. No model runs automatically.`);
       for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => app.close().then(() => process.exit(0)).catch(error => { console.error(error.message); process.exit(1); }));
     } catch (error) { console.error(error.message); process.exitCode = 1; }
   }
