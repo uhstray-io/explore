@@ -3,7 +3,7 @@ import { plural } from './text.js';
 // How saved versions are named, what an undo would undo, and what a restore would change (E1, E2).
 // Version history in plain words. The first label of a change describes it best.
 const versionWords = {
-  activated: 'Chose to explore', answered: 'Answer saved', result: 'Agent result', suggested: 'Direction added',
+  activated: 'Chose to explore', renamed: 'Idea renamed', answered: 'Answer saved', result: 'Agent result', suggested: 'Direction added',
   accepted: 'Finding accepted', revised: 'Premise revised', 'revision-suggested': 'Changed premise added', cancelled: 'Exploration stopped',
   failed: 'Exploration could not finish', 'stale-result': 'Result kept for review', 'job-queued': 'Help requested', 'job-result': 'Help received', released: 'Work returned to the queue',
   'job-cancelled': 'Help stopped', 'version-restored': 'Restored an earlier version', 'branch-restored': 'Restored one branch', 'map-merged': 'Merged from Git', 'change-undone': 'Undid a change', linked: 'Connection added', unlinked: 'Connection removed', 'answer-state-set': 'Certainty changed', 'answer-deferred': 'Question saved for later', 'before-outside-change': 'Before a pull or branch switch',

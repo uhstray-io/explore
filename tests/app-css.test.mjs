@@ -73,7 +73,7 @@ test('the canvas has one footer bar, with Focus selected beside the zoom', async
   const html = await readFile(path.join(assetsDirectory, 'index.html'), 'utf8');
   const toolbar = html.split('\n').find(line => line.includes('<div class="canvas-toolbar">')) ?? '';
   assert.match(toolbar, /<div class="canvas-key"><div class="legend">[\s\S]*<div id="canvas-instruction" class="canvas-instruction">/);
-  assert.match(toolbar, /<div class="zoom-controls"><button id="focus-selected" aria-label="Focus selected idea"[^>]*data-command-label="Focus selected idea">/);
+  assert.match(toolbar, /<div class="zoom-controls"><button id="focus-selected" aria-label="Focus selected idea"[^>]*data-command-label="Focus selected idea \(F\)">/);
   assert.equal(html.match(/id="canvas-instruction"/g).length, 1);
 });
 test('a disabled button shows not-allowed, and the Project brief and Map brief style their items apart', async () => {

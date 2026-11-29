@@ -10,6 +10,7 @@ Where each feature lives. `tests/feature-index.test.mjs` checks that every path 
 | --- | --- | --- | --- | --- | --- | --- |
 | Job types, map-level jobs, shared settings | X1 #1 | `investigate` | `scripts/job-types.mjs`, `scripts/problem.mjs` | - | `tests/job-types.test.mjs` | `references/bridge.md` |
 | Core map actions: explore, answer, add a direction, stop, accept, revise | X1 #1, CORE-6 #197 | `activate`, `answer`, `answer-later`, `suggest`, `cancel`, `cancel-job`, `accept`, `revise`, `fork-revision`, `position` | `scripts/core-actions.mjs`, `scripts/map-rules.mjs` | `assets/workspace-view.js` | `tests/store.test.mjs`, `tests/job-types.test.mjs` | `references/bridge.md` |
+| Rename a suggested idea, Reset layout, canvas keys and Undo (Ctrl+Z) | #164 | `rename`, `reset-layout` | `scripts/core-actions.mjs` | `assets/canvas-commands.js`, `assets/idea-editors.js`, `assets/history-panel.js` | `tests/canvas-authoring.test.mjs` | - |
 | Work queued in another copy: Run here | SEC-5 #181 | `run-here` | `scripts/core-actions.mjs`, `scripts/queued-ledger.mjs` | `assets/queued-elsewhere.js` | `tests/queued-ledger.test.mjs` | `references/bridge.md` |
 | Goal: mode, objective, success criteria | A1 #2 | `set-guidance` | `scripts/guidance.mjs` | `assets/guidance.js` | `tests/guidance.test.mjs` | `references/exploration.md` |
 | How sure is this answer | B1 #3 | `set-answer-state` | `scripts/core-actions.mjs` | `assets/questions.js` | `tests/answer-certainty.test.mjs` | `references/format.md` |

@@ -21,7 +21,8 @@ import { pinsOf, pinnedAnswersHtml, pinMenuItem, pinnedLabel, pinClicks } from '
 import { doneWhenSection, doneWhenClicks, doneWhenKey, doneWhenMenuItem, canExplore } from './done-when.js';
 import { renderElsewhereBar, inspectorElsewhere, runHereClicks } from './queued-elsewhere.js';
 import { discussionHtml, discussionRequest, discussionClicks, discussionFocus, openDiscussionsFilter } from './discussions.js';
-import { ideaEditorItems, editorShown, reviseEditorHtml, closeSavedEditor, ideaEditorClicks } from './idea-editors.js';
+import { ideaEditorItems, editorShown, reviseEditorHtml, renameEditorHtml, canRename, closeSavedEditor, ideaEditorClicks } from './idea-editors.js';
+import { canvasCommands } from './canvas-commands.js';
 import { branchRestorePanel } from './branch-restore.js';
 import { mapToolsLauncher } from './map-tools.js';
 import { backToTools, dialogRegistry, onFirstUse, writeHtml } from './dialogs.js';
@@ -190,6 +191,7 @@ function renderMap(fit = false, preserveView = false) {
   $('#canvas').setAttribute('aria-label', historic ? (state.example ? 'An example map, read-only' : state.versionPreview ? 'A saved version, read-only' : 'Map growth history, read-only') : 'Map canvas');
   $('#canvas-instruction').textContent = state.example ? 'Example · read-only · nothing here is saved' : historic ? (state.versionPreview ? 'Read-only · pan or zoom to inspect · choose an idea to see its findings as they were' : 'Read-only history · pan or zoom to inspect · choose an idea to see today’s findings') : 'Arrow keys move between ideas · Alt + arrow keys moves an idea · drag to arrange · scroll to pan, Ctrl + scroll to zoom · / finds an idea';
   $('#focus-selected').disabled = !state.selected; $('#show-brief').disabled = $('#show-tools').disabled = !savedMap();
+  $('#undo-last').disabled = historic || !savedMap(); $('#reset-layout').disabled = historic || !savedMap() || !Object.keys(state.map.view?.positions ?? {}).length; // #164
   layout();
   state.view = folds.render(); // Which ideas are shown (Z6); a selection a fold hid moves to the folded idea.
   renderElsewhereBar($('#elsewhere-bar'), state.map, { live: !historic }); // SEC-5: work queued in another copy, with Run here.
@@ -428,6 +430,13 @@ $('#overview-panel').addEventListener('keydown', event => {
 
 // History (#361): one panel over the saved versions, with the growth steps from before the first one; see history-panel.js.
 const historyView = dialogs.register(historyPanel({ $, state, api, act, toast, redraw: () => renderMap(false, true), busy: () => Boolean(gesture || state.mutating), savedMap }));
+// The canvas's keys, ↶ Undo and ⟲ Reset layout (#164); see canvas-commands.js. Undo and rename act on the live map only.
+const editable = () => state.historyStep === null && !!savedMap(), when = (can, run) => () => { if (!can()) return false; run(); return true; };
+const shortcuts = { 'zoom-in': when(() => true, () => zoom(1.2)), 'zoom-out': when(() => true, () => zoom(1 / 1.2)), 'fit-map': when(() => true, fitMap), 'focus-selected': when(() => !!state.selected, () => focusNode(state.selected)),
+  undo: when(editable, () => historyView.undoLast()), rename: when(() => editable() && canRename(state.map.nodes.find(node => node.id === state.selected)), () => openEditor('rename')) };
+canvasCommands({ live: () => !!state.map, run: name => shortcuts[name]?.() === true, button: $('#reset-layout'),
+  reset: async () => { state.liveLayout = null; state.graphKey = null; if (await act(null, 'reset-layout')) { fitMap(); toast('Layout reset. Everyone who opens this map now gets the automatic layout.'); } } });
+$('#undo-last').addEventListener('click', () => historyView.undoLast());
 // Loads the restart preview, or its next page of ideas to delete. If the branch changed meanwhile, the
 // preview starts again from the first page so it always matches what would be deleted.
 async function loadRestartPreview({ nodeId, questionId }, offset = 0) {
@@ -603,7 +612,7 @@ function renderDetail(force = false) {
     ${connectionsHtml(n, state.visibleMap, { live: !historic })}${!historic ? linkEditorHtml(n, state.visibleMap, { drafts: state.drafts, shown: state.editors[`${n.id}:link`] === true }) : ''}
     ${!historic ? impactHtml(state.visibleMap, n) : ''}
     ${discussionHtml(state.visibleMap, n, { live: !historic, drafts: state.drafts, starting: editorShown(state.editors, n.id, 'discussion'), me: state.contributor })}`;
-  $('#detail').innerHTML = `${reviewHtml}<div class="detail-kind"><span class="kind-tag"><b aria-hidden="true">${glyphs[kind]}</b>${kind.charAt(0).toUpperCase() + kind.slice(1)}</span><span class="status-label ${pending ? 'pending' : ''}">${esc(presentation(n).label)}</span>${nodeMenuHtml(n, { live: !historic, items: [doneWhenMenuItem(n, { completed, live: !historic }), ...ideaEditorItems(n, { live: !historic, completed }), foldMenuItems(n, { map: state.visibleMap, view: state.view, live: !historic })] })}</div>${state.linkFallbackFor === n.id && state.map ? `<div class="copy-fallback"><label for="link-fallback">Copy this link</label><input id="link-fallback" readonly value="${esc(nodeReference(state.map.id, n))}"></div>` : ''}<h2>${esc(n.title)}</h2>${read}
+  $('#detail').innerHTML = `${reviewHtml}<div class="detail-kind"><span class="kind-tag"><b aria-hidden="true">${glyphs[kind]}</b>${kind.charAt(0).toUpperCase() + kind.slice(1)}</span><span class="status-label ${pending ? 'pending' : ''}">${esc(presentation(n).label)}</span>${nodeMenuHtml(n, { live: !historic, items: [doneWhenMenuItem(n, { completed, live: !historic }), ...ideaEditorItems(n, { live: !historic, completed }), foldMenuItems(n, { map: state.visibleMap, view: state.view, live: !historic })] })}</div>${state.linkFallbackFor === n.id && state.map ? `<div class="copy-fallback"><label for="link-fallback">Copy this link</label><input id="link-fallback" readonly value="${esc(nodeReference(state.map.id, n))}"></div>` : ''}<h2>${esc(n.title)}</h2>${renameEditorHtml(n, { drafts: state.drafts, shown: !historic && editorShown(state.editors, n.id, 'rename') })}${read}
     ${actions}
     ${context}
     ${runNoteHtml(job, state.visibleMap)}`;
@@ -855,6 +864,7 @@ $('#detail').addEventListener('submit', async event => {
       success = await act(node, 'set-guidance', edits);
     }
     if (form.id === 'link-form') success = await act(node, 'link', { to: data.to, relation: data.relation, ...(data.note.trim() ? { note: data.note.trim() } : {}) });
+    if (form.id === 'rename-form') success = await act(node, 'rename', { title: data.title }); // #164
     if (form.id === 'revise-form') success = await act(node, form.dataset.completed === 'true' ? 'fork-revision' : 'revise', form.dataset.completed === 'true' ? { ...data, start: true } : data);
     if (success) {
       let newerDrafts = false; closeSavedEditor(form, state); // A form opened from the idea's ⋯ menu closes (#352).
