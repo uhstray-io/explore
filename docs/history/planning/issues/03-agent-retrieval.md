@@ -14,4 +14,4 @@ What retrieval, provenance, revision, and recovery rules let a fresh agent under
 
 Use a small revision-aware overview and linked detail, explicit evidence and decision state, durable pending questions, and provider-independent IDs. Separate map resumption from provider-session continuation. Test correction handling, stale results, interrupted work, duplicates, and concurrent updates. These are recommended design invariants, not tested implementation guarantees.
 
-Evidence: [retrieval and resume research](../../../docs/research/agent-retrieval-and-resume.md).
+Evidence: [retrieval and resume research](../../research/agent-retrieval-and-resume.md).

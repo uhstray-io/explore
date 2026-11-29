@@ -2,13 +2,13 @@
 
 ## Automated checks (current)
 
-Run these from the repository root; [AGENTS.md "Layout and checks"](../AGENTS.md) is the canonical list.
+Run these from the repository root; [AGENTS.md "Layout and checks"](../../AGENTS.md) is the canonical list.
 
 - `node scripts/test.mjs` runs every test file in `tests/` with Node's built-in runner (queue authorization, claims, results, restarts, HTTP and CLI round trips, the browser app's pure helpers, packaging for the three discovery paths). HTTP tests need local loopback connections.
 - `node scripts/check.mjs` syntax-checks every `.js` and `.mjs` file under `scripts/`, `tests/` and `skills/explore/`, checks the `SKILL.md` frontmatter against the Agent Skills specification (name, description and compatibility limits, allowed keys, at most 500 lines), checks that `package.json` and `skills/explore/version.json` agree, and resolves the relative links in `SKILL.md`, `references/` and every other Markdown file.
 - `node scripts/verify-prototypes.mjs` checks the two saved prototype snapshots against their recorded size and SHA-256 and statically checks their scripts.
 
-The `Checks` workflow (`.github/workflows/checks.yml`) runs all three, plus `validate.mjs --strict` on the committed maps, on Linux and Windows with Node 20, 22, 24 and 26 for every pull request and every push to `main`. These checks do not establish live compatibility with any agent host; the host table in [the README](../README.md) records that.
+The `Checks` workflow (`.github/workflows/checks.yml`) runs all three, plus `validate.mjs --strict` on the committed maps, on Linux and Windows with Node 20, 22, 24 and 26 for every pull request and every push to `main`. These checks do not establish live compatibility with any agent host; the host table in [the README](../../README.md) records that.
 
 Dated evidence of trials and reviews lives in [`docs/iterations/`](iterations/) and in the records below. Test counts in those records are the counts on their dates, not the current number.
 
@@ -41,7 +41,7 @@ JavaScript syntax checks passed. The bundled Python `quick_validate.py` could no
 
 ### Remaining trial limits
 
-The standalone UI snapshots passed JavaScript syntax and static dependency checks on 2026-09-23. Run `node scripts/verify-prototypes.mjs`; see [the snapshot verification record](../prototypes/README.md) for exact scope, hashes, and the browser-policy limitation. This closes the prototype-selection issue, not live constellation integration.
+The standalone UI snapshots passed JavaScript syntax and static dependency checks on 2026-09-23. Run `node scripts/verify-prototypes.mjs`; see [the snapshot verification record](../../prototypes/README.md) for exact scope, hashes, and the browser-policy limitation. This closes the prototype-selection issue, not live constellation integration.
 
 - Live Claude Code and GitHub Copilot execution is not yet verified; copying to their discovery paths is tested.
 - The invoking agent must stay active. An inactive agent is not automatically awakened by a browser click. Queued work remains saved.

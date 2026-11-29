@@ -14,4 +14,4 @@ Which documented skill, CLI, SDK, or protocol interfaces can connect a user-acti
 
 All three support skills, but automatic execution from the local UI needs a supported provider runtime or event bridge. Codex App Server and Copilot SDK are documented candidates. Claude offers SDK and preview existing-session options with different authentication and installation requirements. Keep map persistence independent of vendor sessions. Runtime behavior remains untested; execution ownership requires a user decision.
 
-Evidence: [agent integration research](../../../docs/research/agent-integrations.md).
+Evidence: [agent integration research](../../research/agent-integrations.md).

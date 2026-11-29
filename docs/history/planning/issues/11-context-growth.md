@@ -24,7 +24,7 @@ Issue 09 measured 171,008 cumulative packet characters across 20 synthetic round
 - Added question IDs and retrieval guidance to work packets; updated the portable skill to prefer targeted reads. Excerpts default to 4,000 raw characters and cap formatted JSON at 8,000 characters.
 - Added content-free CLI output-size logging and `usage --map ID`. Logs contain counts and identifiers, not credentials or excerpts. They explicitly exclude host tokens, compaction, direct reads, other tools, model replies, and failed commands.
 - Retrieved the old fixture answer in 2,234 formatted output characters versus the earlier 43,563-character whole-document read. The same early answer was found without later history. Unicode/escaping pagination reconstructs text exactly, and stale continuation is rejected.
-- During issue 10's actual two-step implementation investigation, recorded six CLI outputs totaling 4,280 characters / 4,290 UTF-8 bytes. This is a short validation run, not a long owner-led exploration. Full evidence and limits are in [verification](../../../docs/verification.md).
+- During issue 10's actual two-step implementation investigation, recorded six CLI outputs totaling 4,280 characters / 4,290 UTF-8 bytes. This is a short validation run, not a long owner-led exploration. Full evidence and limits are in [verification](../../verification.md).
 
 ## Remaining
 
