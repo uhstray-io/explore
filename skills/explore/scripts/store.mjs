@@ -620,10 +620,23 @@ export class Store {
     packet.approximateTokens = Math.ceil(packet.contextCharacters / 4);
     return packet;
   }
+  // Maps with work this version can run, the one whose oldest queued job was created first leading, ties by map id.
+  // Not the library's order: pinning or editing a map must not move its queued work behind other maps' (CORE-11).
+  // A job saved without `createdAt` counts as oldest. Unreadable maps are skipped, as `claim` skips them.
+  async queuedOldestFirst() {
+    const waiting = [];
+    for (const { id, map, error } of await this.eachMap()) {
+      if (error) { if (unreadable(error)) continue; throw error; }
+      const queuedAt = map.jobs.filter(j => j.status === 'queued' && this.jobType(jobTypeOf(j))).map(j => j.createdAt ?? '');
+      if (queuedAt.length) waiting.push({ id, oldest: queuedAt.reduce((a, b) => b < a ? b : a) });
+    }
+    const order = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+    return waiting.sort((a, b) => order(a.oldest, b.oldest) || order(a.id, b.id));
+  }
   claim(worker, mapId) {
     return this.serial(async () => {
       text(worker, 'Worker', 100);
-      const maps = mapId ? [{ id: validId(mapId) }] : (await this.list()).filter(item => !item.unreadable).reverse();
+      const maps = mapId ? [{ id: validId(mapId) }] : await this.queuedOldestFirst();
       for (const item of maps) {
         let map;
         try { map = await this.get(item.id); }

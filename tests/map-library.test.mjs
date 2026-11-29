@@ -81,6 +81,36 @@ test('search finds text only in an answer or a source note, with short excerpts 
   await assert.rejects(searchMaps(store, { query: 'x' }), error => error.status === 400);
 });
 
+// CORE-11 (#202): `next` without --map serves the oldest queued work, not the library's pinned-then-recent order.
+const tick = () => new Promise(resolve => setTimeout(resolve, 5)); // Distinct createdAt stamps, so the order is not a tie.
+test('claiming takes the oldest queued work across maps, even when a newer map is pinned or edited', async () => {
+  for (const change of ['pin', 'edit']) {
+    const { store, act } = await workspace();
+    const older = await store.create({ title: 'Garden plan', idea: 'A shared allotment.' }); await tick();
+    const newer = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' }); await tick();
+    if (change === 'pin') await act(older, { type: 'pin', pinned: true });
+    else await act(older, { type: 'suggest', nodeId: older.rootId, title: 'Water rota', body: 'Who waters when.' });
+    assert.equal((await store.list())[0].id, older.id, `${change}: the library lists the older map first`);
+    assert.equal((await store.claim('qa')).mapId, older.id, `${change}: its earlier job is claimed first`);
+    assert.equal((await store.claim('qa')).mapId, newer.id, `${change}: then the newer map's`);
+    assert.equal(await store.claim('qa'), null);
+  }
+});
+
+test('a map named to claim is served first, and a queued job with no createdAt counts as oldest', async () => {
+  const { store } = await workspace();
+  const older = await store.create({ title: 'Garden plan', idea: 'A shared allotment.' }); await tick();
+  const newer = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' }); await tick();
+  assert.equal((await store.claim('qa', newer.id)).mapId, newer.id, '--map still serves only that map');
+  assert.equal(await store.claim('qa', newer.id), null);
+  const third = await store.create({ title: 'Kitchen rota', idea: 'Who cooks when.' });
+  const file = store.file(third.id), saved = JSON.parse(await readFile(file, 'utf8'));
+  for (const job of saved.jobs) delete job.createdAt; // Saved by an older version.
+  await writeFile(file, JSON.stringify(saved, null, 2) + '\n');
+  assert.equal((await store.claim('qa')).mapId, third.id, 'missing createdAt is treated as oldest');
+  assert.equal((await store.claim('qa')).mapId, older.id);
+});
+
 test('a pull that only changes pin or archive state is not an outside change', async () => {
   const { store, settled } = await workspace();
   const map = await settled('Field notebook', 'Notes.');
