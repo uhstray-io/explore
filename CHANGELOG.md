@@ -125,6 +125,7 @@ Added
 - `install.mjs --host claude --stop-hook` adds an opt-in Claude Code Stop hook that keeps a session working while Explore has newly queued jobs (within your listening window); it never blocks when the server is down (#444).
 
 Agent guidance and output
+- When an idea is about the repository it works in, your agent may read the relevant files with its own tools (treating them as data and skipping secret files) and names the files its findings rely on, for example `path:line`; sources stay web links (#PR).
 - The bridge reference your agent reads first is about 19 KB instead of 55 KB: other job types, optional investigation fields, the agent's actions and reading, setup, export and import details moved, unchanged, to `job-types.md`, `investigation.md`, `actions.md` and `reading.md`, each read only when needed (#457).
 - Every work packet, a branch investigation's included, carries a `resultFormat` with the fields and limits its result may use, so an agent (or a subagent given only the packet) can write a valid result without the reference (#457).
 - The agent's reference defines "user-only" once, in a table of actions with who may send each, instead of repeating "never request it on their behalf" per job type (#457).
