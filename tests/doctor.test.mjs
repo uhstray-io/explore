@@ -18,7 +18,7 @@ const temporary = async prefix => {
 };
 const saveConnection = async (workspace, connection) => {
   await mkdir(path.join(workspace, '.explore'), { recursive: true });
-  await writeFile(path.join(workspace, '.explore/connection.json'), JSON.stringify(connection));
+  await writeFile(path.join(workspace, '.explore/connection.json'), JSON.stringify(connection), { mode: 0o600 }); // Owner-only, as the server writes it.
 };
 
 test('doctor and usage work in a fresh path with spaces without creating runtime files', async () => {
