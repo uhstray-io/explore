@@ -3,7 +3,7 @@ import { readFile, writeFile, mkdir, appendFile } from 'node:fs/promises';
 import { atomicJson } from './store.mjs';
 import { runDoctor, readConnection } from './doctor.mjs';
 import { runtimePath, privateFolderMode, privateFileMode } from './server-lock.mjs';
-import { catalogRevision } from './search.mjs';
+import { catalogRevision, searchTerms, matchesTerms } from './search.mjs';
 import { goalOf } from '../assets/guidance.js';
 
 const args = process.argv.slice(2);
@@ -29,6 +29,7 @@ function inFormat(output, format, name) {
 }
 const usage = `Explore agent bridge (Node 20+)\n\nCommands:\n  doctor                                 Read-only setup/reconnection diagnostics; server optional\n  doctor --support [--out FILE]          A redacted report to attach to a bug report; --out writes a new file\n  status                                 Local address, bridge status, first map page\n  maps [--query TEXT] [--offset N --revision ID] [--limit 20]\n  maps --query TEXT --content          Search every map's ideas, answers and sources\n  maps --archived include|only           List archived maps too, or only them\n  create --file idea.json                 {title, idea, mode?, objective?, successCriteria?}\n  export --map ID --out FILE               Complete map as JSON (no claim data); refuses to overwrite\n  export --map ID --out FILE --format mermaid|canvas|svg|print [--node ID]\n                                         A diagram or printable page of the map, or of one idea and all below it\n  import --file FILE [--as-copy]          Import an export or map.json; prints a conflict instead of choosing\n  next --wait 25 --worker codex [--map ID]\n  result --job ID --file findings.json     {summary, body, questions?, suggestions?, sources?, links?, options?, recommendation?, limitations?, claims?, assumptions?, glossary?, hypothesis?}\n  result --job ID --file F --check        Check a result against the exploration rules without saving it\n  fail --job ID --reason "..."\n  read --map ID [--query TEXT] [--offset N --revision N] [--limit 20]\n  read --map ID --node ID [--section summary|premise|findings|questions|sources|options|limitations|claims|assumptions|notes|discussion|relationships]\n       [--query TEXT | --question ID] [--offset N --revision N] [--limit 4000]\n  brief --map ID [--node ID] [--format json|markdown]\n  changes --map ID [--since REF] [--format json|markdown]  What changed since a Git commit (read-only)\n  usage [--map ID]                        Recorded CLI output sizes, not model tokens; server optional\n  act --map ID --file action.json         Requires expectedRevision\n  answers export --map ID --out FILE      The map's open questions as a Markdown file to answer in any editor\n  answers import --map ID --file FILE [--apply]\n                                         Preview the answers in a file; --apply saves each ready one. Only when the user asks\n\nAll commands accept --workspace PATH. Commands other than doctor/help/usage require an active server.\nOnly user-activated jobs are returned. Claims are saved locally for result delivery.\nList pages return at most 40 entries. Continue with nextOffset and revision using the same query.\nNode section reads return bounded text excerpts; --limit counts characters there.`;
 const secrets = [];
+// `fields` are searched word by word; an item's ID only as the whole query, since a random hex ID would hold any short word.
 const page = (items, revision, fields = ['title']) => {
   const integer = (name, fallback, min, max) => {
     const raw = option(name, String(fallback));
@@ -39,8 +40,9 @@ const page = (items, revision, fields = ['title']) => {
   const limit = integer('limit', 20, 1, 40);
   if (offset && option('revision') === undefined) throw new Error('Continuation requires --revision from the previous page.');
   if (option('revision') !== undefined && option('revision') !== String(revision)) throw new Error('This list changed. Restart the read at offset 0, then continue with its new revision.');
-  const query = option('query', '').toLocaleLowerCase();
-  const matches = query ? items.filter(item => fields.some(field => String(item[field] || '').toLocaleLowerCase().includes(query))) : items;
+  // Every word of the query must appear in one of the fields, in any order; a quoted phrase must appear as written.
+  const terms = searchTerms(option('query', '')), whole = option('query', '').replace(/"/g, '').trim().toLowerCase();
+  const matches = terms.length ? items.filter(item => String(item.id).toLowerCase().includes(whole) || matchesTerms(fields.map(field => item[field]), terms)) : items;
   const selected = matches.slice(offset, offset + limit);
   return { revision, total: items.length, matching: matches.length, offset, nextOffset: offset + selected.length < matches.length ? offset + selected.length : null, items: selected };
 };
@@ -80,7 +82,7 @@ try {
         }
         const value = await api(`/api/maps?archived=${encodeURIComponent(option('archived', 'exclude'))}`);
         const revision = catalogRevision(value.maps);
-        const { items, ...paging } = page(value.maps, revision, ['id', 'title']);
+        const { items, ...paging } = page(value.maps, revision, ['title']);
         output = { ...(command === 'status' ? { address: connection.address, bridge: value.bridge } : {}), ...paging, maps: items };
         break;
       }
@@ -115,7 +117,7 @@ try {
           break;
         }
         const m = await api(`/api/maps/${required('map')}`);
-        const { items, ...paging } = page(m.nodes, m.revision, ['id', 'title', 'prompt', 'summary', 'body']);
+        const { items, ...paging } = page(m.nodes, m.revision, ['title', 'prompt', 'summary', 'body']);
         output = { mapId: m.id, title: m.title, goal: goalOf(m), ...paging, nodes: items.map(n => ({ id: n.id, title: n.title, status: n.status, reviewState: n.reviewState, stale: !!n.stale, summary: n.summary.slice(0, 200) })), omittedNodes: paging.matching - items.length };
         break;
       }
