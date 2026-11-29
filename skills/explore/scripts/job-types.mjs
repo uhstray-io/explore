@@ -65,7 +65,7 @@ const builtInSettings = { listenMinutes: listenSetting };
 // the next save, and no registry may reuse their names. The research-model hint (Z5) was removed by #372.
 export const retiredSettings = new Set(['researchModelHint']);
 // Store.action handles these itself; a registry entry may not replace them.
-const builtInActions = new Set(['activate', 'answer', 'suggest', 'cancel', 'cancel-job', 'accept', 'revise', 'fork-revision', 'position', 'restore-version', 'name-version', 'unname-version', 'change-answer', 'reaffirm', 'clear-finding']);
+export const builtInActions = new Set(['activate', 'answer', 'suggest', 'cancel', 'cancel-job', 'accept', 'revise', 'fork-revision', 'position', 'restore-version', 'name-version', 'unname-version', 'change-answer', 'reaffirm', 'clear-finding']);
 const targets = new Set(['node', 'map']);
 
 // The only actions an agent takes (PRODUCT-20, #357): every other action is the user's, in the browser. The CLI's

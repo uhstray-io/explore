@@ -191,6 +191,29 @@ test('each command accepts only its own options: a typo or an unknown command is
   }
 });
 
+test('help COMMAND and COMMAND --help print that command\'s own help (AGENT-35)', async () => {
+  const workspace = await testDirectory('cli-help-');
+  const run = args => exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), ...args, '--workspace', workspace], { cwd: workspace }).then(({ stdout }) => ({ code: 0, stdout }), error => ({ code: error.code, stderr: error.stderr }));
+  const { investigationResultFormat } = await import('../skills/explore/scripts/result-format.mjs');
+  const { agentActions, builtInActions, defaultRegistry } = await import('../skills/explore/scripts/job-types.mjs');
+  const result = await run(['result', '--help']);
+  assert.equal(result.code, 0); assert.ok(result.stdout.length < 2000, `${result.stdout.length} characters`);
+  for (const [field, rule] of Object.entries(investigationResultFormat)) assert.ok(result.stdout.includes(`${field}: ${rule}`), field);
+  assert.equal((await run(['help', 'result'])).stdout, result.stdout, 'help result prints the same');
+  const act = (await run(['act', '--help'])).stdout;
+  const agent = act.match(/^Agent: (.+)\.$/m)[1].split(', '), userOnly = act.match(/^User-only: (.+)\.$/m)[1].split(', ');
+  assert.deepEqual(agent, [...agentActions]);
+  assert.deepEqual([...agent, ...userOnly].sort(), [...new Set([...builtInActions, ...Object.keys(defaultRegistry.actions)])].sort(), 'every registered action, once');
+  assert.match((await run(['next', '--help'])).stdout, /--wait: whole seconds from 0 to 300, default 25/);
+  assert.match((await run(['help'])).stdout, /^Explore agent bridge/, 'help alone keeps the global usage');
+  const unknown = await run(['help', 'frobnicate']);
+  assert.equal(unknown.code, 2); assert.match(JSON.parse(unknown.stderr).error, /^Unknown command frobnicate\./);
+  const { helpCommands } = await import('../skills/explore/scripts/cli-help.mjs');
+  const source = await readFile(path.join(skill, 'scripts/cli.mjs'), 'utf8');
+  const table = Function(`return ${source.match(/const commandOptions = (\{[\s\S]*?\});/)[1]}`)();
+  assert.deepEqual(helpCommands.toSorted(), Object.keys(table).filter(name => name !== 'help').sort(), 'every command has its own help');
+});
+
 test('act and result print the IDs of the ideas and questions they created, and a repeated delivery the same ones (AGENT-26)', async () => {
   const workspace = await testDirectory('cli-created-');
   const app = await startServer({ workspace, port: 0 });

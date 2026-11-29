@@ -5,6 +5,7 @@ All commands accept `--workspace <absolute working directory>`. A Git repository
 ```text
 node scripts/server.mjs --workspace <repo> [--port 4317] [--detach]
 node scripts/cli.mjs doctor --workspace <repo>
+node scripts/cli.mjs help [<command>]                  One command's options, output and error codes
 node scripts/cli.mjs status --workspace <repo>
 node scripts/cli.mjs stop --workspace <repo>
 node scripts/cli.mjs maps --query "distinctive words" --workspace <repo>
