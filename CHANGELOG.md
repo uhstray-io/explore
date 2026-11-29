@@ -75,6 +75,7 @@ Canvas and appearance
 - The canvas is one Tab stop, on the selected idea: arrow keys move to the parent (Up), first child (Down) and siblings (Left, Right), Home to the starting idea, skipping folded ideas, and the view follows; Alt with the arrows still moves an idea (#PR).
 - Screen readers announce the canvas as a map named "Constellation" with its keys as the description, and the selected idea as current instead of a pressed toggle (#PR).
 - On a phone, tapping an idea or choosing one from a list scrolls its inspector into view; **↑ Back to map**, or Escape in the inspector, returns to the idea on the canvas, and the inspector no longer sits under the canvas's toolbar (#PR).
+- The README and the welcome screen name the supported browsers (Chrome and Edge 111, Firefox 121, Safari 16.2 or later); in a browser where the app cannot start, the connection label says so, with the first error, instead of "Checking connection" forever (#PR).
 - Hovering or focusing an idea whose whole title already shows under it no longer covers its neighbours with a tooltip repeating that title (#PR).
 
 Fixes
