@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createBrowserAccess, launchCodeMinutes, keptTokens, connectedSeconds, sameSecret } from '../skills/explore/scripts/browser-access.mjs';
+import { testRoot } from './helpers/temp.mjs';
 
 // SEC-9 (#186): the launch code and the browser tokens, with a clock the test moves.
-const runtime = async () => { const root = path.resolve('.test-output'); await mkdir(root, { recursive: true }); return mkdtemp(path.join(root, 'browser-access-')); };
+const runtime = async () => { const root = testRoot; await mkdir(root, { recursive: true }); return mkdtemp(path.join(root, 'browser-access-')); };
 
 test('a launch code works once and only until it expires; asking again gives the same unused code', async () => {
   let clock = 1_000_000; const now = () => clock;

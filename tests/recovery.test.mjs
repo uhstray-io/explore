@@ -8,10 +8,11 @@ import { Store } from '../skills/explore/scripts/store.mjs';
 import { runDoctor } from '../skills/explore/scripts/doctor.mjs';
 import { recoverHtml } from '../skills/explore/assets/recover-dialog.js';
 import { versionLabel } from '../skills/explore/assets/workspace-view.js';
+import { testRoot } from './helpers/temp.mjs';
 
 // Recovery tools (J2, #44). Illustrative maps under .test-output, never ideas/.
 async function workspace() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const dir = await mkdtemp(path.join(root, 'recovery-'));
   const app = await startServer({ workspace: dir, port: 0 });
   return { dir, app, ...await client(app) };
@@ -182,7 +183,7 @@ for (const [name, change] of [
 }
 
 test('a claim whose views fail after its save still hands over the packet, and its key delivers', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(root, 'claim-views-')), 'ideas'));
   const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
   const project = store.project;
@@ -199,7 +200,7 @@ test('a claim whose views fail after its save still hands over the packet, and i
 });
 
 test('a claim goes on past work it fails while the map’s views cannot be written', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(root, 'claim-views-')), 'ideas'));
   const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
   const saved = await store.get(map.id); // Work whose idea is gone comes first: claiming fails it and saves.
@@ -216,7 +217,7 @@ test('a claim goes on past work it fails while the map’s views cannot be writt
 });
 
 test('a view that cannot be written is named by its idea, never by a path', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(root, 'view-error-')), 'ideas'));
   const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
   const view = path.join(store.directory, map.id, 'nodes', `${map.rootId}.md`);

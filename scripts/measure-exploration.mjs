@@ -2,12 +2,15 @@
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, writeFile, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { constellationLayout, overviewView } from '../skills/explore/assets/graph.js';
 
-await mkdir('.test-output', { recursive: true });
-const directory = await mkdtemp(path.resolve('.test-output/issue09-'));
+// Resolved from this file, not the working directory, so running it from another folder still writes under the repo.
+const output = fileURLToPath(new URL('../.test-output/', import.meta.url));
+await mkdir(output, { recursive: true });
+const directory = await mkdtemp(path.join(output, 'issue09-'));
 const store = new Store(path.join(directory, 'ideas'));
 const round = value => Math.round(value * 100) / 100;
 const packetMetrics = packet => ({

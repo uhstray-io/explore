@@ -20,7 +20,7 @@ This repository contains a portable agent skill plus its dependency-free local w
 - `scripts/server.mjs` exposes loopback HTTP and the asset allowlist; `scripts/cli.mjs` is the agent bridge.
 - `assets/` contains the live Constellation UI and shared pure graph/history helpers.
 - `references/` holds conditional agent guidance; keep `SKILL.md` concise.
-- `tests/` uses Node's built-in test runner. Run `node scripts/test.mjs`, `node scripts/check.mjs`, and `node scripts/verify-prototypes.mjs` from the repository root. HTTP tests need local loopback connections.
+- `tests/` uses Node's built-in test runner. Run `node scripts/test.mjs`, `node scripts/check.mjs`, and `node scripts/verify-prototypes.mjs` from the repository root. `node scripts/verify.mjs` (`npm run verify`) runs all three in order and stops at the first failure. `node scripts/test.mjs merge store` runs only those test files, and any `--` flag (for example `--test-name-pattern=restart`) is passed to `node --test`. `node scripts/test.mjs --coverage` prints coverage for the repo's own code only (no `.test-output/` copies, no tests); read the branch column first, because very long lines make line coverage look better than it is. Tests make scratch folders with `tests/helpers/temp.mjs` (`testRoot`, `testDirectory(prefix)`), never `path.resolve('.test-output')`: `scripts/test.mjs` gives each run its own folder under `.test-output/tests/`, deletes it when the run passes, and keeps it (printing its path) when the run fails or `KEEP_TEST_OUTPUT=1` is set. A single file run by hand uses `.test-output/tests/adhoc`. HTTP tests need local loopback connections.
 - `.github/workflows/checks.yml` (the `Checks` workflow) runs those three and `validate.mjs --strict` on the committed maps, on Linux and Windows with Node 20, 22, 24 and 26, for every pull request and every push to `main`. It reads `ideas/` and fails if anything changed there.
 - `node scripts/review-demo.mjs --serve` creates an isolated illustrative map under `.test-output/` and serves it on a free port.
 - `node scripts/benchmark.mjs` prepares, collects and compares guidance benchmark runs in isolated workspaces under `.test-output/`. It is optional: run it before and after a change to `SKILL.md` or `references/` that alters agent behaviour (see `docs/exploration-benchmark.md`). For any other guidance change, record in the pull request which job you ran live and its result.
@@ -29,15 +29,16 @@ Do not use the owner's `ideas/` for tests. `.explore/` (or `.grill-my-mind/` in 
 
 ## Planned work
 
-Planned features are GitHub issues on `uhstray-io/explore`, tracked in #70. Read `docs/roadmap.md` before picking an issue, switching branches or merging: it records branch state, the owner's decisions (which win over older issue text), and known defects. Earlier design decisions are in `.scratch/explore/map.md`. Record new decisions with reasons and verification, not hidden reasoning. A copied skill package or simulated worker test does not prove live Claude Code/Copilot compatibility.
+Planned features are GitHub issues on `uhstray-io/explore`, tracked in #70. Read `docs/roadmap.md` before picking an issue, switching branches or merging: it records branch state, the owner's decisions (which win over older issue text), and known defects. Earlier design decisions are in `.scratch/explore/map.md`. Record new decisions with reasons and verification, not hidden reasoning. A copied skill package or simulated worker test does not prove live host compatibility; the README's "Host support" table records what has actually been tested, so update it instead of restating the claim.
 
 Commit owner map edits under `ideas/` separately from implementation work.
 
 Finish each issue all the way into `main`; you don't need to ask first:
-1. Work on a feature branch from the latest `main`.
-2. When the issue's checks pass, commit, push the branch and open a pull request against `main` with `Closes #N`.
-3. Have a separate agent review the pull request with the [thermo-nuclear code quality review](https://github.com/cursor/plugins/blob/6e3d2ea56d7d446b955eaae6ac4c8eef8bf504cf/cursor-team-kit/skills/thermo-nuclear-code-quality-review/SKILL.md) skill.
-4. Fix what it finds, re-run the checks and push.
-5. Merge the pull request into `main` with a merge commit.
+1. Work on a feature branch from the latest `main`. If the issue depends on one still in review, branch from that branch instead, write `Stacked on #N` in the PR body, review only your own diff (`git diff <base-branch>...HEAD`), and merge `main` into your branch after #N lands, before merging yours.
+2. Add one line to `CHANGELOG.md` describing what a user sees. When the issue's checks pass, commit, push the branch and open a pull request against `main` with `Closes #N`.
+3. Have a separate agent review the pull request with the [thermo-nuclear code quality review](https://github.com/cursor/plugins/blob/6e3d2ea56d7d446b955eaae6ac4c8eef8bf504cf/cursor-team-kit/skills/thermo-nuclear-code-quality-review/SKILL.md) skill. The skill is not installed here and has model invocation disabled, so fetch its text from `https://raw.githubusercontent.com/cursor/plugins/6e3d2ea56d7d446b955eaae6ac4c8eef8bf504cf/cursor-team-kit/skills/thermo-nuclear-code-quality-review/SKILL.md` (keep the pinned commit). Start a fresh subagent (or a separate session) with that text, `gh pr diff N` (for a stacked PR, `git diff <base-branch>...HEAD` instead) and the issue body, and ask it to review against the skill. It must not see your own reasoning about the change.
+   Post the reviewer's report as a PR comment (`gh pr comment N --body-file report.md`).
+4. Fix what it finds, re-run the checks and push. Post the re-review's verdict as a PR comment the same way.
+5. Merge the pull request into `main` with a merge commit, only after a comment that says the review, or the re-review after fixes, is clear.
 
 No Copilot review is needed. Never force-push a branch someone else may have pulled.

@@ -8,13 +8,14 @@ import { contextExcerpt } from '../skills/explore/scripts/context.mjs';
 import { validateMap } from '../skills/explore/scripts/map-validation.mjs';
 import { noteLines } from '../skills/explore/scripts/thoughts.mjs';
 import { jotParent, jotPayload, thoughtTitle, openThoughts, notesHtml, jotUnderHtml, earlierThoughtsHtml, jotField } from '../skills/explore/assets/jot.js';
+import { testRoot } from './helpers/temp.mjs';
 
 // Jot a direction (#371), which replaced the thought inbox (K8) and its agent sort. Illustrative fixtures only, never ideas/.
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 const thoughtIds = ['thought-0000000a', 'thought-0000000b', 'thought-0000000c'], sortJob = 'job-0000b001';
 
 async function setup() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const dir = path.join(await mkdtemp(path.join(root, 'jot-')), 'ideas');
   const store = new Store(dir);
   const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
@@ -130,7 +131,7 @@ test('the field adds under the idea shown, opens Find an idea to change it, adds
 });
 
 test('notes placed from the old inbox stay the user\'s own context: shown, read and sent within their room', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(root, 'jot-')), 'ideas'));
   const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.', mode: 'decide', objective: 'o'.repeat(2000), successCriteria: 's'.repeat(500) }); // Shorter criteria leave room for the notice naming map text (SEC-7).
   const first = await store.claim('agent', map.id); await store.fail(map.id, first.jobId, first.claimKey, 'Stopped for the test.');

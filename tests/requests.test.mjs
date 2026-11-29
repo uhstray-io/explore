@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
+import { testDirectory } from './helpers/temp.mjs';
 import path from 'node:path';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { mapBrief } from '../skills/explore/scripts/brief.mjs';
@@ -17,8 +18,7 @@ const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '
 const ben = { name: 'Ben' }, ana = { name: 'Ana' };
 
 async function setup() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
-  const store = new Store(path.join(await mkdtemp(path.join(root, 'requests-')), 'ideas'));
+  const store = new Store(path.join(await testDirectory('requests-'), 'ideas'));
   const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
   const first = await store.claim('agent', map.id);
   const saved = await store.complete(map.id, first.jobId, first.claimKey, { summary: 'Sync is the hard part.', body: 'Phones keep notes locally.', questions: ['Who edits notes?'], suggestions: [{ title: 'Storage', body: 'What lives on the phone.' }] });

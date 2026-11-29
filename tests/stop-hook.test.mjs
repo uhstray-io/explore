@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, writeFile, cp } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, cp } from 'node:fs/promises';
+import { testDirectory } from './helpers/temp.mjs';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createServer } from 'node:http';
@@ -11,7 +12,7 @@ import { stopHookCommand } from '../skills/explore/scripts/install.mjs';
 
 // The opt-in Claude Code Stop hook (#366). Scratch workspaces under .test-output, and a fake server, never ideas/.
 const hook = path.resolve('skills/explore/scripts/stop-hook.mjs');
-async function scratch(name) { const root = path.resolve('.test-output'); await mkdir(root, { recursive: true }); return mkdtemp(path.join(root, `${name}-`)); }
+const scratch = name => testDirectory(`${name}-`);
 // Runs the hook as Claude Code does: the input on stdin, whatever it prints back.
 function runHook(workspace, input = {}) {
   return new Promise((resolve, reject) => {

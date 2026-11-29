@@ -46,7 +46,6 @@ import { handoffJobTypes } from './handoff.mjs';
 import { discussionActions } from './discussions.mjs';
 import { projectBriefJobTypes, projectBriefActions } from './project-brief.mjs';
 import { alternativeActions } from './alternatives.mjs';
-import { hypothesisActions } from './hypotheses.mjs';
 import { assumptionActions } from './assumptions.mjs';
 import { listenSetting } from '../assets/listening.js';
 import { retiredJobTypes as retiredByReading } from './retired-work.mjs';
@@ -89,7 +88,7 @@ export function createRegistry({ jobTypes = {}, actions = {}, settings = {} } = 
 }
 
 // Map-wide reviews such as Check answers are part of every default registry.
-export const defaultRegistry = createRegistry({ jobTypes: { ...mapJobTypes, ...questionJobTypes, ...challengeJobTypes, ...handoffJobTypes, ...projectBriefJobTypes }, actions: { ...mapJobActions, ...questionActions, ...restartActions, ...doneWhenActions, ...pinnedAnswerActions, ...glossaryActions, ...foldActions, ...goalActions, ...branchRestoreActions, ...linkActions, ...libraryActions, ...assumptionActions, ...hypothesisActions, ...thoughtActions, ...discussionActions, ...projectBriefActions, ...alternativeActions } });
+export const defaultRegistry = createRegistry({ jobTypes: { ...mapJobTypes, ...questionJobTypes, ...challengeJobTypes, ...handoffJobTypes, ...projectBriefJobTypes }, actions: { ...mapJobActions, ...questionActions, ...restartActions, ...doneWhenActions, ...pinnedAnswerActions, ...glossaryActions, ...foldActions, ...goalActions, ...branchRestoreActions, ...linkActions, ...libraryActions, ...assumptionActions, ...thoughtActions, ...discussionActions, ...projectBriefActions, ...alternativeActions } });
 
 export function jobTypeOf(job) { return job.type || INVESTIGATE; }
 export function isInvestigation(job) { return jobTypeOf(job) === INVESTIGATE; }

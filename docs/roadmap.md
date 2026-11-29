@@ -6,8 +6,7 @@ Status as of 2026-11-27, plus the owner's 2026-11-28 decisions on that day's rev
 
 - Planned features are issues #1–#69 on [uhstray-io/explore](https://github.com/uhstray-io/explore/issues). Tracking issue [#70](https://github.com/uhstray-io/explore/issues/70) groups them, lists the foundations to land first, and lists what was considered and not planned.
 - Titles carry a short ID from the planning list, such as `B9: Help me answer`. Issues refer to each other by these IDs and by number.
-- Each issue has a summary, current behaviour with `path:line` references, proposed behaviour, acceptance criteria, out of scope, implementer notes, **Depends on** and **Related** links, and the base branch and checks. References were checked against `rename-to-explore` on 2026-11-27 and drift as work lands.
-- Labels: `area: …`; `size: S`, `S-M`, `M`, `L` (rough estimates); `runs: app` (works with no agent connected), `runs: agent` (a new job type or result format, so it needs a listening agent) or `runs: app+agent`; `origin: copilot-explore` or `origin: new idea`; `foundation`; `changes-invariant`.
+- The issue format and the label scheme live in [the issue template](../.github/ISSUE_TEMPLATE/feature.md). References in older issues were checked against `rename-to-explore` on 2026-11-27 and drift as work lands.
 - Pick an issue whose **Depends on** issues are closed. X1 ([#1](https://github.com/uhstray-io/explore/issues/1)) comes first: it defines job types, map-level jobs, actions without a node and the shared `ideas/settings.json` once, so features built in parallel share one design. H3 ([#32](https://github.com/uhstray-io/explore/issues/32)) comes next: shared maps make outside changes from `git pull` routine.
 - A whole-project review on 2026-11-28 filed improvement issues #178–#375, tracked in [#376](https://github.com/uhstray-io/explore/issues/376) (labels `Opus 5.5` and `project feedback`; titles carry finding IDs such as `SEC-3`). Another review filed #145–#177 the same day (label `Gemini for Neon`), and #376 maps where the two overlap. The owner's decisions on both reviews are under [Decisions from the 2026-11-28 review](#decisions-from-the-2026-11-28-review). Each open issue in #145–#375 has a **Depends on** line naming what must close first.
 
@@ -15,7 +14,7 @@ Status as of 2026-11-27, plus the owner's 2026-11-28 decisions on that day's rev
 
 - `main` contains everything: the workspace improvements from `codex/exploration-workspace` (described in [the review guide](review-guide.md)) and the rename from `rename-to-explore`, fast-forwarded on 2026-11-27. Start new work from `main` on a feature branch.
 - The foundation issues (#1, #3, #9, #20, #24, #32, #34), plus #7, #8, #18 and #71, were merged into `main` on 2026-11-27 through PRs #72–#83. Each finished issue now goes straight into `main` after a separate agent's review (see `AGENTS.md`).
-- Both feature branches stay on GitHub for reference and can be deleted.
+- Both feature branches (`codex/exploration-workspace`, `rename-to-explore`) were fully merged into `main` and deleted from GitHub on 2026-11-29; their commits stay reachable from `main`.
 
 ## How the plan was made
 
@@ -173,7 +172,7 @@ On 2026-11-28 the owner decided each `changes-invariant` issue from the whole-pr
 
 ## Rename notes
 
-- Dated records keep the old name: `prototypes/`, `docs/research/`, `docs/iterations/`, `.scratch/explore/issues/` and the unserved `skills/explore/assets/prototype.*` studies.
+- Dated records keep the old name: `prototypes/`, `docs/research/`, `docs/iterations/`, `.scratch/explore/issues/` and the unserved skill tree studies in `prototypes/skill-tree-studies/` (moved out of `skills/explore/assets/`).
 - Workspaces used before the rename may contain `.grill-my-mind/`. It is no longer read; stop any server started from it, then delete it. `.gitignore` still ignores it.
 - The browser's saved theme and last-opened map reset once, because their storage keys changed.
 - The owner's Copilot Explore plugin also ships a skill named `explore`. Installing both in Copilot would clash; Claude Code alone is unaffected.
@@ -181,5 +180,5 @@ On 2026-11-28 the owner decided each `changes-invariant` issue from the whole-pr
 ## Verification state
 
 - Passed on 2026-11-27 in a fresh clone, before the merge into `main`: `node scripts/check.mjs`, `node scripts/verify-prototypes.mjs`, `node scripts/test.mjs` (90/90).
-- Not yet checked: visual rendering after the rename, and live Claude Code and Copilot runs.
+- Not yet checked: visual rendering after the rename. Which hosts have run the skill live is in the README's "Host support" table.
 - Browser checks: the Playwright MCP plugin blocks `file://` pages by default, and the owner chose to keep that block. Serve pages over `http://127.0.0.1` instead, through the app server or `node scripts/review-demo.mjs --serve`.

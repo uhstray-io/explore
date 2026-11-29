@@ -7,11 +7,12 @@ import path from 'node:path';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { exportMap } from '../skills/explore/scripts/transfer.mjs';
 import { startServer } from '../skills/explore/scripts/server.mjs';
+import { testRoot } from './helpers/temp.mjs';
 
 // Export and import a complete map (I2, #40). Fixtures under .test-output, never ideas/.
 const exec = promisify(execFile);
 async function workspace(prefix = 'transfer-') {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const dir = await mkdtemp(path.join(root, prefix));
   return { dir, store: new Store(path.join(dir, 'ideas')) };
 }

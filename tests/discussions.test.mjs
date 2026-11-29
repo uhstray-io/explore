@@ -11,6 +11,7 @@ import { previewRestart } from '../skills/explore/scripts/restart.mjs';
 import { discussionLines } from '../skills/explore/scripts/discussions.mjs';
 import { mapOverview, versionLabel, restoreSummary, restartPreviewHtml } from '../skills/explore/assets/workspace-view.js';
 import { discussionHtml, discussionRequest, discussionClick, discussionFocus, openDiscussionsFilter, threadsOf, nodeThreads, discussionLimits } from '../skills/explore/assets/discussions.js';
+import { testRoot } from './helpers/temp.mjs';
 
 // Comment threads (H6, #35). Illustrative fixtures only, never ideas/.
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
@@ -18,7 +19,7 @@ const ben = { name: 'Ben' }, ana = { name: 'Ana' };
 
 // A map whose root is explored with a question still open, and one suggested direction.
 async function setup() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(root, 'discuss-')), 'ideas'));
   const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
   const first = await store.claim('agent', map.id);

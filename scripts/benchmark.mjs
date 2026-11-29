@@ -70,8 +70,10 @@ export function validateCases(data) {
   }
   return data;
 }
+// Hashes are over LF text, so a checkout that turned line endings into CRLF (Git for Windows' default) hashes like one that did not.
+const lfBytes = bytes => Buffer.from(bytes.toString('utf8').replace(/\r\n/g, '\n'), 'utf8');
 export async function loadCases(file = casesFile) {
-  const bytes = await readFile(file);
+  const bytes = lfBytes(await readFile(file));
   return { ...validateCases(JSON.parse(bytes.toString('utf8'))), sha256: sha256(bytes) };
 }
 
@@ -80,7 +82,7 @@ export async function loadCases(file = casesFile) {
 export async function guidanceHash(skill = skillDirectory) {
   const references = (await readdir(path.join(skill, 'references'), { recursive: true })).filter(name => name.endsWith('.md')).map(name => `references/${name.split(path.sep).join('/')}`);
   const files = [];
-  for (const file of ['SKILL.md', ...references].sort()) files.push({ path: file, sha256: sha256(await readFile(path.join(skill, file))) });
+  for (const file of ['SKILL.md', ...references].sort()) files.push({ path: file, sha256: sha256(lfBytes(await readFile(path.join(skill, file)))) });
   return { sha256: sha256(files.map(file => `${file.sha256}  ${file.path}\n`).join('')), files };
 }
 

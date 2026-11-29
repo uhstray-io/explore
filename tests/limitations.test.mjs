@@ -7,6 +7,7 @@ import { mapBrief } from '../skills/explore/scripts/brief.mjs';
 import { contextExcerpt } from '../skills/explore/scripts/context.mjs';
 import { limitationsHtml, optionLimitationNotes, directionFrom, limitationClick } from '../skills/explore/assets/limitations.js';
 import { optionsHtml } from '../skills/explore/assets/workspace-view.js';
+import { testRoot } from './helpers/temp.mjs';
 
 // Conflicts and evidence gaps (C3, #12). Illustrative maps under .test-output, never ideas/.
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
@@ -19,7 +20,7 @@ const options = [
   { id: 'build', title: 'Build one', description: 'Write a custom app.', fit: 'When the workflow is unusual.' },
 ];
 async function explored() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(root, 'limits-')), 'ideas'));
   const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
   const job = await store.claim('agent', map.id);

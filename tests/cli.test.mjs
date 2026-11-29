@@ -7,12 +7,12 @@ import { promisify } from 'node:util';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { mapBrief } from '../skills/explore/scripts/brief.mjs';
 import { createRegistry } from '../skills/explore/scripts/job-types.mjs';
+import { testDirectory } from './helpers/temp.mjs';
 
 const exec = promisify(execFile);
 const skill = path.resolve('skills/explore');
 test('changes is no longer a command or a route; the committed Markdown views are diffed instead (#373)', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
-  const workspace = await mkdtemp(path.join(root, 'cli-changes-'));
+  const workspace = await testDirectory('cli-changes-');
   const failed = await exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), 'changes', '--map', 'map-00000001', '--workspace', workspace]).then(() => null, error => error);
   assert.ok(failed, 'it exits non-zero'); assert.match(failed.stderr, /Commands:/, 'with the usage');
   assert.doesNotMatch(failed.stderr, /\bchanges --map\b/, 'which no longer lists it');
@@ -28,8 +28,7 @@ test('changes is no longer a command or a route; the committed Markdown views ar
   assert.match(await readFile(path.resolve('README.md'), 'utf8'), /git diff <commit> -- ideas\/<map-id>\/README\.md ideas\/<map-id>\/nodes/);
 });
 test('the public CLI claims work, delivers results, and gives compact idle output', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
-  const workspace = await mkdtemp(path.join(root, 'cli-'));
+  const workspace = await testDirectory('cli-');
   const app = await startServer({ workspace, port: 0 });
   const cli = async args => JSON.parse((await exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), ...args, '--workspace', workspace])).stdout);
   try {
@@ -67,8 +66,7 @@ test('the public CLI claims work, delivers results, and gives compact idle outpu
 });
 
 test('the CLI hands out and delivers other kinds of work the same way as branch investigations', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
-  const workspace = await mkdtemp(path.join(root, 'cli-typed-'));
+  const workspace = await testDirectory('cli-typed-');
   const registry = createRegistry({
     jobTypes: { 'test-helper': { label: 'Test helper', target: 'node', packet: ({ node }) => ({ node: { id: node.id }, instruction: 'Return a short note.' }), validate: result => ({ note: String(result.note) }) } },
     actions: { 'request-helper': { target: 'node', apply: ({ map, node, store }) => { store.enqueueJob(map, { type: 'test-helper', nodeId: node.id, reason: 'User asked for help.' }); } } },
@@ -97,8 +95,7 @@ test('the CLI hands out and delivers other kinds of work the same way as branch 
 });
 
 test('all three project installation paths receive a complete portable package', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
-  const project = await mkdtemp(path.join(root, 'install-'));
+  const project = await testDirectory('install-');
   for (const [host, folder] of [['codex', '.agents'], ['claude', '.claude'], ['copilot', '.github']]) {
     await exec(process.execPath, [path.join(skill, 'scripts/install.mjs'), '--host', host, '--project', project]);
     const installed = path.join(project, folder, 'skills/explore');
@@ -121,8 +118,7 @@ test('all three project installation paths receive a complete portable package',
 });
 
 test('CLI resumes a nontechnical exploration from a real saved answer without activating suggestions', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
-  const workspace = await mkdtemp(path.join(root, 'workshop-'));
+  const workspace = await testDirectory('workshop-');
   const app = await startServer({ workspace, port: 0 });
   const run = args => exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), ...args, '--workspace', workspace]);
   const cli = async args => JSON.parse((await run(args)).stdout);
@@ -157,8 +153,7 @@ test('CLI resumes a nontechnical exploration from a real saved answer without ac
 });
 
 test('CLI discovers nodes beyond forty with bounded pages, full-text matching, and revision checks', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
-  const workspace = await mkdtemp(path.join(root, 'discovery-'));
+  const workspace = await testDirectory('discovery-');
   const app = await startServer({ workspace, port: 0 });
   const cli = async args => JSON.parse((await exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), ...args, '--workspace', workspace])).stdout);
   try {
@@ -186,8 +181,7 @@ test('CLI discovers nodes beyond forty with bounded pages, full-text matching, a
 });
 
 test('CLI search matches every word of a query in any order, and a quoted phrase as written (AGENT-36)', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
-  const workspace = await mkdtemp(path.join(root, 'words-'));
+  const workspace = await testDirectory('words-');
   const app = await startServer({ workspace, port: 0 });
   const cli = async args => JSON.parse((await exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), ...args, '--workspace', workspace])).stdout);
   try {
@@ -217,8 +211,7 @@ test('CLI search matches every word of a query in any order, and a quoted phrase
 });
 
 test('CLI discovers a large saved-map catalog and invalidates changed catalog pages', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
-  const workspace = await mkdtemp(path.join(root, 'catalog-'));
+  const workspace = await testDirectory('catalog-');
   const app = await startServer({ workspace, port: 0 });
   const cli = async args => JSON.parse((await exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), ...args, '--workspace', workspace])).stdout);
   try {

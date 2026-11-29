@@ -8,13 +8,13 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { compareVersions } from '../skills/explore/scripts/package-version.mjs';
 import { versionProblems } from '../scripts/version-check.mjs';
+import { testDirectory } from './helpers/temp.mjs';
 
 // Versions and safe updates (J4, #46). Every fixture lives under .test-output.
 const exec = promisify(execFile);
 const skill = path.resolve('skills/explore');
 async function sandbox() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
-  const dir = await mkdtemp(path.join(root, 'install-'));
+  const dir = await testDirectory('install-');
   const project = path.join(dir, 'project'); await mkdir(project);
   return { dir, project };
 }
@@ -139,6 +139,14 @@ test('a fresh install is staged too, and the runtime folder ignores itself in Gi
   assert.equal((await install(await packageAt(dir, '0.2.0'), project)).code, 0);
   assert.deepEqual(await readdir(path.join(project, '.explore')), ['.gitignore']);
   assert.equal(await readFile(path.join(project, '.explore', '.gitignore'), 'utf8'), '*\n');
+});
+
+test('an installed copy carries the LICENSE and none of the prototype study files', async () => {
+  const { dir, project } = await sandbox();
+  assert.equal((await install(await packageAt(dir, '0.2.0'), project)).code, 0);
+  assert.equal(await readFile(path.join(installed(project), 'LICENSE'), 'utf8'), await readFile('LICENSE', 'utf8'));
+  const names = await readdir(installed(project), { recursive: true });
+  assert.deepEqual(names.filter(name => path.basename(name).startsWith('prototype')), []);
 });
 
 test('a briefly refused rename is retried; a real error is not', async () => {

@@ -1,6 +1,6 @@
-// "What if" alternatives (E3): the user keeps an alternative answer beside the original as its own scenario, explores it
-// separately, compares the two and marks which is their current direction. Both stay intact: unlike a changed premise
-// (fork-revision), the original still holds, so nothing is flagged. This is for a road not taken, never a correction.
+// "What if" alternatives (E3), the one way to try a different answer (#353): the user keeps an alternative answer
+// beside the original as its own scenario, explores it separately, compares the two and marks which is their current
+// direction. Both stay intact, and nothing is flagged until the user makes an alternative their current direction.
 import { hasCurrentAnswer, answerStates, copyQuestion } from '../assets/questions.js';
 import { hypothesisOf } from '../assets/hypothesis.js';
 import { textField, shortId } from './fields.mjs';
@@ -39,13 +39,20 @@ export const alternativeActions = {
     store.enqueue(map, child, `The user asked what would follow had they answered "${clip(question.text, 200)}" differently. Explore this alternative only.`);
   } },
   // Which of the original and its alternatives is the user's current direction, or none (`preferred: null`). Kept on the
-  // original. It accepts no finding, changes no answer and flags nothing; choosing what is already chosen is refused.
+  // original. It accepts no finding and changes no answer; choosing what is already chosen is refused. Moving the choice
+  // onto an alternative is the user changing their mind (#353): the original's findings and what rests on them are
+  // flagged, as a changed answer flags them. Moving it back, or between alternatives, flags nothing more.
   'prefer-alternative': { target: 'node', apply: ({ map, node, input, store }) => {
     const group = scenarioGroup(map, node);
     need(group && group.origin.id === node.id, 'Choose the original idea of a "what if".', 409);
     need(input.preferred === null || [group.origin, ...group.alternatives].some(other => other.id === input.preferred), 'Choose the original or one of its alternatives.');
     const reason = input.reason === undefined || input.reason === '' ? null : textField(input.reason, 'Reason', 600, fail);
     need(input.preferred !== group.preferred || reason !== (node.scenarioPreference?.reason ?? null), 'That is already your choice.', 409);
+    const isAlternative = id => group.alternatives.some(other => other.id === id);
+    if (isAlternative(input.preferred) && !isAlternative(group.preferred)) {
+      if (store.hasConclusions(map, node)) store.flagForReview(node, { sourceId: node.id, kind: 'answer-changed' });
+      store.flagAffected(map, node.id, 'answer-changed');
+    }
     node.scenarioPreference = { preferred: input.preferred, ...(reason ? { reason } : {}), at: new Date().toISOString() };
     store.event(map, 'alternative-preferred', node.id, input.preferred ?? 'none');
   } },
