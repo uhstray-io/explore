@@ -21,7 +21,7 @@ export function draftsOf(map, type) {
 // controls (#<prefix>-status, data-<prefix>-stop); `doing` (as in "Your agent is …") and `failure` are its words.
 export function draftStatusHtml({ pending, failed }, { esc, listening, live, prefix, doing, failure, earlier }) {
   if (!live) return `<p class="form-note">${earlier}</p>`;
-  if (pending) return `<p class="question-help-status" id="${prefix}-status" tabindex="-1" role="status">${waitingWords(pending, listening, doing)} <button type="button" class="text-button" data-${prefix}-stop="${esc(pending.id)}">Stop</button></p>`;
+  if (pending) return `<p class="question-help-status" id="${prefix}-status" tabindex="-1" role="status">${waitingWords(pending, listening, doing, esc)} <button type="button" class="text-button" data-${prefix}-stop="${esc(pending.id)}">Stop</button></p>`;
   return failed ? `<p class="state-note warning" id="${prefix}-status" tabindex="-1">${failure} ${esc(failed.error ?? 'It stopped before it finished.')}</p>` : '';
 }
 // The draft waiting for review: its heading, a warning when its sources changed, the editable text (the user's unsaved

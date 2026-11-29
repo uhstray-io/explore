@@ -152,7 +152,7 @@ export function outsideChangeNote(change, seenAt) {
 const versionWords = {
   activated: 'Exploration started', answered: 'Answer saved', result: 'Agent result', suggested: 'Direction added',
   accepted: 'Finding accepted', revised: 'Premise revised', 'revision-suggested': 'Changed premise added', cancelled: 'Exploration stopped',
-  failed: 'Exploration could not finish', 'stale-result': 'Result kept for review', 'job-queued': 'Help requested', 'job-result': 'Help received',
+  failed: 'Exploration could not finish', 'stale-result': 'Result kept for review', 'job-queued': 'Help requested', 'job-result': 'Help received', released: 'Work returned to the queue',
   'job-cancelled': 'Help stopped', 'version-restored': 'Restored an earlier version', 'branch-restored': 'Restored one branch', 'map-merged': 'Merged from Git', 'change-undone': 'Undid a change', linked: 'Connection added', unlinked: 'Connection removed', 'answer-state-set': 'Certainty changed', 'answer-deferred': 'Question saved for later', 'before-outside-change': 'Before a pull or branch switch',
   preserved: 'Kept before a pull', 'repeat-stopped': 'Repeat stopped', 'example-created': 'Example created',
   'answer-changed': 'Answer changed', 'outcome-recorded': 'Outcome recorded', 'disprove-if-set': 'Assumption note changed', 'thought-added': 'Thought added to the inbox', 'thought-edited': 'Thought edited', 'thought-discarded': 'Thought discarded', 'thought-placed': 'Thought placed', 'answer-reworded': 'Answer reworded', reaffirmed: 'Finding still holds', cleared: 'Finding no longer relevant',
@@ -351,14 +351,22 @@ export function earlierExplanationHtml({ question, jobs, seen, esc }) {
   const help = (jobs || []).filter(job => job.type === earlierExplanation && job.subjectId === question.id && job.status === 'completed' && typeof job.result?.help === 'string').at(-1);
   return help && !help.stale ? `<details class="question-help" data-help="${esc(help.id)}" data-editor="help-${esc(help.id)}"${seen.has(help.id) ? '' : ' open'}><summary>Help from your agent, not an answer${esc(dated(help))}</summary><p class="question-help-text">${esc(help.result.help)}</p></details>` : '';
 }
+// How long a running job has been claimed, and by which worker (#167), so a job whose agent went silent is visible.
+// Only shown: nothing is re-queued, and Stop and Retry stay the user's. Empty for a job that is not running.
+export function claimedWords(job, { esc, at = Date.now() }) {
+  const minutes = job?.status === 'running' && typeof job.startedAt === 'string' ? Math.floor((at - Date.parse(job.startedAt)) / 60000) : NaN;
+  if (!Number.isFinite(minutes)) return '';
+  const span = minutes < 1 ? 'less than a minute' : minutes < 120 ? plural(minutes, 'minute') : minutes < 2880 ? plural(Math.floor(minutes / 60), 'hour') : plural(Math.floor(minutes / 1440), 'day');
+  return `Claimed by ${esc(typeof job.worker === 'string' && job.worker ? job.worker : 'an agent')} for ${span}.`;
+}
 // What a queued or running question job is doing, promising nothing while no agent is listening.
-export const waitingWords = (job, listening, doing) => job.status === 'running' ? `Your agent is ${doing}.` : listening ? 'Your agent will pick this up next.' : 'Queued for your agent.';
+export const waitingWords = (job, listening, doing, esc) => job.status === 'running' ? `Your agent is ${doing}. ${claimedWords(job, { esc })}`.trim() : listening ? 'Your agent will pick this up next.' : 'Queued for your agent.';
 // Help me answer (B9): what the agent is doing about it, or its latest research, under the question. Research
 // is never an answer: an option's suggested answer is only copied into the user's draft when they ask, and
 // research from before the question or its context changed stays visible as earlier research, without copy.
 export function questionResearchHtml({ question, jobs, listening, seen, esc }) {
   const { pending, latest: job } = questionJobs(jobs, RESEARCH, question.id);
-  if (pending) return `<p class="question-help-status">${waitingWords(pending, listening, 'researching this question')} <button type="button" class="text-button" data-stop-job="${esc(pending.id)}">Stop</button></p>`;
+  if (pending) return `<p class="question-help-status">${waitingWords(pending, listening, 'researching this question', esc)} <button type="button" class="text-button" data-stop-job="${esc(pending.id)}">Stop</button></p>`;
   if (!job) return '';
   const { summary, sources = [] } = job.result;
   const copy = option => option.suggestedAnswer ? `<button type="button" class="text-button" data-copy-answer="${esc(option.id)}" data-research-job="${esc(job.id)}" data-question-id="${esc(question.id)}"${job.stale ? ' disabled title="The question or its context changed since this research."' : ''}>Copy to my answer</button>` : '';
