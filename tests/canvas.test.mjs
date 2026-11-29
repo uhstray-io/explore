@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { connectionsOf, redrawConnections, hideClashingCaptions } from '../skills/explore/assets/canvas.js';
+import { connectionsOf, redrawConnections, hideClashingCaptions, canvasKeyTarget } from '../skills/explore/assets/canvas.js';
 
 const fakePath = (from, to) => ({ dataset: { from, to }, d: 'unchanged', setAttribute(name, value) { assert.equal(name, 'd'); this.d = value; } });
 
@@ -41,6 +41,24 @@ test('a node whose whole caption shows has no tooltip', async () => {
   assert.match(css, /\n#world\[data-detail=far\] \.node\.root:not\(\.caption-cut\) \.node-tooltip\{display:none\}\n/);
   const app = await readFile(new URL('../skills/explore/assets/app.js', import.meta.url), 'utf8');
   assert.match(app, /\$\{caption === n\.title \? '' : 'caption-cut'\}/, 'a cut caption marks its node');
+});
+
+// #246: the canvas is one Tab stop, and its keys move the selection; Alt and the arrows still move an idea.
+test('canvas keys: arrows and Home choose another idea, Enter and Space the focused one, Alt is left to moving', () => {
+  const map = { rootId: 'r', nodes: [{ id: 'r' }, { id: 'a', parentId: 'r' }, { id: 'b', parentId: 'r' }] }, shown = new Set(['r', 'a', 'b']);
+  const on = (id, key, extra = {}) => canvasKeyTarget({ key, target: { closest: () => ({ dataset: { node: id } }) }, ...extra }, map, shown);
+  assert.equal(on('a', 'ArrowRight'), 'b'); assert.equal(on('a', 'ArrowUp'), 'r'); assert.equal(on('b', 'Home'), 'r');
+  assert.equal(on('r', 'ArrowUp'), null, 'handled, nowhere to go');
+  assert.equal(on('a', 'Enter'), 'a'); assert.equal(on('a', ' '), 'a');
+  assert.equal(on('a', 'ArrowRight', { altKey: true }), undefined); assert.equal(on('a', 'ArrowRight', { ctrlKey: true }), undefined);
+  assert.equal(on('a', 'Tab'), undefined);
+  assert.equal(canvasKeyTarget({ key: 'ArrowRight', target: { closest: () => null } }, map, shown), undefined);
+});
+
+test('only the selected idea is a Tab stop, in the template and after a new selection', async () => {
+  const app = await readFile(new URL('../skills/explore/assets/app.js', import.meta.url), 'utf8');
+  assert.match(app, /data-node="\$\{esc\(n\.id\)\}" tabindex="\$\{n\.id === state\.selected \? 0 : -1\}"/);
+  assert.match(app, /card\.tabIndex = chosen \? 0 : -1;/);
 });
 
 test('every connection on the canvas names its ends', async () => {

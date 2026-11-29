@@ -359,5 +359,28 @@ export function captionClashes(items) {
   return hidden;
 }
 
+// Arrow-key moves between ideas on the canvas (UX-18, #246): Up to the parent, Down to the first child, Left and Right
+// to the previous and next sibling, in map order, Home to the root. Only ideas in `shown` (not folded away) are
+// reached; a hidden parent is passed over for the nearest shown ancestor. Returns the idea's id, or null for none.
+export function canvasStep(map, shown, currentId, key) {
+  const nodes = new Map(map.nodes.map(node => [node.id, node])), current = nodes.get(currentId);
+  if (key === 'Home') return shown.has(map.rootId) && map.rootId !== currentId ? map.rootId : null;
+  if (!current) return null;
+  if (key === 'ArrowUp') {
+    const seen = new Set([current.id]);
+    for (let parent = nodes.get(current.parentId); parent && !seen.has(parent.id); parent = nodes.get(parent.parentId)) {
+      if (shown.has(parent.id)) return parent.id;
+      seen.add(parent.id);
+    }
+    return null;
+  }
+  if (key === 'ArrowDown') return map.nodes.find(node => node.parentId === current.id && node.id !== current.id && shown.has(node.id))?.id ?? null;
+  if (key === 'ArrowLeft' || key === 'ArrowRight') {
+    const siblings = map.nodes.filter(node => node.parentId === current.parentId && (node === current || shown.has(node.id)));
+    return siblings[siblings.indexOf(current) + (key === 'ArrowLeft' ? -1 : 1)]?.id ?? null;
+  }
+  return null;
+}
+
 // A finished branch: the server marks it complete, and an older map's explored idea counts too.
 export const branchComplete = node => !!node.completed || node.status === 'explored';

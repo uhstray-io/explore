@@ -1,6 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { constellationLayout, canvasLayout, closePairs, minimumSpacing, connectionPath, presentation, kindOf, workStateOf, nodeKinds, workLabels, overviewView, focusedView, detailLevel, fitView, toScreen, toWorld, viewRect, centredView, openingView, legibleOverviewScale, captionText, captionLength, captionClashes } from '../skills/explore/assets/graph.js';
+import { constellationLayout, canvasLayout, closePairs, minimumSpacing, connectionPath, presentation, kindOf, workStateOf, nodeKinds, workLabels, overviewView, focusedView, detailLevel, fitView, toScreen, toWorld, viewRect, centredView, openingView, legibleOverviewScale, captionText, captionLength, captionClashes, canvasStep } from '../skills/explore/assets/graph.js';
+
+// UX-18 (#246): arrows walk the tree on the canvas, skipping folded ideas.
+test('arrow keys on the canvas reach the parent, first child, siblings and root, and skip folded ideas', () => {
+  const map = { rootId: 'r', nodes: [{ id: 'r' }, { id: 'a', parentId: 'r' }, { id: 'b', parentId: 'r' }, { id: 'c', parentId: 'r' }, { id: 'a1', parentId: 'a' }, { id: 'a2', parentId: 'a' }, { id: 'a1x', parentId: 'a1' }] };
+  const all = new Set(map.nodes.map(node => node.id)), step = (id, key, shown = all) => canvasStep(map, shown, id, key);
+  assert.equal(step('a1', 'ArrowUp'), 'a'); assert.equal(step('r', 'ArrowUp'), null);
+  assert.equal(step('a', 'ArrowDown'), 'a1'); assert.equal(step('b', 'ArrowDown'), null);
+  assert.equal(step('b', 'ArrowLeft'), 'a'); assert.equal(step('b', 'ArrowRight'), 'c');
+  assert.equal(step('a', 'ArrowLeft'), null); assert.equal(step('c', 'ArrowRight'), null);
+  assert.equal(step('a1x', 'Home'), 'r'); assert.equal(step('r', 'Home'), null);
+  assert.equal(step('a', 'Enter'), null);
+  const folded = new Set(['r', 'a', 'c', 'a1x']); // b and a's children hidden (a1x shown only to test the ancestor walk)
+  assert.equal(step('a', 'ArrowRight', folded), 'c', 'a hidden sibling is skipped');
+  assert.equal(step('a', 'ArrowDown', folded), null, 'a folded idea has no child to go to');
+  assert.equal(step('a1x', 'ArrowUp', folded), 'a', 'a hidden parent gives way to the nearest shown ancestor');
+  const loop = { rootId: 'x', nodes: [{ id: 'x', parentId: 'y' }, { id: 'y', parentId: 'x' }] };
+  assert.equal(canvasStep(loop, new Set(['x']), 'x', 'ArrowUp'), null, 'a loop of parents ends');
+});
 
 // UX-1 (#233): every idea is captioned; a long title is cut with an ellipsis, and overlapping captions give way.
 test('a caption keeps a short title and cuts a long one to 28 characters with an ellipsis', () => {

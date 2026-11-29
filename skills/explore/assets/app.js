@@ -1,6 +1,6 @@
 import { canvasLayout, connectionPath, presentation, kindOf, workStateOf, overviewView, focusedView, openingView, detailLevel, branchComplete, captionText } from './graph.js';
 import { cssQuote } from './dialog-focus.js';
-import { connectionsOf, redrawConnections, hideClashingCaptions } from './canvas.js';
+import { connectionsOf, redrawConnections, hideClashingCaptions, canvasKeyTarget } from './canvas.js';
 import { mapAtGrowthStep, readOnlyNote } from './history.js';
 import { historyPanel } from './history-panel.js';
 import { railPanel, railDrawer } from './rail.js';
@@ -170,8 +170,8 @@ function renderMap(fit = false, preserveView = false) {
   $('#canvas-subtitle').textContent = `${state.map.library?.archived ? 'Archived · ' : ''}${modeLabel(state.visibleMap) ? `${modeLabel(state.visibleMap)} · ` : ''}${overview.total} ${overview.total === 1 ? 'idea' : 'ideas'} · ${overview.explored} explored · ${overview.accepted} accepted${overview.running ? ` · ${overview.running} researching` : ''}${state.map.demo ? ' · Example map' : ''}`;
   showGitStatus();
   $('#workspace').classList.toggle('history-mode', historic);
-  $('#canvas').setAttribute('aria-label', historic ? (state.versionPreview ? 'A saved version. Read-only. Drag the background to pan; select an idea to view its findings as they were.' : 'Map growth history. Read-only. Drag the background to pan; select an idea to view today’s findings.') : 'Constellation. Drag a node to move it or the background to pan. Focus a node and use Alt plus arrow keys to move it.');
-  $('#canvas-instruction').textContent = historic ? 'Read-only history · pan or zoom to inspect · return to live to arrange ideas' : 'Drag nodes to arrange · Alt + arrow keys moves a focused node · / finds an idea';
+  $('#canvas').setAttribute('aria-label', historic ? (state.versionPreview ? 'A saved version. Read-only. Drag the background to pan; select an idea to view its findings as they were.' : 'Map growth history. Read-only. Drag the background to pan; select an idea to view today’s findings.') : 'Constellation. Arrow keys move between ideas: Up to the parent, Down to the first child, Left and Right to its siblings, Home to the starting idea. Alt plus arrow keys moves the focused idea. Drag an idea to move it or the background to pan.');
+  $('#canvas-instruction').textContent = historic ? 'Read-only history · pan or zoom to inspect · return to live to arrange ideas' : 'Arrow keys move between ideas · Alt + arrow keys moves an idea · drag to arrange · / finds an idea';
   $('#focus-selected').disabled = !state.selected;
   layout();
   state.view = folds.render(); // Which ideas are shown (Z6); a selection a fold hid moves to the folded idea.
@@ -180,7 +180,7 @@ function renderMap(fit = false, preserveView = false) {
   $('#nodes').innerHTML = state.visibleMap.nodes.filter(n => state.view.shown.has(n.id)).map(n => {
     const pos = state.positions[n.id], hidden = state.view.hiddenBelow.get(n.id);
     const root = n.id === state.map.rootId, status = presentation(n), major = root || n.parentId === state.map.rootId, caption = captionText(n.title);
-    return `<button class="node ${kindOf(n)} ${workStateOf(n)} ${root ? 'root' : ''} ${major ? 'major' : ''} ${status.lit ? 'lit' : ''} ${n.stale ? 'stale' : ''} ${n.reviewState === 'accepted' ? 'accepted' : ''} ${n.id === state.selected ? 'selected' : ''} ${caption === n.title ? '' : 'caption-cut'}" data-node="${esc(n.id)}" style="left:${pos.x}px;top:${pos.y}px;--accent:${accents[state.domains[n.id] % accents.length]}" aria-label="${esc(n.title)}, ${esc(status.label)}${outcomeLabel(n)}${hidden ? `, ${hiddenLabel(hidden)}` : ''}" aria-pressed="${n.id === state.selected}"><span class="node-symbol" aria-hidden="true">${glyphs[kindOf(n)]}</span>${outcomeMarkHtml(n)}<span class="node-badge" aria-hidden="true">${n.stale ? '!' : n.status === 'awaiting-answer' ? '?' : n.reviewState === 'accepted' ? '✓' : ''}</span>${hidden ? `<span class="node-hidden" aria-hidden="true">+${hidden.total}</span>` : ''}<span class="node-tooltip">${esc(n.title)} · ${esc(status.label)}</span><span class="node-caption"><span class="caption-title">${esc(caption)}</span><span class="caption-state">${esc(status.label)}</span></span></button>`;
+    return `<button class="node ${kindOf(n)} ${workStateOf(n)} ${root ? 'root' : ''} ${major ? 'major' : ''} ${status.lit ? 'lit' : ''} ${n.stale ? 'stale' : ''} ${n.reviewState === 'accepted' ? 'accepted' : ''} ${n.id === state.selected ? 'selected' : ''} ${caption === n.title ? '' : 'caption-cut'}" data-node="${esc(n.id)}" tabindex="${n.id === state.selected ? 0 : -1}" style="left:${pos.x}px;top:${pos.y}px;--accent:${accents[state.domains[n.id] % accents.length]}" aria-label="${esc(n.title)}, ${esc(status.label)}${outcomeLabel(n)}${hidden ? `, ${hiddenLabel(hidden)}` : ''}" aria-pressed="${n.id === state.selected}"><span class="node-symbol" aria-hidden="true">${glyphs[kindOf(n)]}</span>${outcomeMarkHtml(n)}<span class="node-badge" aria-hidden="true">${n.stale ? '!' : n.status === 'awaiting-answer' ? '?' : n.reviewState === 'accepted' ? '✓' : ''}</span>${hidden ? `<span class="node-hidden" aria-hidden="true">+${hidden.total}</span>` : ''}<span class="node-tooltip">${esc(n.title)} · ${esc(status.label)}</span><span class="node-caption"><span class="caption-title">${esc(caption)}</span><span class="caption-state">${esc(status.label)}</span></span></button>`;
   }).join('');
   renderEdges(); minimap.render();
   renderDetail(); renderOverview(); outline.render();
@@ -228,7 +228,7 @@ function zoom(factor, cx = $('#canvas').clientWidth / 2, cy = $('#canvas').clien
 function selectNode(nodeId) {
   state.selected = visibleSelection(state.visibleMap, nodeId);
   showAddress();
-  for (const card of document.querySelectorAll('.node')) { card.classList.toggle('selected', card.dataset.node === nodeId); card.setAttribute('aria-pressed', String(card.dataset.node === nodeId)); }
+  for (const card of document.querySelectorAll('.node')) { const chosen = card.dataset.node === state.selected; card.classList.toggle('selected', chosen); card.setAttribute('aria-pressed', String(chosen)); card.tabIndex = chosen ? 0 : -1; }
   $('#focus-selected').disabled = !state.selected; renderDetail(); outline.showSelection(); jot.render(); placeCaptions();
 }
 // Git status of the open map (H9). Checked when a map opens, when the user asks, and at most every 10 seconds
@@ -883,6 +883,8 @@ async function finishGesture(event) {
 }
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) $('#canvas').addEventListener(type, finishGesture);
 $('#nodes').addEventListener('keydown', async event => {
+  const target = canvasKeyTarget(event, state.visibleMap, state.view.shown); // Arrows, Home, Enter and Space (#246).
+  if (target !== undefined) { event.preventDefault(); if (target && !gesture) focusNode(target); return; }
   const node = event.target.closest('.node');
   if (!node || !event.altKey || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
   event.preventDefault(); if (state.mutating || gesture || state.historyStep !== null) return;

@@ -1,6 +1,17 @@
 // Helpers for the constellation canvas: an idea's connections during a drag, and which captions show. No DOM lookups
 // of their own: callers pass the elements, so tests can use plain objects.
-import { captionClashes, connectionPath } from './graph.js';
+import { canvasStep, captionClashes, connectionPath } from './graph.js';
+
+// The canvas's keyboard (UX-18, #246). It is one Tab stop: only the selected idea has tabindex 0. For a key pressed on
+// an idea, without Alt (Alt and the arrows move it), Ctrl or ⌘: undefined when the key is not the canvas's; otherwise
+// the idea to choose and focus (Enter and Space choose the focused idea), or null when an arrow leads nowhere.
+const stepKeys = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home']);
+export function canvasKeyTarget(event, map, shown) {
+  const id = event.target.closest?.('.node')?.dataset.node;
+  if (!id || event.altKey || event.ctrlKey || event.metaKey) return undefined;
+  if (event.key === 'Enter' || event.key === ' ') return id;
+  return stepKeys.has(event.key) ? canvasStep(map, shown, id, event.key) : undefined;
+}
 
 // The connections drawn to or from an idea, among the canvas's paths (#231). Read once when a drag starts.
 export const connectionsOf = (paths, nodeId) => [...paths].filter(path => path.dataset.from === nodeId || path.dataset.to === nodeId);
