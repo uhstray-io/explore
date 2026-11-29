@@ -1,6 +1,6 @@
-// The one dialog controller for drafts written from records the user chose (F4 implementation handoff, F5 decision
-// record), in the browser only. Each draft type plugs in what is its own: its words, its extra fields (a title hint, a
-// format) and what an accepted draft offers (Save file, Copy, Download).
+// The one dialog controller for drafts written from records the user chose (F4 implementation handoff, whose formats
+// include the architecture decision record), in the browser only. Each draft type plugs in what is its own: its words,
+// its extra fields (a format) and what an accepted draft offers (Copy, Download).
 import { draftsOf } from './record-drafts.js';
 import { controlKey } from './dialog-focus.js';
 
@@ -9,8 +9,7 @@ const camel = prefix => prefix.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
 // preview), queue the draft, edit and accept or dismiss it. `html(state)` draws the dialog from { map, esc, listening,
 // live, chosen, preview, edits, ...the type's own state }. `extra` is the type's own part:
 //   initial()          its own state, reset when the dialog opens
-//   sent()             what a send resets (initial() when absent): the ADR keeps an open Save preview, as it did
-//   request(state)     extra input for request-map-job (a title hint), and options for the preview (a format)
+//   request(state)     extra input for request-map-job, and options for the preview (a format)
 //   change, input, click(event, target, ctx)  its own controls; true when handled
 //   words              { queued(listening), accepted } toasts; acceptedFocus(itemId) where focus goes after Accept
 // A poll never redraws away an edit in progress, focus stays on the same control through a redraw, and a preview
@@ -57,7 +56,7 @@ export function recordDraftDialog({ prefix, type, map, act, api, esc, toast, liv
     }
     if (own('Cancel') !== undefined) { state.preview = null; render(); focus(`[data-${prefix}-node]`); return; }
     if (own('Send') !== undefined) {
-      if (await act(null, 'request-map-job', { jobType: type, selection: state.chosen, ...extra.request(state) })) { Object.assign(state, { chosen: [], preview: null, ...(extra.sent ?? extra.initial)() }); toast(extra.words.queued(listening())); }
+      if (await act(null, 'request-map-job', { jobType: type, selection: state.chosen, ...extra.request(state) })) { Object.assign(state, { chosen: [], preview: null, ...extra.initial() }); toast(extra.words.queued(listening())); }
       render(); focus(`#${prefix}-status`, `[data-${prefix}-preview]`); return;
     }
     if (own('Stop')) { if (await act(null, 'cancel-job', { jobId: own('Stop') })) toast('Stopped.'); render(); focus(`[data-${prefix}-node]`); return; }

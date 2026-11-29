@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -41,6 +41,14 @@ test('events of removed features are named with "(removed)", and removed feature
   const stats = featureUse([{ id: old.id, map: old }]);
   assert.deepEqual(stats.features.map(entry => entry.feature).sort(), ['Compare with my criteria (removed)', 'Explain this question (removed)', 'Inbox (removed)', 'Tidy my wording (removed)']);
   assert.ok(!stats.unused.some(feature => /Inbox|Tidy my wording|ADR/.test(feature)));
+});
+
+test('a map-merged event from the removed Merge from a branch is told apart from resolving a Git conflict', () => {
+  const merged = map('map-0000000a', { history: [{ ...event('map-merged'), detail: 'Merged feature/x (0123456789ab).' }, { ...event('map-merged'), detail: 'Resolved a Git conflict.' }] });
+  const stats = featureUse([{ id: merged.id, map: merged }]);
+  assert.equal(row(stats, 'Merge from a branch (removed)').uses, 1);
+  assert.equal(row(stats, 'Resolve a Git conflict').uses, 1);
+  assert.ok(!stats.unused.includes('Merge from a branch'));
 });
 
 // Every literal event name the Store records, read from the source, so a new event without a feature fails here.
@@ -117,7 +125,15 @@ test('usage --features prints the table as JSON without a server and writes noth
   const saved = JSON.parse(await readFile(file, 'utf8'));
   saved.history.push(event('alternative-suggested'));
   await writeFile(file, JSON.stringify(saved, null, 2) + '\n');
-  const list = async () => (await readdir(dir, { recursive: true })).sort();
+  // Every file and folder with its content hash (files) and modification time, so a rewrite in place shows too.
+  const list = async () => {
+    const out = {};
+    for (const entry of await readdir(dir, { withFileTypes: true, recursive: true })) {
+      const full = path.join(entry.parentPath ?? entry.path, entry.name), info = await stat(full);
+      out[path.relative(dir, full)] = entry.isFile() ? `${createHash('sha256').update(await readFile(full)).digest('hex')} ${info.size} ${info.mtimeMs}` : 'folder';
+    }
+    return out;
+  };
   const before = await list();
   const { stdout } = await promisify(execFile)(process.execPath, [path.join(scripts, 'cli.mjs'), 'usage', '--features', '--workspace', dir]);
   const stats = JSON.parse(stdout);

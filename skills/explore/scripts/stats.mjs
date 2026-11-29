@@ -5,7 +5,7 @@
 // never counted as empty. Old maps whose events predate a feature simply show zero for it.
 
 // Features the 2026-11-28 review removed. Old maps still carry their events, so they are named, not counted as Other.
-const removed = new Set(['Tidy my wording', 'Explain this question', 'Compare with my criteria', 'Inbox', 'Draft an ADR', 'ADR process']);
+const removed = new Set(['Tidy my wording', 'Explain this question', 'Compare with my criteria', 'Inbox', 'Draft an ADR', 'ADR process', 'Merge from a branch']);
 
 // Every event type the Store records, by feature. A test keeps this complete: a new event without a feature fails it.
 export const eventFeatures = {
@@ -65,7 +65,11 @@ export function featureUse(entries, { archived = 'exclude' } = {}) {
       const feature = Object.hasOwn(table, type) ? table[type] : null;
       if (feature) count(rows, feature, entry.id, at); else count(other, `${table === jobFeatures ? 'job' : 'event'} ${String(type).slice(0, 80)}`, entry.id, at);
     };
-    for (const event of history) record(eventFeatures, event.type, isoTime(event.at));
+    for (const event of history) {
+      // Merge from a branch (H4, removed by #356) recorded `map-merged` too, with detail "Merged …"; resolving a Git conflict does not.
+      if (event.type === 'map-merged' && String(event.detail ?? '').startsWith('Merged ')) count(rows, 'Merge from a branch', entry.id, isoTime(event.at));
+      else record(eventFeatures, event.type, isoTime(event.at));
+    }
     for (const job of jobs) record(jobFeatures, job.type ?? 'investigate', isoTime(job.createdAt));
   }
   const shape = (feature, row) => ({ feature, maps: row.maps.size, uses: row.uses, lastUsed: row.lastUsed });
