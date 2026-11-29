@@ -393,6 +393,23 @@ try {
       assert.deepEqual(asked, [], 'nothing about the example is asked of the server');
     } finally { page.off('request', listener); }
   });
+  // #219: while the outline shows, a redraw leaves the hidden canvas alone; back on the map it shows what changed.
+  await check('while the outline shows the canvas is not redrawn, and returning to the map draws what changed', async () => {
+    await page.goto('about:blank'); await page.goto(`${app.address}/#${map.id}`);
+    await page.locator('#nodes .node').first().waitFor();
+    await page.locator('[data-view="outline"]').click(); await page.locator('#outline').waitFor();
+    await page.evaluate(() => {
+      globalThis.canvasWrites = 0;
+      const seen = new MutationObserver(records => { globalThis.canvasWrites += records.length; });
+      for (const selector of ['#nodes', '#edges']) seen.observe(document.querySelector(selector), { childList: true, subtree: true, attributes: true, characterData: true });
+    });
+    const saved = await current();
+    await app.store.action(map.id, { type: 'rename', nodeId: childId, title: 'Renamed while the outline showed', expectedRevision: saved.revision });
+    await until(() => document.querySelector('#outline').textContent.includes('Renamed while the outline showed'), undefined, { timeout: 10000 });
+    assert.equal(await page.evaluate(() => globalThis.canvasWrites), 0, 'the hidden canvas was not touched');
+    await page.locator('[data-view="map"]').click();
+    await until(() => [...document.querySelectorAll('#nodes .node')].some(node => node.getAttribute('aria-label').startsWith('Renamed while the outline showed')));
+  });
   assert.deepEqual(errors, [], 'browser console and page errors');
   const report = { at: new Date().toISOString(), browser: await browser.version(), executable: option('--browser-executable'), passed, errors, workspace, mode: 'headless; illustrative fixtures; no model invoked' };
   await writeFile(path.join(workspace, 'report.json'), JSON.stringify(report, null, 2));

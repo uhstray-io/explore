@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { connectionsOf, redrawConnections, hideClashingCaptions, captionPasses, canvasKeyTarget, canvasTabStop } from '../skills/explore/assets/canvas.js';
 import { canvasCamera } from '../skills/explore/assets/canvas-camera.js';
-import { nodesHtml, edgesHtml } from '../skills/explore/assets/canvas-view.js';
+import { nodesHtml, edgesHtml, canvasPatch, canvasRenderer } from '../skills/explore/assets/canvas-view.js';
 import { selection } from '../skills/explore/assets/selection.js';
 import { elementById, innerHtmlById, declared } from './helpers/markup.mjs';
 
@@ -118,6 +118,74 @@ test('the selected idea is aria-current, never pressed, and the canvas is a desc
   assert.match(innerHtmlById(html, 'canvas-keys'), /^Up goes to the parent idea/);
   assert.equal(elementById(html, 'canvas-keys').attributes.get('class'), 'visually-hidden');
   assert.equal(elementById(html, 'canvas-instruction').tag, 'div');
+});
+
+// UICODE-11 (#219): the canvas keeps its buttons and paths from one redraw to the next.
+test('a redraw adds the ideas that appeared, updates the ones still shown and removes the rest', () => {
+  assert.deepEqual(canvasPatch(['r', 'a', 'gone'], canvasView()), { add: ['b'], update: ['r', 'a'], remove: ['gone'] });
+  assert.deepEqual(canvasPatch([], canvasView({ shown: new Set(['r']) })), { add: ['r'], update: [], remove: [] });
+  assert.deepEqual(canvasPatch(new Set(['r', 'a', 'b']), canvasView()), { add: [], update: ['r', 'a', 'b'], remove: [] });
+});
+
+// A container and elements with just what the renderer uses, counting what it creates, removes and rewrites.
+function fakeCanvas() {
+  const counts = { created: 0, removed: 0, inner: 0, moved: 0 };
+  const container = () => {
+    const box = { children: [], get firstChild() { return box.children[0] ?? null; },
+      insertBefore(element, before) {
+        if (element.parent) { element.parent.children.splice(element.parent.children.indexOf(element), 1); counts.moved++; }
+        box.children.splice(before ? box.children.indexOf(before) : box.children.length, 0, element); element.parent = box;
+      } };
+    return box;
+  };
+  const element = () => {
+    counts.created++;
+    const classes = new Set(), attributes = new Map();
+    let inner = '';
+    const self = { parent: null, dataset: {}, style: {}, tabIndex: 0,
+      get nextSibling() { const list = self.parent.children; return list[list.indexOf(self) + 1] ?? null; },
+      set className(value) { classes.clear(); for (const name of value.split(' ').filter(Boolean)) classes.add(name); },
+      classList: { add: name => classes.add(name), remove: name => classes.delete(name), contains: name => classes.has(name), toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)) },
+      classes, getAttribute: name => attributes.get(name) ?? null, setAttribute: (name, value) => attributes.set(name, String(value)), hasAttribute: name => attributes.has(name), removeAttribute: name => attributes.delete(name),
+      get innerHTML() { return inner; }, set innerHTML(value) { inner = value; counts.inner++; },
+      append() {}, remove() { self.parent.children.splice(self.parent.children.indexOf(self), 1); self.parent = null; counts.removed++; } };
+    return self;
+  };
+  const nodes = container(), edges = container();
+  const renderer = canvasRenderer({ nodes, edges, document: { createElement: element, createElementNS: element } });
+  return { counts, nodes, edges, renderer };
+}
+
+test('drawing the same map twice creates and removes nothing, and writes nothing inside the ideas again', () => {
+  const c = fakeCanvas();
+  c.renderer.render(canvasView());
+  assert.equal(c.nodes.children.length, 3); assert.equal(c.edges.children.length, 3);
+  assert.deepEqual(c.nodes.children.map(card => card.dataset.node), ['r', 'a', 'b']);
+  assert.deepEqual({ ...c.nodes.children[1].style }, { left: '100px', top: '0px' });
+  const first = { ...c.counts };
+  c.renderer.render(canvasView());
+  assert.deepEqual(c.counts, first, 'no element made, removed, moved or rewritten');
+});
+
+test('a changed idea is updated in place; classes others add in place stay; a hidden idea is removed', () => {
+  const c = fakeCanvas();
+  c.renderer.render(canvasView());
+  const [root, a] = c.nodes.children;
+  a.classList.add('caption-clash'); a.classList.add('filter-muted'); // Added in place by the caption pass and a filter.
+  const renamed = { ...canvasMap, nodes: canvasMap.nodes.map(node => (node.id === 'a' ? { ...node, title: 'Renamed', status: 'running' } : node)) };
+  c.renderer.render(canvasView({ map: renamed, selected: 'r', tabStop: 'r', positions: { r: { x: 0, y: 0 }, a: { x: 120, y: 0 }, b: { x: 0, y: 100 } } }));
+  assert.equal(c.nodes.children[1], a, 'the same button');
+  assert.match(a.innerHTML, /Renamed/); assert.equal(a.getAttribute('aria-label').startsWith('Renamed, '), true);
+  assert.ok(a.classes.has('caption-clash') && a.classes.has('filter-muted'), 'others\' classes are left alone');
+  assert.equal(a.classes.has('selected'), false); assert.equal(a.hasAttribute('aria-current'), false); assert.equal(a.tabIndex, -1);
+  assert.ok(root.classes.has('selected')); assert.equal(root.getAttribute('aria-current'), 'true'); assert.equal(root.tabIndex, 0);
+  assert.equal(a.style.left, '120px');
+  const created = c.counts.created;
+  c.renderer.render(canvasView({ shown: new Set(['r', 'b']) }));
+  assert.deepEqual(c.nodes.children.map(card => card.dataset.node), ['r', 'b']); assert.equal(c.edges.children.length, 1);
+  assert.equal(c.counts.created, created, 'hiding creates nothing');
+  c.renderer.render(canvasView());
+  assert.deepEqual(c.nodes.children.map(card => card.dataset.node), ['r', 'a', 'b'], 'a shown again idea takes its place in map order');
 });
 
 test('every connection on the canvas names its ends', () => {

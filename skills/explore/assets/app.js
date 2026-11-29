@@ -1,6 +1,6 @@
 import { canvasLayout } from './graph.js';
 import { cssQuote } from './dialog-focus.js';
-import { canvasTabStop, placeCards } from './canvas.js';
+import { canvasTabStop } from './canvas.js';
 import { closeOnBackdrop, dismissibleTooltip } from './dismiss.js';
 import { mapAtGrowthStep, readOnlyNote, growthTimeline } from './history.js';
 import { exampleView, exampleBar } from './example-map.js';
@@ -56,7 +56,7 @@ import { createRouting } from './routing.js';
 import { selection } from './selection.js';
 import { canvasCamera } from './canvas-camera.js';
 import { canvasPointer } from './canvas-pointer.js';
-import { nodesHtml, edgesHtml } from './canvas-view.js';
+import { canvasRenderer } from './canvas-view.js';
 import { detailPanel } from './detail-panel.js';
 import { overviewPanel } from './overview-panel.js';
 import { nodeFinder } from './node-finder.js';
@@ -125,7 +125,10 @@ function layout() {
 // What the canvas draws: canvas-view.js turns it into markup.
 const canvasView = () => ({ map: state.visibleMap, rootId: state.map.rootId, shown: state.view.shown, hiddenBelow: state.view.hiddenBelow, positions: state.positions, domains: state.domains,
   selected: state.selected, tabStop: canvasTabStop(state.visibleMap, state.view.shown, state.selected) });
-function renderEdges() { $('#edges').innerHTML = edgesHtml(canvasView()); }
+// The canvas keeps its ideas' buttons and connections between redraws (#219); while the outline shows, it waits.
+const canvas = canvasRenderer({ nodes: $('#nodes'), edges: $('#edges') });
+function renderEdges() { canvas.renderEdges(canvasView()); }
+function renderCanvas() { if (!outline.active()) canvas.render(canvasView()); }
 function renderMap(fit = false, preserveView = false) {
   if (!state.map || pointer.busy()) return;
   const historic = state.historyStep !== null;
@@ -150,8 +153,7 @@ function renderMap(fit = false, preserveView = false) {
   state.view = folds.render(); // Which ideas are shown (Z6); a selection a fold hid moves to the folded idea.
   renderElsewhereBar($('#elsewhere-bar'), state.map, { live: !historic }); // SEC-5: work queued in another copy, with Run here.
   const focusedNode = document.activeElement?.dataset.node;
-  $('#nodes').innerHTML = nodesHtml(canvasView());
-  placeCards($('#nodes').children, state.positions); renderEdges(); minimap.render();
+  renderCanvas(); minimap.render();
   detail.render(); overview.render(); outline.render();
   if (focusedNode) nodeCard(focusedNode)?.focus({ preventScroll: true });
   finder.refresh();
@@ -263,6 +265,7 @@ const folds = foldsPanel({ $, state, act, toast, closeMenus, redraw: () => rende
 const outline = outlinePanel({ $, $$: selector => [...document.querySelectorAll(selector)], glyphs, state, select: selectNode,
   fold: (id, collapsed) => folds.foldRow(id, collapsed), showMap: ({ refocus }) => {
   if (!state.map) return;
+  renderCanvas(); overview.render(); // Drawn now: the canvas waited while the outline showed.
   (state.selected ? camera.centerSelected : camera.fitMap)();
   camera.placeCaptions(); // The canvas was hidden, so captions placed meanwhile measured nothing (#233).
   if (refocus) nodeCard(state.selected)?.focus({ preventScroll: true });
