@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { validateWorkspace } from '../skills/explore/scripts/validate.mjs';
 import { validateMap } from '../skills/explore/scripts/map-validation.mjs';
+import { handoffDialogHtml } from '../skills/explore/assets/handoff.js';
 
 // Maps saved while the full ADR process (F6, removed by #355) existed: they still open and validate, Explore never
 // rewrites their `adr` and `adrs`, never touches the files those name, and leaves their queued ADR work alone.
@@ -47,7 +48,25 @@ test('a map with the full ADR process\'s settings, records, proposals and queued
     assert.equal(after.proposals[0].type, 'adr-update'); assert.equal(after.jobs.find(job => job.id === 'job-0000a0a0').status, 'queued', 'it stays queued, as any type this version does not know');
     assert.equal(await readFile(path.join(workspace, record.path), 'utf8'), fileText, 'the file is byte-identical');
     assert.equal((await validateWorkspace({ workspace })).ok, true, 'scripts/validate.mjs passes');
+    const route = await fetch(`${app.address}/api/maps/${map.id}/adr-file`, { headers: { Authorization: `Bearer ${token}` } });
+    assert.equal(route.status, 404, 'no route writes into the project any more (#360)');
+    await assert.rejects(store.action(map.id, { type: 'adr-save', proposalId: 'proposal-old00002', itemId: 'item-old00002', path: 'docs/adr/0002-x.md', sha256: 'x', expectedRevision: after.revision }));
+    assert.deepEqual((await readdir(path.join(workspace, 'docs', 'adr'))), ['0001-store-notes.md']);
   } finally { await app.close(); }
+});
+
+test('the handoff dialog offers the decision record as a format and lists earlier ones read-only, escaped', () => {
+  const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
+  const map = { id: 'map-1', revision: 3, rootId: 'root', nodes: [{ id: 'root', parentId: null, title: 'Root', status: 'explored', summary: 'S', questions: [{ id: 'q-1', text: 'Who?', answer: 'Us.' }] }], jobs: [],
+    proposals: [{ id: 'proposal-1', type: 'adr-draft', included: [], items: [{ id: 'item-1', title: 'Sync <daily>', refs: [], text: '# Sync <daily>\n', review: 'accepted', file: { path: 'docs/adr/0002-sync.md', sha256: 'c'.repeat(64), savedAt: '2026-11-02T00:00:00.000Z' } },
+      { id: 'item-2', title: 'Unreviewed', refs: [], text: 'Draft.', review: 'unreviewed' }] }], adrs: [{ ...record, title: 'Store <notes>' }] };
+  const html = handoffDialogHtml({ map, esc, listening: false, live: true });
+  assert.match(html, /<option value="adr">Architecture decision record<\/option>/);
+  assert.match(html, /<h3 class="section-label">Earlier decision records<\/h3>/);
+  assert.match(html, /<strong>Sync &lt;daily&gt;<\/strong> <span class="form-note">saved to docs\/adr\/0002-sync\.md<\/span>/); assert.match(html, /<pre class="adr-file" tabindex="0"># Sync &lt;daily&gt;\n<\/pre>/);
+  assert.match(html, /<strong>Unreviewed<\/strong> <span class="form-note">not reviewed<\/span>/); assert.match(html, /<strong>0001 Store &lt;notes&gt;<\/strong> <span class="form-note">accepted, docs\/adr\/0001-store-notes\.md<\/span>/);
+  assert.doesNotMatch(html, /data-handoff-(accept|copy|download)="item-[12]"/, 'nothing to accept, copy or save');
+  assert.doesNotMatch(handoffDialogHtml({ map: { ...map, proposals: [], adrs: undefined }, esc, listening: false, live: true }), /Earlier decision records/);
 });
 
 test('malformed settings or records from the removed process are reported, but the map still opens', () => {

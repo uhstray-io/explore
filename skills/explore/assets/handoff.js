@@ -1,14 +1,16 @@
 // Implementation handoff (F4): from answers and findings the user chose, the agent writes a brief, specification, plan,
-// prompt or task list for whoever implements the work. The user edits and accepts it, then copies or downloads it with
-// a footer Explore adds. Nothing is executed, sent or created anywhere. Shared by the Store and the app.
+// prompt, task list or architecture decision record for whoever implements the work. The user edits and accepts it,
+// then copies or downloads it with a footer Explore adds. Nothing is executed, sent or created anywhere: Explore writes
+// nothing into the project outside ideas/ and .explore/. Shared by the Store and the app.
 import { downloadName } from './workspace-view.js';
 import { certaintyText } from './questions.js';
 import { draftsOf, draftStatusHtml, draftReviewHtml, draftAskHtml, readsWords, localDay, oneLineText, recordIds } from './record-drafts.js';
 
 export const HANDOFF = 'handoff';
 export const maxHandoffRecords = 40, handoffTitleMax = 120, handoffTextMax = 24000;
-export const handoffFormats = { brief: 'Brief', spec: 'Specification', plan: 'Plan', prompt: 'Prompt for a coding agent', tasks: 'Task list' };
+export const handoffFormats = { brief: 'Brief', spec: 'Specification', plan: 'Plan', prompt: 'Prompt for a coding agent', tasks: 'Task list', adr: 'Architecture decision record' };
 const formatName = format => (Object.hasOwn(handoffFormats, format) ? handoffFormats[format] : 'Handoff');
+export const withArticle = words => `${/^[aeiou]/i.test(words) ? 'an' : 'a'} ${words}`;
 export const handoffFilename = title => downloadName(title, '-handoff.md');
 export const handoffsOf = map => draftsOf(map, HANDOFF);
 
@@ -58,7 +60,23 @@ export function handoffDialogHtml({ map, esc, listening, live = true, chosen = [
   const formats = Object.entries(handoffFormats).map(([key, label]) => `<option value="${key}"${key === format ? ' selected' : ''}>${esc(label)}</option>`).join('');
   const ask = !live || pending || draft ? '' : draftAskHtml({ map, esc, prefix: 'handoff', chosen, preview, heading: 'Write a new handoff', intro: `Choose up to ${maxHandoffRecords} answers or findings it rests on.`,
     before: `<label for="handoff-format">What to write</label><select id="handoff-format">${formats}</select>`,
-    reads: shown => `<p class="form-note" id="handoff-preview">Your agent will read the original idea, ${readsWords(shown)}, with the map's title, and its goal and agreed terms when it has them, and write a ${esc(formatName(shown.format).toLowerCase())} from those alone. Nothing is executed or sent anywhere.</p>`,
+    reads: shown => `<p class="form-note" id="handoff-preview">Your agent will read the original idea, ${readsWords(shown)}, with the map's title, and its goal and agreed terms when it has them, and write ${esc(withArticle(formatName(shown.format).toLowerCase()))} from those alone. Nothing is executed or sent anywhere.</p>`,
     empty: 'Answer some questions or explore an idea first: a handoff is written from saved answers and findings.' });
-  return status + review + (accepted ? `<h3 class="section-label">Accepted handoffs</h3><ul class="adr-items">${accepted}</ul>` : '') + ask;
+  return status + review + (accepted ? `<h3 class="section-label">Accepted handoffs</h3><ul class="adr-items">${accepted}</ul>` : '') + ask + earlierRecordsHtml(map, esc);
+}
+
+// Decision records an older Explore drafted (`adr-draft` proposals, F5) or recorded (`adrs`, F6), listed read-only so
+// nothing in an old map is lost from view. Everything here comes from map.json, so every value is escaped, and a record
+// missing a field is shown with what it has.
+const ADR_DRAFT = 'adr-draft';
+export function earlierRecordsHtml(map, esc) {
+  const text = value => (typeof value === 'string' || typeof value === 'number' ? String(value) : '');
+  const drafts = (map.proposals ?? []).filter(proposal => proposal?.type === ADR_DRAFT).flatMap(proposal => (Array.isArray(proposal.items) ? proposal.items : [])).filter(item => item && typeof item === 'object').map(item => {
+    const state = item.file && typeof item.file === 'object' ? `saved to ${text(item.file.path)}` : item.review === 'accepted' ? 'accepted' : item.review === 'dismissed' ? 'dismissed' : 'not reviewed';
+    return `<li class="adr-item"><p class="adr-title"><strong>${esc(oneLineText(text(item.title) || 'Untitled', 120))}</strong> <span class="form-note">${esc(state)}</span></p>`
+      + `<details><summary>The record</summary><pre class="adr-file" tabindex="0">${esc(text(item.text))}</pre></details></li>`;
+  });
+  const records = (Array.isArray(map.adrs) ? map.adrs : []).filter(record => record && typeof record === 'object').map(record => `<li class="adr-item"><p class="adr-title"><strong>${esc(text(record.number).padStart(4, '0'))} ${esc(oneLineText(text(record.title), 120))}</strong> <span class="form-note">${esc(text(record.status))}, ${esc(text(record.path))}</span></p></li>`);
+  if (!drafts.length && !records.length) return '';
+  return `<h3 class="section-label">Earlier decision records</h3><p class="form-note">Drafted or saved by an earlier version of Explore, shown as they were kept. A new one is a handoff written as an Architecture decision record.</p><ul class="adr-items">${[...drafts, ...records].join('')}</ul>`;
 }

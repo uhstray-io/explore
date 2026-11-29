@@ -241,11 +241,12 @@ test('in history the dialog offers nothing to copy, and names a changed source a
 test('each format has its own instruction; an unknown or inherited name, or a choice too large to send, is refused before queueing', async () => {
   const ctx = await setup(), { app, store, map, act, selection } = ctx;
   try {
-    const own = { brief: /short brief/, spec: /each with a check that would show it is met/, plan: /proposed work in order/, prompt: /addressed to a future implementer/, tasks: /small enough to do and check on its own/ };
+    const own = { brief: /short brief/, spec: /each with a check that would show it is met/, plan: /proposed work in order/, prompt: /addressed to a future implementer/, tasks: /small enough to do and check on its own/,
+      adr: /write an architecture decision record [\s\S]*"## Context", "## Decision", "## Consequences" and "## Alternatives"/ };
     for (const [format, phrase] of Object.entries(own)) {
       await act({ type: 'request-map-job', jobType: HANDOFF, selection, options: { format } });
       const packet = await store.claim('agent', map.id);
-      assert.match(packet.instruction, phrase, format);
+      assert.match(packet.instruction, phrase, format); assert.equal(packet.format, format);
       for (const [other, otherPhrase] of Object.entries(own)) if (other !== format) assert.doesNotMatch(packet.instruction, otherPhrase, `${format} carries only its own`);
       await store.fail(map.id, packet.jobId, packet.claimKey, 'Stopped for the test.');
     }
@@ -259,7 +260,7 @@ test('each format has its own instruction; an unknown or inherited name, or a ch
   } finally { await app.close(); }
 });
 
-test('a late preview of an earlier choice is dropped, in both draft dialogs', async () => {
+test('a late preview of an earlier choice is dropped', async () => {
   let map = { ...fixture(), proposals: [] }, release;
   const io = fakeDialog({ map: () => map, act: async () => true, downloads: [], api: () => new Promise(resolve => { release = () => resolve({ format: 'plan', records: [{ questionId: 'q-1' }], mapRevision: map.revision }); }) });
   try {
@@ -289,7 +290,7 @@ test('a finding the user no longer relies on is labelled so, and the agent is to
 
 test('every proposal type names the records it read that changed since, in the view', () => {
   const map = { id: 'map-1', revision: 4, rootId: 'root', nodes: [{ id: 'root', title: 'Root', contentRevision: 2, questions: [] }], jobs: [],
-    proposals: ['check-answers', 'challenge', 'adr-draft', HANDOFF].map(type => ({ id: `proposal-${type}`, type, included: [{ nodeId: 'root', contentRevision: 1 }, { nodeId: 'gone', contentRevision: 1 }], items: [] })) };
+    proposals: ['check-answers', 'challenge', HANDOFF].map(type => ({ id: `proposal-${type}`, type, included: [{ nodeId: 'root', contentRevision: 1 }, { nodeId: 'gone', contentRevision: 1 }], items: [] })) };
   for (const proposal of publicMap(map).proposals) assert.deepEqual([proposal.stale, proposal.changed?.map(record => record.nodeId)], [true, ['root', 'gone']], proposal.type);
   map.proposals.forEach(proposal => { proposal.included = [{ nodeId: 'root', contentRevision: 2 }]; });
   for (const proposal of publicMap(map).proposals) assert.deepEqual([proposal.stale, proposal.changed], [false, undefined], `${proposal.type}: nothing changed`);

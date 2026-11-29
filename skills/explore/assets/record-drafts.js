@@ -1,4 +1,4 @@
-// Drafts written from records the user chose (F4 implementation handoff, F5 decision record): their state and the
+// Drafts written from records the user chose (F4 implementation handoff, in any of its formats): their state and the
 // markup they share, loaded by the Store and the app. Their one dialog controller is record-draft-dialog.js.
 import { answerChooserHtml, proposalsOf, waitingWords, plural } from './workspace-view.js';
 

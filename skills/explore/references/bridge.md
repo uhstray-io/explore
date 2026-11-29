@@ -214,27 +214,9 @@ Only the user asks for this (`request-map-job` with `challenge`); never request 
 
 `category` is `assumption`, `counterargument`, `alternative` or `evidence-gap`. Give at most 12 findings (an empty list is fine: do not manufacture objections when none matter), each with an explanation and a resolution of at most 1,000 characters, 1–8 refs to answers you were given, and at most 3 sources you actually read. Missing context is not evidence against a choice. Each finding is a hypothesis for the user to keep or dismiss: never ask the user to change an answer, and never present one as a finding about the map. Anything else rejects the result.
 
-## Map jobs: Draft an ADR
-
-Only the user asks for this (`request-map-job` with `adr-draft`); never request it on their behalf. An `adr-draft` packet carries `records`, the 1–40 the user chose: saved answers (`{ nodeId, questionId, idea, question, answer, certainty, reviewState, stale }`) and explored ideas' findings (`{ nodeId, idea, summary, findings, reviewState, stale }`), with an optional `titleHint`. Draft from those records alone, with no new research:
-
-```json
-{
-  "title": "Store notes on the device and sync later",
-  "context": "Markdown",
-  "decision": "Markdown",
-  "consequences": "Markdown",
-  "alternatives": "Markdown, optional",
-  "openQuestions": "Markdown, optional",
-  "refs": [{"nodeId": "node-…", "questionId": "q-…"}, {"nodeId": "node-…"}]
-}
-```
-
-The title is at most 120 characters and each section at most 6,000. Where the user never gave a reason, write "Not recorded"; never invent one. The title is one line. `refs` names at least one record you were given, each once; anything else rejects the result. Records that would not fit are shortened and marked `shortened`, with `retrieval` saying how to read them in full. Explore renders the record from a fixed template (Status: Proposed, the date it is saved, and a sources section with map, node and question IDs) and keeps it as one proposal item. The user edits and accepts it (`review-proposal` with `decision` and the edited `text`, user-only), and only the browser's Save file writes it to `docs/adr/`, never over an existing file. You only draft: never write an ADR file yourself, and never call the ADR file route, which is the browser's.
-
 ## Map jobs: Implementation handoff
 
-Only the user asks for this (`request-map-job` with `handoff` and `options.format`); never request it on their behalf. `next` returns it with `jobType: "handoff"` and `nodeId: null`. The packet carries `records`, the 1–40 the user chose, as for an ADR draft (saved answers with their certainty, and explored ideas' findings, each with its review state and staleness, shortened and marked when they would not fit), with `idea` (the original idea), `format` (`brief`, `spec`, `plan`, `prompt` or `tasks`) and an instruction for that format, plus the map's title, goal and agreed terms as every map job has. The browser shows the user that packet first, through `GET /api/maps/ID/job-preview?type=handoff&selection=[…]&options={"format":"…"}`. Write the document for whoever implements the work:
+Only the user asks for this (`request-map-job` with `handoff` and `options.format`); never request it on their behalf. `next` returns it with `jobType: "handoff"` and `nodeId: null`. The packet carries `records`, the 1–40 the user chose: saved answers (`{ nodeId, questionId, idea, question, answer, certainty, reviewState, stale }`) and explored ideas' findings (`{ nodeId, idea, summary, findings, reviewState, stale }`), shortened and marked `shortened` when they would not fit, with `retrieval` saying how to read them in full. It also carries `idea` (the original idea), `format` (`brief`, `spec`, `plan`, `prompt`, `tasks` or `adr`, an architecture decision record in the sections the instruction names) and an instruction for that format, plus the map's title, goal and agreed terms as every map job has. The browser shows the user that packet first, through `GET /api/maps/ID/job-preview?type=handoff&selection=[…]&options={"format":"…"}`. Write the document for whoever implements the work:
 
 ```json
 {
@@ -244,7 +226,7 @@ Only the user asks for this (`request-map-job` with `handoff` and `options.forma
 }
 ```
 
-The title is one line of at most 120 characters, and the markdown at most 24,000. `refs` names at least one record you were given, each once, with `questionId` only for an answer; anything else rejects the result. Owners, estimates and acceptance criteria the records never give stay "Not recorded"; an answer that is not Decided, a finding that is unreviewed, stale or no longer relied on (`reviewState: "cleared"`), and anything the records disagree on go under "Open questions", never under "Decisions". You only write the document: never start implementing, run commands, open issues or send it anywhere. The user edits and accepts it (`review-proposal` with `decision` and the edited `text`, user-only), and only then copies or downloads it from the live map, with a footer Explore adds: the map and the revision it was copied at, each record it was written from with how settled it is and a `*` where you cited it, who accepted it and when, and which sources changed since.
+The title is one line of at most 120 characters, and the markdown at most 24,000. `refs` names at least one record you were given, each once, with `questionId` only for an answer; anything else rejects the result. Owners, estimates and acceptance criteria the records never give stay "Not recorded"; an answer that is not Decided, a finding that is unreviewed, stale or no longer relied on (`reviewState: "cleared"`), and anything the records disagree on go under "Open questions", never under "Decisions". You only write the document: never start implementing, run commands, open issues, write it to a file or send it anywhere. The user edits and accepts it (`review-proposal` with `decision` and the edited `text`, user-only), and only then copies or downloads it from the live map, with a footer Explore adds: the map and the revision it was copied at, each record it was written from with how settled it is and a `*` where you cited it, who accepted it and when, and which sources changed since.
 
 ## Map jobs: Project brief
 
