@@ -32,7 +32,7 @@ test('the page loads one stylesheet, app.css, and no line in it is longer than 3
 // Each selector has one rule per media query, except these, where a rule of another selector between the two
 // competes for the same property at the same specificity, so folding them would change which one wins.
 const orderedRepeats = ['.canvas-heading', '.node.selected', '.canvas-toolbar', '.detail', '.edge.semantic',
-  '@media(max-width:700px) .canvas-toolbar', '@media(max-width:700px) .canvas-heading'];
+  '@media(max-width:700px) .canvas-heading'];
 test('every class and id the stylesheet names is used by a served file, and a selector has one rule per media query', async () => {
   let used = '';
   for (const file of servedAssets()) if (/\.(js|html)$/.test(file)) used += await readFile(path.join(assetsDirectory, file), 'utf8');

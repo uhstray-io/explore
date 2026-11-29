@@ -240,9 +240,8 @@ main:focus{outline:none}
   .welcome-map{width:480px}
 }
 @media(max-width:1100px){
-  .welcome-map{width:330px;display:none}
-  .specimen{width:175px;padding:16px}
-  .welcome{gap:0;justify-content:flex-start;padding-left:65px}
+  .welcome-map{display:none}
+  .welcome{justify-content:flex-start;padding-left:65px}
   .welcome h1{font-size:3.0625rem}
   .welcome-copy{max-width:500px}
 }
@@ -497,9 +496,6 @@ main:focus{outline:none}
   .canvas{min-height:100px}
   .canvas-instruction{font-size:var(--text-xs)}
 }
-@media(max-width:700px){
-  .canvas-toolbar{flex-shrink:0;justify-content:space-between}
-}
 .canvas-toolbar{background:none;border:0;padding:6px 22px;height:auto;min-height:45px;flex-wrap:wrap}
 @media(max-width:1100px){
   .canvas-toolbar{justify-content:space-between}
@@ -507,15 +503,12 @@ main:focus{outline:none}
 @media(max-height:800px) and (min-width:701px){
   .canvas-toolbar{padding-top:6px;padding-bottom:6px;min-height:43px}
 }
-@media(max-width:700px){
-  .legend{display:flex;font-size:var(--text-xs)}
-}
 @media(max-width:1100px){
   .legend{display:flex;font-size:var(--text-xs);gap:9px}
 }
 @media(max-width:700px){
   .workspace{padding:0;display:block}
-  .canvas-toolbar{padding:7px 16px;min-height:45px}
+  .canvas-toolbar{flex-shrink:0;padding:7px 16px;min-height:45px}
   .canvas-column{height:auto;min-height:0}
   .canvas{flex:none;height:min(60dvh,440px);min-height:240px}
   .minimap{width:135px;height:90px;right:8px;bottom:8px}
@@ -691,7 +684,8 @@ main:focus{outline:none}
 .detail summary:focus-visible{outline:2px solid var(--teal);outline-offset:5px;border-radius:3px}
 .answered-by,.accepted-by{display:block;font-size:var(--text-xs);color:var(--muted);margin-top:6px}
 .version-undo{margin-top:6px}
-.version-summary,.version-note{font-size:var(--text-sm);line-height:1.6;color:var(--muted);margin:6px 0}
+.version-summary,.version-note{line-height:1.6;color:var(--muted);margin:6px 0}
+.version-summary{font-size:var(--text-sm)}
 .version-note{font-size:var(--text-xs)}
 .version-actions{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
 .version-name form{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
