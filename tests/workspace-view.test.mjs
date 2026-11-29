@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mapOverview, visibleSelection, historyStepLabel } from '../skills/explore/assets/workspace-view.js';
+import { mapOverview, visibleSelection, historyStepLabel, bridgeLabel } from '../skills/explore/assets/workspace-view.js';
 
 test('overview distinguishes awaiting input, queue, inactive ideas and stale findings without editing the map', () => {
   const map = { nodes: [
@@ -219,4 +219,14 @@ test('the question sequence follows the newest batch and counts what is handled'
   assert.equal(sequence.current, null); assert.equal(sequence.total, 3); assert.equal(sequence.remaining, 0);
   const legacy = questionSequence({ questions: [{ id: 'l1', text: 'A?', answer: null }, { id: 'l2', text: 'B?', answer: null }] });
   assert.deepEqual([legacy.current.id, legacy.index, legacy.total], ['l1', 1, 2], 'older maps: all open questions are one batch');
+});
+
+test('the connection label puts a needed reload first, then a reconnect, then a lost server, then the agent', () => {
+  const all = { stale: 'Reload this page to continue.', reconnecting: true, offline: true, connected: true, listening: true };
+  assert.equal(bridgeLabel(all), 'Reload to continue');
+  assert.equal(bridgeLabel({ ...all, stale: '' }), 'Reconnecting…');
+  assert.equal(bridgeLabel({ ...all, stale: '', reconnecting: false }), 'Server disconnected');
+  assert.equal(bridgeLabel({ connected: true, listening: true }), 'Agent is listening');
+  assert.equal(bridgeLabel({ listening: true }), 'Agent on another map');
+  assert.equal(bridgeLabel({}), 'Connect your agent');
 });

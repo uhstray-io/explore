@@ -1,11 +1,12 @@
-import { mkdir, readFile, readdir, writeFile, rm, access, stat } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile, rm, access, stat, lstat } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
-import { defaultRegistry, INVESTIGATE, isInvestigation, jobTypeOf } from './job-types.mjs';
+import { defaultRegistry, INVESTIGATE, isInvestigation, jobTypeOf, retiredSettings } from './job-types.mjs';
 import { applyDoneWhen } from './done-when.mjs';
 import { normalizeDoneWhen, doneWhenMax } from '../assets/done-when.js';
-import { atomicWrite, atomicJson } from './files.mjs';
+import { atomicWrite, atomicJson, removeInterruptedWrites } from './files.mjs';
 import { renderViews } from './views.mjs';
+import { canonical } from './merge.mjs';
 import { projectForPacket, projectForClaim, projectInstruction, promptedBy } from './project-brief.mjs';
 import { hasContent, mapGitStatus } from './git.mjs';
 import { topicProfiles, topicProfileLabel } from '../assets/workspace-view.js';
@@ -14,7 +15,6 @@ import { answerStates, isOpen, isBlocking, hasCurrentAnswer, answeredSince, late
 import { normalizeComparison } from './options.mjs';
 import { notesForPacket, notesInstruction } from './inbox.mjs';
 import { downstreamOf } from '../assets/graph.js';
-import { modelHintFor, normalizeExecution } from './research-model.mjs';
 import { normalizeLimitations } from './limitations.mjs';
 import { normalizeClaims } from './claims.mjs';
 import { addDirection, placeDirection } from './directions.mjs';
@@ -61,6 +61,7 @@ function validTopicProfile(value) {
 }
 // Every top-level field an investigation result may carry. Any other one, such as a misspelt `suggestion`, would
 // otherwise be dropped in silence, and a dropped question completes a branch that should have waited for the user.
+// `execution` is accepted and ignored: agents following guidance from before #372 may still send it.
 const investigationResultFields = new Set(['summary', 'body', 'questions', 'suggestions', 'sources', 'links', 'topicProfile', 'options',
   'optionsLimit', 'recommendation', 'limitations', 'claims', 'assumptions', 'glossary', 'hypothesis', 'execution']);
 // Ends every work packet's instruction (C12). Guidance only: Explore cannot see or filter what a host's search tool sends.
@@ -71,6 +72,12 @@ export const fingerprintOf = bytes => createHash('sha256').update(bytes).digest(
 // Maps saved before that keep `claimKey` until their next save converts it.
 const claimHashOf = key => createHash('sha256').update(key).digest('hex');
 const holdsClaim = (job, key) => typeof key === 'string' && key !== '' && (job.claimHash ? job.claimHash === claimHashOf(key) : job.claimKey === key);
+// A delivered result as received, with keys sorted, so a retry of the same result matches whatever its key order.
+const resultHashOf = result => fingerprintOf(canonical(result ?? null));
+// Why a different result for a completed job was refused. True whatever the branch's state, so it names no action
+// that state could refuse.
+const alreadyCompleted = 'This job was already completed with a different result; this one was not saved.';
+const keepsSavedResult = ' The saved result stays; for new scope, propose a child.';
 // Reading follows the validator's rules (H1): only the problems it marks unreadable stop a map from opening,
 // so listing, recovery and the views can rely on what they get. Explanations never quote the file.
 function parseMap(mapId, bytes) {
@@ -98,6 +105,21 @@ function viewFile(folder, nodeId) {
   const file = path.join(folder, `${nodeId}.md`);
   return isExploreId(nodeId) && path.dirname(file) === folder ? file : null;
 }
+// Whether a view file already holds exactly this text. Only a plain file of the right size is read: a cloned view that
+// is a link, a FIFO or a device (one linked to /dev/zero would never finish) counts as changed, so it is written.
+async function viewOnDisk(file, text) {
+  const info = await lstat(file).catch(() => null);
+  if (!info?.isFile() || info.size !== Buffer.byteLength(text)) return false;
+  return readFile(file, 'utf8').then(onDisk => onDisk === text, () => false);
+}
+// Why a map's views could not be written, safe to show anyone: the view that failed, named by its idea, and the
+// error's code. Never the error's message, which for a file can hold its absolute path (SEC-12).
+function viewFailure(error) {
+  const code = systemCode(error);
+  if (error?.view) return `${error.view} could not be written${code}`;
+  return code ? `a view could not be written${code}` : 'part of this map cannot be shown in its views';
+}
+const systemCode = error => (typeof error?.code === 'string' && /^E[A-Z0-9_]+$/.test(error.code) ? ` (${error.code})` : '');
 export { atomicJson } from './files.mjs';
 
 export class Store {
@@ -110,6 +132,12 @@ export class Store {
     this.adopted = new Map(); this.outside = new Map(); this.locks = new Map(); this.basis = new WeakMap();
     // How many events each loaded map had, so a save knows what changed and labels its version.
     this.eventsAtLoad = new WeakMap();
+    // Maps whose views the last attempt could not write, with why (viewFailure): listed, so the app and doctor
+    // can name them, until a later write succeeds.
+    this.viewProblems = new Map();
+    // Per map: each node view's text as this Store last wrote or found it on disk, so a save writes only the views
+    // that changed (project). Dropped after an outside change, a failed write, or a restart: then the files decide.
+    this.viewTexts = new Map();
     this.versions = new Versions(this.directory, versionLimits);
     // A preview compares a version with the map as it is now; it writes nothing.
     this.versions.preview = async (mapId, id) => {
@@ -148,6 +176,7 @@ export class Store {
     const known = this.adopted.get(mapId);
     this.adopted.set(mapId, { fingerprint, bytes });
     if (!known || known.fingerprint === fingerprint) return; // The first read after start adopts silently.
+    this.viewTexts.delete(mapId); // A pull or branch switch brings its own views, so the next write compares with the files.
     if (presentationOnly(known.bytes, bytes)) return; // Pin and archive state alone is not news (I1).
     const change = { at: now(), preserved: null, inGit: false };
     this.outside.set(mapId, change);
@@ -207,7 +236,7 @@ export class Store {
       readable.push({ id: m.id, title: m.title, revision: m.revision, updatedAt: m.updatedAt, fingerprint: this.basis.get(m),
         count: m.nodes.length, demo: !!m.demo, pending: this.runnableQueued(m).length,
         pinned: !!m.library?.pinned, archived: !!m.library?.archived, busy: m.jobs.some(j => j.status === 'queued' || j.status === 'running'),
-        changedAt: m.history.at(-1)?.at ?? m.updatedAt });
+        changedAt: m.history.at(-1)?.at ?? m.updatedAt, ...(this.viewProblems.has(m.id) ? { viewsFailed: true, viewProblem: this.viewProblems.get(m.id) } : {}) });
     }
     // Pinned maps first, then the most recently changed (I1).
     return [...readable.sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.changedAt.localeCompare(a.changedAt)), ...maps];
@@ -246,30 +275,49 @@ export class Store {
       // A failure to record never rolls back the map; it is reported after the save.
       if (shouldRecord(labels)) { try { await this.versions.record(map, { labels, author: actor?.name }); } catch (error) { versionError = error; } }
     });
-    if (versionError) { await this.project(map).catch(() => {}); throw new Problem(`Map saved, but this version could not be recorded: ${versionError.message}`, 500, 'saved'); }
-    // Views carry their revision: a crash here cannot make them authoritative.
-    try { await this.project(map); }
-    catch (error) {
-      throw new Problem(`Map revision ${map.revision} was saved, but readable views could not be generated: ${error.message}. Reopen the map before retrying.`, 500, 'saved');
-    }
+    // README.md carries the revision and is written last: a crash here cannot make the views authoritative.
+    const viewProblem = await this.writeViews(map);
+    if (versionError) throw new Problem(`Map saved, but this version could not be recorded${systemCode(versionError)}.`, 500, 'saved');
+    if (viewProblem) throw new Problem(`Map revision ${map.revision} was saved, but readable views could not be generated: ${viewProblem}. Reopen the map before retrying.`, 500, 'saved');
     return map;
   }
+  // Writes a map's views (project) and returns null, or why they could not be written (viewFailure, safe to show a
+  // client). A failure is remembered for list() until a later write succeeds.
+  async writeViews(map) {
+    let problem = null;
+    try { await this.project(map); } catch (error) { problem = viewFailure(error); }
+    if (problem) this.viewProblems.set(map.id, problem); else this.viewProblems.delete(map.id);
+    return problem;
+  }
   // A map built here rather than loaded (a merge, H4) is saved only over the file whose bytes have this fingerprint.
-  track(map, fingerprint) { this.basis.set(map, fingerprint); }
+  // Its views are compared with the files, which a Git merge may have left with conflict markers.
+  track(map, fingerprint) { this.basis.set(map, fingerprint); this.viewTexts.delete(map.id); }
   // The readable views of a map (scripts/views.mjs), with this Store's rule for a stale result.
   renderViews(map) { return renderViews(map, { resultIsStale: (shown, job) => this.resultIsStale(shown, job) }); }
   // An idea whose ID is not an Explore ID gets no view (validate reports it as invalid-id); the others still do.
+  // A write that fails says which view it was (`view`), for viewFailure.
+  // A node view is written only when its text changed (CORE-2), so moving one idea changes map.json and README.md
+  // alone, and a Git merge conflicts only where content does. The text last written is remembered (viewTexts);
+  // without it, as on the first write since start, the file on disk is compared instead, which also replaces views
+  // an older Explore stamped with a revision. README.md names the revision and is written last, every time.
   async project(map, views = this.renderViews(map)) {
     const dir = path.dirname(this.file(map.id)), nodes = path.join(dir, 'nodes');
-    await mkdir(nodes, { recursive: true });
+    const naming = view => error => { throw Object.assign(error, { view }); };
+    const known = this.viewTexts.get(map.id), written = new Map();
+    this.viewTexts.delete(map.id); // Until every write below succeeds, the files are the record.
+    await mkdir(nodes, { recursive: true }).catch(naming('the nodes folder'));
     for (const [id, text] of views.nodes) {
       const file = viewFile(nodes, id);
-      if (file) await writeFile(file, text);
+      if (!file) continue;
+      const same = known ? known.get(id) === text : await viewOnDisk(file, text);
+      if (!same) await writeFile(file, text).catch(naming(`the view of ${id}`));
+      written.set(id, text);
     }
     // Views of ideas that no longer exist, after a restart or restore, are removed; map.json is the source.
     const current = new Set(map.nodes.map(n => `${n.id}.md`));
     for (const name of await readdir(path.join(dir, 'nodes'))) if (/^node-[a-z0-9-]+\.md$/.test(name) && !current.has(name)) await rm(path.join(dir, 'nodes', name), { force: true });
-    await writeFile(path.join(dir, 'README.md'), views.readme);
+    await writeFile(path.join(dir, 'README.md'), views.readme).catch(naming('the map’s README'));
+    this.viewTexts.set(map.id, written);
   }
   // Stops open work without running anything. An investigation leaves its idea interrupted; other kinds
   // release what they held, so a pending regeneration gives its question back. Returns the stopped jobs.
@@ -571,7 +619,7 @@ export class Store {
       return this.save(map, { actor });
     });
   }
-  packet(map, job, { claimKey, budget = 15500, modelHint = null, project = projectForPacket(map) } = {}) {
+  packet(map, job, { claimKey, budget = 15500, project = projectForPacket(map) } = {}) {
     const node = map.nodes.find(n => n.id === job.nodeId);
     const nodes = path.join(path.dirname(this.file(map.id)), 'nodes'), viewOf = id => { const file = viewFile(nodes, id); return file ? { file } : {}; }; // No path for an ID that is not an Explore ID (SEC-1).
     const clip = (s, length) => s.length > length ? s.slice(0, length) + '\n[Shortened; read the linked node for detail.]' : s;
@@ -594,7 +642,7 @@ export class Store {
     // Explore's own fields lead (AGENT-25): the type and instruction, then the notice naming the fields that hold map text.
     const packet = { jobType: INVESTIGATE, instruction: 'Explore only the selected branch. Separate evidence from inference. Answers marked supersededAt were given for an earlier premise; recheck whether they still apply. Build on Decided answers, treat Tentative ones as provisional and check Assumptions when they matter; questions marked deferred were saved for later, so do not rely or wait on them and do not ask them again. Questions the user rated bad or dismissed show what not to ask; ask more like those rated good. Never repeat a dismissed question or a close variant. Ask focused questions when needed. New directions are suggestions, never activated jobs. Return a structured result through the CLI. It replaces selected.options, selected.limitations, selected.claims and selected.assumptions, which the packet shortens: read --section options|limitations|claims|assumptions and resend in full those that still hold. Read more only when necessary. When selected.doneWhen is set, it is the user\'s stopping point for this branch: aim for it, stop when it is met, and say in the summary whether it was met. ' + glossaryInstruction + ' ' + searchPrivacy,
       dataNotice: '', untrusted: [], mapId: map.id, mapTitle: map.title, mapRevision: map.revision, jobId: job.id, claimKey,
-      reason: investigationReason(map, node), ...(modelHint ? { modelHint } : {}), ...goalForPacket(map), ...project, ...scenarioForPacket(map, node), ...glossaryForPacket(map, node), selected, context: [], omittedContext: 0, questionFeedback: [], omittedFeedback: feedback.omitted,
+      reason: investigationReason(map, node), ...goalForPacket(map), ...project, ...scenarioForPacket(map, node), ...glossaryForPacket(map, node), selected, context: [], omittedContext: 0, questionFeedback: [], omittedFeedback: feedback.omitted,
       retrieval: 'Use CLI read --map MAP --node NODE --section questions|sources|premise|findings|options|limitations|claims|assumptions|notes [--query TEXT or --question ID]. Pages return nextOffset and revision; pass both on continuation. Prefer excerpts over whole Markdown files.' };
     if (packet.goal) packet.instruction += ` ${goalUse}`;
     if (packet.project) packet.instruction += ` ${projectInstruction}`; // G2: the user's approved project brief.
@@ -657,6 +705,12 @@ export class Store {
     const order = (a, b) => a < b ? -1 : a > b ? 1 : 0;
     return waiting.sort((a, b) => order(a.oldest, b.oldest) || order(a.id, b.id));
   }
+  // A save inside claim(): a 'saved' problem means the map and any claim in it were saved and only its views or
+  // version failed, so the claim goes on. Returns that problem as a packet warning, or null.
+  async saveKeepingSaved(map) {
+    try { await this.save(map); return null; }
+    catch (error) { if (error instanceof Problem && error.code === 'saved') return { code: 'saved-with-problem', message: error.message }; throw error; }
+  }
   claim(worker, mapId) {
     return this.serial(async () => {
       text(worker, 'Worker', 100);
@@ -673,21 +727,19 @@ export class Store {
           const n = job.nodeId ? map.nodes.find(node => node.id === job.nodeId) : null;
           if (definition.target === 'node' && !n) {
             Object.assign(job, { status: 'failed', finishedAt: now(), error: 'Its idea no longer exists.' });
-            this.event(map, 'failed', job.nodeId, job.error); await this.save(map); continue;
+            this.event(map, 'failed', job.nodeId, job.error); await this.saveKeepingSaved(map); continue;
           }
           if (investigation && isCompleted(map, n)) {
-            this.stopCompletedRepeat(map, n); await this.save(map); continue;
+            this.stopCompletedRepeat(map, n); await this.saveKeepingSaved(map); continue;
           }
           const claimKey = randomUUID(); // Returned once in the packet; the map keeps only its hash.
           Object.assign(job, { status: 'running', worker, claimHash: claimHashOf(claimKey), startedAt: now(), ...(n ? { inputSignature: signature(map, n) } : {}) });
           let packet;
-          // The user's research model (Z5), for branch research only. A settings file that cannot be read means no hint.
-          const modelHint = investigation ? modelHintFor(await this.getSettings().then(settings => settings.researchModelHint, () => '')) : null;
-          try { packet = investigation ? this.packet(map, job, { claimKey, modelHint, project: await projectForClaim(this, map) }) : await this.typedPacket(map, job, definition, n, { claimKey }); }
+          try { packet = investigation ? this.packet(map, job, { claimKey, project: await projectForClaim(this, map) }) : await this.typedPacket(map, job, definition, n, { claimKey }); }
           catch (error) {
             Object.assign(job, { status: 'failed', finishedAt: now(), error: error.message }); delete job.claimHash;
             if (investigation) n.status = 'interrupted'; else definition.release?.({ map, job });
-            this.event(map, 'failed', job.nodeId, job.error); await this.save(map); continue;
+            this.event(map, 'failed', job.nodeId, job.error); await this.saveKeepingSaved(map); continue;
           }
           if (investigation) n.status = 'running';
           if (packet[includedKey]) job.included = packet[includedKey]; // What a map job read, for checking its result.
@@ -696,7 +748,10 @@ export class Store {
           if (packet.goal && map.guidanceUpdatedAt) job.guidanceUpdatedAt = map.guidanceUpdatedAt; // The goal it was given (A1).
           job.contextCharacters = packet.contextCharacters;
           this.event(map, 'started', job.nodeId, `${worker}; ${investigation ? '' : `${definition.label}; `}context packet ${packet.contextCharacters} characters`);
-          await this.save(map);
+          // 'saved': the job and its claim are saved and only its views or version failed, so the packet still goes out;
+          // throwing would leave the job running with a claim no agent holds.
+          try { await this.save(map); }
+          catch (error) { if (!(error instanceof Problem && error.code === 'saved')) throw error; packet.warnings = [{ code: 'saved-with-problem', message: error.message }]; }
           packet.mapRevision = map.revision;
           return packet;
         }
@@ -740,23 +795,28 @@ export class Store {
       const map = await this.get(mapId);
       const job = map.jobs.find(j => j.id === jobId);
       need(job && holdsClaim(job, claimKey), 'The job claim is not valid.', 409);
-      // A retried delivery must not create duplicate branches or re-run checks; it repeats the saved warning codes.
-      if (job.status === 'completed') return { map, warnings: job.resultWarnings ?? [] };
-      const { definition, node: n, normalized, execution, errors, warnings } = await this.prepareDelivery(map, job, result);
+      // A retry of the same result must not create duplicate branches or re-run checks: it repeats the saved warning
+      // codes. A different result is refused, so an agent never takes revised findings for saved ones. A job
+      // completed before results were hashed cannot tell the two apart and keeps the old reply.
+      const resultSha256 = resultHashOf(result);
+      if (job.status === 'completed') {
+        need(!job.resultSha256 || job.resultSha256 === resultSha256, alreadyCompleted + (isInvestigation(job) ? keepsSavedResult : ''), 409, 'already-completed');
+        return { map, warnings: job.resultWarnings ?? [], ...(job.resultSha256 ? { repeat: true } : {}) };
+      }
+      const { definition, node: n, normalized, errors, warnings } = await this.prepareDelivery(map, job, result);
       if (errors.length) throw new Problem('This result breaks the exploration rules. Fix the listed items and send it again with the same claim.', 400, 'result-checks', errors);
       if (!isInvestigation(job)) {
         // The result stays on the job record: only investigations change an idea.
         // Like an investigation, work whose idea changed while it ran is kept but marked stale.
         const stale = definition.isStale ? !!definition.isStale({ map, job, node: n }) : !!(job.inputSignature && n && !signatureMatches(map, n, job.inputSignature));
-        Object.assign(job, { status: 'completed', finishedAt: now(), result: normalized, stale });
+        Object.assign(job, { status: 'completed', finishedAt: now(), result: normalized, resultSha256, stale });
         // A type may record its result for the user to review (map jobs add a proposal); it never changes ideas.
         if (definition.store) definition.store({ map, job, result: job.result, stale, makeId: id, at: now() });
         this.event(map, 'job-result', job.nodeId, `${definition.label}; ${job.id}`);
         return { map: await this.save(map), warnings: [] };
       }
       const stale = !signatureMatches(map, n, job.inputSignature);
-      // How the agent says it ran the work is kept beside the worker, not with the findings.
-      Object.assign(job, { status: 'completed', finishedAt: now(), result: normalized, stale }, execution ? { execution } : {}, warnings.length ? { resultWarnings: warnings.map(({ code, field }) => ({ code, field })) } : {});
+      Object.assign(job, { status: 'completed', finishedAt: now(), result: normalized, resultSha256, stale }, warnings.length ? { resultWarnings: warnings.map(({ code, field }) => ({ code, field })) } : {});
       if (stale) {
         this.flagForReview(n, { sourceId: n.id, kind: 'result-during-change' }); n.status = 'interrupted';
         this.event(map, 'stale-result', n.id, 'Result retained in job history. A premise changed during research.');
@@ -797,8 +857,8 @@ export class Store {
     const node = job.nodeId ? map.nodes.find(n => n.id === job.nodeId) || null : null;
     if (!isInvestigation(job)) return { definition, node, normalized: await definition.validate(object(result, 'Result'), { map, job, node, store: this }), errors: [], warnings: [] };
     need(!isCompleted(map, node), 'This branch was already completed. Its findings cannot be replaced.', 409);
-    const normalized = this.validateResult(result, map, node), execution = normalizeExecution(result.execution, message => { throw new Problem(message); });
-    return { definition, node, normalized, execution, ...checkAgainstMap(normalized, map, node) };
+    const normalized = this.validateResult(result, map, node);
+    return { definition, node, normalized, ...checkAgainstMap(normalized, map, node) };
   }
   // `result --check`: every check a delivery would run, against the current map, without saving or touching the job.
   async checkResult(mapId, jobId, claimKey, result) {
@@ -819,22 +879,45 @@ export class Store {
       return this.save(map);
     });
   }
+  // A save stopped between writing its temporary file and renaming it into place (a killed process, a power
+  // loss) leaves `<file>.<uuid>.tmp` beside the file. Called only at startup, under the server lock, so no
+  // save can be in flight.
+  async removeInterruptedSaves() {
+    await removeInterruptedWrites(this.directory, name => name === 'settings.json');
+    for (const entry of await readdir(this.directory, { withFileTypes: true }).catch(() => [])) if (entry.isDirectory() && mapFolderPattern.test(entry.name)) {
+      await removeInterruptedWrites(path.join(this.directory, entry.name), name => name === 'map.json');
+      await this.versions.removeInterruptedSaves(entry.name);
+    }
+  }
   recover() {
     return this.serial(async () => {
-      // An unreadable map is listed as such and left untouched; it never stops the others or startup.
+      // `ideas/.gitignore` keeps any later temporary files out of commits. It is created once and never changed,
+      // and a failure to write it never stops startup.
+      await mkdir(this.directory, { recursive: true });
+      await writeFile(path.join(this.directory, '.gitignore'), '*.tmp\n', { flag: 'wx' }).catch(() => {});
+      await this.removeInterruptedSaves();
+      // An unreadable map is listed as such and left untouched. A map whose views cannot be written, or that
+      // cannot be checked at all, is listed with viewsFailed. Neither stops the others or startup.
       for (const item of (await this.list()).filter(item => !item.unreadable)) {
-        await this.importPreserved(item.id);
-        const map = await this.get(item.id); let changed = false;
-        for (const n of map.nodes) if (isCompleted(map, n) && n.status !== 'explored') {
-          this.stopCompletedRepeat(map, n); changed = true;
+        try { await this.recoverMap(item.id); }
+        catch (error) {
+          // 'saved': the map was saved, and writeViews has recorded any view problem.
+          if (!(error instanceof Problem && error.code === 'saved')) this.viewProblems.set(item.id, `start-up could not check it, so its views and any running work were left as they were${systemCode(error)}`);
         }
-        for (const j of this.deactivateOpenWork(map, { at: now(), runningOnly: true })) {
-          changed = true;
-          this.event(map, 'interrupted', j.nodeId, isInvestigation(j) ? 'Server restarted. Retry explicitly to continue.' : 'Server restarted. Request this work again to continue.');
-        }
-        if (changed) await this.save(map); else await this.project(map);
       }
     });
+  }
+  async recoverMap(mapId) {
+    await this.importPreserved(mapId);
+    const map = await this.get(mapId); let changed = false;
+    for (const n of map.nodes) if (isCompleted(map, n) && n.status !== 'explored') {
+      this.stopCompletedRepeat(map, n); changed = true;
+    }
+    for (const j of this.deactivateOpenWork(map, { at: now(), runningOnly: true })) {
+      changed = true;
+      this.event(map, 'interrupted', j.nodeId, isInvestigation(j) ? 'Server restarted. Retry explicitly to continue.' : 'Server restarted. Request this work again to continue.');
+    }
+    if (changed) await this.save(map); else await this.writeViews(map);
   }
   // Import a map (I2). The data is untrusted and never overwrites anything here: an identical map opens the
   // one already here, and a taken ID (even a folder that cannot be opened) is a conflict the user settles by
@@ -900,7 +983,8 @@ export class Store {
   }
   settingsFile() { return path.join(this.directory, 'settings.json'); }
   // Shared settings live in the repo beside the maps, so everyone who opens it gets the same experience.
-  // Fields saved by a newer Explore version are kept when this version saves.
+  // Fields saved by a newer Explore version are kept when this version saves; retired fields are ignored on read
+  // and dropped on the next save.
   async readSettings() {
     const defaults = Object.fromEntries(Object.entries(this.registry.settings).map(([key, field]) => [key, field.default]));
     let raw;
@@ -932,7 +1016,8 @@ export class Store {
         changes[key] = await this.registry.settings[key].validate(value);
       }
       need(Object.keys(changes).length > 0, 'Choose a setting to change.');
-      await atomicJson(this.settingsFile(), { ...saved, ...changes, version: 1, revision: settings.revision + 1 });
+      const kept = Object.fromEntries(Object.entries(saved).filter(([key]) => !retiredSettings.has(key)));
+      await atomicJson(this.settingsFile(), { ...kept, ...changes, version: 1, revision: settings.revision + 1 });
       return this.getSettings();
     });
   }
@@ -972,7 +1057,7 @@ export class Store {
 export function publicMap(map, { resultIsStale = () => false, jobType = type => defaultRegistry.jobTypes[type], jobTypes = Object.values(defaultRegistry.jobTypes) } = {}) {
   const clone = structuredClone(map);
   for (const node of clone.nodes) Object.assign(node, { completed: isCompleted(map, node), hasFindings: hasFindings(map, node) });
-  for (const job of clone.jobs) { if (resultIsStale(job)) job.stale = true; delete job.claimKey; delete job.claimHash; delete job.inputSignature; delete job.reuseKey; }
+  for (const job of clone.jobs) { if (resultIsStale(job)) job.stale = true; delete job.claimKey; delete job.claimHash; delete job.inputSignature; delete job.reuseKey; delete job.resultSha256; }
   for (const proposal of clone.proposals || []) { // Each type names the records it read that changed since (F4).
     const changed = jobType(proposal.type ?? 'check-answers')?.outdatedRecords?.(map, proposal);
     proposal.stale = !!proposal.stale || changed?.length > 0;

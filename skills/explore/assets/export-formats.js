@@ -81,7 +81,7 @@ function placeCards(nodes, positions, width, height, gap) {
 function canvas(map, { nodes, tree, links }, positions) {
   const width = 320, height = 190, boxes = placeCards(nodes, positions, width, height, 40);
   const md = value => markdownText(value).replaceAll('%', '&#37;'); // Obsidian reads %% as the start of a comment.
-  const card = node => ({ id: node.id, type: 'text', text: `## ${md(node.title)}\n\n_${stateLabel(node)}_\n\n${md(summaryOf(node) ?? premiseOf(node))}`,
+  const card = node => ({ id: node.id, type: 'text', text: `## ${md(node.title)}\n\n_${md(stateLabel(node))}_\n\n${md(summaryOf(node) ?? premiseOf(node))}`,
     x: boxes.get(node.id).x, y: boxes.get(node.id).y, width, height });
   const edges = [...tree.map(line => ({ fromNode: line.from, toNode: line.to })), ...links.map(link => ({ fromNode: link.from, toNode: link.to, label: link.relation }))];
   return JSON.stringify({ nodes: nodes.map(card), edges: edges.map((edge, index) => ({ id: `edge:${index}`, ...edge })) }, null, '\t') + '\n';

@@ -147,7 +147,7 @@ test('each question keeps its own result; only the newest is offered; waiting, s
   assert.equal(await reusable(questions[0].id), null, 'running');
   await store.fail(map.id, packet.jobId, packet.claimKey, 'No sources.');
   assert.equal(await reusable(questions[0].id), second.jobId, 'a failure leaves the earlier result as it was');
-  await rewrite(raw => raw.jobs.push({ id: 'job-interrupted', type: RESEARCH, nodeId: map.rootId, subjectId: questions[0].id, status: 'interrupted', createdAt: new Date().toISOString() }));
+  await rewrite(raw => raw.jobs.push({ id: 'job-0000dead', type: RESEARCH, nodeId: map.rootId, subjectId: questions[0].id, status: 'interrupted', createdAt: new Date().toISOString() }));
   assert.equal(await reusable(questions[0].id), second.jobId, 'so does an interrupted one');
   const saved = await act({ type: 'request-research', questionId: questions[0].id });
   await act({ type: 'cancel-job', jobId: saved.jobs.at(-1).id });

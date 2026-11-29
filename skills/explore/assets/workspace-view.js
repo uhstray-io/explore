@@ -124,7 +124,7 @@ export function runNoteHtml(job, map) {
   // Numbers, fixed labels and the agent's escaped report: nothing from the file reaches the page as markup.
   const characters = Number.isFinite(job.contextCharacters) ? job.contextCharacters : 0, guidance = topicProfileLabel(job.result?.topicProfile);
   const parts = [characters ? `Last investigation used ${characters.toLocaleString()} characters of map context. Only relevant context is sent.` : '', guidance ? `Guidance: ${guidance}.` : '',
-    // The agent's own report of how it ran, shown only when it has the expected shape.
+    // The agent's own report of how it ran, kept on jobs from before #372 and shown only when it has the expected shape.
     typeof job.execution?.model === 'string' && typeof job.execution.delegated === 'boolean' ? `Your agent reported: ${escapeHtml(job.execution.model)}, ${job.execution.delegated ? 'delegated' : 'not delegated'}.` : ''].filter(Boolean);
   return `${parts.length ? `<p class="run-note">${parts.join(' ')}</p>` : ''}${job.contextSelection && typeof job.contextSelection === 'object' ? contextSentHtml(job.contextSelection, map) : ''}`;
 }
@@ -408,6 +408,15 @@ export function gitStatusLabel(status) {
     case 'ignored': return 'Saved locally · ignored by Git';
     default: return 'Saved in this repo';
   }
+}
+// The connection label in the top bar. A tab that must be reloaded says so first, then a reconnect in
+// progress (UX-6), then a server that cannot be reached, then whether an agent serves this map.
+export function bridgeLabel({ stale = '', reconnecting = false, offline = false, connected = false, listening = false } = {}) {
+  if (stale) return 'Reload to continue';
+  if (reconnecting) return 'Reconnecting…';
+  if (offline) return 'Server disconnected';
+  if (connected) return 'Agent is listening';
+  return listening ? 'Agent on another map' : 'Connect your agent';
 }
 // What hovering or focusing the label shows: the branch, how it compares with its upstream, and when this was checked.
 export function gitStatusDetail(status) {
