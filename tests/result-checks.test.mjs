@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, access } from 'node:fs/promises';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -163,9 +163,12 @@ test('the CLI checks with --check, prints warnings on delivery and exits non-zer
     assert.equal(checked.ok, false); assert.equal(checked.errors[0].code, 'answered-question');
     const rejected = await run(['result', '--job', job.jobId, '--file', file]).then(() => null, error => error);
     assert.ok(rejected, 'exits non-zero'); assert.match(rejected.stderr, /answered-question/); assert.match(rejected.stderr, /questions\[0\]/);
+    const claimFile = path.join(workspace, '.explore/claims', `${job.jobId}.json`);
+    await access(claimFile); // A checked or rejected result keeps its claim (AGENT-34).
     await writeFile(file, JSON.stringify({ summary: 'Done.', body: 'b', sources: [{ title: 'Guide', url: 'https://example.org/guide', note: 'Guide' }] }));
     const saved = await cli(['result', '--job', job.jobId, '--file', file]);
     assert.equal(saved.saved, true); assert.deepEqual(codes(saved.warnings), ['weak-source-note sources[0]']);
+    await assert.rejects(access(claimFile), 'and a confirmed one deletes it');
     assert.deepEqual((await cli(['next', '--wait', '0'])).idle, true);
   } finally { await app.close(); }
 });

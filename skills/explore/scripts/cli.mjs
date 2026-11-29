@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { readFile, writeFile, mkdir, appendFile, access } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, appendFile, access, rm } from 'node:fs/promises';
 import { atomicJson } from './store.mjs';
 import { runDoctor, readConnection } from './doctor.mjs';
 import { runtimePath, privateFolderMode, privateFileMode } from './server-lock.mjs';
@@ -49,7 +49,7 @@ const nextSteps = {
   'workspace-mismatch': 'Run doctor with the same --workspace and follow its nextStep.',
   'file-exists': 'Choose a new --out path.',
   'not-found': 'Run maps to find the map ID, then retry.',
-  'claim-missing': 'Use the same --workspace you claimed the job with, or run next for new work.',
+  'claim-missing': 'If you already delivered or failed this job, nothing more is needed; otherwise use the --workspace you claimed it with. Run next for new work.',
   'claim-unreadable': 'Run next for new work; the user can Retry this job in the browser.',
   'claim-mismatch': 'Discard this result and run next for new work.',
   'job-unknown': 'Check --job against the packet next returned, or run next for new work.',
@@ -190,13 +190,16 @@ try {
         // Never a raw system error: it would print an absolute path inside .explore/ (AGENT-7).
         const jobId = required('job');
         const claim = await readFile(claimPath(jobId), 'utf8').then(JSON.parse).catch(error => {
-          throw error.code === 'ENOENT' ? failure(`No claim for ${jobId} in this workspace.`, 'claim-missing') : failure(`The claim saved for ${jobId} cannot be read.`, 'claim-unreadable');
+          throw error.code === 'ENOENT' ? failure(`No claim for ${jobId} in this workspace: it was already delivered or failed from here, or it was claimed with another --workspace.`, 'claim-missing') : failure(`The claim saved for ${jobId} cannot be read.`, 'claim-unreadable');
         });
         if (typeof claim.claimKey === 'string') secrets.push(claim.claimKey);
         const check = command === 'result' && args.includes('--check');
         const payload = command === 'result' ? { ...claim, result: await input(), ...(check ? { check: true } : {}) } : { ...claim, reason: required('reason') };
         const m = await api(`/api/maps/${claim.mapId}/${command}`, payload);
         if (check) { output = { mapId: claim.mapId, ...m }; if (!m.ok) process.exitCode = 1; break; } // So `result --check && result` stops.
+        // Confirmed, so the claim has done its work (AGENT-34). Any error or lost reply above keeps it, so the same
+        // command can be sent again; that retry is what the server's repeat check exists for.
+        await rm(claimPath(jobId), { force: true });
         output = { saved: true, mapId: m.id, revision: m.revision, job: m.jobs.find(j => j.id === claim.jobId)?.status,
           stale: m.jobs.find(j => j.id === claim.jobId)?.stale || false, warnings: m.warnings, repeat: m.repeat, created: m.created };
         break;

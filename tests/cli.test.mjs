@@ -11,6 +11,9 @@ import { createRegistry } from '../skills/explore/scripts/job-types.mjs';
 
 const exec = promisify(execFile);
 const skill = path.resolve('skills/explore');
+// A confirmed result deletes its claim file (AGENT-34); a reply lost on the way is retried with the claim kept, which
+// this puts back to stand in for that.
+const keepClaim = async (workspace, jobId) => { const file = path.join(workspace, '.explore/claims', `${jobId}.json`), text = await readFile(file, 'utf8'); return () => writeFile(file, text); };
 test('changes is no longer a command or a route; the committed Markdown views are diffed instead (#373)', async () => {
   const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'cli-changes-'));
@@ -39,12 +42,17 @@ test('the public CLI claims work, delivers results, and gives compact idle outpu
     const job = await cli(['next', '--worker', 'test']);
     assert.equal(job.mapId, created.mapId); assert.equal(job.claimKey, undefined); assert.equal(job.jobType, 'investigate');
     const resultFile = path.join(workspace, 'result.json'); await writeFile(resultFile, JSON.stringify({ summary: 'Scope clarified.', body: 'Shared notes need explicit ownership.' }));
+    const lostReply = await keepClaim(workspace, job.jobId);
     const saved = await cli(['result', '--job', job.jobId, '--file', resultFile]); assert.equal(saved.saved, true); assert.deepEqual(saved.warnings, []);
     assert.equal(saved.repeat, undefined);
+    await assert.rejects(access(path.join(workspace, '.explore/claims', `${job.jobId}.json`)), 'a confirmed result deletes its claim file (AGENT-34)');
+    await assert.rejects(cli(['result', '--job', job.jobId, '--file', resultFile]), error => JSON.parse(error.stderr).code === 'claim-missing' && /already delivered/.test(error.stderr));
+    await lostReply();
     // The same result again is an idempotent retry; a different one is refused and exits 1 (AGENT-3).
     await writeFile(resultFile, JSON.stringify({ body: 'Shared notes need explicit ownership.', summary: 'Scope clarified.' }));
     const retried = await cli(['result', '--job', job.jobId, '--file', resultFile]);
     assert.equal(retried.saved, true); assert.equal(retried.repeat, true); assert.equal(retried.revision, saved.revision);
+    await lostReply();
     await writeFile(resultFile, JSON.stringify({ summary: 'Revised.', body: 'Different findings.', questions: ['A new question?'] }));
     await assert.rejects(cli(['result', '--job', job.jobId, '--file', resultFile]), error => error.code === 1 && error.stdout === ''
       && /already completed with a different result; this one was not saved/.test(error.stderr));
@@ -93,7 +101,7 @@ test('CLI errors are one JSON object on stderr with the code, status and a recov
     for (const args of [['result', '--job', 'job-deadbeef', '--file', action], ['fail', '--job', 'job-deadbeef', '--reason', 'Stopped.']]) {
       const unclaimed = await failed(args);
       assert.equal(unclaimed.reply.code, 'claim-missing'); assert.match(unclaimed.reply.error, /No claim for job-deadbeef in this workspace/);
-      assert.match(unclaimed.reply.next, /same --workspace/); assert.ok(!JSON.stringify(unclaimed.reply).includes('.explore'));
+      assert.match(unclaimed.reply.next, /--workspace you claimed it with/); assert.ok(!JSON.stringify(unclaimed.reply).includes('.explore'));
     }
   } finally { await app.close(); }
 });
@@ -175,10 +183,11 @@ test('act and result print the IDs of the ideas and questions they created, and 
     const job = await cli(['next', '--worker', 'test', '--wait', '0']);
     const file = path.join(workspace, 'result.json');
     await writeFile(file, JSON.stringify({ summary: 'Two paths.', body: 'Findings.', questions: ['Which matters more?'], suggestions: [{ title: 'Paper backup', body: 'Offline copy.' }] }));
+    const lostReply = await keepClaim(workspace, job.jobId);
     const saved = await cli(['result', '--job', job.jobId, '--file', file]);
     const after = await app.store.get(map.id), child = after.nodes.find(n => n.title === 'Paper backup');
     assert.deepEqual(saved.created, { nodes: [{ id: child.id, title: 'Paper backup' }], questions: [{ id: after.nodes[0].questions[0].id, nodeId: map.rootId }] });
-    assert.deepEqual((await cli(['result', '--job', job.jobId, '--file', file])).created, saved.created, 'a repeat names the same IDs');
+    await lostReply(); assert.deepEqual((await cli(['result', '--job', job.jobId, '--file', file])).created, saved.created, 'a repeat names the same IDs');
     const action = path.join(workspace, 'action.json');
     await writeFile(action, JSON.stringify({ type: 'suggest', nodeId: map.rootId, title: 'Sync later', body: 'When online.', expectedRevision: after.revision }));
     const acted = await cli(['act', '--map', map.id, '--file', action]);
@@ -227,10 +236,11 @@ test('the CLI hands out and delivers other kinds of work the same way as branch 
     const job = await cli(['next', '--worker', 'test']);
     assert.equal(job.jobType, 'test-helper'); assert.equal(job.claimKey, undefined); assert.equal(job.node.id, map.rootId);
     const result = path.join(workspace, 'note.json'); await writeFile(result, JSON.stringify({ note: 'A short note.' }));
+    const lostReply = await keepClaim(workspace, job.jobId);
     const saved = await cli(['result', '--job', job.jobId, '--file', result]);
     assert.equal(saved.job, 'completed');
-    assert.equal((await cli(['result', '--job', job.jobId, '--file', result])).repeat, true);
-    await writeFile(result, JSON.stringify({ note: 'A different note.' }));
+    await lostReply(); assert.equal((await cli(['result', '--job', job.jobId, '--file', result])).repeat, true);
+    await lostReply(); await writeFile(result, JSON.stringify({ note: 'A different note.' }));
     await assert.rejects(cli(['result', '--job', job.jobId, '--file', result]), error => error.code === 1 && /different result; this one was not saved\.$/.test(JSON.parse(error.stderr).error));
     const after = await app.store.get(map.id);
     assert.deepEqual(after.jobs.find(j => j.id === job.jobId).result, { note: 'A short note.' });
