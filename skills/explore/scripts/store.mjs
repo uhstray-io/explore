@@ -256,20 +256,19 @@ export class Store {
       // A failure to record never rolls back the map; it is reported after the save.
       if (shouldRecord(labels)) { try { await this.versions.record(map, { labels, author: actor?.name }); } catch (error) { versionError = error; } }
     });
-    if (versionError) { await this.writeViews(map).catch(() => {}); throw new Problem(`Map saved, but this version could not be recorded${systemCode(versionError)}.`, 500, 'saved'); }
     // Views carry their revision: a crash here cannot make them authoritative.
-    try { await this.writeViews(map); }
-    catch (error) {
-      throw new Problem(`Map revision ${map.revision} was saved, but readable views could not be generated: ${error.message}. Reopen the map before retrying.`, 500, 'saved');
-    }
+    const viewProblem = await this.writeViews(map);
+    if (versionError) throw new Problem(`Map saved, but this version could not be recorded${systemCode(versionError)}.`, 500, 'saved');
+    if (viewProblem) throw new Problem(`Map revision ${map.revision} was saved, but readable views could not be generated: ${viewProblem}. Reopen the map before retrying.`, 500, 'saved');
     return map;
   }
-  // Writes a map's views (project), remembering a failure for list() until a later write succeeds. The error it
-  // throws says only what viewFailure says, so it can reach a client.
+  // Writes a map's views (project) and returns null, or why they could not be written (viewFailure, safe to show a
+  // client). A failure is remembered for list() until a later write succeeds.
   async writeViews(map) {
-    try { await this.project(map); }
-    catch (error) { const problem = viewFailure(error); this.viewProblems.set(map.id, problem); throw Object.assign(new Error(problem), { viewsFailed: true }); }
-    this.viewProblems.delete(map.id);
+    let problem = null;
+    try { await this.project(map); } catch (error) { problem = viewFailure(error); }
+    if (problem) this.viewProblems.set(map.id, problem); else this.viewProblems.delete(map.id);
+    return problem;
   }
   // A map built here rather than loaded (a merge, H4) is saved only over the file whose bytes have this fingerprint.
   track(map, fingerprint) { this.basis.set(map, fingerprint); }
@@ -670,6 +669,12 @@ export class Store {
     const order = (a, b) => a < b ? -1 : a > b ? 1 : 0;
     return waiting.sort((a, b) => order(a.oldest, b.oldest) || order(a.id, b.id));
   }
+  // A save inside claim(): a 'saved' problem means the map and any claim in it were saved and only its views or
+  // version failed, so the claim goes on. Returns that problem as a packet warning, or null.
+  async saveKeepingSaved(map) {
+    try { await this.save(map); return null; }
+    catch (error) { if (error instanceof Problem && error.code === 'saved') return { code: 'saved-with-problem', message: error.message }; throw error; }
+  }
   claim(worker, mapId) {
     return this.serial(async () => {
       text(worker, 'Worker', 100);
@@ -686,10 +691,10 @@ export class Store {
           const n = job.nodeId ? map.nodes.find(node => node.id === job.nodeId) : null;
           if (definition.target === 'node' && !n) {
             Object.assign(job, { status: 'failed', finishedAt: now(), error: 'Its idea no longer exists.' });
-            this.event(map, 'failed', job.nodeId, job.error); await this.save(map); continue;
+            this.event(map, 'failed', job.nodeId, job.error); await this.saveKeepingSaved(map); continue;
           }
           if (investigation && isCompleted(map, n)) {
-            this.stopCompletedRepeat(map, n); await this.save(map); continue;
+            this.stopCompletedRepeat(map, n); await this.saveKeepingSaved(map); continue;
           }
           const claimKey = randomUUID(); // Returned once in the packet; the map keeps only its hash.
           Object.assign(job, { status: 'running', worker, claimHash: claimHashOf(claimKey), startedAt: now(), ...(n ? { inputSignature: signature(map, n) } : {}) });
@@ -700,7 +705,7 @@ export class Store {
           catch (error) {
             Object.assign(job, { status: 'failed', finishedAt: now(), error: error.message }); delete job.claimHash;
             if (investigation) n.status = 'interrupted'; else definition.release?.({ map, job });
-            this.event(map, 'failed', job.nodeId, job.error); await this.save(map); continue;
+            this.event(map, 'failed', job.nodeId, job.error); await this.saveKeepingSaved(map); continue;
           }
           if (investigation) n.status = 'running';
           if (packet[includedKey]) job.included = packet[includedKey]; // What a map job read, for checking its result.
@@ -837,13 +842,13 @@ export class Store {
   }
   recover() {
     return this.serial(async () => {
-      // An unreadable map is listed as such and left untouched. A map that fails here (its views cannot be
-      // written, say) is listed with viewsFailed. Neither stops the others or startup.
+      // An unreadable map is listed as such and left untouched. A map whose views cannot be written, or that
+      // cannot be checked at all, is listed with viewsFailed. Neither stops the others or startup.
       for (const item of (await this.list()).filter(item => !item.unreadable)) {
         try { await this.recoverMap(item.id); }
         catch (error) {
-          // A failed view write was recorded by writeViews, and a 'saved' problem means the map itself was saved.
-          if (!error.viewsFailed && !(error instanceof Problem && error.code === 'saved')) this.viewProblems.set(item.id, `it could not be checked when the server started${systemCode(error)}`);
+          // 'saved': the map was saved, and writeViews has recorded any view problem.
+          if (!(error instanceof Problem && error.code === 'saved')) this.viewProblems.set(item.id, `start-up could not check it, so its views and any running work were left as they were${systemCode(error)}`);
         }
       }
     });

@@ -95,6 +95,10 @@ const writeFailure = file => Object.assign(new Error(`ENOENT: no such file or di
 test('a map whose views cannot be written never stops the server: the others are regenerated, and the list and the doctor name it', async () => {
   const { dir, app } = await workspace();
   const bad = await app.store.create({ title: 'Field notebook', idea: 'Notes.' }), good = await app.store.create({ title: 'Garden plan', idea: 'A shared allotment.' });
+  const claimed = await app.store.claim('test', bad.id);
+  await app.store.complete(bad.id, claimed.jobId, claimed.claimKey, { summary: 'Offline first.', body: 'Findings.' });
+  const settled = await app.store.get(bad.id);
+  await app.store.action(bad.id, { expectedRevision: settled.revision, type: 'archive', archived: true }); // Archived, so doctor must ask for archived maps.
   await app.close();
   const readme = path.join(dir, 'ideas', good.id, 'README.md');
   await writeFile(readme, 'An old view.');
@@ -116,10 +120,35 @@ test('a map whose views cannot be written never stops the server: the others are
     assert.equal(listed.find(map => map.id === good.id).viewsFailed, undefined);
     const report = JSON.parse((await runDoctor({ workspace: dir })).stdout);
     const check = report.checks.find(entry => entry.name === 'views-failed');
-    assert.equal(check.status, 'warning'); assert.match(check.message, new RegExp(bad.id)); assert.doesNotMatch(check.message, anyPath);
+    assert.equal(check.status, 'warning'); assert.doesNotMatch(check.message, anyPath);
+    assert.match(check.message, new RegExp(`${bad.id}: a view could not be written \\(ENOENT\\)`));
     assert.deepEqual(report.viewsFailed.map(map => map.id), [bad.id]);
+    assert.equal(report.savedMaps, 2, 'archived maps count too');
     assert.equal((await call(`/maps/${bad.id}`)).status, 200, 'its map.json still opens');
   } finally { Store.prototype.project = project; await again?.close(); }
+});
+
+test('a map start-up cannot check is named for what happened, and start-up goes on', async () => {
+  const { dir, app } = await workspace();
+  const stuck = await app.store.create({ title: 'Field notebook', idea: 'Notes.' }), good = await app.store.create({ title: 'Garden plan', idea: 'A shared allotment.' });
+  const running = await app.store.claim('test', stuck.id); // Running work makes start-up save the map.
+  await app.close();
+  const save = Store.prototype.save;
+  Store.prototype.save = async function (map, ...rest) {
+    if (map.id === stuck.id) throw Object.assign(new Error(`EACCES: permission denied, open '${this.file(map.id)}'`), { code: 'EACCES' });
+    return save.call(this, map, ...rest);
+  };
+  let again;
+  try {
+    again = await startServer({ workspace: dir, port: 0 });
+    const listed = (await again.store.list()).find(map => map.id === stuck.id);
+    assert.equal(listed.viewsFailed, true);
+    assert.equal(listed.viewProblem, 'start-up could not check it, so its views and any running work were left as they were (EACCES)');
+    assert.equal((await again.store.get(stuck.id)).jobs.find(job => job.id === running.jobId).status, 'running', 'as the problem says');
+    const check = JSON.parse((await runDoctor({ workspace: dir })).stdout).checks.find(entry => entry.name === 'views-failed');
+    assert.equal(check.message, `These maps had a problem with their readable views: ${stuck.id}: ${listed.viewProblem}. Their views are written again at their next change or server restart.`);
+    assert.equal((await again.store.list()).find(map => map.id === good.id).viewsFailed, undefined);
+  } finally { Store.prototype.save = save; await again?.close(); }
 });
 
 // Shapes the validator lets through but the views cannot show (CORE-1). Validation will never cover every
@@ -167,6 +196,22 @@ test('a claim whose views fail after its save still hands over the packet, and i
   const delivered = await store.complete(map.id, packet.jobId, packet.claimKey, { summary: 'Offline first.', body: 'Findings.' });
   assert.equal(delivered.jobs.find(job => job.id === packet.jobId).status, 'completed');
   assert.equal((await store.list()).find(item => item.id === map.id).viewsFailed, undefined, 'cleared once its views are written again');
+});
+
+test('a claim goes on past work it fails while the map’s views cannot be written', async () => {
+  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const store = new Store(path.join(await mkdtemp(path.join(root, 'claim-views-')), 'ideas'));
+  const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
+  const saved = await store.get(map.id); // Work whose idea is gone comes first: claiming fails it and saves.
+  saved.jobs.unshift({ id: 'job-0000dead', nodeId: 'node-gone0000', status: 'queued', reason: 'Old work.', createdAt: new Date().toISOString() });
+  await writeFile(store.file(map.id), JSON.stringify(saved, null, 2));
+  store.project = async () => { throw writeFailure(path.join(store.directory, map.id, 'README.md')); };
+  const packet = await store.claim('test', map.id);
+  assert.ok(packet.claimKey, 'the next job is still claimed');
+  assert.deepEqual(packet.warnings.map(warning => warning.code), ['saved-with-problem']);
+  const after = await store.get(map.id);
+  assert.equal(after.jobs.find(job => job.id === 'job-0000dead').status, 'failed');
+  assert.equal(after.jobs.find(job => job.id === packet.jobId).status, 'running');
 });
 
 test('a view that cannot be written is named by its idea, never by a path', async () => {
