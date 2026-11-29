@@ -2,6 +2,8 @@ import { modes, goalMax } from '../assets/guidance.js';
 import { hypothesisOutcomes } from '../assets/hypothesis.js';
 import { stanceWords } from '../assets/stance.js';
 import { adrFolderProblem, recordPathParts } from '../assets/adr-names.js';
+import { CHALLENGE } from '../assets/challenge.js';
+import { RESEARCH } from '../assets/questions.js';
 import { nodeKinds as kindList } from '../assets/graph.js';
 // Map validation (H1): the one place that decides what a map.json may contain. The Store reads every map
 // through decodeMap and readProblem, so it refuses exactly the problems marked `unreadable`; the validate
@@ -130,6 +132,9 @@ const oneOf = (values, options) => rule(value => values.has(value), { code: 'unk
 // Record IDs become file names, HTML attributes, CSS selectors and URL paths, and Explore only ever writes IDs that
 // pass validId, so any other one makes the map unreadable (SEC-4): it goes to Recover rather than being opened.
 const anId = (options, test = validId) => rule(test, { code: 'invalid-id', unreadable: true, ...options });
+// The proposal types whose items cite answers: Check answers (map-jobs.mjs CHECK_ANSWERS, which imports this module,
+// so named here) and Challenge decisions.
+const answerReviews = new Set(['check-answers', CHALLENGE]);
 const shapes = {
   map: { id: anId(), title: text({ unreadable: true }), revision: rule(Number.isSafeInteger, { unreadable: true }), updatedAt: text({ unreadable: true }),
     library: rule(value => isRecord(value) && ['pinned', 'archived'].every(key => value[key] === undefined || typeof value[key] === 'boolean'), { optional: true }),
@@ -141,13 +146,20 @@ const shapes = {
     merged: rule(value => Array.isArray(value) && value.length <= 20 && value.every(isMergedEntry), { optional: true }),
     projectBrief: rule(isBrief, { code: 'invalid-brief', optional: true, unreadable: true }),
     discussions: rule(value => isRecord(value) && (newer(value) || (value.version === 1 && Array.isArray(value.threads))), { code: 'invalid-discussions', optional: true, unreadable: true }),
+    // Agent reviews the user keeps or dismisses item by item (F1, F2, F5, F6, K8): the app's map and the brief read each
+    // one's items and the records it read.
+    proposals: list({ optional: true, nullable: true, unreadable: true }),
     mode: oneOf(new Set(Object.keys(modes)), { optional: true }), objective: rule(value => isText(value) && value.length <= goalMax, { optional: true }), successCriteria: rule(value => isText(value) && value.length <= goalMax, { optional: true }), guidanceUpdatedAt: text({ optional: true }), glossary: list({ optional: true, unreadable: true }), growth: rule(isGrowth, { code: 'invalid-growth', optional: true }) },
   // Generated views read every idea's title and summary and every source's title, so those must be text too.
   node: { id: anId(), title: text({ unreadable: true }), kind: oneOf(nodeKinds), status: oneOf(workStates), reviewState: oneOf(reviewStates),
     prompt: text({ optional: true }), doneWhen: text({ optional: true }), summary: text({ unreadable: true }), body: text({ optional: true }), parentId: anId({ optional: true, nullable: true }),
     stale: rule(value => typeof value === 'boolean', { optional: true }), questions: list({ unreadable: true }), sources: list({ unreadable: true }), assumptions: list({ optional: true }), hypothesis: rule(isRecord, { optional: true }), notes: list({ optional: true }),
     // What-if alternatives (E3): read through alternativeOf() in assets/alternatives.js, which ignores a malformed one.
-    alternativeOf: rule(value => isRecord(value) && isText(value.nodeId) && isText(value.questionId), { optional: true }), scenarioPreference: rule(value => isRecord(value) && (value.preferred === null || isText(value.preferred)) && isText(value.at), { optional: true }) },
+    alternativeOf: rule(value => isRecord(value) && isText(value.nodeId) && isText(value.questionId), { optional: true }), scenarioPreference: rule(value => isRecord(value) && (value.preferred === null || isText(value.preferred)) && isText(value.at), { optional: true }),
+    // A result's options (C1), conflicts and gaps (C3) and key claims (C2), and why a finding was flagged: the views, the
+    // brief and section reads go through each list. Each may be absent, or null, which they read as none.
+    options: list({ optional: true, nullable: true, unreadable: true }), limitations: list({ optional: true, nullable: true, unreadable: true }),
+    claims: list({ optional: true, nullable: true, unreadable: true }), reviewCauses: list({ optional: true, nullable: true, unreadable: true }) },
   // The inbox is read leniently, as a whole: a malformed thought, its ID included, is reported but the map opens.
   thought: { id: anId({ unreadable: false }), text: text(), state: oneOf(new Set(['open', 'placed', 'discarded'])) },
   // An idea's Markdown view reads its open request: who it is for, its note, who took it and its events.
@@ -160,8 +172,27 @@ const shapes = {
   assignmentEvent: { at: text(), type: text(), by: rule(value => isRecord(value) && isText(value.name), { optional: true, unreadable: true }), to: text({ optional: true }), note: text({ optional: true }) },
   note: { text: text() },
   hypothesis: { test: text(), outcome: oneOf(new Set(hypothesisOutcomes), { nullable: true }), history: list() },
-  question: { id: anId(), text: text(), answer: text({ optional: true, nullable: true }), disproveIf: text({ optional: true }), promptedBy: rule(isPromptedBy, { optional: true, unreadable: true }), copiedFrom: rule(value => isRecord(value) && isText(value.nodeId) && isText(value.questionId), { optional: true }) },
+  question: { id: anId(), text: text(), answer: text({ optional: true, nullable: true }), previousAnswers: list({ optional: true, nullable: true, unreadable: true }), disproveIf: text({ optional: true }), promptedBy: rule(isPromptedBy, { optional: true, unreadable: true }), copiedFrom: rule(value => isRecord(value) && isText(value.nodeId) && isText(value.questionId), { optional: true }) },
   assumption: { statement: text(), wouldChangeIf: text() },
+  // Each earlier answer is shown with the day it was replaced, cut from its date.
+  previousAnswer: { replacedAt: text({ optional: true, nullable: true, unreadable: true }) },
+  // An option lists its pros and cons; a limitation the sources and options it names; a claim its supporting passages.
+  option: { id: text(), title: text(), description: text(), fit: text(), pros: list({ unreadable: true }), cons: list({ unreadable: true }), suggestedAnswer: text({ optional: true }) },
+  limitation: { id: text(), kind: text(), summary: text(), nextStep: text(), sources: list({ optional: true, nullable: true, unreadable: true }), optionIds: list({ optional: true, nullable: true, unreadable: true }) },
+  claim: { id: text(), text: text(), support: list({ optional: true, nullable: true, unreadable: true }) },
+  support: { source: text(), passage: text() },
+  // A review cause is read leniently, field by field; only the list and its records are needed.
+  reviewCause: {},
+  // A review's items, and the records it read, which tell whether it is outdated (F4). Every item of an answer review
+  // (Check answers, Challenge decisions) cites the answers it rests on; other kinds may cite none.
+  proposal: { items: list({ unreadable: true }), included: list({ optional: true, nullable: true, unreadable: true }) },
+  proposalItem: { refs: list({ optional: true, unreadable: true }) },
+  answerReviewItem: { refs: list({ unreadable: true }) },
+  reference: {},
+  // A delivered result's sources are listed under the research and earlier results that used them, and research to
+  // help answer a question (B9) shows its options the way an idea does; that research always lists its sources.
+  jobResult: { sources: list({ optional: true, nullable: true, unreadable: true }), options: list({ optional: true, nullable: true, unreadable: true }) },
+  researchResult: { sources: list({ unreadable: true }), options: list({ optional: true, nullable: true, unreadable: true }) },
   term: { id: anId(), term: text({ unreadable: true }), definition: text({ unreadable: true }), status: oneOf(new Set(['agreed', 'proposed'])) },
   source: { title: text({ unreadable: true }), url: rule(httpUrl, { code: 'source-url' }), stance: oneOf(new Set(Object.keys(stanceWords)), { optional: true, nullable: true }) },
   edge: { from: anId(), to: anId(), type: oneOf(edgeTypes), addedBy: oneOf(new Set(['user']), { optional: true }), note: text({ optional: true }) },
@@ -213,17 +244,39 @@ export function validateMap(map, { folderId } = {}) {
     const where = place('assignments.items', i, item);
     if (check(item, shapes.assignment, where, { unreadable: true }) && Array.isArray(item.events)) item.events.forEach((event, j) => check(event, shapes.assignmentEvent, inside(where, 'events', j, event), { unreadable: true }));
   });
+  // Each record of a list the views go through, which must be a record; `then` checks inside one that is.
+  const records = (value, where, name, shape, then) => {
+    if (Array.isArray(value)) value.forEach((item, j) => { const at = inside(where, name, j, item); if (check(item, shape, at, { unreadable: true })) then?.(item, at); });
+  };
   nodes.forEach((node, i) => {
     const where = place('nodes', i, node);
     if (!check(node, shapes.node, where, { unreadable: true })) return;
-    if (Array.isArray(node.questions)) node.questions.forEach((question, j) => check(question, shapes.question, inside(where, 'questions', j, question)));
-    if (Array.isArray(node.sources)) node.sources.forEach((source, j) => check(source, shapes.source, inside(where, 'sources', j, source)));
+    records(node.questions, where, 'questions', shapes.question, (question, at) => records(question.previousAnswers, at, 'previousAnswers', shapes.previousAnswer));
+    records(node.sources, where, 'sources', shapes.source);
+    records(node.options, where, 'options', shapes.option);
+    records(node.limitations, where, 'limitations', shapes.limitation);
+    records(node.claims, where, 'claims', shapes.claim, (claim, at) => records(claim.support, at, 'support', shapes.support));
+    records(node.reviewCauses, where, 'reviewCauses', shapes.reviewCause);
     if (Array.isArray(node.notes)) node.notes.forEach((note, j) => check(note, shapes.note, inside(where, 'notes', j, note)));
     if (isRecord(node.hypothesis)) check(node.hypothesis, shapes.hypothesis, field(where, 'hypothesis'));
     if (Array.isArray(node.assumptions)) node.assumptions.forEach((item, j) => check(item, shapes.assumption, inside(where, 'assumptions', j, item)));
   });
   edges.forEach((edge, i) => check(edge, shapes.edge, place('edges', i, edge), { unreadable: true }));
-  jobs.forEach((job, i) => check(job, shapes.job, place('jobs', i, job), { unreadable: true }));
+  jobs.forEach((job, i) => {
+    const where = place('jobs', i, job);
+    if (!check(job, shapes.job, where, { unreadable: true }) || !isRecord(job.result)) return;
+    const result = field(where, 'result');
+    check(job.result, job.type === RESEARCH ? shapes.researchResult : shapes.jobResult, result);
+    records(job.result.sources, result, 'sources', shapes.reference);
+    records(job.result.options, result, 'options', shapes.option);
+  });
+  (Array.isArray(map.proposals) ? map.proposals : []).forEach((proposal, i) => {
+    const where = place('proposals', i, proposal);
+    if (!check(proposal, shapes.proposal, where, { unreadable: true })) return;
+    records(proposal.included, where, 'included', shapes.reference);
+    const item = answerReviews.has(proposal.type ?? 'check-answers') ? shapes.answerReviewItem : shapes.proposalItem;
+    records(proposal.items, where, 'items', item, (entry, at) => records(entry.refs, at, 'refs', shapes.reference));
+  });
   if (isGrowth(map.growth)) map.growth.batches.forEach((batch, i) => check(batch, shapes.batch, place('growth.batches', i, batch)));
 
   // References.
