@@ -33,7 +33,7 @@ export const unreadableMessages = {
   'invalid-map': 'This map file is missing required parts or belongs to another folder. Restore it from Git or a preserved copy.',
   'too-large': 'This map file is larger than 64 MiB. Restore it from Git or a preserved copy.',
 };
-// The same problems as a clause, for a map file that is not the one open (E4 reads committed maps).
+// The same problems as a clause, for a map file that is not the one open, such as a saved version.
 export const unreadableReasons = {
   'invalid-utf8': 'is not valid UTF-8 text',
   'conflict-markers': 'has unresolved Git conflict markers',

@@ -1,6 +1,5 @@
-// Reading a file in the user's project by a path that may come from someone else (a project brief's files, G2; a
-// decision record's file, F6): the one recipe both use. Each caller gives the rule for paths it never reads, its own
-// words for each refusal, and how it throws (`fail(message, reason)`, where reason is one of refused, outside, missing,
+// Reading a file in the user's project by a path that may come from someone else (a project brief's files, G2, its
+// only caller now). The caller gives the rule for paths it never reads, its own words for each refusal, and how it throws (`fail(message, reason)`, where reason is one of refused, outside, missing,
 // not-file, hard-link, too-large or changed).
 import { lstat, open, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';

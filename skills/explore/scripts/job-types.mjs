@@ -51,6 +51,7 @@ import { alternativeActions } from './alternatives.mjs';
 import { hypothesisActions } from './hypotheses.mjs';
 import { assumptionActions } from './assumptions.mjs';
 import { listenSetting } from '../assets/listening.js';
+import { retiredJobTypes } from './retired-work.mjs';
 
 export const INVESTIGATE = 'investigate';
 
@@ -67,6 +68,7 @@ const targets = new Set(['node', 'map']);
 export function createRegistry({ jobTypes = {}, actions = {}, settings = {} } = {}) {
   for (const [type, definition] of Object.entries(jobTypes)) {
     if (type === INVESTIGATE) throw new Error('The investigate job type is built in.');
+    if (retiredJobTypes.has(type)) throw new Error(`The ${type} job type was removed; older maps still hold its jobs, so its name may not be reused.`);
     if (!targets.has(definition.target) || typeof definition.packet !== 'function' || typeof definition.validate !== 'function' || !definition.label)
       throw new Error(`Job type ${type} needs a label, a target of node or map, and packet and validate functions.`);
   }

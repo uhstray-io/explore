@@ -8,7 +8,7 @@ import { validateMap } from '../skills/explore/scripts/map-validation.mjs';
 import { handoffDialogHtml } from '../skills/explore/assets/handoff.js';
 
 // Maps saved while the full ADR process (F6, removed by #355) existed: they still open and validate, Explore never
-// rewrites their `adr` and `adrs`, never touches the files those name, and leaves their queued ADR work alone.
+// rewrites their `adr` and `adrs`, never touches the files those name, and cancels their queued ADR work.
 // Illustrative fixtures only, never ideas/.
 const record = { id: 'adr-0000abcd', number: 1, title: 'Store notes on the device', path: 'docs/adr/0001-store-notes.md', sha256: 'a'.repeat(64), status: 'accepted',
   statusHistory: [{ status: 'proposed', at: '2026-11-01T00:00:00.000Z' }, { status: 'accepted', at: '2026-11-02T00:00:00.000Z' }], sources: [], proposalId: 'proposal-old00001', itemId: 'item-old00001' };
@@ -45,7 +45,7 @@ test('a map with the full ADR process\'s settings, records, proposals and queued
     await store.action(map.id, { type: 'suggest', nodeId: map.rootId, title: 'Storage', body: 'Limits.', expectedRevision: current.revision });
     const after = JSON.parse(await readFile(store.file(map.id), 'utf8'));
     assert.deepEqual([after.adr, after.adrs], [settings, [record]], 'saving keeps them exactly');
-    assert.equal(after.proposals[0].type, 'adr-update'); assert.equal(after.jobs.find(job => job.id === 'job-0000a0a0').status, 'queued', 'it stays queued, as any type this version does not know');
+    assert.equal(after.proposals[0].type, 'adr-update'); assert.equal(after.jobs.find(job => job.id === 'job-0000a0a0').status, 'cancelled', 'removed work is cancelled, as retired-work.mjs does for every removed kind');
     assert.equal(await readFile(path.join(workspace, record.path), 'utf8'), fileText, 'the file is byte-identical');
     assert.equal((await validateWorkspace({ workspace })).ok, true, 'scripts/validate.mjs passes');
     const route = await fetch(`${app.address}/api/maps/${map.id}/adr-file`, { headers: { Authorization: `Bearer ${token}` } });
