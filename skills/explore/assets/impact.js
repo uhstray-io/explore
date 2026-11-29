@@ -97,17 +97,18 @@ export function impactSentence(entry, map) {
 // The band with the count it rests on and the threshold above it (UX-35), so "Low impact" above a sentence about six
 // affected ideas explains itself: "Low impact (4 ideas affected, not counting suggestions; medium starts at 5, or at
 // 1 through dependencies)".
-export function bandLine(entry) {
+const bandReason = entry => {
   const counted = `${count(entry.weighed, 'idea', 'ideas')} affected, not counting suggestions${entry.weighedThrough ? `, ${entry.weighedThrough} of them through dependencies` : ''}`;
   const [name, limits] = entry.band === 'low' ? ['medium', impactBands.medium] : ['high', impactBands.high];
-  return `${bandWords[entry.band]} (${counted}; ${name} starts at ${limits.affected}, or at ${limits.throughDependencies} through dependencies)`;
-}
+  return `${counted}; ${name} starts at ${limits.affected}, or at ${limits.throughDependencies} through dependencies`;
+};
+export const bandLine = entry => `${bandWords[entry.band]} (${bandReason(entry)})`;
 
 // The inspector's Impact section: the band, the sentence, and the first 12 affected ideas, each with how the change
 // gets there, in the Nearby ideas style.
 export function impactHtml(map, node, { esc }) {
   const entry = impactOf(map, node.id), byId = cacheOf(map).byId;
-  const head = `<h3 class="section-label">Impact</h3><p class="impact-band ${entry.band}">${esc(bandLine(entry))}</p><p class="impact-sentence">${esc(impactSentence(entry, map))}</p>`;
+  const head = `<h3 class="section-label">Impact</h3><p class="impact-band-line"><span class="impact-band ${entry.band}">${bandWords[entry.band]}</span> <span class="impact-reason">(${esc(bandReason(entry))})</span></p><p class="impact-sentence">${esc(impactSentence(entry, map))}</p>`;
   if (!entry.affected.length) return head;
   const titleOf = id => byId.get(id)?.title ?? 'a missing idea';
   const branch = new Set(entry.inBranch);
