@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { searchMaps } from '../skills/explore/scripts/search.mjs';
 import { startServer } from '../skills/explore/scripts/server.mjs';
-import { railHtml, railPanel } from '../skills/explore/assets/rail.js';
+import { railHtml, railPanel, railDrawer } from '../skills/explore/assets/rail.js';
 import { testRoot } from './helpers/temp.mjs';
 
 // Pin, archive and search all maps (I1, #39). Illustrative fixtures under .test-output, never ideas/.
@@ -228,4 +228,30 @@ test('a poll that changes nothing leaves the rail alone, so keyboard focus and m
   assert.equal(writes, 1);
   maps[0].count = 3; rail.render();
   assert.equal(writes, 2, 'a real change still redraws');
+});
+
+test('Escape closes the rail and returns focus to ☷ Maps; Escape in a rail ⋯ menu leaves the rail open (UX-5)', () => {
+  const classes = new Set(), listeners = {};
+  const doc = { activeElement: null, body: { classList: { contains: name => classes.has(name), toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)) } } };
+  const inside = { closest: () => null }, inMenu = { closest: selector => (selector.includes('.item-menu') ? {} : null) }, inDialog = { closest: selector => (selector.includes('dialog') ? {} : null) };
+  const rail = { inert: true, contains: element => element === inside || element === inMenu };
+  const toggle = { attributes: {}, setAttribute(name, value) { this.attributes[name] = value; }, addEventListener: (type, callback) => { listeners[type] = callback; },
+    focus() { this.focusedWhileRailInert = rail.inert; doc.activeElement = this; } };
+  const drawer = railDrawer({ $: selector => ({ '#map-navigation': rail, '#maps-toggle': toggle }[selector]), doc });
+  const escape = (target, extra = {}) => drawer.escape({ key: 'Escape', target, defaultPrevented: false, ...extra });
+  listeners.click();
+  assert.equal(drawer.isOpen(), true); assert.equal(rail.inert, false); assert.equal(toggle.attributes['aria-expanded'], 'true');
+  doc.activeElement = inMenu;
+  assert.equal(escape(inMenu), false, 'the menu handles its own Escape and returns focus to its ⋯ button');
+  assert.equal(drawer.isOpen(), true, 'the rail stays open behind a closing menu');
+  assert.equal(escape(inDialog), false); assert.equal(escape(inside, { defaultPrevented: true }), false);
+  doc.activeElement = inside;
+  assert.equal(escape(inside), true);
+  assert.equal(drawer.isOpen(), false); assert.equal(rail.inert, true); assert.equal(doc.activeElement, toggle);
+  assert.equal(toggle.focusedWhileRailInert, false, 'focus moves before the rail becomes inert');
+  toggle.focusedWhileRailInert = undefined; doc.activeElement = null;
+  assert.equal(escape(inside), true, 'Escape elsewhere still reaches the page, which closes the overview');
+  assert.equal(toggle.focusedWhileRailInert, undefined, 'focus outside the rail is not moved');
+  listeners.click(); drawer.set(false);
+  assert.equal(toggle.focusedWhileRailInert, undefined, 'opening a map closes the rail without moving focus');
 });

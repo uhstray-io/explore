@@ -2,7 +2,7 @@ import { constellationLayout, connectionPath, presentation, kindOf, workStateOf,
 import { cssQuote } from './dialog-focus.js';
 import { mapAtGrowthStep, readOnlyNote } from './history.js';
 import { historyPanel } from './history-panel.js';
-import { railPanel } from './rail.js';
+import { railPanel, railDrawer } from './rail.js';
 import { agentDialog } from './agent-dialog.js';
 import { createConnectionView, connectWhenReachable, launchFragment } from './connection-view.js';
 import { jotField, notesHtml } from './jot.js';
@@ -56,10 +56,9 @@ const dialogs = dialogRegistry(); // The parts that follow the open map: Map too
 const nodeCard = id => $(`[data-node="${cssQuote(id)}"]`);
 let toastTimer, gesture, suppressClick = false, openVersion = 0, actionTail = Promise.resolve();
 const accents = ['var(--teal)', 'var(--blue)', 'var(--orange)'];
-function navigation(open) { document.body.classList.toggle('rail-open', open); $('#map-navigation').inert = !open; $('#maps-toggle').setAttribute('aria-expanded', String(open)); }
-$('#maps-toggle').onclick = () => navigation(!document.body.classList.contains('rail-open'));
+const drawer = railDrawer({ $ }), navigation = open => drawer.set(open); // ☷ Maps; Escape keeps focus (UX-5).
 document.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && !event.target.closest?.('dialog')) { navigation(false); closeOverview(); }
+  if (drawer.escape(event)) closeOverview();
   if (event.key === '/' && state.map && !event.ctrlKey && !event.metaKey && !event.altKey && !document.querySelector('dialog[open]') && !['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) { event.preventDefault(); $('#find-node').focus(); }
 });
 // Follows the operating system until the user presses Dark mode (UX-21); see theme.js.
