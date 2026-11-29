@@ -17,7 +17,7 @@ function page() {
     tag, textContent: text, dataset: { ...data }, attributes: { ...attributes }, hidden, disabled: false, parent, generation,
     getAttribute(name) { return this.attributes[name] ?? null; }, hasAttribute(name) { return name in this.attributes || name.replace(/^data-/, '').replace(/-([a-z])/g, (_, c) => c.toUpperCase()) in this.dataset; },
     checkVisibility() { return visible; }, matches(selector) { return selector === 'textarea, input' && (this.tag === 'textarea' || this.tag === 'input'); },
-    closest(selector) { for (let at = this; at; at = at.parent) { if (selector === '[data-node-id]' && at.dataset?.nodeId) return at; if (selector === '.item-menu' && at.attributes.class === 'item-menu') return at; if (selector === 'form' && at.tag === 'form') return at; } return null; },
+    closest(selector) { for (let at = this; at; at = at.parent) { if (selector === '[hidden], .hidden' && at.hidden && at.attributes?.role !== 'menuitem') return at; if (selector === '[data-node-id]' && at.dataset?.nodeId) return at; if (selector === '.item-menu' && at.attributes.class === 'item-menu') return at; if (selector === 'form' && at.tag === 'form') return at; } return null; },
     querySelector(selector) { return selector === '[data-draft]' ? this.draft ?? null : null; },
     click() { clicks.push([this.generation, this.dataset.command ?? this.textContent]); }, focus() { focused.push([this.generation, this.dataset.command]); },
   });
@@ -115,5 +115,38 @@ test('the palette opens from the button or Ctrl+K, runs the chosen option, and E
     assert.equal(key(), false, 'ignored while a dialog is open');
     dom['#command-dialog'].close();
     assert.equal(focused.current, previous, 'closing without a choice returns focus');
+  } finally { delete globalThis.document; }
+});
+
+// Every Map tools tool and the rail utilities (#241). The rows sit in the closed Map tools dialog, so they are commands
+// "anywhere"; a row Map tools hides for this map (#351), or every row with no map open, is not offered.
+test('the palette offers each Map tools tool and the rail utilities, and nothing Map tools hides', () => {
+  const clicks = [], page = { hidden: false }, list = { hidden: false, parent: null };
+  const row = (label, hidden = false) => ({ dataset: { command: 'tool', commandLabel: label }, attributes: { 'data-command-anywhere': '' }, hidden, parent: list, disabled: false,
+    getAttribute(name) { return this.attributes[name] ?? null; }, hasAttribute(name) { return name in this.attributes; }, checkVisibility: () => false, matches: () => false,
+    closest(selector) { for (let at = this; at; at = at.parent) if (selector === '[hidden], .hidden' && at.hidden) return at; return null; }, click() { clicks.push(this.dataset.commandLabel); } });
+  const rail = label => ({ ...row(label), parent: page, dataset: { command: label.toLowerCase(), commandLabel: undefined }, textContent: label, click() { clicks.push(label); } });
+  const controls = ['Review my answers', 'Assumptions', 'Sources', 'Glossary', 'Implementation handoff', 'Project brief', 'Export', 'Answer in a file'].map(label => row(label, label === 'Sources'));
+  controls.push(rail('Usage'), rail('Import a map'));
+  const io = { $: () => null, $$: selector => (selector === '[data-command]' ? controls : []) };
+  const offered = query => commandResults(availableCommands({ ...io, map: null, openEditor() {}, toast() {} }), [], query).actions;
+  for (const [query, label] of [['glossary', 'Glossary'], ['assumptions', 'Assumptions'], ['export', 'Export'], ['handoff', 'Implementation handoff'], ['usage', 'Usage'], ['import', 'Import a map'], ['review my answers', 'Review my answers'], ['project brief', 'Project brief'], ['answer in a file', 'Answer in a file']]) {
+    const found = offered(query);
+    assert.deepEqual(found.map(command => command.label), [label], query);
+    found[0].run(); assert.equal(clicks.at(-1), label, `running "${query}" opens that tool`);
+  }
+  assert.deepEqual(offered('sources'), [], 'a row Map tools hides for this map is not offered');
+  list.hidden = true; // No map open: Map tools hides its whole list.
+  assert.deepEqual(offered('').map(command => command.label), ['Usage', 'Import a map'], 'with no map open, only the rail utilities');
+});
+
+test('opening the palette first brings Map tools\' rows up to date', () => {
+  const control = () => ({ value: '', attributes: {}, open: false, innerHTML: '', textContent: '', addEventListener() {}, setAttribute() {}, removeAttribute() {}, showModal() { this.open = true; }, close() {}, focus() {} });
+  const dom = { '#command-dialog': control(), '#command-input': control(), '#command-list': control(), '#command-count': control(), '#commands-open': control() };
+  globalThis.document = { activeElement: null, addEventListener() {}, querySelector: () => null };
+  try {
+    let refreshed = 0;
+    const palette = commandPalette({ $: selector => dom[selector] ?? null, $$: () => [], esc, state: { visibleMap: null }, focusNode() {}, openEditor() {}, toast() {}, beforeOpen: () => refreshed++ });
+    palette.open(); assert.equal(refreshed, 1); assert.equal(dom['#command-dialog'].open, true);
   } finally { delete globalThis.document; }
 });

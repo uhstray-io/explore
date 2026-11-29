@@ -718,7 +718,7 @@ for (const button of document.querySelectorAll('.close-dialog')) button.addEvent
 function showCompare(a, b) { $('#compare-body').innerHTML = compareHtml(compareAlternatives(state.visibleMap, a, b), { esc }); $('#compare-dialog').showModal(); $('#compare-title').focus(); } // E3: saved data only.
 // Alerts when a result arrives (K12): a count in the tab title while hidden, and opt-in notifications.
 const alerts = createAlerts({ open: ({ mapId, nodeId }) => openReference({ mapId, nodeId }) });
-commandPalette({ $, $$: selector => [...document.querySelectorAll(selector)], esc, state, focusNode, openEditor, toast });
+commandPalette({ $, $$: selector => [...document.querySelectorAll(selector)], esc, state, focusNode, openEditor, toast, beforeOpen: () => tools.render() }); // Map tools' rows follow its rules (#241).
 // The minimap (Z10): it moves the view as a pan does, so the map stays where the user left it.
 const minimap = minimapPanel({ $, esc, state, positions: visiblePositions, viewport, moveView: view => setView(view) });
 // Back on the map the canvas is shown again, so it measures now. Focus that was in the outline goes to the selected idea.

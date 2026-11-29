@@ -7,7 +7,8 @@ import { cssQuote } from './dialog-focus.js';
 // It is offered only while the user could reach it, and running it clicks that control (or focuses a field), so it
 // does exactly what the control does. Features add commands by marking their controls; the palette never changes.
 //   data-command-label    the command's name, when the control's own text or aria-label is not it
-//   data-command-anywhere the control works from a closed panel (the Maps rail), so only a hidden page rules it out
+//   data-command-anywhere the control works from a closed panel or dialog (the Maps rail, Map tools), so only a hidden
+//                         page, or a hidden ancestor (a Map tools row that cannot apply), rules it out
 //   data-command-editor   opens that inspector editor and focuses its first field
 //   data-node-id / data-question-id  what it acts on; the name then says which idea or question
 
@@ -21,7 +22,7 @@ export function reachable(element, $) {
     const menu = element.closest('.item-menu'), toggle = menu && $(`[aria-controls="${cssQuote(menu.id)}"]`);
     return !!toggle && visible(toggle) && !element.hidden;
   }
-  return element.hasAttribute('data-command-anywhere') ? !element.closest('.hidden') : visible(element);
+  return element.hasAttribute('data-command-anywhere') ? !element.closest('[hidden], .hidden') : visible(element);
 }
 
 const clip = (text, length) => { const flat = String(text ?? '').replace(/\s+/g, ' ').trim(); return flat.length > length ? `${flat.slice(0, length - 1)}…` : flat; };
@@ -56,7 +57,8 @@ export function availableCommands({ $, $$, map, openEditor, toast }) {
 }
 
 // The palette dialog. Ctrl+K or ⌘K opens it too, outside text fields and other dialogs.
-export function commandPalette({ $, $$, esc, state, focusNode, openEditor, toast }) {
+// `beforeOpen()` brings controls that are drawn only when shown (the Map tools rows) up to date before they are listed.
+export function commandPalette({ $, $$, esc, state, focusNode, openEditor, toast, beforeOpen = () => {} }) {
   const dialog = $('#command-dialog'), input = $('#command-input'), list = $('#command-list'), count = $('#command-count');
   let options = [], active = 0, returnTo = null, ran = false;
   function render() {
@@ -83,7 +85,7 @@ export function commandPalette({ $, $$, esc, state, focusNode, openEditor, toast
   }
   function open() {
     if (dialog.open) return;
-    returnTo = document.activeElement; ran = false; input.value = ''; active = 0; render();
+    returnTo = document.activeElement; ran = false; input.value = ''; active = 0; beforeOpen(); render();
     dialog.showModal(); input.focus();
   }
   input.addEventListener('input', () => { active = 0; render(); });

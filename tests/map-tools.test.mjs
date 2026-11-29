@@ -20,6 +20,9 @@ test('the dialog lists its rows under Review, Write up and Share, in that order,
     assert.match(dialog, /data-back-to-tools>← Map tools<\/button>/, `${opens} has a back button`);
   }
   assert.doesNotMatch(toolsMarkup, /export-format|answers-export/, 'Export and Answer in a file have their own dialogs');
+  for (const [, label, name] of toolsMarkup.matchAll(/class="tool-row" data-opens="[\w-]+" data-command="tool" data-command-label="([^"]+)" data-command-anywhere><strong>([^<]+)</g)) assert.equal(label, name);
+  assert.equal(toolsMarkup.match(/data-command-anywhere/g).length, toolGroups.flatMap(group => group.rows).length, 'every row is a palette command (#241)');
+  for (const id of ['usage-open', 'import-map']) assert.match(page, new RegExp(`id="${id}"[^>]*data-command="[\\w-]+" data-command-anywhere`), `${id} is a palette command`);
   const toolsRow = page.slice(page.indexOf('class="workspace-tools"'), page.indexOf('class="map-overview"'));
   assert.doesNotMatch(toolsRow, /project-brief-open/, 'Project brief left the tools row');
   assert.match(toolsMarkup, /id="project-brief-open" class="tool-row"/, 'it is in Write up');
