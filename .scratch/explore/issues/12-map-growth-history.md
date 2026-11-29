@@ -1,7 +1,7 @@
 # Track map growth and replay its history
 
 Type: wayfinder:prototype
-Status: in progress
+Status: done (the owner accepted it on 2026-11-28; growth history is on `main`)
 Assignee: User (repository owner)
 Blocked by: none
 Scheduling: implemented on review branch; visual owner review pending
