@@ -24,6 +24,8 @@ node scripts/cli.mjs act --map <map-id> --file <action.json> --workspace <repo>
 
 Use JSON files for multiline text. Do not interpolate user content into a shell command. Keep claim files in `.explore/claims`; the CLI saves and uses claim keys automatically. Never send runtime tokens to the user or include them in prompts. Retrying a `result` delivery after success is idempotent only for the same result: it repeats the saved reply with `"repeat": true`. A different result for a completed job is not saved; it is refused with 409 and code `already-completed`, and the CLI exits 1. A `next` packet may carry `warnings` with code `saved-with-problem`: the claim was saved, but the map's Markdown views or its version could not be written. Carry on and deliver as usual; do not edit the map's files to fix it.
 
+Every successful command prints JSON on stdout. A failure prints one JSON object on stderr: `{ "error", "code", "status", "errors"?, "next" }`. `code` is the machine-readable cause (`null` when there is none), `status` the server's HTTP status (`null` when the server was not asked), `errors` the listed problems of a rejected result (`{ code, field, message }`), and `next` one recovery step, or `null`. A mistake in the command line itself (an unknown command, a missing or invalid option) exits 2 with code `usage`: fix the call. Anything else exits 1. A `--file` that is missing or is not valid JSON names its path.
+
 ## First use and reconnection
 
 `doctor` is read-only and needs no active server. It reports the Node runtime, actual skill path, required package files, workspace path, saved-map count, connection state, and local process-lock state. Its `start` object supplies an executable and argument array, including absolute paths and `--port 0`; pass these as separate arguments through the host's process tools. Quote paths according to the actual shell when using a command line. Do not paste an array as a shell command or assume the current directory is the skill installation.
@@ -286,7 +288,7 @@ Give exactly one placement per thought; `parentId` and `nodeId` must exist. Titl
 
 ## Mutations
 
-An action carries `expectedRevision` and `type`, plus `nodeId` unless the action covers the whole map. Use the current revision returned by `read`. On a conflict, re-read before deciding whether the action still applies; do not blindly overwrite. Map-level actions still need `expectedRevision` and run one at a time like every other action.
+An action carries `expectedRevision` and `type`, plus `nodeId` unless the action covers the whole map. Use the current revision returned by `read`. An older one fails with code `revision-conflict`: re-read before deciding whether the action still applies; do not blindly overwrite. Map-level actions still need `expectedRevision` and run one at a time like every other action.
 
 If someone pulled or switched branches since you last read the map, an action fails with code `changed-outside` and changes nothing. Read the map again, check the action still makes sense against the new content, then retry. A result normally goes into the map as it now is, as long as its job is still running there. If a pull lands at the very moment of delivery, `result` fails with `changed-outside`; the CLI keeps the claim, so run the same `result` command again. Maps listed with `unreadable: true` cannot be read or changed until the user fixes the file; `next` skips them. See [the map format](format.md) for how outside changes are adopted and kept.
 

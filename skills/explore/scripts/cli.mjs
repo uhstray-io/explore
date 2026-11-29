@@ -9,20 +9,50 @@ import { validJobId } from './map-validation.mjs';
 
 const args = process.argv.slice(2);
 const command = args[0] || 'help';
+// A mistake in the command line itself (AGENT-5): exit 2, so a loop can tell "fix my call" from "the world changed" (exit 1).
+const usageError = message => Object.assign(new Error(message), { code: 'usage', usage: true });
+const failure = (message, code, extra = {}) => Object.assign(new Error(message), { code, ...extra });
 const option = (name, fallback) => {
   const i = args.indexOf(`--${name}`);
   if (i < 0) return fallback;
-  if (!args[i + 1] || args[i + 1].startsWith('--')) throw new Error(`--${name} requires a value.`);
+  if (!args[i + 1] || args[i + 1].startsWith('--')) throw usageError(`--${name} requires a value.`);
   return args[i + 1];
 };
-const required = name => { const value = option(name); if (!value) throw new Error(`--${name} is required.`); return value; };
+const required = name => { const value = option(name); if (!value) throw usageError(`--${name} is required.`); return value; };
 // Writes a file that must not exist yet: an export never overwrites one.
 async function writeNew(out, text) {
   try { await writeFile(out, text, { flag: 'wx' }); }
-  catch (error) { if (error.code === 'EEXIST') throw new Error('That file already exists. Choose a new --out path.'); throw error; }
+  catch (error) { if (error.code === 'EEXIST') throw failure('That file already exists. Choose a new --out path.', 'file-exists'); throw error; }
 }
+// A --file the agent wrote: a missing or malformed one names the path it was given, never a raw system error.
+async function readInput(name, { json = true } = {}) {
+  const given = required(name);
+  let text;
+  try { text = await readFile(path.resolve(given), 'utf8'); }
+  catch (error) { throw failure(`Cannot read --${name} ${given}${error.code === 'ENOENT' ? ': no such file' : ''}.`, 'file-unreadable', { file: given }); }
+  if (!json) return text;
+  try { return JSON.parse(text); }
+  catch (error) { throw failure(`--${name} ${given} is not valid JSON: ${error.message}`, 'invalid-json', { file: given }); }
+}
+// One recovery step for each code the agent can act on; the error's own message says what happened.
+const reread = 'Run read --map ID to get the current revision, check the action still applies, then retry.';
+const nextSteps = {
+  usage: 'Fix the command line; run help for every command and its options.',
+  'revision-conflict': reread, 'changed-outside': reread,
+  'result-checks': 'Fix the listed fields and run the same result command again; the claim is still valid.',
+  'invalid-field': 'Fix the listed fields and run the same result command again; the claim is still valid.',
+  'already-completed': 'The saved result stays. Run next for new work.',
+  'list-changed': 'Restart the read at offset 0, then continue with its new revision.',
+  missing: 'Run doctor with the same --workspace and follow its nextStep.',
+  invalid: 'Run doctor with the same --workspace and follow its nextStep.',
+  'workspace-mismatch': 'Run doctor with the same --workspace and follow its nextStep.',
+  'file-exists': 'Choose a new --out path.',
+  'not-found': 'Run maps to find the map ID, then retry.',
+};
+const nextStep = error => error.file && error.code === 'invalid-json' ? `Fix the JSON in ${error.file} and run the same command again.`
+  : error.file ? `Check the --file path ${error.file} and run the same command again.` : nextSteps[error.code] ?? null;
 // Commands whose reply carries Markdown: --format markdown prints it as it is; json prints the rest of the reply.
-const outputFormat = () => { const format = option('format', 'json'); if (!['json', 'markdown'].includes(format)) throw new Error('--format must be json or markdown.'); return format; };
+const outputFormat = () => { const format = option('format', 'json'); if (!['json', 'markdown'].includes(format)) throw usageError('--format must be json or markdown.'); return format; };
 function inFormat(output, format, name) {
   if (format === 'json') { delete output.markdown; return undefined; }
   if (typeof output.markdown !== 'string') throw new Error(`The server did not provide a Markdown ${name}.`);
@@ -34,13 +64,13 @@ const secrets = [];
 const page = (items, revision, fields = ['title']) => {
   const integer = (name, fallback, min, max) => {
     const raw = option(name, String(fallback));
-    if (!/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw)) || Number(raw) < min || Number(raw) > max) throw new Error(`--${name} must be an integer from ${min} to ${max}.`);
+    if (!/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw)) || Number(raw) < min || Number(raw) > max) throw usageError(`--${name} must be an integer from ${min} to ${max}.`);
     return Number(raw);
   };
   const offset = integer('offset', 0, 0, Number.MAX_SAFE_INTEGER);
   const limit = integer('limit', 20, 1, 40);
-  if (offset && option('revision') === undefined) throw new Error('Continuation requires --revision from the previous page.');
-  if (option('revision') !== undefined && option('revision') !== String(revision)) throw new Error('This list changed. Restart the read at offset 0, then continue with its new revision.');
+  if (offset && option('revision') === undefined) throw usageError('Continuation requires --revision from the previous page.');
+  if (option('revision') !== undefined && option('revision') !== String(revision)) throw failure('This list changed. Restart the read at offset 0, then continue with its new revision.', 'list-changed');
   // Every word of the query must appear in one of the fields, in any order; a quoted phrase must appear as written.
   const terms = searchTerms(option('query', '')), whole = option('query', '').replace(/"/g, '').trim().toLowerCase();
   const matches = terms.length ? items.filter(item => String(item.id).toLowerCase().includes(whole) || matchesTerms(fields.map(field => item[field]), terms)) : items;
@@ -56,7 +86,7 @@ try {
     if (stdout) console.log(stdout);
     if (stderr) console.error(stderr);
   } else {
-    if (!['status', 'maps', 'create', 'next', 'result', 'fail', 'read', 'brief', 'usage', 'act', 'export', 'import', 'answers'].includes(command)) throw new Error(usage);
+    if (!['status', 'maps', 'create', 'next', 'result', 'fail', 'read', 'brief', 'usage', 'act', 'export', 'import', 'answers'].includes(command)) throw usageError(usage);
     const connection = command === 'usage' ? null : await readConnection(workspace);
     if (connection) secrets.push(connection.token);
     async function api(route, data) {
@@ -64,13 +94,14 @@ try {
         headers: { Authorization: `Bearer ${connection.token}`, ...(data ? { 'Content-Type': 'application/json' } : {}) },
         ...(data ? { body: JSON.stringify(data) } : {}), redirect: 'error', signal: AbortSignal.timeout(35000) });
       const value = await response.json();
-      if (!response.ok) throw Object.assign(new Error([value.error, ...(value.errors || []).map(e => `- ${e.code} ${e.field}: ${e.message}`)].join('\n')), { code: value.code });
+      // The server's code and each listed problem reach the agent as they are (AGENT-5).
+      if (!response.ok) throw failure(value.error, value.code ?? null, { status: response.status, ...(Array.isArray(value.errors) ? { errors: value.errors } : {}) });
       return value;
     }
-    const input = async () => JSON.parse(await readFile(path.resolve(required('file')), 'utf8'));
+    const input = () => readInput('file');
     const claimPath = jobId => {
       // The rule maps are read with (SEC-4), so a job the server hands out is always one this can record.
-      if (!validJobId(jobId)) throw new Error('Invalid job identifier.');
+      if (!validJobId(jobId)) throw usageError('Invalid job identifier.');
       return path.join(runtime, 'claims', `${jobId}.json`);
     };
     let output, rendered;
@@ -132,8 +163,8 @@ try {
         // json is the complete map to import again; the other formats are made here from the map, as the browser makes them.
         const out = path.resolve(required('out')), mapId = required('map'), format = option('format', 'json');
         const { exportAs, exportFormats } = await import('../assets/export-formats.js');
-        if (format !== 'json' && !Object.hasOwn(exportFormats, format)) throw new Error(`--format must be json, ${Object.keys(exportFormats).join(', ')}.`);
-        if (format === 'json' && option('node')) throw new Error('--node works with the diagram formats: a JSON export is always the complete map.');
+        if (format !== 'json' && !Object.hasOwn(exportFormats, format)) throw usageError(`--format must be json, ${Object.keys(exportFormats).join(', ')}.`);
+        if (format === 'json' && option('node')) throw usageError('--node works with the diagram formats: a JSON export is always the complete map.');
         const file = format === 'json' ? null : exportAs(await api(`/api/maps/${mapId}`), format, { nodeId: option('node') ?? null });
         const text = file ? file.text : JSON.stringify(await api(`/api/maps/${mapId}/export`), null, 2) + '\n';
         await writeNew(out, text);
@@ -169,14 +200,14 @@ try {
           output = { exported: mapId, questions: openQuestionsForFile(map).reduce((total, group) => total + group.questions.length, 0), file: out };
         } else if (args[1] === 'import') {
           const map = await api(`/api/maps/${mapId}`);
-          const preview = answerPreview(map, parseAnswerFile(await readFile(path.resolve(required('file')), 'utf8'), { mapId }).answers);
+          const preview = answerPreview(map, parseAnswerFile(await readInput('file', { json: false }), { mapId }).answers);
           output = { mapId, preview: preview.map(({ questionId, status, question, answer, answerState }) => ({ questionId, status, question, answer: short(answer), ...(answerState ? { answerState } : {}) })) };
           if (args.includes('--apply')) output.applied = await applyOverApi(preview, { api, mapId, map });
-        } else throw new Error('Use answers export --map ID --out FILE, or answers import --map ID --file FILE [--apply].');
+        } else throw usageError('Use answers export --map ID --out FILE, or answers import --map ID --file FILE [--apply].');
         break;
       }
       case 'act': { const m = await api(`/api/maps/${required('map')}/action`, await input()); output = { saved: true, mapId: m.id, revision: m.revision }; break; }
-      default: throw new Error(usage);
+      default: throw usageError(usage);
     }
     rendered ??= JSON.stringify(output, null, 2);
     if (command !== 'usage') await appendFile(path.join(runtime, 'context-usage.jsonl'), JSON.stringify({ at: new Date().toISOString(), command, mapId: output.mapId || option('map') || null,
@@ -184,7 +215,10 @@ try {
     console.log(rendered);
   }
 } catch (error) {
-  let message = error.message;
-  for (const secret of secrets) message = message.replaceAll(secret, '[redacted]');
-  console.error(message); process.exitCode = 1;
+  // One JSON object on stderr (AGENT-5): what happened, the server's code and HTTP status, each listed problem, and
+  // one recovery step. Secrets are redacted from the whole of it.
+  const reply = { error: error.message, code: error.code ?? null, status: error.status ?? null, ...(error.errors ? { errors: error.errors } : {}), next: nextStep(error) };
+  let text = JSON.stringify(reply, null, 2);
+  for (const secret of secrets) text = text.replaceAll(secret, '[redacted]');
+  console.error(text); process.exitCode = error.usage ? 2 : 1;
 }

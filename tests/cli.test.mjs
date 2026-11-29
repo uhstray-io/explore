@@ -66,6 +66,31 @@ test('the public CLI claims work, delivers results, and gives compact idle outpu
   } finally { await app.close(); }
 });
 
+test('CLI errors are one JSON object on stderr with the code, status and a recovery step; usage errors exit 2 (AGENT-5)', async () => {
+  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const workspace = await mkdtemp(path.join(root, 'cli-errors-'));
+  const app = await startServer({ workspace, port: 0 });
+  const run = args => exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), ...args, '--workspace', workspace]);
+  const failed = async args => { const error = await run(args).then(() => null, e => e); assert.ok(error, `${args[0]} fails`); return { exit: error.code, stdout: error.stdout, reply: JSON.parse(error.stderr) }; };
+  try {
+    const map = await app.store.create({ title: 'Errors', idea: 'Readable failures.' });
+    const action = path.join(workspace, 'action.json');
+    await writeFile(action, JSON.stringify({ expectedRevision: map.revision - 1, nodeId: map.rootId, type: 'suggest', title: 'Old view', body: 'From a stale read.' }));
+    const stale = await failed(['act', '--map', map.id, '--file', action]);
+    assert.equal(stale.exit, 1); assert.equal(stale.stdout, '');
+    assert.equal(stale.reply.code, 'revision-conflict'); assert.equal(stale.reply.status, 409); assert.match(stale.reply.next, /read --map/);
+    const missing = await failed(['act', '--map', map.id]);
+    assert.equal(missing.exit, 2); assert.equal(missing.reply.code, 'usage'); assert.match(missing.reply.error, /--file is required/);
+    const broken = path.join(workspace, 'broken.json'); await writeFile(broken, '{ nope');
+    const malformed = await failed(['act', '--map', map.id, '--file', broken]);
+    assert.equal(malformed.exit, 1); assert.equal(malformed.reply.code, 'invalid-json');
+    assert.ok(malformed.reply.error.includes(broken)); assert.ok(malformed.reply.next.includes(broken));
+    const absent = await failed(['act', '--map', map.id, '--file', path.join(workspace, 'absent.json')]);
+    assert.equal(absent.reply.code, 'file-unreadable'); assert.match(absent.reply.error, /absent\.json: no such file/);
+    for (const { reply } of [stale, missing, malformed, absent]) assert.ok(!JSON.stringify(reply).includes(app.token));
+  } finally { await app.close(); }
+});
+
 test('the CLI hands out and delivers other kinds of work the same way as branch investigations', async () => {
   const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'cli-typed-'));
@@ -89,7 +114,7 @@ test('the CLI hands out and delivers other kinds of work the same way as branch 
     assert.equal(saved.job, 'completed');
     assert.equal((await cli(['result', '--job', job.jobId, '--file', result])).repeat, true);
     await writeFile(result, JSON.stringify({ note: 'A different note.' }));
-    await assert.rejects(cli(['result', '--job', job.jobId, '--file', result]), error => error.code === 1 && /different result; this one was not saved\.\s*$/.test(error.stderr));
+    await assert.rejects(cli(['result', '--job', job.jobId, '--file', result]), error => error.code === 1 && /different result; this one was not saved\.$/.test(JSON.parse(error.stderr).error));
     const after = await app.store.get(map.id);
     assert.deepEqual(after.jobs.find(j => j.id === job.jobId).result, { note: 'A short note.' });
     assert.equal(after.nodes[0].status, 'awaiting-answer');

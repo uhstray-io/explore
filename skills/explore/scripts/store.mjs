@@ -491,7 +491,7 @@ export class Store {
       const known = this.adopted.get(mapId)?.fingerprint;
       const { map, fingerprint } = await this.withMapLock(mapId, async () => { const current = await this.read(mapId); await this.adopt(mapId, current); return current; });
       // A view behind Explore's own save is simply stale; only a different file is an outside change.
-      need(input.expectedRevision === map.revision, 'This map changed. Refresh and try again; your text has been kept.', 409);
+      need(input.expectedRevision === map.revision, 'This map changed. Refresh and try again; your text has been kept.', 409, 'revision-conflict');
       need((input.expectedFingerprint ?? known ?? fingerprint) === fingerprint, changedOutside, 409, 'changed-outside');
       const declared = Object.hasOwn(this.registry.actions, input.type) ? this.registry.actions[input.type] : null;
       const mapLevel = mapLevelActions.has(input.type) || declared?.target === 'map';
