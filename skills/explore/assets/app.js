@@ -25,6 +25,7 @@ import { createAlerts, pollDelay } from './alerts.js';
 import { createApi, launchCode } from './api.js';
 import { readPreference, writePreference, removePreference } from './preferences.js';
 import { usageDialog } from './usage-dialog.js';
+import { answerSavedText, continueText } from './listening.js';
 import { recoverDialog } from './recover-dialog.js';
 import { questionClick } from './question-clicks.js';
 import { limitationsHtml, optionLimitationNotes, limitationClick } from './limitations.js';
@@ -507,7 +508,7 @@ function renderDetail(force = false) {
       + '<button type="button" class="text-button show-questions" data-show-all-questions>Show all</button>'
     : listHtml
       + (sequence?.current && sequence.total > 1 ? '<button type="button" class="text-button show-questions" data-show-one-question>Show one at a time</button>' : '')
-      + (sequence && !sequence.current && sequence.total > 1 && ['queued', 'running'].includes(n.status) ? '<p class="state-note">That’s all for now. Your agent will continue this branch.</p>' : ''))
+      + (sequence && !sequence.current && sequence.total > 1 && ['queued', 'running'].includes(n.status) ? `<p class="state-note">That’s all for now. ${continueText(n.status === 'running' || agentListening())}</p>` : ''))
     + (waiting.length ? `<details class="saved-for-later"><summary>Saved for later (${waiting.length})</summary>${waiting.map(q => questionForm(q, true)).join('')}</details>` : '')
     + (dismissed.length ? `<details class="saved-for-later dismissed-questions"><summary>Dismissed (${dismissed.length})</summary>${dismissed.map(q => `<div class="answer"><strong>${esc(q.text)}</strong>${q.ratingReason ? `<small class="certainty-label">${esc(q.ratingReason)}</small>` : ''}${q.replacedBy ? '<small class="certainty-label">Replaced by a new question.</small>' : ''}${canRestore(q) ? `<button type="button" class="text-button" data-q-restore data-question-id="${esc(q.id)}" data-node-id="${esc(n.id)}">Restore</button>` : ''}</div>`).join('')}</details>` : '');
   // Reviewing flagged findings: one step at a time, at the top of the inspector.
@@ -793,7 +794,7 @@ $('#detail').addEventListener('submit', async event => {
       const preserveActiveDraft = active?.dataset.draft && (!submittedDrafts.has(active.dataset.draft) || active.value !== submittedDrafts.get(active.dataset.draft));
       if (state.visibleMap) renderDetail(state.map?.id === submittedMapId && state.selected === node && !preserveActiveDraft);
       if (['comment', 'pass-discussion'].includes(asked?.type) && !preserveActiveDraft) $(`#detail ${discussionFocus(asked.input, node)}`)?.focus(); // H6: back to the thread.
-      toast(form.dataset.question ? (canContinue(state.map?.nodes.find(item => item.id === node) ?? { questions: [] }) ? 'Answer saved. Your branch will continue.' : 'Answer saved.') : newerDrafts ? 'Saved the submitted version. Your newer edits are kept as a draft.' : 'Saved to your map.');
+      toast(form.dataset.question ? answerSavedText({ continues: canContinue(state.map?.nodes.find(item => item.id === node) ?? { questions: [] }), listening: agentListening(submittedMapId) }) : newerDrafts ? 'Saved the submitted version. Your newer edits are kept as a draft.' : 'Saved to your map.');
     }
   } finally {
     for (const [field, readOnly] of answerFields) field.readOnly = readOnly;
