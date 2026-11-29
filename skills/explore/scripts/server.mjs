@@ -184,7 +184,7 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
         if (mergeRoute?.[2] === 'preview') return send(res, 200, await previewMerge(store, mergeRoute[1], body));
         if (mergeRoute?.[2] === 'apply') return send(res, 200, await applyMerge(store, mergeRoute[1], body, { actor: await contributor() }));
         if (url.pathname === '/api/import') return send(res, 200, await store.importMap(body.data, { asCopy: body.asCopy === true }));
-        if (match?.[2] === 'action') { const saved = await store.action(match[1], body, { actor: await contributor() }); return send(res, 200, { ...store.view(saved), created: store.createdBy(saved) }); }
+        if (match?.[2] === 'action') { const { map, created } = await store.actionWithCreated(match[1], body, { actor: await contributor() }); return send(res, 200, { ...store.view(map), created }); }
         if (match?.[2] === 'result') {
           if (body.check === true) return send(res, 200, await store.checkResult(match[1], body.jobId, body.claimKey, body.result));
           const { map, warnings, repeat, created } = await store.deliver(match[1], body.jobId, body.claimKey, body.result);
@@ -230,7 +230,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if (args.includes('--help')) {
     console.log('node server.mjs [--workspace PATH] [--port 4317] [--detach]\nStarts a local workspace. Keep this process running, or add --detach to start it in the background:\nit prints {"started": true, "address", "pid"} once the server is ready and returns.');
   } else if (args.includes('--detach')) {
-    process.exitCode = await detach(args.filter(arg => arg !== '--detach'));
+    // The background server runs in the workspace, so it holds no handle on the caller's folder; the workspace is
+    // passed as an absolute path so it means the same there.
+    const workspace = path.resolve(option('--workspace', process.cwd()));
+    process.exitCode = await detach(['--workspace', workspace, '--port', option('--port', '4317')], workspace);
   } else {
     // A detached start (--detach) is told over IPC whether this server started; nothing else uses the channel.
     const report = message => { if (process.connected) process.send(message, () => process.disconnect()); };
@@ -246,9 +249,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
 
 // AGENT-18: one portable start. Runs this script again as a detached process with no window and no inherited output,
 // waits until it reports that it is ready (at most 10 seconds), prints one JSON line and returns the exit code.
-async function detach(serverArgs) {
+async function detach(serverArgs, workspace) {
   const { spawn } = await import('node:child_process');
-  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), ...serverArgs], { detached: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'], windowsHide: true });
+  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), ...serverArgs], { cwd: workspace, detached: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'], windowsHide: true });
   const outcome = await new Promise(resolve => {
     const timer = setTimeout(() => resolve({ error: 'The server did not report that it was ready within 10 seconds. Run doctor to see whether it started.' }), 10000);
     child.once('message', message => { clearTimeout(timer); resolve(message); });

@@ -167,6 +167,15 @@ test('each command accepts only its own options: a typo or an unknown command is
     const reply = await run([command, ...(sub ? [sub] : []), ...flags]);
     assert.doesNotMatch(reply.stderr ?? '', /Unknown option|Unexpected argument|Unknown command/, `${command} ${flags.join(' ')}`);
   }
+  // And the other way: every option the table accepts is listed in help for that command, so the two cannot drift.
+  const source = await readFile(cliPath, 'utf8');
+  const table = Function(`return ${source.match(/const commandOptions = (\{[\s\S]*?\});/)[1]}`)();
+  const listed = {};
+  for (const { command, text } of lines) for (const [, name] of text.matchAll(/--([a-z-]+)/g)) (listed[command] ??= new Set()).add(name);
+  for (const [command, options] of Object.entries(table)) {
+    if (command === 'help') continue;
+    assert.deepEqual([...(listed[command] ?? [])].sort(), [...options].sort(), `help and the option table agree for ${command}`);
+  }
 });
 
 test('act and result print the IDs of the ideas and questions they created, and a repeated delivery the same ones (AGENT-26)', async () => {
@@ -201,6 +210,10 @@ test('stop shuts the server down cleanly and removes its connection and lock; on
       const refused = await fetch(`${app.address}/api/shutdown`, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: '{}' });
       assert.equal(refused.status, 401); await refused.body?.cancel();
     }
+    const code = new URL(app.link).hash.slice(3);
+    const { token: browserToken } = await (await fetch(`${app.address}/api/session`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) })).json();
+    const browser = await fetch(`${app.address}/api/shutdown`, { method: 'POST', headers: { Authorization: `Bearer ${browserToken}`, 'Content-Type': 'application/json' }, body: '{}' });
+    assert.equal(browser.status, 403, 'the browser cannot stop the server'); await browser.body?.cancel();
     assert.equal((await fetch(`${app.address}/api/maps`, { headers: { Authorization: `Bearer ${app.token}` } })).status, 200, 'still running');
     assert.ok(await exists('connection.json'));
     const reply = JSON.parse((await exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), 'stop', '--workspace', workspace])).stdout);

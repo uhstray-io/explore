@@ -3,6 +3,7 @@ import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { defaultRegistry, INVESTIGATE, isInvestigation, jobTypeOf, retiredJobTypes, retiredSettings } from './job-types.mjs';
 import { applyDoneWhen } from './done-when.mjs';
+import { claimHashOf, claimRefusal, deliverableAfterRestart, createdByJob, idsIn, addedSince } from './job-claims.mjs';
 import { normalizeDoneWhen, doneWhenMax } from '../assets/done-when.js';
 import { atomicWrite, atomicJson, replaceFile, folderRefusal, refusalText, removeInterruptedWrites } from './files.mjs';
 import { createQueuedLedger } from './queued-ledger.mjs';
@@ -70,47 +71,13 @@ const investigationResultFields = new Set(['summary', 'body', 'questions', 'sugg
 export const searchPrivacy = 'Keep names, private figures and personal details out of search queries and URLs; if a search needs them, skip it and say so.';
 const changedOutside = 'This map changed outside Explore, for example after a pull. Read the updated map, then try again; your text has been kept.';
 export const fingerprintOf = bytes => createHash('sha256').update(bytes).digest('hex');
-// A claim key works only with this server's token, so shared map files keep just its one-way hash.
-// Maps saved before that keep `claimKey` until their next save converts it.
-const claimHashOf = key => createHash('sha256').update(key).digest('hex');
-const holdsClaim = (job, key) => typeof key === 'string' && key !== '' && (job.claimHash ? job.claimHash === claimHashOf(key) : job.claimKey === key);
 // A delivered result as received, with keys sorted, so a retry of the same result matches whatever its key order.
 const resultHashOf = result => fingerprintOf(canonical(result ?? null));
-// Why a claim cannot deliver or fail its job (AGENT-7): one message and code per cause, the same for `result`,
-// `result --check` and `fail`. The key is checked before the status, so a wrong key never reveals the job's state.
-// `completed` is left to the caller: a result repeats, a fail is refused.
-const stoppedJob = {
-  cancelled: ['This work was stopped, by the user in the browser or because it was no longer needed. Discard the result.', 'job-cancelled'],
-  interrupted: ['This work was interrupted (by a server restart or an earlier version being restored) and can no longer deliver: something it read changed, the branch was completed or newer work for it was queued. Tell the user it needs Retry in the browser.', 'job-interrupted'],
-  failed: ['This job has already failed and is no longer running. Discard the result.', 'job-failed'],
-};
-// AGENT-8 (#273): an investigation interrupted only by a server restart still delivers, as if it had kept running,
-// while nothing it read has changed, its branch is not completed and no newer work for it is queued or running.
-// Nothing is re-queued: this only keeps research the agent already finished.
-const deliverableAfterRestart = (map, job) => {
-  if (job.status !== 'interrupted' || job.interruptedBy !== 'restart' || !isInvestigation(job) || !job.inputSignature) return false;
-  const node = map.nodes.find(n => n.id === job.nodeId);
-  return !!node && !isCompleted(map, node) && signatureMatches(map, node, job.inputSignature)
-    && !map.jobs.some(other => other !== job && other.nodeId === job.nodeId && isInvestigation(other) && isOpenJob(other));
-};
+// Refuses a claim that cannot deliver or fail its job, with job-claims.mjs's reason and code (AGENT-7, AGENT-8).
 function checkClaim(map, job, claimKey) {
-  need(job, 'No job with this ID is on this map.', 404, 'job-unknown');
-  need(holdsClaim(job, claimKey), 'This claim does not match the job: it was claimed again or the claim is from another copy. Discard the result.', 409, 'claim-mismatch');
-  if (job.status === 'running' || job.status === 'completed' || deliverableAfterRestart(map, job)) return;
-  const [message, code] = stoppedJob[job.status] ?? ['This work is no longer running.', 'job-not-running'];
-  throw new Problem(message, 409, code);
+  const refusal = claimRefusal(map, job, claimKey);
+  if (refusal) throw new Problem(refusal.message, refusal.status, refusal.code);
 }
-// What a delivered result added (AGENT-26), so the agent need not page through the map to find it: the directions
-// an investigation suggested, kept on its job, and the questions it asked, which carry its job ID.
-function createdByJob(map, job) {
-  const nodes = (job.createdNodeIds ?? []).map(nodeId => map.nodes.find(n => n.id === nodeId)).filter(Boolean).map(({ id, title }) => ({ id, title }));
-  const questions = map.nodes.flatMap(n => (n.questions ?? []).filter(q => q.jobId === job.id).map(q => ({ id: q.id, nodeId: n.id })));
-  return { nodes, questions };
-}
-// What an action added, against the IDs the map held when the action read it (AGENT-26). Keyed by the map object the
-// action returns, so nothing extra is read or saved.
-const idsBeforeAction = new WeakMap();
-const nodeAndQuestionIds = map => ({ nodes: new Set(map.nodes.map(n => n.id)), questions: new Set(map.nodes.flatMap(n => (n.questions ?? []).map(q => q.id))) });
 // Why a different result for a completed job was refused. True whatever the branch's state, so it names no action
 // that state could refuse.
 const alreadyCompleted = 'This job was already completed with a different result; this one was not saved.';
@@ -518,15 +485,13 @@ export class Store {
       return this.save(this.isNew(map));
     });
   }
-  // The ideas and questions an action added to `map`, the map it returned: { nodes: [{ id, title }], questions: [{ id, nodeId }] }.
-  createdBy(map) {
-    const before = idsBeforeAction.get(map);
-    if (!before) return { nodes: [], questions: [] };
-    return { nodes: map.nodes.filter(n => !before.nodes.has(n.id)).map(({ id, title }) => ({ id, title })),
-      questions: map.nodes.flatMap(n => (n.questions ?? []).filter(q => !before.questions.has(q.id)).map(q => ({ id: q.id, nodeId: n.id }))) };
-  }
+  // Resolves the saved map.
+  action(mapId, input, options) { return this.actionWithCreated(mapId, input, options).then(({ map }) => map); }
+  // Resolves { map, created }: the map and the ideas and questions the action added (AGENT-26), against the IDs the
+  // map held when the action read it.
   // `actor` is { name } from the server's own Git lookup, never from the request body.
-  action(mapId, input, { actor = null } = {}) {
+  actionWithCreated(mapId, input, { actor = null } = {}) {
+    let before = null;
     return this.serial(async () => {
       object(input, 'Input');
       // An edit made from an outdated view never overwrites a map changed outside Explore, even
@@ -534,7 +499,7 @@ export class Store {
       // Whatever is on disk is adopted first, so a version replaced by a reset or pull is kept.
       const known = this.adopted.get(mapId)?.fingerprint;
       const { map, fingerprint } = await this.withMapLock(mapId, async () => { const current = await this.read(mapId); await this.adopt(mapId, current); return current; });
-      idsBeforeAction.set(map, nodeAndQuestionIds(map));
+      before = idsIn(map);
       // A view behind Explore's own save is simply stale; only a different file is an outside change.
       need(input.expectedRevision === map.revision, 'This map changed. Refresh and try again; your text has been kept.', 409, 'revision-conflict');
       need((input.expectedFingerprint ?? known ?? fingerprint) === fingerprint, changedOutside, 409, 'changed-outside');
@@ -693,7 +658,7 @@ export class Store {
         default: throw new Problem('Unknown action.');
       }
       return this.save(map, { actor });
-    });
+    }).then(map => ({ map, created: addedSince(map, before) }));
   }
   packet(map, job, { claimKey, budget = 15500, project = projectForPacket(map) } = {}) {
     const node = map.nodes.find(n => n.id === job.nodeId);
