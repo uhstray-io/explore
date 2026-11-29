@@ -89,8 +89,31 @@ test('a row opens its dialog in place of Map tools, and ← Map tools goes back 
     openFromTools(dialog);
     assert.equal(tools.open, false); assert.equal(dialog.open, true);
     const back = { closest: selector => (selector === '[data-back-to-tools]' ? back : selector === 'dialog' ? dialog : null) };
-    assert.equal(backToTools({ target: back }), true);
+    assert.equal(backToTools({ target: back }, () => tools.showModal()), true);
     assert.equal(dialog.open, false); assert.equal(tools.open, true); assert.equal(row.focused, 1);
-    assert.equal(backToTools({ target: { closest: () => null } }), false, 'other clicks are left alone');
+    assert.equal(backToTools({ target: { closest: () => null } }, () => assert.fail('not shown')), false, 'other clicks are left alone');
   } finally { delete globalThis.document; }
+});
+
+test('← Map tools reopens the list drawn for the map as it is now, as Map tools\' own button does', () => {
+  const io = fakePage();
+  let map = blank();
+  const tools = mapToolsLauncher({ $: io.$, map: () => map });
+  assert.equal(tools.show(), true); assert.equal(io.$('#tools-dialog').open, true);
+  assert.equal(io.$('#review-open').hidden, true, 'no answer yet: hidden');
+  const glossary = io.$('#glossary-dialog');
+  globalThis.document = { querySelector: io.$ };
+  try {
+    openFromTools(glossary); // Palette → Glossary: Map tools is closed while the glossary is open.
+    assert.equal(io.$('#tools-dialog').open, false);
+    map = { ...map, nodes: [{ ...map.nodes[0], questions: [{ id: 'q-1', text: 'Who decides?', answer: 'The lead.' }] }] }; // Answered meanwhile.
+    tools.mapChanged(); assert.equal(io.$('#review-open').hidden, true, 'closed: not redrawn on the change');
+    const back = { closest: selector => (selector === '[data-back-to-tools]' ? back : selector === 'dialog' ? glossary : null) };
+    assert.equal(backToTools({ target: back }, () => tools.show()), true);
+    assert.equal(glossary.open, false); assert.equal(io.$('#tools-dialog').open, true);
+    assert.equal(io.$('#review-open').hidden, false, 'the review row shows now that an answer is saved');
+    assert.equal(io.$('#tools-note-answers').hidden, true); assert.deepEqual(io.focused, ['row:glossary-dialog']);
+  } finally { delete globalThis.document; }
+  map = null; io.$('#tools-dialog').close();
+  assert.equal(tools.show(), false); assert.equal(io.$('#tools-dialog').open, false, 'no map: Map tools stays shut');
 });

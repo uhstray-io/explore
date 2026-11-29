@@ -234,7 +234,7 @@ async function openMap(id, { nodeId = null, push = true } = {}) {
   try {
     const map = await api(`/maps/${id}`); if (version !== openVersion) return;
     state.outsideSeen[id] = map.outsideChange?.at; // Only changes that arrive while the map is open are announced.
-    state.map = map; state.selected = map.nodes.some(node => node.id === nodeId) ? nodeId : map.rootId; state.branchFocus = null; state.historyStep = null; state.historySource = null; state.filter = null; state.versionPreview = null; state.versionChoice = null; state.versions = null; state.historyOpen = false; state.historyAt = null; state.reviewing = null; state.restartPreview = null; navigation(false);
+    state.map = map; state.selected = map.nodes.some(node => node.id === nodeId) ? nodeId : map.rootId; state.branchFocus = null; historyView.reset(); state.filter = null; state.reviewing = null; state.restartPreview = null; navigation(false);
     $('#find-node').value = ''; $('#node-results').hidden = true;
     writePreference('explore-map', id); showAddress({ push });
     sinceVisit.open(map); renderMap(true); renderRail(); checkGitStatus({ force: true });
@@ -251,7 +251,7 @@ function showAddress({ push = false } = {}) {
 async function openReference({ mapId, nodeId }, { push = true } = {}) {
   if (!state.maps.some(item => item.id === mapId)) { toast(missingMapMessage); showAddress(); return; }
   if (state.map?.id !== mapId) { await openMap(mapId, { nodeId, push }); if (state.map?.id !== mapId) return; }
-  if (state.historyStep !== null || state.historyOpen) historyView.close({ focus: false });
+  if (state.historyStep !== null || historyView.isOpen()) historyView.close({ focus: false });
   const found = !nodeId || state.map.nodes.some(node => node.id === nodeId);
   if (!found) toast(missingIdeaMessage);
   focusNode(found ? nodeId ?? state.selected : state.map.rootId);
@@ -589,7 +589,7 @@ function showCreate() {
   $('#create-dialog').showModal(); $('#idea').focus();
 }
 function showWelcome() {
-  openVersion++; state.map = null; state.visibleMap = null; state.selected = null; state.historyStep = null; state.historySource = null; state.filter = null; state.versionPreview = null; state.versionChoice = null; state.versions = null; state.historyOpen = false; state.historyAt = null; state.reviewing = null; state.restartPreview = null; removePreference('explore-map'); navigation(false);
+  openVersion++; state.map = null; state.visibleMap = null; state.selected = null; historyView.reset(); state.filter = null; state.reviewing = null; state.restartPreview = null; removePreference('explore-map'); navigation(false);
   $('#welcome').classList.remove('hidden'); $('#workspace').classList.add('hidden'); $('#map-title').textContent = 'A place to think'; renderRail(); tools.render(); historyView.render();
 }
 $('.brand').addEventListener('click', event => { event.preventDefault(); showWelcome(); location.hash = ''; });
@@ -613,7 +613,7 @@ const outline = outlinePanel({ $, $$: selector => [...document.querySelectorAll(
 } });
 const jot = jotField({ $, act, esc, toast, map: () => state.visibleMap, selected: () => state.selected, live: () => state.historyStep === null }); // Jot a direction (#371).
 const tools = dialogs.register(mapToolsLauncher({ $, map: () => state.visibleMap })); // Map tools (#351): grouped rows, each opening its own dialog.
-$('#show-tools').addEventListener('click', () => { if (state.map) { tools.render(); $('#tools-dialog').showModal(); } });
+$('#show-tools').addEventListener('click', () => tools.show());
 // Map tools' dialogs load on first use (#229): a module that fails to load leaves the map working and says so.
 const live = () => state.historyStep === null;
 for (const [opener, load] of [
@@ -632,8 +632,7 @@ const projectBrief = dialogs.register(projectBriefDialog({ map: () => state.visi
 const showBrief = briefDialog({ api, map: () => state.map, download }); $('#show-brief').addEventListener('click', () => showBrief());
 importDialog({ api, esc, toast, refresh, openMap });
 // Restore one branch (E2) from a previewed version's inspector.
-const branchRestore = branchRestorePanel({ api, act, esc, mapId: () => state.map?.id, version: () => state.versionPreview?.version, returnLive: () => historyView.close({ focus: false }), reopen: id => historyView.reopen(id), toast, rerender: () => renderDetail(true),
-  afterRestore: () => { state.versions = null; } });
+const branchRestore = branchRestorePanel({ api, act, esc, mapId: () => state.map?.id, version: () => state.versionPreview?.version, returnLive: () => historyView.close({ focus: false }), reopen: id => historyView.reopen(id), toast, rerender: () => renderDetail(true) });
 // The rail (I1): Pin and Archive act on any map through the action queue; the open map uses its own revision.
 const rail = railPanel({ esc, maps: () => state.maps, currentId: () => state.map?.id, unreadableLabel, api, openReference, recover: recoverDialog({ api, esc, openMap: id => openMap(id), refresh: () => refresh(), resolveConflict: target => merge().then(dialog => dialog.open({ mapId: target.id, title: target.title }), error => toast(`This tool could not be loaded: ${error.message}`)) }),
   // The open map goes through the action queue, except while growth history shows (act() refuses then);
@@ -676,7 +675,7 @@ $('#open-example').addEventListener('click', async event => {
 });
 document.addEventListener('click', async event => {
   if (suppressClick) { suppressClick = false; return; }
-  if (backToTools(event)) return;
+  if (backToTools(event, () => tools.show())) return;
   const map = event.target.closest('[data-map]'); if (map) return openMap(map.dataset.map);
   if (!event.target.closest('#node-finder')) $('#node-results').hidden = true;
   if (nextQuestion.click(event)) return;

@@ -28,7 +28,7 @@ export function branchRestoreHtml(preview, { esc }) {
 
 // The panel in the page. `version()` is the previewed version ({ id }); `reopen(id)` previews it again after a
 // refused restore, so the user is back where they were.
-export function branchRestorePanel({ api, act, esc, mapId, version, returnLive, reopen, toast, rerender, afterRestore }) {
+export function branchRestorePanel({ api, act, esc, mapId, version, returnLive, reopen, toast, rerender }) {
   let shown = null; // { mapId, versionId, nodeId, preview }
   const current = nodeId => shown && shown.mapId === mapId() && shown.versionId === version()?.id && shown.nodeId === nodeId ? shown : null;
   async function load(nodeId, offset = 0) {
@@ -55,7 +55,7 @@ export function branchRestorePanel({ api, act, esc, mapId, version, returnLive, 
     const { preview } = open;
     returnLive();
     if (await act(null, 'restore-branch', { nodeId: preview.node.id, version: preview.version.id, previewHash: preview.hash, expectedRevision: preview.revision })) {
-      toast('Branch restored. You can undo this from History.'); afterRestore();
+      toast('Branch restored. You can undo this from History.'); // History lists the versions afresh when it opens.
     } else reopen(preview.version.id);
   });
   return {

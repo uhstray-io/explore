@@ -42,7 +42,8 @@ export function mapToolsState(map) {
 }
 
 // Shows `mapToolsState(map())` in the dialog: rows and notes hidden or shown, and each row's count. `render()` runs when
-// Map tools opens, when the map changes while it is open, and before the command palette lists what it offers.
+// the map changes while it is open and before the command palette lists what it offers; `show()` is the one way Map
+// tools opens (its button, and "← Map tools" in a dialog it opened), drawing it first so it never shows stale rows.
 export function mapToolsLauncher({ $, map }) {
   const render = () => {
     const shown = mapToolsState(map());
@@ -53,5 +54,10 @@ export function mapToolsLauncher({ $, map }) {
     }
     for (const [id, visible] of Object.entries(shown.notes)) $(`#${id}`).hidden = !visible;
   };
-  return { render, mapChanged() { if ($('#tools-dialog').open) render(); } };
+  const show = () => {
+    if (!map()) return false;
+    render(); const dialog = $('#tools-dialog'); if (!dialog.open) dialog.showModal();
+    return true;
+  };
+  return { render, show, mapChanged() { if ($('#tools-dialog').open) render(); } };
 }

@@ -102,6 +102,21 @@ test('a dialog module that fails to load says so, leaves the page working, and i
   } finally { delete globalThis.document; }
 });
 
+test('a dialog that loads but fails to open says so, is not loaded again, and the next click opens it once', async () => {
+  const opener = button(), toasts = [];
+  let loads = 0, opens = 0, broken = true;
+  globalThis.document = { querySelector: () => opener };
+  try {
+    onFirstUse({ opener: '#demo-open', toast: message => toasts.push(message),
+      load: async () => { loads++; const part = { open() { opens++; if (broken) throw new Error('No map open'); } }; opener.addEventListener('click', () => part.open()); return part; } });
+    await opener.click();
+    assert.deepEqual(toasts, ['This tool could not be opened: No map open'], 'not reported as a failed load');
+    broken = false; await opener.click();
+    assert.equal(loads, 1, 'the module loaded once'); assert.equal(opens, 2, 'the second click opened it once, through the module\'s own listener');
+    assert.equal(toasts.length, 1);
+  } finally { delete globalThis.document; }
+});
+
 test('the page loads Map tools dialogs on first use, not at startup', async () => {
   const app = await readFile(new URL('../skills/explore/assets/app.js', import.meta.url), 'utf8');
   const eager = [...app.matchAll(/from '\.\/([\w-]+-dialog)\.js'/g)].map(match => match[1]).sort();

@@ -58,12 +58,15 @@ function fakePage() {
 }
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
-function panel({ list = versions() } = {}) {
+function panel({ list = versions(), held = null } = {}) {
   const io = fakePage(), calls = [], actions = [], toasts = [];
-  const state = { map: grownMap(), contributor: 'Ana <b>', historyStep: null, historySource: null, versionPreview: null, versionChoice: null, versions: null };
+  const state = { map: grownMap(), contributor: 'Ana <b>', historyStep: null, historySource: null, versionPreview: null, versionChoice: null };
   const api = async (path, body) => {
     calls.push(body ? ['POST', path] : path);
-    if (path.endsWith('/versions')) return { versions: structuredClone(list), earlierMissing: false };
+    if (path.endsWith('/versions')) {
+      if (held?.hold) await new Promise(resolve => held.release.push(resolve)); // The test lets it answer.
+      return { versions: structuredClone(list), earlierMissing: false };
+    }
     const id = decodeURIComponent(path.split('/').at(-1)), version = list.find(item => item.id === id), map = grownMap();
     map.nodes = map.nodes.filter(item => id === 'v2' || item.id !== 'c');
     return { version, map, revision: 9, counts: { nodesAdded: 0, nodesRemoved: 1, nodesChanged: 0, linksAdded: 0, linksRemoved: 1 }, reopened: [] };
@@ -86,7 +89,7 @@ test('History opens on the newest step, previews versions and growth read-only, 
   assert.equal(state.historySource.revision, 9, 'growth uses the live map\'s content'); assert.equal(io.$('#history-version').innerHTML, '', 'nothing to restore on a growth step');
   assert.match(io.$('#history-description').textContent, new RegExp(`^Step 2 of 5 · ${additionsOnly}`));
   await io.$('#history-next').fire('click'); await io.$('#history-next').fire('click'); await tick();
-  assert.equal(state.versionPreview.version.id, 'v1'); assert.equal(state.historyAt, 3);
+  assert.equal(state.versionPreview.version.id, 'v1'); assert.equal(io.$('#history-slider').value, '3');
   assert.deepEqual(actions, [], 'browsing never acts');
   assert.ok(calls.every(call => typeof call === 'string'), 'only reads'); assert.deepEqual(calls, ['/maps/map-1/versions', '/maps/map-1/versions/v2', '/maps/map-1/versions/v1']);
 });
@@ -117,8 +120,38 @@ test('Undo names the change in plain words, previews it, and Undo or Restore are
   const shown = io.$('#history-version').innerHTML;
   assert.match(shown, /Undo “Answer saved”/); assert.match(shown, /Ana &lt;b&gt;/); assert.doesNotMatch(shown, /Ana <b>/, 'names are literal text');
   assert.match(shown, /removes 1 idea/); assert.match(shown, /data-version-restore>Undo</); assert.doesNotMatch(shown, /\banswered\b|\bresult\b/, 'internal event names never show');
-  assert.equal(state.historyAt, 3, 'the slider moved to the version Undo restores');
+  assert.equal(io.$('#history-slider').value, '3', 'the slider moved to the version Undo restores');
   await click({ versionRestore: '' });
   assert.deepEqual(actions, [[null, 'restore-version', { version: 'v0', expectedRevision: 9, undo: true }]]);
   assert.equal(toasts.at(-1), 'Undone. History keeps the change you undid.'); assert.equal(io.$('#history-panel').hidden, true);
+});
+
+test('History reopened while a save\'s reload runs waits for that reload and shows its step, not a stale label over a live canvas', async () => {
+  const held = { hold: false, release: [] };
+  const { io, state, view } = panel({ held });
+  await io.$('#show-history').fire('click'); await tick();
+  await io.$('#history-slider').fire('input', { target: { value: '1' } }); // A growth step: no version is previewed.
+  held.hold = true; state.map = { ...state.map, revision: 10 }; view.mapChanged(); // A save: the versions are listed again.
+  assert.equal(held.release.length, 1, 'the reload is running');
+  await io.$('#show-history').fire('click'); // Close…
+  const opening = io.$('#show-history').fire('click'); await tick(); // …and open again before the reload answers.
+  assert.equal(io.$('#history-description').textContent, 'Loading history…');
+  assert.equal(held.release.length, 1, 'no second request: it waits for the one running');
+  held.release.shift()(); await opening; await tick();
+  assert.match(io.$('#history-description').textContent, /^Step 5 of 5 · Agent result$/);
+  assert.equal(state.versionPreview?.version.id, 'v2', 'the step the label names is the one shown');
+});
+
+test('reset forgets the open map\'s history, and History is enabled only while a map is open', async () => {
+  const { io, state, view, calls } = panel();
+  await io.$('#show-history').fire('click'); await tick();
+  assert.equal(io.$('#show-history').disabled, false);
+  view.reset(); state.map = null; view.render();
+  assert.equal(view.isOpen(), false); assert.equal(io.$('#history-panel').hidden, true);
+  assert.equal(state.versionPreview, null); assert.equal(state.versionChoice, null); assert.equal(state.historySource, null); assert.equal(state.historyStep, null);
+  assert.equal(io.$('#show-history').disabled, true, 'no map: nothing to show');
+  calls.length = 0; await io.$('#show-history').fire('click'); await tick();
+  assert.deepEqual(calls, [], 'a click with no map does nothing'); assert.equal(view.isOpen(), false);
+  state.map = grownMap(); view.render();
+  assert.equal(io.$('#show-history').disabled, false, 'a map with nothing saved yet still opens History');
 });

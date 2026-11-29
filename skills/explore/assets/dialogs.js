@@ -11,11 +11,12 @@ export function openFromTools(dialog) {
 }
 
 // "← Map tools" in any dialog: one listener for the page, so a dialog needs only the button
-// (`<button type="button" class="text-button back-to-tools" data-back-to-tools>`).
-export function backToTools(event) {
+// (`<button type="button" class="text-button back-to-tools" data-back-to-tools>`). `showTools()` opens Map tools
+// the way its own button does (the launcher's `show()`), so the list is drawn for the map as it is now.
+export function backToTools(event, showTools) {
   const button = event.target.closest?.('[data-back-to-tools]'); if (!button) return false;
   const dialog = button.closest('dialog'), list = tools();
-  dialog?.close(); if (!list.open) list.showModal();
+  dialog?.close(); showTools();
   list.querySelector(`[data-opens="${cssQuote(dialog?.id ?? '')}"]`)?.focus();
   return true;
 }
@@ -46,14 +47,18 @@ export function mapToolDialog({ id, opener = null, render, busy = () => false, o
 // breaks only its own tool. `load()` imports and builds it once; a part with `mapChanged()` is then registered, so a
 // dialog never loaded is never told about map changes. With an `opener`, the first click loads it and calls its
 // `open()`; from then on the module's own listener on that button opens it. A failed load says so in a toast and the
-// next click tries again. Returns `get()`, which resolves to the built part.
+// next click tries again. Once loaded, an error from `open()` is the tool's own: it is reported as such, and the next
+// click is left to the module's listener alone. Returns `get()`, which resolves to the built part.
 export function onFirstUse({ opener = null, load, register = part => part, toast }) {
   let part = null, loading = null;
   const get = () => (part ? Promise.resolve(part) : (loading ??= load().then(built => { part = built; if (built?.mapChanged) register(built); return built; }).finally(() => { loading = null; })));
   const button = opener ? document.querySelector(opener) : null;
   const first = async () => {
-    try { (await get())?.open?.(); }
-    catch (error) { toast(`This tool could not be loaded: ${error.message}`); button.addEventListener('click', first, { once: true }); }
+    let built;
+    try { built = await get(); }
+    catch (error) { toast(`This tool could not be loaded: ${error.message}`); button.addEventListener('click', first, { once: true }); return; }
+    try { await built?.open?.(); }
+    catch (error) { toast(`This tool could not be opened: ${error.message}`); }
   };
   button?.addEventListener('click', first, { once: true });
   return get;
