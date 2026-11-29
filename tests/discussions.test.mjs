@@ -231,11 +231,11 @@ test('Undo and restore name discussion changes; a restart drops threads on the i
   const counts = compareVersion(after, before, () => false).counts;
   assert.deepEqual([counts.discussionsChanged, counts.nodesChanged], [1, 0]);
   assert.match(restoreSummary({ counts, reopened: [] }, { undo: true }), /^Undoing changes discussions\. /);
-  assert.match(restoreSummary({ counts: { ...counts, assignmentsChanged: 1, termsChanged: 1 }, reopened: [] }), /^Restoring changes the glossary, changes who is asked to look at branches and changes discussions\./);
+  assert.match(restoreSummary({ counts: { ...counts, assignmentsChanged: 1, termsChanged: 1 }, reopened: [] }), /^Restoring changes the glossary and changes discussions\./, 'requests from before #365 count as discussions');
   assert.equal((await store.versions.list(map.id)).versions[0].labels[0], 'commented');
   const preview = removed => restartPreviewHtml({ deleteCount: 2, deleted: [], linksRemoved: 3, peopleRemoved: removed, superseded: [], flagged: [], checkpointName: 'c' }, { esc });
-  assert.match(preview({ requests: 1, openRequests: 1, discussions: 3, openDiscussions: 1 }), /Restarting deletes 2 ideas below this branch, with 3 links, 1 request to look at them and 3 discussions \(1 still open\)\./);
-  assert.match(preview({ requests: 2, openRequests: 0, discussions: 1, openDiscussions: 1 }), /with 3 links, 2 requests to look at them and 1 discussion\./, 'every one removed is counted, open or not');
+  assert.match(preview({ discussions: 3, openDiscussions: 1 }), /Restarting deletes 2 ideas below this branch, with 3 links and 3 discussions \(1 still open\)\./);
+  assert.match(preview({ discussions: 2, openDiscussions: 0 }), /with 3 links and 2 discussions\./, 'every one removed is counted, open or not');
   assert.deepEqual(discussionLines({ discussions: { version: 1, threads: [] } }, { id: 'x' }), []);
 });
 

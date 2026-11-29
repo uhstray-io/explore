@@ -1,14 +1,16 @@
-// The idea's secondary forms (PRODUCT-3 #352): Start a discussion and Revise this premise (Explore a changed premise
-// once the branch is finished) are items in the idea's ⋯ menu, so an inspector shows them only when the user asks.
+// The idea's secondary forms (PRODUCT-3 #352): Start a discussion (which may name who it is for, #365) and Revise this
+// premise (Explore a changed premise once the branch is finished) are items in the idea's ⋯ menu, so an inspector shows them only when the user asks.
 // Choosing one opens its form in place, focused on its first field; Cancel closes it and keeps what was typed (drafts
 // live in state.drafts). A form is on the page only while it is open; saving it closes it. Add a direction stays inline.
 import { cssQuote } from './dialog-focus.js';
 
 // The forms opened from the menu, by their `data-editor` name.
-export const menuEditors = new Set(['assign', 'discussion', 'revise']);
+export const menuEditors = new Set(['discussion', 'revise']);
+// What closes once saved: those, and a discussion's Pass on (`pass:<thread>`, #365).
+const closesOnSave = name => menuEditors.has(name) || /^pass:/.test(name ?? '');
 export const editorShown = (editors, nodeId, name) => editors[`${nodeId}:${name}`] === true;
 // A menu item that opens the form named `name`.
-export const editorMenuItem = (name, label) => `<button type="button" role="menuitem" tabindex="-1" data-open-editor="${name}">${label}</button>`;
+const editorMenuItem =(name, label) => `<button type="button" role="menuitem" tabindex="-1" data-open-editor="${name}">${label}</button>`;
 
 // The idea ⋯ menu's items for these forms, live map only.
 export function ideaEditorItems(node, { live, completed }) {
@@ -33,7 +35,7 @@ export function reviseEditorHtml(node, { esc, completed, drafts = {}, shown = fa
 // from the page.
 export function closeSavedEditor(form, state) {
   const editor = form.closest?.('details[data-editor]'), name = editor?.dataset.editor;
-  if (!menuEditors.has(name)) return;
+  if (!closesOnSave(name)) return;
   editor.open = false; state.editors[`${form.dataset.nodeId}:${name}`] = false;
 }
 

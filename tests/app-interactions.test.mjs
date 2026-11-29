@@ -13,7 +13,6 @@ import { foldMenuItems } from '../skills/explore/assets/folds.js';
 import { goalSectionHtml, goalEditorHtml, goalInput, goalEdits } from '../skills/explore/assets/guidance.js';
 import { branchComplete, kindOf } from '../skills/explore/assets/graph.js';
 import { notesHtml } from '../skills/explore/assets/jot.js';
-import { assignmentCardHtml, assignFormHtml, assignMenuItem, assignmentRequest, assignmentClick } from '../skills/explore/assets/assignments.js';
 import { ideaEditorItems, editorShown, reviseEditorHtml, closeSavedEditor, ideaEditorClick } from '../skills/explore/assets/idea-editors.js';
 import { discussionHtml, discussionRequest, discussionClick, discussionFocus } from '../skills/explore/assets/discussions.js';
 import { promptedByHtml } from '../skills/explore/assets/project-brief.js';
@@ -78,7 +77,7 @@ function harness({ question = false, hypothesis = false, formAs = null } = {}) {
   const pending = new Promise(resolve => { complete = resolve; });
   const selectors = [];
   const context = vm.createContext({ state, document, $: selector => { selectors.push(selector); return detail; },
-    glyphs: { research: 'x' }, kindOf, esc: String, prose: String, notesHtml, promptedByHtml, whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml, projectBrief: { status: () => null }, assignmentCardHtml, assignFormHtml, assignMenuItem, assignmentRequest, ideaEditorItems, editorShown, reviseEditorHtml, closeSavedEditor, discussionHtml, discussionRequest, discussionFocus, reconsideredHtml, hypothesisHtml, directionKindHtml, suggestPayload, outcomePayload, readOnlyNote, isInvestigationJob, presentation: () => ({ label: 'Unexplored' }), ...questionHelpers, branchComplete, limitationsHtml, optionLimitationNotes, claimsHtml, basisHtml, impactHtml, foldMenuItems, goalSectionHtml, goalEditorHtml, goalEdits, connectionsHtml, linkEditorHtml, earlierExplanationHtml, questionResearchHtml, researchSuggestion, nodeMenuHtml, runNoteHtml, doneWhenSection, doneWhenMenuItem, canExplore, inspectorElsewhere, pinsOf, pinnedAnswersHtml, pinMenuItem, pinnedLabel, nodeReference, optionsHtml, appendSuggestion, questionMenuHtml, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml,
+    glyphs: { research: 'x' }, kindOf, esc: String, prose: String, notesHtml, promptedByHtml, whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml, projectBrief: { status: () => null }, ideaEditorItems, editorShown, reviseEditorHtml, closeSavedEditor, discussionHtml, discussionRequest, discussionFocus, reconsideredHtml, hypothesisHtml, directionKindHtml, suggestPayload, outcomePayload, readOnlyNote, isInvestigationJob, presentation: () => ({ label: 'Unexplored' }), ...questionHelpers, branchComplete, limitationsHtml, optionLimitationNotes, claimsHtml, basisHtml, impactHtml, foldMenuItems, goalSectionHtml, goalEditorHtml, goalEdits, connectionsHtml, linkEditorHtml, earlierExplanationHtml, questionResearchHtml, researchSuggestion, nodeMenuHtml, runNoteHtml, doneWhenSection, doneWhenMenuItem, canExplore, inspectorElsewhere, pinsOf, pinnedAnswersHtml, pinMenuItem, pinnedLabel, nodeReference, optionsHtml, appendSuggestion, questionMenuHtml, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml,
     act: (...args) => { actCalls.push(args); return pending; }, toast: () => {}, FormData: class {
       constructor(form) { this.entries = form.querySelectorAll().map(field => [field.name, field.value]); }
       [Symbol.iterator]() { return this.entries[Symbol.iterator](); }
@@ -775,43 +774,24 @@ test('Explore this as a direction opens Add a direction on that idea once it is 
   assert.equal(page.calls.some(call => call[0] === 'open'), false, 'nothing opens for an idea that is not on the map');
 });
 
-test('the inspector shows the Assign form, then the request; Pass on opens its form until it is sent, cancelled or another idea is shown; history only shows (H7)', async () => {
-  const item = { id: 'assignment-1', nodeId: 'node-a', requestedFor: 'Ana', status: 'requested', events: [{ at: '2026-11-04T10:00:00.000Z', type: 'requested', to: 'Ana' }] };
-  const passFields = [{ name: 'to', value: 'Cy', dataset: { draft: 'assignment-pass:assignment-1-to' } }, { name: 'note', value: '', dataset: { draft: 'assignment-pass:assignment-1-note' } }];
-  const h = harness({ formAs: { id: '', dataset: { nodeId: 'node-a', passForm: 'assignment-1' }, querySelectorAll: () => passFields } });
+test('an old map\'s request shows in the real inspector\'s Discussion section, read-only; Ask someone is Start a discussion for someone (#365)', async () => {
+  const fields = [{ name: 'text', value: 'Can you look?', dataset: { draft: 'discussion-new:node-a' } }, { name: 'for', value: 'Ana', dataset: { draft: 'discussion-new:node-a-for' } }];
+  const h = harness({ formAs: { id: 'discussion-form', dataset: { nodeId: 'node-a' }, querySelectorAll: () => fields } });
+  h.state.visibleMap.assignments = { version: 1, items: [{ id: 'assignment-1', nodeId: 'node-a', requestedFor: 'Ana', status: 'requested', events: [{ at: '2026-11-04T10:00:00.000Z', type: 'requested', to: 'Ana' }] }] };
   h.document.activeElement = null; h.render(true);
-  assert.match(h.markup(), /data-open-editor="assign">Ask someone to look…/, 'nobody is asked yet: Ask someone in the idea\'s menu');
-  h.state.editors['node-a:assign'] = true; h.render(true);
-  assert.match(h.markup(), /<form id="assign-form" data-node-id="node-a">/, 'and its form once chosen');
-  h.state.visibleMap.assignments = { version: 1, items: [item] }; h.render(true);
-  assert.match(h.markup(), /<section class="assignment-card"/); assert.doesNotMatch(h.markup(), /assign-form|data-pass-form|data-open-editor="assign"/, 'one request at a time, and its form closed');
-  const focused = [];
-  globalThis.document = { querySelector: selector => ({ focus: () => focused.push(selector) }) };
-  const click = dataset => assignmentClick({ target: { closest: selector => { const name = selector.slice(6, -1).replace(/-([a-z])/g, (_, c) => c.toUpperCase()); return name in dataset ? { dataset } : null; } } }, { state: h.state, act: async () => true, toast: () => {}, renderDetail: h.render });
-  try {
-    await click({ assignmentPass: 'assignment-1', nodeId: 'node-a' });
-    assert.match(h.markup(), /<form class="assignment-pass-form" data-pass-form="assignment-1"/, 'Pass on opens its form in the real inspector');
-    assert.match(h.markup(), /data-assignment-pass-cancel="assignment-1"[^>]*>Cancel</); assert.equal(focused.at(-1), '#detail [data-pass-form] input');
-    h.state.drafts['assignment-pass:assignment-1-to'] = 'Dee';
-    await click({ assignmentPassCancel: 'assignment-1', nodeId: 'node-a' });
-    assert.doesNotMatch(h.markup(), /data-pass-form/); assert.equal(h.state.drafts['assignment-pass:assignment-1-to'], undefined, 'Cancel drops what was typed');
-    assert.equal(focused.at(-1), '#detail [data-menu="assignment-1"]', 'back to the menu it came from');
-    await click({ assignmentPass: 'assignment-1', nodeId: 'node-a' });
-    h.state.selected = 'node-b'; h.render(); h.state.selected = 'node-a'; h.render();
-    assert.doesNotMatch(h.markup(), /data-pass-form/, 'showing another idea closes it');
-    await click({ assignmentPass: 'assignment-1', nodeId: 'node-a' });
-    const saving = h.submit(); h.complete(true); await saving;
-    assert.deepEqual(h.actCalls.at(-1), ['node-a', 'pass-assignment', { assignmentId: 'assignment-1', to: 'Cy' }]);
-    assert.equal(h.state.assignmentPassing, null); assert.doesNotMatch(h.markup(), /data-pass-form/, 'sent: it closes');
-    h.state.historyStep = 0; h.render();
-    assert.match(h.markup(), /<section class="assignment-card"/); assert.doesNotMatch(h.markup(), /data-assignment-|assign-form|data-pass-form|data-menu="assignment-1"/, 'history shows the request with nothing to do');
-  } finally { delete globalThis.document; }
+  assert.match(h.markup(), />Discussion<\/h3><article class="discussion-thread former-request" data-request="assignment-1"[^>]*><p class="discussion-for">Request for Ana<\/p>/);
+  assert.doesNotMatch(h.markup(), /data-open-editor="assign"|assignment-card|data-assignment-/, 'no Ask someone of its own, and no request card');
+  h.state.editors['node-a:discussion'] = true; h.render(true);
+  assert.match(h.markup(), /<input id="discussion-for" name="for"/, 'Start a discussion asks who it is for');
+  const saving = h.submit(); h.complete(true); await saving;
+  assert.deepEqual(h.actCalls.at(-1), ['node-a', 'comment', { text: 'Can you look?', for: 'Ana' }]);
+  assert.match(app, /if \(\['comment', 'pass-discussion'\]\.includes\(asked\?\.type\) && !preserveActiveDraft\)/, 'a pass on returns focus to its thread too');
 });
 
-test('Ask someone, Start a discussion and Revise this premise live in the idea\'s ⋯ menu and open their forms in place; Cancel keeps drafts (#352)', () => {
+test('Start a discussion and Revise this premise live in the idea\'s ⋯ menu and open their forms in place; Cancel keeps drafts (#352)', () => {
   const h = harness(); h.document.activeElement = null; h.render(true);
   assert.doesNotMatch(h.markup(), /<details data-editor="(assign|discussion|revise)"|>Discussion<\/h3>/, 'a quiet idea shows none of them, and no Discussion heading');
-  for (const [name, label] of [['assign', 'Ask someone to look…'], ['discussion', 'Start a discussion…'], ['revise', 'Revise this premise…']]) {
+  for (const [name, label] of [['discussion', 'Start a discussion…'], ['revise', 'Revise this premise…']]) {
     assert.match(h.markup(), new RegExp(`<div class="item-menu" role="menu"[^>]*>[\\s\\S]*<button type="button" role="menuitem" tabindex="-1" data-open-editor="${name}">${label}</button>`), `${label} is in the menu`);
     h.state.editors[`node-a:${name}`] = true; h.render(true);
     assert.match(h.markup(), new RegExp(`<details data-editor="${name}" open>`), `choosing ${label} shows its form`);
@@ -852,9 +832,10 @@ test('choosing a form from the idea\'s ⋯ menu opens and focuses it; Cancel clo
   assert.equal(suggest.open, true, 'Add a direction stays as it was');
 });
 
-test('the inspector hands request, discussion and what-if clicks to their modules, and the overview offers the Assigned and Open discussions filters (H7, H6, E3)', () => {
-  assert.match(app, /if \(await assignmentClick\(event, \{ state, act, toast, renderDetail \}\) \|\| await discussionClick\(event, \{ act, toast, renderDetail \}\) \|\| await alternativeClick\(event, \{ state, act, toast, renderDetail, compare: showCompare \}\)\) \{ closeMenus\(\); return; \}/);
-  assert.match(app, /mapOverview\(state\.visibleMap, \{ filters: \[.*, assignedFilter\(state\.visibleMap\), openDiscussionsFilter\(state\.visibleMap\)\] \}\)/);
+test('the inspector hands discussion and what-if clicks to their modules, and the overview offers one Open discussions filter that knows who you are (H6, #365, E3)', () => {
+  assert.match(app, /if \(await discussionClick\(event, \{ act, toast, renderDetail \}\) \|\| await alternativeClick\(event, \{ state, act, toast, renderDetail, compare: showCompare \}\)\) \{ closeMenus\(\); return; \}/);
+  assert.match(app, /mapOverview\(state\.visibleMap, \{ filters: \[.*, openDiscussionsFilter\(state\.visibleMap, \{ me: state\.contributor \}\)\] \}\)/);
+  assert.doesNotMatch(app, /assignment|assignedFilter|assignForm/i, 'no assignment code is left in the app');
 });
 
 test('a reply typed in a discussion survives a background refresh, and a reply sent goes to its thread (H6)', async () => {
