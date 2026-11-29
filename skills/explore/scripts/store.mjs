@@ -38,6 +38,7 @@ import { retireRemovedWork } from './retired-work.mjs';
 import { untrustedUse, trustFields, trustOrdered, investigationReason, typedReason } from './packet-trust.mjs';
 import { signature, signatureMatches, nearbyBrief, certaintyFields, ownFindings } from './neighbourhood.mjs';
 import { rankContext, admitContext, selectionKey } from './relevance.mjs';
+import { packetSections } from './context.mjs';
 import { nodeKinds, semanticRelations, mapFolderPattern, validId as isExploreId, isOpenJob, openJobKey, unreadableMessages, readProblem, readMapFile, maxMapBytes, validateMap, unreadableReasons } from './map-validation.mjs';
 
 const now = () => new Date().toISOString();
@@ -674,7 +675,7 @@ export class Store {
     const packet = { jobType: INVESTIGATE, instruction: 'Explore only the selected branch. Separate evidence from inference. Answers marked supersededAt were given for an earlier premise; recheck whether they still apply. Build on Decided answers, treat Tentative ones as provisional and check Assumptions when they matter; questions marked deferred were saved for later, so do not rely or wait on them and do not ask them again. Questions the user rated bad or dismissed show what not to ask; ask more like those rated good. Never repeat a dismissed question or a close variant. Ask focused questions when needed. New directions are suggestions, never activated jobs. Return a structured result through the CLI. It replaces selected.options, selected.limitations, selected.claims and selected.assumptions, which the packet shortens: read --section options|limitations|claims|assumptions and resend in full those that still hold. Read more only when necessary. When selected.doneWhen is set, it is the user\'s stopping point for this branch: aim for it, stop when it is met, and say in the summary whether it was met. ' + glossaryInstruction + ' ' + searchPrivacy,
       dataNotice: '', untrusted: [], mapId: map.id, mapTitle: map.title, mapRevision: map.revision, jobId: job.id, claimKey,
       reason: investigationReason(map, node), ...goalForPacket(map), ...project, ...scenarioForPacket(map, node), ...glossaryForPacket(map, node), selected, context: [], omittedContext: 0, questionFeedback: [], omittedFeedback: feedback.omitted,
-      retrieval: 'Use CLI read --map MAP --node NODE --section questions|sources|premise|findings|options|limitations|claims|assumptions|notes [--query TEXT or --question ID]. Pages return nextOffset and revision; pass both on continuation. Prefer excerpts over whole Markdown files.' };
+      retrieval: `Use CLI read --map MAP --node NODE --section ${packetSections} [--query TEXT or --question ID]. Pages return nextOffset and revision; pass both on continuation. Prefer excerpts over whole Markdown files.` };
     if (packet.goal) packet.instruction += ` ${goalUse}`;
     if (packet.project) packet.instruction += ` ${projectInstruction}`; // G2: the user's approved project brief.
     if (packet.scenario) packet.instruction += ` ${scenarioInstructions[packet.scenario.role]}`; // E3: a hypothetical alternative, or the road not chosen.
