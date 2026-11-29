@@ -8,6 +8,7 @@
     "start": "node skills/explore/scripts/server.mjs",
     "test": "node scripts/test.mjs",
     "check": "node scripts/check.mjs",
+    "verify": "node scripts/verify-prototypes.mjs",
     "demo": "node scripts/review-demo.mjs --serve"
   }
 }
