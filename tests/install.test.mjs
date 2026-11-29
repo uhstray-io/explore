@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, readFile, readdir, writeFile, cp, rm, rename } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile, cp, rm, rename, symlink } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
@@ -171,6 +171,29 @@ test('an installed copy carries the LICENSE and none of the prototype study file
   assert.equal(await readFile(path.join(installed(project), 'LICENSE'), 'utf8'), await readFile('LICENSE', 'utf8'));
   const names = await readdir(installed(project), { recursive: true });
   assert.deepEqual(names.filter(name => path.basename(name).startsWith('prototype')), []);
+});
+
+// #147: the destination is compared with the source as the file system names them, and an installed copy's links
+// are never followed when deciding whether it is up to date.
+test('a destination inside the source through a link or other letter case is refused; a link in an installed copy is not followed', async t => {
+  const { dir, project } = await sandbox();
+  const source = await packageAt(dir, '0.2.0');
+  const { install: run } = await import(pathToFileURL(path.join(source, 'scripts/install.mjs')).href);
+  const linked = path.join(dir, 'linked-source');
+  let links = true;
+  try { await symlink(source, linked, 'junction'); } catch { links = false; }
+  if (links) await assert.rejects(run({ source, target: linked }), /cannot be inside the source/, 'a link to the source');
+  if (process.platform === 'win32') await assert.rejects(run({ source, target: source.toUpperCase() }), /cannot be inside the source/, 'the source in other letter case');
+  await assert.rejects(readdir(path.join(source, 'explore')), 'nothing was copied into the source');
+  if (!links) { t.skip('links cannot be made here'); return; }
+  // An installed copy holding a link to a folder elsewhere: never read through, so the copy is not up to date and is replaced.
+  assert.equal((await install(source, project)).code, 0);
+  const outside = path.join(dir, 'outside'); await mkdir(outside); await writeFile(path.join(outside, 'secret.txt'), 'kept');
+  await symlink(outside, path.join(installed(project), 'linked'), 'junction');
+  const result = await install(source, project, '--update');
+  assert.equal(result.code, 0, result.stderr); assert.match(result.stdout, /Updated Explore/);
+  assert.deepEqual(await readdir(installed(project)).then(names => names.includes('linked')), false);
+  assert.equal(await readFile(path.join(outside, 'secret.txt'), 'utf8'), 'kept');
 });
 
 test('a briefly refused rename is retried; a real error is not', async () => {
