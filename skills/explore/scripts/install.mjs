@@ -1,4 +1,4 @@
-import { cp, access, mkdir, readdir, readFile, rm, rmdir } from 'node:fs/promises';
+import { cp, access, mkdir, readdir, readFile, rm, rmdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
@@ -8,9 +8,42 @@ import { renameWithRetry } from './files.mjs';
 
 const hosts = { codex: '.agents/skills', claude: '.claude/skills', copilot: '.github/skills' };
 const thisPackage = fileURLToPath(new URL('../', import.meta.url));
-const usage = 'node install.mjs --host codex|claude|copilot --project PATH [--update] [--allow-downgrade]\n'
+const usage = 'node install.mjs --host codex|claude|copilot --project PATH [--update] [--allow-downgrade] [--stop-hook]\n'
   + 'Copies this complete skill to a project discovery folder. An existing installation is replaced only with\n'
-  + '--update, which first keeps the old copy in .explore/skill-backups/.';
+  + '--update, which first keeps the old copy in .explore/skill-backups/.\n'
+  + '--stop-hook (Claude Code only) also adds a Stop hook to .claude/settings.json that keeps the agent working while\n'
+  + 'Explore has queued jobs. Other hooks are kept.';
+// The Stop hook entry (#366). The installed copy's path, from the project Claude Code started in.
+const stopHookScript = '.claude/skills/explore/scripts/stop-hook.mjs';
+export const stopHookCommand = `node "\${CLAUDE_PROJECT_DIR}/${stopHookScript}"`;
+const isStopHook = handler => typeof handler?.command === 'string' && handler.command.includes('skills/explore/scripts/stop-hook.mjs');
+
+// Adds the Stop hook to the project's .claude/settings.json, keeping everything else there, or points an existing one
+// at the installed copy. `add` false only updates one already there. Returns 'added', 'updated', 'unchanged' or 'none'.
+export async function installStopHook(project, { add = true } = {}) {
+  const file = path.resolve(project, '.claude', 'settings.json');
+  let settings = {};
+  try { settings = JSON.parse(await readFile(file, 'utf8')); }
+  catch (error) { if (error.code !== 'ENOENT') fail(`${file} could not be read as JSON, so the Stop hook was not added: ${error.message}`, error); }
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) fail(`${file} is not a settings object, so the Stop hook was not added.`);
+  const hooks = settings.hooks ?? {};
+  if (typeof hooks !== 'object' || Array.isArray(hooks) || (hooks.Stop !== undefined && !Array.isArray(hooks.Stop))) fail(`The hooks in ${file} are not in the expected shape, so the Stop hook was not added.`);
+  const groups = hooks.Stop ?? [], ours = groups.flatMap(group => (Array.isArray(group?.hooks) ? group.hooks.filter(isStopHook) : []));
+  let result;
+  if (ours.length) {
+    if (ours.every(handler => handler.command === stopHookCommand && handler.type === 'command')) return 'unchanged';
+    for (const handler of ours) Object.assign(handler, { type: 'command', command: stopHookCommand });
+    result = 'updated';
+  } else {
+    if (!add) return 'none';
+    groups.push({ hooks: [{ type: 'command', command: stopHookCommand }] });
+    result = 'added';
+  }
+  settings.hooks = { ...hooks, Stop: groups };
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(file, JSON.stringify(settings, null, 2) + '\n');
+  return result;
+}
 const shown = version => version ?? 'unversioned';
 const exists = async target => { try { await access(target); return true; } catch { return false; } };
 const fail = (message, cause) => { throw new Error(message, cause ? { cause } : undefined); };
@@ -30,8 +63,18 @@ const sameFiles = (a, b) => a.size === b.size && [...a].every(([file, bytes]) =>
 // Installs or updates the package in a project's discovery folder. The new copy is always staged in the
 // project's .explore/ first and then moved into place, so a host never sees a half-copied skill; an existing
 // copy is moved to .explore/skill-backups/ and put back if the final move fails. `rename` is replaceable
-// for tests. Returns { action: 'installed' | 'up-to-date' | 'updated', … }.
-export async function install({ source = thisPackage, project, host, update = false, allowDowngrade = false, rename = renameWithRetry }) {
+// for tests. Returns { action: 'installed' | 'up-to-date' | 'updated', … }, and for Claude Code `stopHook`: what
+// happened to the Stop hook. `stopHook` adds it; without it, an update only keeps one already there current.
+export async function install({ stopHook = false, ...options }) {
+  if (stopHook && options.host !== 'claude') fail('--stop-hook is for Claude Code only (--host claude).');
+  const result = await installCopy(options);
+  if (options.host === 'claude' && (stopHook || options.update)) {
+    try { result.stopHook = await installStopHook(options.project, { add: stopHook }); }
+    catch (error) { if (stopHook) throw error; } // Not asked for: an unreadable settings file is left alone.
+  }
+  return result;
+}
+async function installCopy({ source = thisPackage, project, host, update = false, allowDowngrade = false, rename = renameWithRetry }) {
   if (!hosts[host] || !project) fail('Provide --host codex|claude|copilot and --project PATH.');
   const target = path.resolve(project, hosts[host], 'explore'), from = path.resolve(source);
   if (target === from || target.startsWith(from + path.sep)) fail('The installation destination cannot be inside the source skill.');
@@ -78,7 +121,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try {
     if (args.includes('--help')) console.log(usage);
     else {
-      const host = option('host'), result = await install({ project: option('project'), host, update: args.includes('--update'), allowDowngrade: args.includes('--allow-downgrade') });
+      const host = option('host'), result = await install({ project: option('project'), host, update: args.includes('--update'), allowDowngrade: args.includes('--allow-downgrade'), stopHook: args.includes('--stop-hook') });
+      const hookLine = { added: 'Added the Explore Stop hook to .claude/settings.json: Claude Code keeps working while Explore has queued jobs.', updated: 'The Explore Stop hook in .claude/settings.json now points at this copy.', unchanged: 'The Explore Stop hook in .claude/settings.json is already set.' }[result.stopHook];
+      if (hookLine) console.log(hookLine);
       console.log({
         installed: () => `Installed Explore ${shown(result.version)} for ${host}: ${result.target}\nReload your agent's skill discovery if necessary. Requires Node.js 20+.`,
         'up-to-date': () => `Already up to date: Explore ${shown(result.version)} at ${result.target}.`,

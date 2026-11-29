@@ -62,6 +62,8 @@ node skills/explore/scripts/install.mjs --host copilot --project /path/to/projec
 
 Choose the host you use. These copy to `.agents/skills`, `.claude/skills`, or `.github/skills` respectively and refuse to overwrite an existing installation.
 
+For Claude Code you can add `--stop-hook`. It adds a Stop hook to the project's `.claude/settings.json`, beside any hooks already there, so a Claude Code session keeps working while Explore has queued jobs instead of ending its turn with branches waiting. The hook blocks only when this workspace's server is running and has work the agent can claim; once it has kept a turn going, it does so again only for work changed within your listening window. It never blocks when the server is down, and `--update` keeps an installed hook pointing at the new copy. Without the flag, nothing in your settings changes.
+
 To update an installation, run the same command from a newer copy with `--update`. It does the following:
 - **Checks before it starts.** It refuses while that project's Explore server is running, and refuses to install an older version unless you add `--allow-downgrade`. If the copy is already identical, it changes nothing.
 - **Swaps safely.** It stages the new copy, moves the old one to `.explore/skill-backups/<host>-<version>-<time>/`, then moves the new one into place. If that last move fails, the old copy goes back. Nothing is ever placed inside a discovery folder, so your agent never sees two copies.
