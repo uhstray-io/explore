@@ -59,7 +59,9 @@ test('an agent result cannot set a stopping point, and a changed-premise branch 
   const { store, map, act, branch } = await workspace();
   await act({ type: 'activate', nodeId: branch.id, doneWhen: 'a shortlist of two' });
   const job = await store.claim('test', map.id);
-  const done = await store.complete(map.id, job.jobId, job.claimKey, { summary: 'Two options.', body: 'A and B.', doneWhen: 'whatever I like', suggestions: [{ title: 'More', body: 'Further work.', doneWhen: 'never' }] });
+  await assert.rejects(store.complete(map.id, job.jobId, job.claimKey, { summary: 'Two options.', body: 'A and B.', doneWhen: 'whatever I like' }),
+    error => error.status === 400 && /Unknown field `doneWhen`/.test(error.message), 'a result field for it is rejected');
+  const done = await store.complete(map.id, job.jobId, job.claimKey, { summary: 'Two options.', body: 'A and B.', suggestions: [{ title: 'More', body: 'Further work.', doneWhen: 'never' }] });
   assert.equal(done.nodes.find(node => node.id === branch.id).doneWhen, 'a shortlist of two');
   assert.equal(Object.hasOwn(done.nodes.find(node => node.title === 'More'), 'doneWhen'), false);
   const forked = await act({ type: 'fork-revision', nodeId: branch.id, body: 'A different premise.' });

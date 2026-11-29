@@ -81,6 +81,21 @@ test('search finds text only in an answer or a source note, with short excerpts 
   await assert.rejects(searchMaps(store, { query: 'x' }), error => error.status === 400);
 });
 
+test('content search matches a record holding every word, in any order; a quoted phrase must be adjacent', async () => {
+  const { store, settled, act } = await workspace();
+  const map = await settled('Field notebook sync', 'Notes that work offline.', { summary: 'Sync explored.', body: 'Findings.', questions: ['Who edits?'] });
+  await act(map, { type: 'answer', nodeId: map.rootId, questionId: map.nodes[0].questions[0].id, answer: 'Rarely; usually one volunteer per record.' });
+  let result = await searchMaps(store, { query: 'record volunteer' });
+  assert.deepEqual(result.hits.map(h => h.mapId), [map.id]);
+  assert.deepEqual(result.hits[0].matches, [{ nodeId: map.rootId, field: 'answer', excerpt: 'Rarely; usually one volunteer per record.' }]);
+  assert.equal((await searchMaps(store, { query: '"volunteer record"' })).total, 0, 'a quoted phrase still needs adjacency');
+  assert.equal((await searchMaps(store, { query: '"one volunteer" record' })).total, 1);
+  assert.equal((await searchMaps(store, { query: 'volunteer offline' })).total, 0, 'every word must be in the same record');
+  await assert.rejects(searchMaps(store, { query: '""' }), error => error.status === 400, 'a query with no words is refused');
+  for (const query of ['"x"', 'a b']) await assert.rejects(searchMaps(store, { query }), error => error.status === 400, `${query} has no word of 2 characters`);
+  assert.equal((await searchMaps(store, { query: 'a volunteer' })).total, 1, 'a short word beside a longer one is kept');
+});
+
 // CORE-11 (#202): `next` without --map serves the oldest queued work, not the library's pinned-then-recent order.
 const tick = () => new Promise(resolve => setTimeout(resolve, 5)); // Distinct createdAt stamps, so the order is not a tie.
 test('claiming takes the oldest queued work across maps, even when a newer map is pinned or edited', async () => {
@@ -188,6 +203,11 @@ test('a search page holds 20 maps unless a limit is given, from the server and t
     const { token } = await (await fetch(`${app.address}/api/session`)).json();
     const page = await (await fetch(`${app.address}/api/search?query=allotment`, { headers: { Authorization: `Bearer ${token}` } })).json();
     assert.equal(page.hits.length, 20); assert.equal(page.nextOffset, 20);
+    // The browser's Search all maps box calls this route: its words need not be adjacent either.
+    const words = await (await fetch(`${app.address}/api/search?query=${encodeURIComponent('notes allotment')}`, { headers: { Authorization: `Bearer ${token}` } })).json();
+    assert.equal(words.total, 21);
+    const phrase = await (await fetch(`${app.address}/api/search?query=${encodeURIComponent('"notes allotment"')}`, { headers: { Authorization: `Bearer ${token}` } })).json();
+    assert.equal(phrase.total, 0);
     const cli = JSON.parse((await promisify(execFile)(process.execPath, [path.resolve('skills/explore/scripts/cli.mjs'), 'maps', '--query', 'allotment', '--content', '--workspace', dir])).stdout);
     assert.equal(cli.hits.length, 20);
   } finally { await app.close(); }
