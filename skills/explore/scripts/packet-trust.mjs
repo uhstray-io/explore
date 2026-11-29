@@ -14,7 +14,8 @@ const mayCarryText = value => typeof value === 'string' || (value !== null && ty
 const listed = names => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]);
 
 // A packet's `reason` is Explore's own sentence, never the stored job.reason a pulled map can rewrite. An
-// investigation's adds only what Explore can tell from the idea: a new idea, a changed answer or premise, saved answers.
+// investigation's adds only what Explore can tell from the idea: a new idea, a changed answer or premise, saved answers,
+// questions set aside.
 export function investigationReason(map, node) {
   const answered = node.questions.filter(q => q.answer && !q.supersededAt);
   const parts = [node.id === map.rootId && !answered.length ? 'The user described a new idea. Identify useful directions and ask focused questions.' : 'The user chose to explore this branch. Explore only this direction.'];
@@ -22,6 +23,7 @@ export function investigationReason(map, node) {
   else if (node.revises) parts.push('It starts from a changed premise.');
   if (answered.some(q => q.changedAt)) parts.push('The user changed an answer: continue from the new answer and ask new follow-ups only where still needed.');
   else if (answered.length) parts.push('Continue from the user\'s answers.');
+  if (node.questions.some(q => !q.answer && !q.supersededAt && (q.dismissedAt || q.deferredAt))) parts.push('Continue without the questions the user set aside.');
   return parts.join(' ');
 }
 // Other work: the type's own sentence, or one naming the type.

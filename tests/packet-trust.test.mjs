@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { defaultRegistry } from '../skills/explore/scripts/job-types.mjs';
-import { untrustedUse, trustFields } from '../skills/explore/scripts/packet-trust.mjs';
+import { untrustedUse, trustFields, trustRoom } from '../skills/explore/scripts/packet-trust.mjs';
 
 // SEC-7 and AGENT-25 (#185): a packet names the fields that hold map text, and its reason is Explore's own sentence.
 // Illustrative fixtures under .test-output, never ideas/.
@@ -97,6 +97,15 @@ test('every investigation field holding map text is listed, and the reason names
   assert.match(store.packet(await store.get(map.id), { id: 'job-probe000', nodeId: map.rootId, reason: injection }).reason, /The user changed an answer: continue from the new answer/);
 });
 
+test('a new idea whose questions were all set aside says to continue without them', async () => {
+  const { store, map, raw } = await workspace();
+  const first = await store.claim('agent', map.id);
+  await store.complete(map.id, first.jobId, first.claimKey, { summary: 'S.', body: 'B.', questions: ['Who edits notes?', 'Which phones?'] });
+  await raw(current => { const [a, b] = current.nodes[0].questions; a.dismissedAt = '2026-01-02T00:00:00.000Z'; b.deferredAt = '2026-01-02T00:00:00.000Z'; });
+  assert.equal(store.packet(await store.get(map.id), { id: 'job-probe000', nodeId: map.rootId, reason: injection }).reason,
+    'The user described a new idea. Identify useful directions and ask focused questions. Continue without the questions the user set aside.');
+});
+
 test('the untrusted list never makes a full investigation packet go over its budget', async () => {
   const { store, map } = await richMap(), saved = await store.get(map.id), job = { id: 'job-probe000', nodeId: map.rootId, reason: 'r' };
   const least = store.packet(saved, job, { budget: 0 }).contextCharacters; // What no budget goes below: the premise, goal and instructions.
@@ -142,6 +151,10 @@ test('every other job type leads with its type and instruction, lists its map te
     } else assertTrusted(packet, packet.jobType);
     if (packet.resultFormat !== undefined) assert.equal(Object.keys(packet)[2], 'resultFormat', `${packet.jobType}: the result format follows`);
     assert.ok(packet.contextCharacters <= 15500);
+    // What the notice, the list and the sentence really add stays within the room packetBudget keeps for them.
+    const { dataNotice: _notice, untrusted: _list, ...bare } = packet;
+    const overhead = JSON.stringify(packet).length - JSON.stringify({ ...bare, instruction: packet.instruction.slice(0, -` ${untrustedUse}`.length) }).length;
+    assert.ok(overhead <= trustRoom, `${packet.jobType}: ${overhead} > ${trustRoom}`);
     await store.fail(map.id, packet.jobId, packet.claimKey, 'Stopped for the test.');
   }
   assert.deepEqual([...seen].sort(), types);
