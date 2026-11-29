@@ -1,47 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import vm from 'node:vm';
-import { pinsOf, pinnedAnswersHtml, pinMenuItem, pinnedLabel } from '../skills/explore/assets/pinned-answers.js';
-import { doneWhenSection, doneWhenMenuItem, canExplore } from '../skills/explore/assets/done-when.js';
-import { inspectorElsewhere } from '../skills/explore/assets/queued-elsewhere.js';
-import * as questionHelpers from '../skills/explore/assets/questions.js';
-import { limitationsHtml, optionLimitationNotes } from '../skills/explore/assets/limitations.js';
-import { claimsHtml, basisHtml } from '../skills/explore/assets/claims.js';
-import { impactHtml } from '../skills/explore/assets/impact.js';
-import { foldMenuItems } from '../skills/explore/assets/folds.js';
-import { goalSectionHtml, goalEditorHtml, goalInput, goalEdits } from '../skills/explore/assets/guidance.js';
-import { branchComplete, kindOf } from '../skills/explore/assets/graph.js';
-import { notesHtml } from '../skills/explore/assets/jot.js';
-import { ideaEditorItems, editorShown, reviseEditorHtml, renameEditorHtml, closeSavedEditor, ideaEditorClick } from '../skills/explore/assets/idea-editors.js';
-import { discussionHtml, discussionRequest, discussionFocus } from '../skills/explore/assets/discussions.js';
-import { promptedByHtml } from '../skills/explore/assets/project-brief.js';
-import { whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml } from '../skills/explore/assets/alternatives.js';
-import { changeEditorHtml } from '../skills/explore/assets/change-answer.js';
-import { reconsideredHtml } from '../skills/explore/assets/criteria.js';
-import { hypothesisHtml, directionKindHtml, suggestPayload } from '../skills/explore/assets/hypothesis.js';
-import { readOnlyNote } from '../skills/explore/assets/history.js';
-import { escapeHtml, sourceLinkHtml } from '../skills/explore/assets/html.js';
-import { isInvestigationJob } from '../skills/explore/assets/jobs.js';
-import { answerSavedText, continueText } from '../skills/explore/assets/listening.js';
-import { openMapChange, unreadableLabel, outsideChangeNote } from '../skills/explore/assets/map-changes.js';
-import { optionsHtml, appendSuggestion, questionMenuHtml, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml, nodeMenuHtml, connectionsHtml, linkEditorHtml, earlierExplanationHtml, questionResearchHtml, researchSuggestion, runNoteHtml } from '../skills/explore/assets/workspace-view.js';
-import { versionLabel, undoTarget, restoreSummary } from '../skills/explore/assets/versions-view.js';
-import { nodeReference } from '../skills/explore/assets/addresses.js';
+import { pinnedAnswersHtml } from '../skills/explore/assets/pinned-answers.js';
+import { closeSavedEditor, ideaEditorClick } from '../skills/explore/assets/idea-editors.js';
+import { answerSavedText, listensFor } from '../skills/explore/assets/listening.js';
+import { detailPanel } from '../skills/explore/assets/detail-panel.js';
+import { createSync } from '../skills/explore/assets/sync.js';
+import { createRouting } from '../skills/explore/assets/routing.js';
+import { selection } from '../skills/explore/assets/selection.js';
+import { createMapDialog } from '../skills/explore/assets/create-map.js';
 
-const app = await readFile(new URL('../skills/explore/assets/app.js', import.meta.url), 'utf8');
-const viewHelpers = { openMapChange, unreadableLabel, outsideChangeNote, versionLabel, undoTarget, restoreSummary, optionsHtml, appendSuggestion, ...questionHelpers };
-function between(start, end) {
-  const from = app.indexOf(start), to = app.indexOf(end, from);
-  assert.ok(from >= 0 && to > from, 'The actual UI callback boundaries must remain available.');
-  return app.slice(from, to);
-}
-const callbacks = between('function agentListening(', '\nfunction connectionView(') + '\n' +
-  between('function detailFocusKey(', '\nfunction act(') + '\n' +
-  between("$('#detail').addEventListener('submit'", "\n$('#zoom-in')");
-
-// Execute the real callbacks with DOM/API boundaries replaced. This verifies control
-// replacement decisions, not browser-native undo or IME behavior itself.
+// The inspector (detail-panel.js), the poll and change queue (sync.js), routing, selection and the create dialog,
+// imported and run with the page and the server replaced by fakes (UICODE-9). This verifies control replacement
+// decisions, not browser-native undo or IME behavior itself.
+const listeningFor = state => (mapId = state.map?.id) => listensFor(state.bridge, mapId);
 function harness({ question = false, hypothesis = false, formAs = null } = {}) {
   const actCalls = [];
   const node = id => ({ id, kind: 'research', title: id, summary: 'Saved premise', body: 'Saved premise',
@@ -50,7 +21,7 @@ function harness({ question = false, hypothesis = false, formAs = null } = {}) {
     visibleMap: { nodes: [node('node-a'), node('node-b')], edges: [], jobs: [] },
     editors: {}, drafts: { 'node-a-title': 'Submitted title', 'node-a-branch': 'Submitted body' }, bridge: {} };
   const document = { activeElement: null };
-  let writes = 0, submit, complete, markup = '', menuOpen = false;
+  let writes = 0, complete, markup = '', menuOpen = false;
   const fields = new Map(), controlSpecs = [];
   let controls = [];
   const field = (key, value, name) => ({ owner: detail, dataset: { draft: key }, value, name,
@@ -64,7 +35,6 @@ function harness({ question = false, hypothesis = false, formAs = null } = {}) {
     contains: element => !!element && element.owner === detail,
     querySelectorAll: selector => selector === '[data-draft]' ? [...fields.values()] : selector === 'button, a[href], summary' ? controls : [],
     querySelector: selector => (selector === '.item-menu:not([hidden])' && menuOpen ? { hidden: false } : null),
-    addEventListener: (event, callback) => { if (event === 'submit') submit = callback; },
     focus() { document.activeElement = this; },
     set innerHTML(value) {
       writes++; markup = value; document.activeElement = null;
@@ -83,13 +53,13 @@ function harness({ question = false, hypothesis = false, formAs = null } = {}) {
   focusDraft('node-a-title', 'Submitted title');
   const pending = new Promise(resolve => { complete = resolve; });
   const selectors = [];
-  const context = vm.createContext({ state, document, esc: escapeHtml, sourceLinkHtml, $: selector => { selectors.push(selector); return detail; },
-    glyphs: { research: 'x' }, kindOf, prose: String, notesHtml, promptedByHtml, whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml, changeEditorHtml, projectBrief: { status: () => null }, ideaEditorItems, editorShown, reviseEditorHtml, renameEditorHtml, closeSavedEditor, discussionHtml, discussionRequest, discussionFocus, reconsideredHtml, hypothesisHtml, directionKindHtml, suggestPayload, readOnlyNote, isInvestigationJob, presentation: () => ({ label: 'Unexplored' }), ...questionHelpers, branchComplete, limitationsHtml, optionLimitationNotes, claimsHtml, basisHtml, impactHtml, foldMenuItems, goalSectionHtml, goalEditorHtml, goalEdits, connectionsHtml, linkEditorHtml, earlierExplanationHtml, questionResearchHtml, researchSuggestion, nodeMenuHtml, runNoteHtml, doneWhenSection, doneWhenMenuItem, canExplore, inspectorElsewhere, pinsOf, pinnedAnswersHtml, pinMenuItem, pinnedLabel, nodeReference, optionsHtml, appendSuggestion, questionMenuHtml, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml, answerSavedText, continueText,
-    act: (...args) => { actCalls.push(args); return pending; }, toast: () => {}, FormData: class {
+  const panel = detailPanel({ $: selector => { selectors.push(selector); return detail; }, state, document,
+    act: (...args) => { actCalls.push(args); return pending; }, toast: () => {}, listening: listeningFor(state),
+    briefStatus: () => null, branchRestoreHtml: () => '', rememberHelp: () => {},
+    FormData: class {
       constructor(form) { this.entries = form.querySelectorAll().map(field => [field.name, field.value]); }
       [Symbol.iterator]() { return this.entries[Symbol.iterator](); }
     } });
-  vm.runInContext(callbacks, context);
   const button = { disabled: false };
   const submittedFields = question ? [field('question-a', 'Submitted answer', 'answer')] : [...fields.values()];
   if (question) { fields.set('question-a', submittedFields[0]); focusDraft('question-a', 'Submitted answer'); }
@@ -98,11 +68,11 @@ function harness({ question = false, hypothesis = false, formAs = null } = {}) {
   if (question) { form.id = ''; form.dataset.question = 'question-a'; }
   if (formAs) Object.assign(form, formAs); // Another form of the inspector, with its own fields.
   const focusControl = spec => { controlSpecs.push(spec); const current = control(spec); controls.push(current); current.focus(); return current; };
-  return { state, document, detail, button, complete, focusDraft, focusControl, render: context.renderDetail, actCalls,
+  return { state, document, detail, button, complete, focusDraft, focusControl, render: panel.render, actCalls,
     clearControls: () => { controlSpecs.length = 0; }, markup: () => markup, selectors,
-    writes: () => writes, submit: () => submit({ preventDefault() {}, target: form, submitter: button }),
+    writes: () => writes, submit: () => panel.submit({ preventDefault() {}, target: form, submitter: button }),
     // form.requestSubmit() and some keyboard submissions give no submitter (#153).
-    submitWithoutSubmitter: () => submit({ preventDefault() {}, target: Object.assign(form, { querySelector: selector => (selector === 'button[type="submit"]' ? button : null) }), submitter: null }),
+    submitWithoutSubmitter: () => panel.submit({ preventDefault() {}, target: Object.assign(form, { querySelector: selector => (selector === 'button[type="submit"]' ? button : null) }), submitter: null }),
     openMenu: open => { menuOpen = open; } };
 }
 
@@ -391,33 +361,36 @@ test('after the last answer nothing says the branch will continue unless an agen
   }
 });
 
+// sync.js with the page replaced: what it draws, says and closes is recorded by the overrides.
+function syncFor(state, overrides) {
+  return createSync({ state, savedMap: () => state.map, busy: () => false, listening: listeningFor(state), document: { hidden: false },
+    sinceVisit: { prune() {} }, alerts: { notice() {} }, home: { shown: () => false, show() {} }, connection() {}, checkGitStatus() {},
+    toast() {}, showWelcome() {}, ...overrides, render: { rail() {}, map() {}, detail() {}, ...overrides.render } });
+}
+
 test('agent coverage changes refresh queued guidance even without a map revision', async () => {
   for (const [before, after, expectedRenders] of [[false, true, 1], [true, false, 1], [false, false, 0]]) {
     const bridge = covered => ({ listening: true, scopes: [{ mapId: covered ? 'map-a' : 'map-b', listening: true }] });
-    const state = { map: { id: 'map-a', revision: 2 }, bridge: bridge(before) };
+    const state = { map: { id: 'map-a', revision: 2 }, bridge: bridge(before), openVersion: 0 };
     let renders = 0;
-    const context = vm.createContext({ state, savedMap: () => state.map, document: { hidden: false }, openVersion: 0, gesture: null, ...viewHelpers, sinceVisit: { prune() {} }, alerts: { notice() {} },
-      api: async () => ({ maps: [{ id: 'map-a', revision: 2 }], bridge: bridge(after) }),
-      renderRail() {}, connectionView() {}, renderDetail() { renders++; } });
-    vm.runInContext(between('function agentListening(', '\nfunction connectionView(') + '\n' + between('function refresh(', '\nfunction layout('), context);
-    await context.refresh();
+    const sync = syncFor(state, { api: async () => ({ maps: [{ id: 'map-a', revision: 2 }], bridge: bridge(after) }), render: { detail() { renders++; } } });
+    await sync.refresh();
     assert.equal(renders, expectedRenders);
   }
 });
 
 function refreshHarness({ listed, fetched, mutateDuringFetch = false }) {
-  const state = { map: { id: 'map-a', revision: 5, fingerprint: 'f1', title: 'Shown' }, bridge: {}, mutations: 0, outsideSeen: {} };
+  const state = { map: { id: 'map-a', revision: 5, fingerprint: 'f1', title: 'Shown' }, bridge: {}, mutations: 0, outsideSeen: {}, openVersion: 0 };
   const events = { renders: 0, toasts: [], welcome: 0, noticed: [] };
-  const context = vm.createContext({ state, savedMap: () => state.map, document: { hidden: false }, openVersion: 0, gesture: null, ...viewHelpers, sinceVisit: { prune() {} }, alerts: { notice: (before, after) => events.noticed.push([before.title, after.title]) },
+  const sync = syncFor(state, { alerts: { notice: (before, after) => events.noticed.push([before.title, after.title]) },
     api: async route => {
       if (route.startsWith('/maps?')) return { maps: listed ? [listed] : [], bridge: {} };
       if (mutateDuringFetch) state.mutations++;
       return fetched;
     },
-    renderRail() {}, connectionView() {}, renderDetail() {}, renderMap() { events.renders++; },
+    render: { map() { events.renders++; } },
     toast(message) { events.toasts.push(message); }, showWelcome() { events.welcome++; state.map = null; } });
-  vm.runInContext(between('function agentListening(', '\nfunction connectionView(') + '\n' + between('function refresh(', '\nfunction layout('), context);
-  return { state, events, refresh: context.refresh };
+  return { state, events, refresh: sync.refresh };
 }
 
 test('a pull with the same or an older revision replaces the shown map and says so once', async () => {
@@ -457,18 +430,18 @@ function createHarness() {
   const form = { querySelector: () => button, reset() { resets++; idea.value = ''; title.value = ''; },
     addEventListener(event, callback) { if (event === 'submit') submit = callback; } };
   const elements = { '#create-form': form, '#create-dialog': dialog, '#create-error': error, '#idea': idea, '#title': title };
-  const context = vm.createContext({ $: selector => elements[selector], openVersion: 0,
+  const state = { openVersion: 0 };
+  const create = createMapDialog({ $: selector => elements[selector], state,
     api: async () => new Promise((resolve, reject) => requests.push({ resolve, reject })),
-    refresh: async () => { refreshes++; }, openMap: async id => { opened.push(id); context.openVersion++; },
-    toast: message => messages.push(message), goalInput, suggestPayload, FormData: class {
+    refresh: async () => { refreshes++; }, openMap: async id => { opened.push(id); state.openVersion++; },
+    toast: message => messages.push(message), FormData: class {
       constructor() { this.values = { idea: idea.value, title: title.value }; }
       get(key) { return this.values[key]; }
     } });
-  vm.runInContext('let createVersion = 0;\n' + between('function showCreate(', '\nfunction showWelcome(') + '\n' +
-    between("$('#create-form').addEventListener('submit'", '\n// The example map (PRODUCT-24)'), context);
-  context.showCreate();
-  return { dialog, idea, title, error, button, requests, opened, messages, open: context.showCreate,
-    resets: () => resets, refreshes: () => refreshes, navigate: () => { context.openVersion++; },
+  assert.equal(submit, create.submit, 'the dialog saves on its form\'s submit');
+  create.show();
+  return { dialog, idea, title, error, button, requests, opened, messages, open: create.show,
+    resets: () => resets, refreshes: () => refreshes, navigate: () => { state.openVersion++; },
     submit: () => submit({ preventDefault() {}, target: form, submitter: button }) };
 }
 
@@ -535,35 +508,52 @@ test('creation errors attach only to the unchanged submitted dialog', async () =
 });
 
 test('a map list that was requested before another map opened never closes the new map', async () => {
-  const state = { map: { id: 'map-a', revision: 5, fingerprint: 'f1' }, bridge: {}, mutations: 0, outsideSeen: {} };
+  const state = { map: { id: 'map-a', revision: 5, fingerprint: 'f1' }, bridge: {}, mutations: 0, outsideSeen: {}, openVersion: 0 };
   const events = { welcome: 0, toasts: [] };
-  const context = vm.createContext({ state, savedMap: () => state.map, document: { hidden: false }, openVersion: 0, gesture: null, ...viewHelpers, sinceVisit: { prune() {} }, alerts: { notice() {} },
+  const sync = syncFor(state, {
     api: async () => {
       // While this list is in flight the user creates and opens a new map.
-      context.openVersion++; state.map = { id: 'map-new', revision: 1, fingerprint: 'f9' };
+      state.openVersion++; state.map = { id: 'map-new', revision: 1, fingerprint: 'f9' };
       return { maps: [{ id: 'map-a', revision: 5, fingerprint: 'f1' }], bridge: {} };
     },
-    renderRail() {}, connectionView() {}, renderDetail() {}, renderMap() {},
     toast(message) { events.toasts.push(message); }, showWelcome() { events.welcome++; } });
-  vm.runInContext(between('function agentListening(', '\nfunction connectionView(') + '\n' + between('function refresh(', '\nfunction layout('), context);
-  await context.refresh();
+  await sync.refresh();
   assert.equal(events.welcome, 0); assert.deepEqual(events.toasts, []);
 });
 
 test('after an edit is refused because of a pull, the pull is not announced again later', async () => {
-  const state = { map: { id: 'map-a', revision: 5, fingerprint: 'f1' }, historyStep: null, mutations: 0, outsideSeen: {} };
+  const state = { map: { id: 'map-a', revision: 5, fingerprint: 'f1' }, historyStep: null, mutations: 0, outsideSeen: {}, openVersion: 0 };
   const toasts = [];
-  const context = vm.createContext({ state, actionTail: Promise.resolve(), ...viewHelpers, sinceVisit: { prune() {} }, alerts: { notice() {} },
+  const sync = syncFor(state, {
     api: async route => {
       if (route.endsWith('/action')) throw new Error('This map changed outside Explore, for example after a pull.');
       return { id: 'map-a', revision: 5, fingerprint: 'f2', outsideChange: { at: 't1', preserved: null } };
     },
-    renderMap() {}, connectionView() {}, toast(message) { toasts.push(message); } });
-  vm.runInContext(between('function act(', '\nlet createVersion'), context);
-  assert.equal(await context.act('node-a', 'suggest', { title: 'Mine' }), false);
+    toast(message) { toasts.push(message); } });
+  assert.equal(await sync.act('node-a', 'suggest', { title: 'Mine' }), false);
   assert.equal(state.map.fingerprint, 'f2');
   assert.equal(state.outsideSeen['map-a'], 't1');
   assert.equal(toasts.length, 1);
+});
+
+test('changes go to the server one at a time, in order, and a saved one replaces the shown map', async () => {
+  const state = { map: { id: 'map-a', revision: 1 }, historyStep: null, mutations: 0, outsideSeen: {}, openVersion: 0 };
+  const sent = [], replies = [];
+  let renders = 0, checks = 0;
+  const sync = syncFor(state, { api: (route, body) => new Promise(resolve => { sent.push(body.type); replies.push(resolve); }),
+    render: { map() { renders++; } }, checkGitStatus() { checks++; } });
+  const first = sync.act('node-a', 'accept'), second = sync.act('node-a', 'cancel');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(sent, ['accept'], 'the second waits for the first');
+  assert.equal(state.mutating, true);
+  replies[0]({ id: 'map-a', revision: 2 }); assert.equal(await first, true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(sent, ['accept', 'cancel']);
+  replies[1]({ id: 'map-a', revision: 3 }); assert.equal(await second, true);
+  assert.equal(state.map.revision, 3); assert.equal(state.mutations, 2); assert.equal(renders, 2); assert.equal(checks, 2);
+  assert.equal(state.mutating, false);
+  state.historyStep = 0; assert.equal(await sync.act('node-a', 'accept'), false, 'nothing is sent while History shows');
+  assert.deepEqual(sent, ['accept', 'cancel']);
 });
 
 test('answers show how sure they are, open questions can wait, and waiting ones collapse', () => {
@@ -798,17 +788,17 @@ test('Add a direction sends a hypothesis with its test, trimmed', () => {
   assert.deepEqual(h.actCalls[0], ['node-a', 'suggest', { title: 'Submitted title', body: 'Submitted body', kind: 'hypothesis', test: 'Time it.' }]);
 });
 
-// Explore this as a direction (F2): the app's real callback, with the page and folds replaced.
+// Explore this as a direction (F2): selection.js, with the page and folds replaced.
 test('Explore this as a direction opens Add a direction on that idea once it is shown, and never replaces a draft there', async () => {
   const run = ({ shown, drafts = {} }) => {
     const calls = [], state = { positions: { a: {}, b: {} }, visibleMap: { nodes: [{ id: 'a' }, { id: 'b' }] }, view: { shown: new Set(shown) }, selected: 'a', drafts, prefilled: {} };
-    const context = vm.createContext({ state, $: () => ({ focus() {} }), nodeCard: () => ({ focus() {} }), closeOverview() {}, centerSelected() {}, outline: { active: () => false }, toast: message => calls.push(['toast', message]),
-      selectNode: id => { state.selected = id; calls.push(['select', id]); },
+    const chosen = selection({ $: () => ({ focus() {} }), state, nodeCard: () => ({ focus() {} }), closeOverview() {}, hideFinder() {}, centerSelected() {}, outline: () => ({ active: () => false }),
+      toast: message => calls.push(['toast', message]), showAddress() {}, markCanvas() {},
+      afterSelect: () => calls.push(['select', state.selected]),
       // A folded idea is revealed after a save's round trip, and only then chosen.
-      folds: { reveal: async id => { await new Promise(resolve => setImmediate(resolve)); state.view.shown.add(id); calls.push(['reveal', id]); context.focusNode(id); } },
+      reveal: async id => { await new Promise(resolve => setImmediate(resolve)); state.view.shown.add(id); calls.push(['reveal', id]); chosen.focusNode(id); },
       openEditor: name => calls.push(['open', name, state.selected]) });
-    vm.runInContext(between('function focusNode(', '\nfunction centerSelected('), context);
-    return { calls, state, explore: direction => context.exploreAsDirection(direction) };
+    return { calls, state, explore: direction => chosen.exploreAsDirection(direction) };
   };
   let page = run({ shown: ['a'] });
   await page.explore({ nodeId: 'b', title: 'Evidence gap: No survey.', body: 'No survey.' });
@@ -840,7 +830,25 @@ test('an old map\'s request shows in the real inspector\'s Discussion section, r
   assert.match(h.markup(), /<input id="discussion-for" name="for"/, 'Start a discussion asks who it is for');
   const saving = h.submit(); h.complete(true); await saving;
   assert.deepEqual(h.actCalls.at(-1), ['node-a', 'comment', { text: 'Can you look?', for: 'Ana' }]);
-  assert.match(app, /if \(\['comment', 'pass-discussion'\]\.includes\(asked\?\.type\) && !preserveActiveDraft\)/, 'a pass on returns focus to its thread too');
+  // A pass on returns focus to its thread too.
+  const passFields = [{ name: 'to', value: 'Ben', dataset: { draft: 'discussion-pass:thread-1' } }];
+  const pass = harness({ formAs: { id: '', dataset: { nodeId: 'node-a', passThread: 'thread-1' }, querySelectorAll: () => passFields } });
+  pass.document.activeElement = null; pass.render(true);
+  const passing = pass.submit(); pass.complete(true); await passing;
+  assert.deepEqual(pass.actCalls.at(-1), ['node-a', 'pass-discussion', { threadId: 'thread-1', to: 'Ben' }]);
+  assert.equal(pass.selectors.at(-1), '#detail [data-reply-form="thread-1"] textarea');
+});
+
+test('opening an idea\'s editor opens it on the page, remembers that it is open and focuses its first field', () => {
+  const calls = [], editor = { open: false }, firstField = { focus: () => calls.push('focus') };
+  const detail = { dataset: { nodeId: 'node-a', history: 'false' }, contains: () => false, querySelectorAll: () => [], set innerHTML(value) { calls.push('render'); },
+    querySelector: selector => (selector === 'details[data-editor="link"]' ? editor : selector === 'details[data-editor="link"] :is(input, select, textarea)' ? firstField : null) };
+  const state = { map: { id: 'map-a' }, selected: 'node-a', historyStep: null, editors: {}, drafts: {}, bridge: {}, helpSeen: new Set(),
+    visibleMap: { nodes: [{ id: 'node-a', title: 'A', summary: '', status: 'suggested', questions: [], sources: [] }], edges: [], jobs: [] } };
+  const panel = detailPanel({ $: () => detail, state, act: async () => true, toast() {}, listening: () => false, briefStatus: () => null, branchRestoreHtml: () => '', rememberHelp() {}, document: { activeElement: null } });
+  panel.openEditor('link');
+  assert.equal(editor.open, true); assert.equal(state.editors['node-a:link'], true);
+  assert.deepEqual(calls, ['render', 'focus'], 'drawn first, then its first field takes focus');
 });
 
 test('Start a discussion and Revise this premise live in the idea\'s ⋯ menu and open their forms in place; Cancel keeps drafts (#352)', () => {
@@ -879,19 +887,11 @@ test('choosing a form from the idea\'s ⋯ menu opens and focuses it; Cancel clo
     assert.deepEqual(calls.splice(0), [['render'], ['focus', '#detail [data-menu="node-a"]']]);
     assert.equal(ideaEditorClick({ target: { closest: () => null } }, context), false);
   } finally { delete globalThis.document; }
-  assert.match(app, /function openEditor\(name\) \{[\s\S]*?details\[data-editor="\$\{name\}"\] :is\(input, select, textarea\)`\)\?\.focus\(\);/, 'openEditor focuses the form\'s first field');
   const saved = { open: true, dataset: { editor: 'revise' } }; state.editors['node-a:revise'] = true;
   closeSavedEditor({ closest: () => saved, dataset: { nodeId: 'node-a' } }, state);
   assert.equal(saved.open, false); assert.equal(state.editors['node-a:revise'], false, 'saved: it closes');
   const suggest = { open: true, dataset: { editor: 'suggest' } }; closeSavedEditor({ closest: () => suggest, dataset: { nodeId: 'node-a' } }, state);
   assert.equal(suggest.open, true, 'Add a direction stays as it was');
-});
-
-test('the inspector hands discussion and what-if clicks to their modules, and the overview offers one Open discussions filter that knows who you are (H6, #365, E3)', () => {
-  assert.match(app, /clicks\.register\('discussions', discussionClicks\(\{ act, toast, renderDetail, closeMenus \}\)\)/);
-  assert.match(app, /clicks\.register\('alternatives', alternativeClicks\(\{ state, act, toast, renderDetail, compare: showCompare, closeMenus \}\)\)/);
-  assert.match(app, /mapOverview\(state\.visibleMap, \{ filters: \[.*, openDiscussionsFilter\(state\.visibleMap, \{ me: state\.contributor \}\)\] \}\)/);
-  assert.doesNotMatch(app, /assignment|assignedFilter|assignForm/i, 'no assignment code is left in the app');
 });
 
 test('a reply typed in a discussion survives a background refresh, and a reply sent goes to its thread (H6)', async () => {
@@ -952,7 +952,43 @@ test('an answered question still says which fact of the project brief prompted i
   assert.match(h.markup(), /Which phones\?<\/strong>[\s\S]*?Prompted by: Built with Node 20\./);
 });
 
-test('opening a map re-renders the rail and checks Git status, not only in a comment (#455)', () => {
-  const code = between('async function openMap(', '\nfunction showAddress(').replace(/\/\/[^\n]*/g, '');
-  assert.match(code, /renderMap\([^\n]*\);\s*renderRail\(\);\s*checkGitStatus\(\{ force: true \}\);/);
+// Routing (routing.js) with the server, the page and the address bar replaced.
+function routingHarness({ maps = { 'map-aaaaaaaa': { id: 'map-aaaaaaaa', rootId: 'node-00000000', nodes: [{ id: 'node-00000000' }, { id: 'node-00000001' }] } } } = {}) {
+  const calls = [], state = { openVersion: 0, outsideSeen: {}, maps: Object.values(maps), map: null, selected: null, historyStep: null };
+  const location = { hash: '' };
+  const routing = createRouting({ state, toast: message => calls.push(['toast', message]), savedMap: () => state.map,
+    api: async route => { const map = maps[route.split('/')[2]]; if (!map) throw new Error('No such map.'); return structuredClone(map); },
+    leaveMap: () => calls.push(['leave']), rememberMap: id => calls.push(['remember', id]),
+    renderMap: fit => calls.push(['render', fit]), renderRail: () => calls.push(['rail']), checkGitStatus: options => calls.push(['git', options]),
+    sinceVisit: { open: map => calls.push(['since', map.id]) }, labels: { load: () => calls.push(['labels']) }, focusNode: id => calls.push(['focus', id]),
+    historyView: { isOpen: () => false, close: () => calls.push(['close history']) }, location,
+    browserHistory: { pushState: (data, title, address) => { calls.push(['push', address]); location.hash = address; }, replaceState: (data, title, address) => { calls.push(['replace', address]); location.hash = address; } } });
+  return { calls, state, location, routing };
+}
+
+test('opening a map re-renders the rail and checks Git status, not only in a comment (#455)', async () => {
+  const h = routingHarness();
+  await h.routing.openMap('map-aaaaaaaa');
+  assert.deepEqual(h.calls, [['leave'], ['remember', 'map-aaaaaaaa'], ['push', '#map-aaaaaaaa/node-00000000'], ['since', 'map-aaaaaaaa'], ['render', 'open'], ['rail'], ['git', { force: true }], ['labels']]);
+  assert.equal(h.state.selected, 'node-00000000');
+  h.calls.length = 0;
+  await h.routing.openMap('map-aaaaaaaa', { nodeId: 'node-00000001', push: false });
+  assert.deepEqual(h.calls.slice(1, 4), [['remember', 'map-aaaaaaaa'], ['replace', '#map-aaaaaaaa/node-00000001'], ['since', 'map-aaaaaaaa']]);
+  assert.deepEqual(h.calls[4], ['render', true], 'a link to an idea centres on it');
+});
+
+test('a map opening that another one overtook is dropped, and a missing map or idea is explained', async () => {
+  let h = routingHarness();
+  const first = h.routing.openMap('map-aaaaaaaa'); h.state.openVersion++; await first;
+  assert.deepEqual(h.calls, [], 'nothing of the older opening is shown');
+  h = routingHarness();
+  await h.routing.openReference({ mapId: 'map-bbbbbbbb', nodeId: null });
+  assert.equal(h.calls[0][0], 'toast'); assert.equal(h.state.map, null);
+  await h.routing.openReference({ mapId: 'map-aaaaaaaa', nodeId: 'not-there' });
+  assert.equal(h.calls.filter(call => call[0] === 'toast').length, 2, 'a missing idea is said too');
+  assert.deepEqual(h.calls.at(-1), ['focus', 'node-00000000'], 'and the map opens at its root');
+  h.location.hash = '#map-aaaaaaaa/node-00000001'; h.calls.length = 0;
+  assert.equal(await h.routing.followAddress(), true);
+  assert.deepEqual(h.calls.at(-1), ['focus', 'node-00000001'], 'the address is followed');
+  h.location.hash = '#not an address'; assert.equal(await h.routing.followAddress(), false);
 });

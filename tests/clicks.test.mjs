@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { createClickRegistry, clickMap } from '../skills/explore/assets/clicks.js';
 
 // UICODE-22 (#230): one route for the page's clicks. A minimal element: attributes and a parent.
@@ -30,14 +29,4 @@ test('an unregistered click does nothing and says so', async () => {
   assert.equal(await clicks.dispatch({ target: element({ 'data-other': '' }, element({ id: 'page' })) }), false);
   assert.equal(await clicks.dispatch({ target: null }), false);
   assert.equal(called, false);
-});
-
-test("app.js's document click handler is short and registers every feature's routes once", async () => {
-  const app = await readFile(new URL('../skills/explore/assets/app.js', import.meta.url), 'utf8');
-  const from = app.indexOf("document.addEventListener('click'"), body = app.slice(from, app.indexOf('\n});', from));
-  assert.ok(from > 0 && body.split('\n').length < 20, 'the handler stays a few lines');
-  assert.match(body, /suppressClick/, 'a drag does not end in a click');
-  assert.match(body, /closeMenus\(\)/, 'a click outside a menu closes menus');
-  for (const routes of ['questionClicks', 'limitationClicks', 'pinClicks', 'folds.clicks', 'doneWhenClicks', 'runHereClicks', 'discussionClicks', 'alternativeClicks', 'ideaEditorClicks', 'nextQuestion.clicks'])
-    assert.equal(app.split(`clicks.register('`).slice(1).filter(part => part.split('\n')[0].includes(routes)).length, 1, `${routes} is registered once`);
 });

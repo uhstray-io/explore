@@ -32,7 +32,8 @@ const readableFiles = [
   ...['store.mjs', 'map-rules.mjs', 'investigation.mjs', 'core-actions.mjs', 'transfer.mjs', 'view-files.mjs', 'startup.mjs', 'settings.mjs',
     'context.mjs', 'cli.mjs', 'cli-help.mjs', 'doctor.mjs', 'install.mjs', 'package-files.mjs', 'listeners.mjs'].map(name => `skills/explore/scripts/${name}`),
   ...['workspace-view.js', 'text.js', 'addresses.js', 'versions-view.js', 'git-status.js', 'topic-profiles.js', 'jobs.js', 'review-items.js', 'starter-ideas.js',
-    'app.css', 'viewer.css']
+    'app.js', 'app-state.js', 'detail-view.js', 'detail-panel.js', 'sync.js', 'routing.js', 'selection.js', 'canvas-view.js', 'canvas-camera.js', 'canvas-pointer.js',
+    'overview-panel.js', 'node-finder.js', 'item-menus.js', 'create-map.js', 'toast.js', 'app.css', 'viewer.css']
     .map(name => `skills/explore/assets/${name}`),
 ];
 const longLines = [];

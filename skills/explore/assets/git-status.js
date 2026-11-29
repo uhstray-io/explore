@@ -30,3 +30,32 @@ export function gitStatusDetail(status) {
 export function gitCheckDelay({ last, mapId, now, force = false, every = 10000 }) {
   return force || last?.mapId !== mapId ? 0 : Math.max(0, every - (now - last.at));
 }
+
+// The top bar's Git status of the open map (H9, UICODE-9). Checked when a map opens, when the user asks, and at most
+// every 10 seconds after this browser saves or a fetch brings a changed map (a pull or an agent's result); never on
+// every poll. `state` is the app's (gitStatus, gitTimer, gitRequest are this panel's); `savedMap()` is the open map's
+// saved copy, or null for the example.
+export function gitStatusPanel({ $, state, api, savedMap }) {
+  function show() {
+    const historic = state.historyStep !== null, label = $('#saved-state');
+    const status = state.gitStatus?.mapId === state.map?.id ? state.gitStatus.value : null;
+    label.textContent = historic ? (state.example ? 'Example, not saved' : state.versionPreview ? 'Saved version, read-only' : 'Read-only history') : state.cut ? 'Not connected' : gitStatusLabel(status);
+    label.disabled = historic; $('#saved-state-detail').textContent = historic ? '' : gitStatusDetail(status);
+    label.classList.toggle('git-conflict', !historic && status?.state === 'conflict');
+  }
+  async function check({ force = false } = {}) {
+    const mapId = savedMap()?.id; if (!mapId) return;
+    clearTimeout(state.gitTimer);
+    const wait = gitCheckDelay({ last: state.gitStatus, mapId, now: Date.now(), force });
+    if (wait) { state.gitTimer = setTimeout(() => { if (state.map?.id === mapId) check({ force: true }); }, wait); return; }
+    // `at` is when this check started; only the latest check's reply is shown.
+    const request = state.gitRequest = (state.gitRequest ?? 0) + 1;
+    state.gitStatus = { mapId, at: Date.now(), value: state.gitStatus?.mapId === mapId ? state.gitStatus.value : null };
+    const value = await api(`/maps/${mapId}/git-status`).catch(() => null);
+    if (request !== state.gitRequest || state.map?.id !== mapId) return;
+    state.gitStatus.value = value ?? { state: 'unknown' }; // A failed check says so rather than showing an older result.
+    show();
+  }
+  $('#saved-state').addEventListener('click', () => { $('#saved-state').textContent = 'Checking Git…'; check({ force: true }); });
+  return { show, check };
+}

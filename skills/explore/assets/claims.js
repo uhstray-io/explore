@@ -1,6 +1,6 @@
 // Claims linked to evidence (C2): a result's key statements, each pointing to the passage of a source it consulted,
 // or saying its support is unknown. A linked passage is the agent's reading of a source, never a verification.
-import { sourceTitle } from './text.js';
+import { sourceTitle, plural } from './text.js';
 import { escapeHtml as esc, sourceLinkHtml, safeHttpUrl } from './html.js';
 
 export const reasoningLabel = 'Reasoning — no sources consulted';
@@ -10,7 +10,7 @@ export const findingsBasis = (node, hasFindings) => (!hasFindings ? null : node.
 // How many of its claims have no linked passage.
 export const unsupportedClaimCount = node => (node.claims || []).filter(claim => !claim.support?.length).length;
 // The brief's note after a findings entry ({ basis, unsupportedClaims }).
-export const basisNote = ({ basis, unsupportedClaims }) => `${basis === 'reasoning' ? ' — reasoning only' : ''}${unsupportedClaims ? ` — ${unsupportedClaims} ${unsupportedClaims === 1 ? 'claim' : 'claims'} with support unknown` : ''}`;
+export const basisNote = ({ basis, unsupportedClaims }) => `${basis === 'reasoning' ? ' — reasoning only' : ''}${unsupportedClaims ? ` — ${plural(unsupportedClaims, 'claim')} with support unknown` : ''}`;
 // The inspector's label under the summary. The view carries `hasFindings`.
 export const basisHtml = node => (findingsBasis(node, node.hasFindings) === 'reasoning' ? `<p class="basis-label">${reasoningLabel}</p>` : '');
 

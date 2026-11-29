@@ -2,6 +2,7 @@ import { versionLabel } from './versions-view.js';
 import { unreadableReason as reason } from './map-changes.js';
 import { exportAs } from './export-formats.js';
 import { escapeHtml as esc } from './html.js';
+import { plural } from './text.js';
 
 // Recovery (J2): a map's saved versions, each checked by the live map's rules, with a read-only preview and
 // "Copy as a new map". The map's own folder is never changed, even when its map.json cannot be opened.
@@ -41,7 +42,7 @@ export function recoverDialog({ api, openMap, refresh, resolveConflict = () => {
       try {
         const preview = await api(`/maps/${mapId}/versions/${encodeURIComponent(button.dataset.recoverPreview)}`), box = body.querySelector('.recover-preview');
         if (current !== mapId || !box) return; // Another map's recovery opened meanwhile.
-        box.innerHTML = `<p class="form-note">${esc(versionLabel(preview.version))}, revision ${esc(preview.version.revision)}: ${preview.map.nodes.length} ${preview.map.nodes.length === 1 ? 'idea' : 'ideas'}, read-only.</p>${exportAs(preview.map, 'svg').text}`;
+        box.innerHTML = `<p class="form-note">${esc(versionLabel(preview.version))}, revision ${esc(preview.version.revision)}: ${plural(preview.map.nodes.length, 'idea')}, read-only.</p>${exportAs(preview.map, 'svg').text}`;
         box.hidden = false; box.scrollIntoView({ block: 'nearest' });
       } catch (error) { if (current === mapId) status.textContent = error.message; }
       return;

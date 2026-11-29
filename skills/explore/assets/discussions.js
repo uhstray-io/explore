@@ -9,6 +9,7 @@ import { cancelEditorHtml } from './idea-editors.js';
 import { nodeRequests, formerRequestHtml } from './former-requests.js';
 import { escapeHtml as esc } from './html.js';
 import { clickMap } from './clicks.js';
+import { plural } from './text.js';
 
 // `passNote` leaves room in the message for "Passed on to <name>: ".
 export const discussionLimits = { text: 4000, messages: 50, threads: 200, name: 80, passNote: 3900 };
@@ -93,5 +94,5 @@ export function openDiscussionsFilter(map, { me = null } = {}) {
   const openOn = node => threadsOf(map).filter(thread => thread.nodeId === node.id && isOpenThread(thread));
   const waiting = open => { const names = [...new Set(open.map(forName).filter(Boolean))].map(name => (me && name === me ? 'you' : name)); return names.length ? `; for ${names.join(', ')}` : ''; };
   return { id: 'discussions', kind: 'progress', label: 'Open discussions', empty: 'No discussion is open.', matches: node => openOn(node).length > 0,
-    lines: node => { const open = openOn(node); if (!open.length) return []; const latest = open.flatMap(thread => thread.messages).sort((a, b) => String(a.at).localeCompare(String(b.at))).at(-1) ?? {}; return [{ text: `${open.length} open discussion${open.length === 1 ? '' : 's'}${waiting(open)}; latest from ${messageMeta(latest)}` }]; } };
+    lines: node => { const open = openOn(node); if (!open.length) return []; const latest = open.flatMap(thread => thread.messages).sort((a, b) => String(a.at).localeCompare(String(b.at))).at(-1) ?? {}; return [{ text: `${plural(open.length, 'open discussion')}${waiting(open)}; latest from ${messageMeta(latest)}` }]; } };
 }

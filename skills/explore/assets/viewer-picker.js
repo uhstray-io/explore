@@ -1,4 +1,5 @@
 import { branchIds, treeOrder } from './graph.js';
+import { plural } from './text.js';
 
 // Choosing ideas for a read-only viewer file (I4). Nothing is chosen at first; each chosen idea says whether its
 // answers and its findings and sources go in. The preview is what the file will hold, and Download needs a preview
@@ -73,7 +74,7 @@ export function viewerPicker({ api, map, onChange }) {
       if (selectionKey(picked) !== key || mapKey() !== asked) { status.textContent = 'The selection or the map changed meanwhile. Preview again.'; return; }
       preview = { mapId: reply.mapId, revision: reply.revision, key, html: reply.html, filename: reply.filename };
       shown.textContent = previewText(reply.data); shown.hidden = false;
-      status.textContent = `This is everything the file will hold: ${reply.count} ${reply.count === 1 ? 'idea' : 'ideas'}. Download it, or change the selection.`;
+      status.textContent = `This is everything the file will hold: ${plural(reply.count, 'idea')}. Download it, or change the selection.`;
     } catch (error) { status.textContent = error.message; }
     finally { onChange(); }
   });

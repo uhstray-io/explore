@@ -47,12 +47,11 @@ test('a page that became ready is left alone', () => {
   assert.equal(page.label.textContent, 'Checking connection');
 });
 
-test('the check is served, loads before app.js as a classic script, uses no modern syntax, and app.js reports progress', async () => {
+// That app.js reports progress (data-started, then data-ready once a first view shows) is checked in a real browser by
+// scripts/browser-smoke.mjs.
+test('the check is served, loads before app.js as a classic script, and uses no modern syntax', async () => {
   assert.ok(servedAssets().includes('startup-check.js'));
   const html = await readFile(new URL('../skills/explore/assets/index.html', import.meta.url), 'utf8');
   assert.match(html, /<script src="\/startup-check\.js"><\/script>\n {2}<script src="\/app\.js" type="module"><\/script>/);
   assert.doesNotMatch(source, /=>|\b(?:let|const|class|async|await)\b|`|\?\.|\?\?/, 'ES5 only');
-  const app = await readFile(new URL('../skills/explore/assets/app.js', import.meta.url), 'utf8');
-  assert.match(app, /document\.documentElement\.dataset\.started = 'true';/);
-  assert.match(app, /schedulePoll\(\);\n {2}document\.documentElement\.dataset\.ready = 'true';/);
 });

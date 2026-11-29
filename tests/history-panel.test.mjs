@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { historySteps } from '../skills/explore/assets/history.js';
 import { historyPanel, historyStepWords, additionsOnly } from '../skills/explore/assets/history-panel.js';
+import { resetMapView } from '../skills/explore/assets/app-state.js';
 
 // One History panel (#361): saved versions, and before them the growth steps from before the first version.
 const node = (id, parentId = 'root') => ({ id, parentId: id === 'root' ? null : parentId, kind: 'idea', title: `Idea ${id}`, summary: '', status: 'explored', reviewState: 'unreviewed', questions: [], sources: [] });
@@ -150,11 +151,11 @@ test('History reopened while a save\'s reload runs waits for that reload and sho
   assert.equal(state.versionPreview?.version.id, 'v2', 'the step the label names is the one shown');
 });
 
-test('reset forgets the open map\'s history, and History is enabled only while a map is open', async () => {
+test('reset forgets the open map\'s history, leaving the map clears its preview, and History is enabled only while a map is open', async () => {
   const { io, state, view, calls } = panel();
   await io.$('#show-history').fire('click'); await tick();
   assert.equal(io.$('#show-history').disabled, false);
-  view.reset(); state.map = null; view.render();
+  view.reset(); resetMapView(state); state.map = null; view.render(); // As leaving a map does.
   assert.equal(view.isOpen(), false); assert.equal(io.$('#history-panel').hidden, true);
   assert.equal(state.versionPreview, null); assert.equal(state.versionChoice, null); assert.equal(state.historySource, null); assert.equal(state.historyStep, null);
   assert.equal(io.$('#show-history').disabled, true, 'no map: nothing to show');

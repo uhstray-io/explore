@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import vm from 'node:vm';
 import { outlineRows, outlineMove, outlineHtml, outlinePanel } from '../skills/explore/assets/outline.js';
+import { selection } from '../skills/explore/assets/selection.js';
+import { elementById, declared } from './helpers/markup.mjs';
 import { mapAtGrowthStep } from '../skills/explore/assets/history.js';
 import { shownNodes } from '../skills/explore/assets/workspace-view.js';
 
@@ -177,36 +178,37 @@ test('a redraw skips unchanged rows, and keeps focus without scrolling; selectio
   p.panel.dim(null); assert.equal([...p.box.querySelectorAll()].filter(element => element.classList.contains('filter-muted')).length, 0); assert.deepEqual(marked('filter-context'), []);
 });
 
-// The app's side: the real selectNode and focusNode from app.js, against stubs for the page and the outline.
-const app = await readFile(new URL('../skills/explore/assets/app.js', import.meta.url), 'utf8');
-const between = (start, end) => { const from = app.indexOf(start), to = app.indexOf(end, from); assert.ok(from >= 0 && to > from, `${start} is still in app.js`); return app.slice(from, to); };
+// The app's side: selection.js's real focusNode, against stubs for the page and the outline.
 function appFunctions({ outlineMode }) {
   const calls = [], state = { visibleMap: { nodes: [{ id: 'node-1' }, { id: 'node-2' }] }, positions: { 'node-1': {}, 'node-2': {} }, selected: 'node-1', view: { shown: new Set(['node-1', 'node-2']) } };
   const element = { hidden: false, disabled: false, focus: () => calls.push('canvas focus') };
-  const context = vm.createContext({ state, document: { querySelectorAll: () => [] }, $: () => element, nodeCard: () => element, visibleSelection: (map, id) => id, showAddress() {}, renderDetail() {},
-    centerSelected: () => calls.push('centre'), closeOverview() {}, jot: { render() {} }, placeCaptions() {}, canvasTabStop: () => null,
-    outline: { active: () => outlineMode, focusRow: id => calls.push(['row', id]), showSelection: () => calls.push('outline selection') } });
-  vm.runInContext(between('function selectNode(', '\n// Git status of the open map') + between('function focusNode(', '\nfunction centerSelected('), context);
-  return { context, calls, state };
+  const outline = { active: () => outlineMode, focusRow: id => calls.push(['row', id]), showSelection: () => calls.push('outline selection') };
+  const chosen = selection({ $: () => element, state, markCanvas() {}, nodeCard: () => element, showAddress() {}, reveal() {}, toast() {}, openEditor() {},
+    centerSelected: () => calls.push('centre'), closeOverview() {}, hideFinder() {}, outline: () => outline, afterSelect: () => outline.showSelection() });
+  return { chosen, calls, state };
 }
 
 test('in outline mode Find an idea, filter lists and links focus the row instead of centring the canvas', () => {
   let a = appFunctions({ outlineMode: true });
-  a.context.focusNode('node-2');
+  a.chosen.focusNode('node-2');
   assert.equal(a.state.selected, 'node-2'); assert.deepEqual(a.calls, ['outline selection', ['row', 'node-2']]);
   a = appFunctions({ outlineMode: false });
-  a.context.focusNode('node-2');
+  a.chosen.focusNode('node-2');
   assert.deepEqual(a.calls, ['outline selection', 'centre', 'canvas focus']);
 });
 
 test('the page has the outline tree and the switch, and outline mode hides the canvas and its tools', async () => {
   const html = await readFile(new URL('../skills/explore/assets/index.html', import.meta.url), 'utf8');
   const css = await readFile(new URL('../skills/explore/assets/app.css', import.meta.url), 'utf8');
-  assert.match(html, /<div id="outline" class="outline" role="tree" aria-label="Outline of ideas" hidden><\/div>/);
-  assert.match(html, /<div class="view-switch" role="group" aria-label="View"><button type="button" data-view="map"[^>]*>Map<\/button><button type="button" data-view="outline"[^>]*>Outline<\/button><\/div>/);
+  const outline = elementById(html, 'outline');
+  assert.equal(outline.tag, 'div'); assert.equal(outline.attributes.get('role'), 'tree'); assert.equal(outline.attributes.get('aria-label'), 'Outline of ideas');
+  assert.equal(outline.attributes.get('hidden'), '', 'hidden until the user chooses Outline');
+  const views = [...html.matchAll(/<button\b[^>]*\bdata-view="(\w+)"[^>]*>([^<]*)<\/button>/g)].map(([, view, label]) => [view, label]);
+  assert.deepEqual(views, [['map', 'Map'], ['outline', 'Outline']], 'the switch offers Map, then Outline');
   // The toolbar's tools hide; queued work's status line stays, alone in the toolbar (#234).
-  assert.match(css, /\.outline-mode #canvas,\.outline-mode \.canvas-toolbar>:not\(\.queued-bar\),\.outline-mode #canvas-instruction\{display:none\}/);
-  assert.match(css, /\.outline-mode \.canvas-toolbar:not\(:has\(>\.queued-bar:not\(\[hidden\]\)\)\)\{display:none\}/);
+  for (const selector of ['.outline-mode #canvas', '.outline-mode .canvas-toolbar > :not(.queued-bar)', '.outline-mode #canvas-instruction', '.outline-mode .canvas-toolbar:not(:has(> .queued-bar:not([hidden])))']) {
+    assert.equal(declared(css, selector, 'display'), 'none', `${selector} is hidden`);
+  }
 });
 
 // Collapse and focus branches (Z6, #64): the outline shows what the canvas shows.

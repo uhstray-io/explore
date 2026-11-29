@@ -1,7 +1,7 @@
 import { commandResults } from './idea-search.js';
 import { cssQuote } from './dialog-focus.js';
 import { escapeHtml as esc } from './html.js';
-import { clipLine as clip } from './text.js';
+import { clipLine as clip, plural } from './text.js';
 
 // The command palette (Z8): everything the user can do now, and the ideas on the map, in one searchable list.
 //
@@ -71,7 +71,7 @@ export function commandPalette({ $, $$, state, focusNode, openEditor, toast, bef
     list.innerHTML = group('Actions', results.actions, 0) + group('Ideas', ideas, results.actions.length);
     if (options.length) input.setAttribute('aria-activedescendant', `command-option-${active}`); else input.removeAttribute('aria-activedescendant');
     const more = results.ideaTotal > ideas.length ? ` · showing ${ideas.length} of ${results.ideaTotal} ideas, type more to narrow` : '';
-    count.textContent = options.length ? `${options.length} ${options.length === 1 ? 'result' : 'results'}${more}` : 'No matching commands or ideas';
+    count.textContent = options.length ? `${plural(options.length, 'result')}${more}` : 'No matching commands or ideas';
   }
   function choose(index) {
     const option = options[index]; if (!option) return;
