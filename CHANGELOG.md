@@ -24,6 +24,7 @@ Removed or simplified
 
 Map tools and history
 - **Map tools** is a short list of rows under Review, Write up and Share, each opening its own dialog with a **← Map tools** button; tools that cannot apply yet are hidden with a one-line note, and **Project brief** moved there from the tools row (#PR).
+- Map tools' dialogs load the first time you open them, so one that fails to load says so and the rest of the app keeps working (#PR).
 
 Fixes
 - A result that differs from the one already saved for a completed job is refused instead of reporting `saved: true` (#412); unknown top-level fields in a result are rejected (#401); the question limit per result is one number (#396).

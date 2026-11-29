@@ -27,7 +27,8 @@ export function answersDialog({ map, live, act, esc, download }) {
   const count = n => `${n} ${n === 1 ? 'answer' : 'answers'}`;
   let preview = [];
   const tool = $('#answer-file-dialog');
-  $('#answer-file-open').addEventListener('click', () => { status.textContent = ''; openFromTools(tool); });
+  const open = () => { status.textContent = ''; openFromTools(tool); };
+  $('#answer-file-open').addEventListener('click', open);
   tool.addEventListener('close', () => { status.textContent = ''; });
   $('#answers-export').addEventListener('click', () => {
     const current = map(); if (!current) return;
@@ -57,4 +58,5 @@ export function answersDialog({ map, live, act, esc, download }) {
     body.innerHTML = answerPreviewHtml(preview, { esc, saved, failed: new Map(failed.map(item => [item.questionId, item.error])) });
     save.hidden = true; summary.focus(); // Save hides itself; focus stays in the dialog.
   });
+  return { open };
 }

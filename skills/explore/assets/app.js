@@ -4,13 +4,7 @@ import { growthTimeline, mapAtGrowthStep, readOnlyNote } from './history.js';
 import { railPanel } from './rail.js';
 import { agentDialog } from './agent-dialog.js';
 import { createConnectionView, connectWhenReachable, launchFragment } from './connection-view.js';
-import { glossaryDialog } from './glossary-dialog.js';
-import { sourcesDialog } from './sources-dialog.js';
-import { assumptionsDialog } from './assumptions-dialog.js';
-import { answersDialog } from './answers-dialog.js';
 import { jotField, notesHtml } from './jot.js';
-import { reviewDialog } from './review-dialog.js';
-import { handoffDialog } from './handoff-dialog.js';
 import { projectBriefDialog } from './project-brief-dialog.js';
 import { promptedByHtml } from './project-brief.js';
 import { whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml, alternativeClick, compareAlternatives, compareHtml } from './alternatives.js';
@@ -23,15 +17,13 @@ import { isQueuedElsewhere, renderElsewhereBar, inspectorElsewhere, runHereClick
 import { assignmentCardHtml, assignFormHtml, assignmentRequest, assignmentClick, assignedFilter } from './assignments.js';
 import { discussionHtml, discussionRequest, discussionClick, discussionFocus, openDiscussionsFilter } from './discussions.js';
 import { branchRestorePanel } from './branch-restore.js';
-import { exportPanel } from './export-dialog.js';
 import { mapToolsLauncher } from './map-tools.js';
-import { backToTools, dialogRegistry } from './dialogs.js';
+import { backToTools, dialogRegistry, onFirstUse } from './dialogs.js';
 import { createAlerts, pollDelay } from './alerts.js';
 import { createApi, launchCode } from './api.js';
 import { readPreference, writePreference, removePreference } from './preferences.js';
 import { usageDialog } from './usage-dialog.js';
 import { recoverDialog } from './recover-dialog.js';
-import { mergeDialog } from './merge-dialog.js';
 import { questionClick } from './question-clicks.js';
 import { limitationsHtml, optionLimitationNotes, limitationClick } from './limitations.js';
 import { claimsHtml, basisHtml } from './claims.js';
@@ -738,26 +730,31 @@ const outline = outlinePanel({ $, $$: selector => [...document.querySelectorAll(
   (state.selected ? centerSelected : fitMap)();
   if (refocus) nodeCard(state.selected)?.focus({ preventScroll: true });
 } });
-dialogs.register(glossaryDialog({ act, map: () => state.map, esc, toast }));
 const jot = jotField({ $, act, esc, toast, map: () => state.visibleMap, selected: () => state.selected, live: () => state.historyStep === null }); // Jot a direction (#371).
-answersDialog({ map: () => state.map, live: () => state.historyStep === null, act, esc, download }); // Answer in a file (K11).
-dialogs.register(reviewDialog({ map: () => state.visibleMap, act, api, esc, toast, live: () => state.historyStep === null, listening: agentListening, select: focusNode, exploreAsDirection })); // Review my answers (#354).
 const tools = dialogs.register(mapToolsLauncher({ $, map: () => state.visibleMap })); // Map tools (#351): grouped rows, each opening its own dialog.
 $('#show-tools').addEventListener('click', () => { if (state.map) { tools.render(); $('#tools-dialog').showModal(); } });
-const merge = mergeDialog({ api, esc, toast, onMerged: map => { refresh(); openMap(map.id); } }); // Resolving a Git conflict in a map (H4).
-const projectBrief = dialogs.register(projectBriefDialog({ map: () => state.visibleMap, act, api, esc, toast, live: () => state.historyStep === null, listening: agentListening, onStatus: () => renderDetail() })); // Project brief (G2).
-dialogs.register(handoffDialog({ map: () => state.visibleMap, act, api, esc, toast, live: () => state.historyStep === null, listening: agentListening, download })); // Implementation handoff (F4).
-dialogs.register(sourcesDialog({ esc, map: () => state.visibleMap, note: () => readOnlyNote(state), focusNode })); // The source library (K10).
-dialogs.register(assumptionsDialog({ act, map: () => state.visibleMap, note: () => readOnlyNote(state), esc, toast, focusNode })); // The register (K6).
+// Map tools' dialogs load on first use (#229): a module that fails to load leaves the map working and says so.
+const live = () => state.historyStep === null;
+for (const [opener, load] of [
+  ['#glossary-open', () => import('./glossary-dialog.js').then(m => m.glossaryDialog({ act, map: () => state.map, esc, toast }))], // K9
+  ['#answer-file-open', () => import('./answers-dialog.js').then(m => m.answersDialog({ map: () => state.map, live, act, esc, download }))], // Answer in a file (K11).
+  ['#review-open', () => import('./review-dialog.js').then(m => m.reviewDialog({ map: () => state.visibleMap, act, api, esc, toast, live, listening: agentListening, select: focusNode, exploreAsDirection }))], // #354
+  ['#handoff-open', () => import('./handoff-dialog.js').then(m => m.handoffDialog({ map: () => state.visibleMap, act, api, esc, toast, live, listening: agentListening, download }))], // F4
+  ['#sources-open', () => import('./sources-dialog.js').then(m => m.sourcesDialog({ esc, map: () => state.visibleMap, note: () => readOnlyNote(state), focusNode }))], // K10
+  ['#assumptions-open', () => import('./assumptions-dialog.js').then(m => m.assumptionsDialog({ act, map: () => state.visibleMap, note: () => readOnlyNote(state), esc, toast, focusNode }))], // K6
+  // Exports use the live map; the page's layout is reused unless it shows a version or growth history.
+  ['#export-open', () => import('./export-dialog.js').then(m => m.exportPanel({ api, map: () => state.map, selected: () => state.selected, positions: () => (state.historySource ? null : state.positions), download }))],
+]) onFirstUse({ opener, load, register: dialogs.register, toast });
+// Resolving a Git conflict in a map (H4), from Recover only.
+const merge = onFirstUse({ load: () => import('./merge-dialog.js').then(m => m.mergeDialog({ api, esc, toast, onMerged: map => { refresh(); openMap(map.id); } })), toast });
+const projectBrief = dialogs.register(projectBriefDialog({ map: () => state.visibleMap, act, api, esc, toast, live, listening: agentListening, onStatus: () => renderDetail() })); // Project brief (G2): the inspector shows its files' state.
 const showBrief = briefDialog({ api, map: () => state.map, download }); $('#show-brief').addEventListener('click', () => showBrief());
 importDialog({ api, esc, toast, refresh, openMap });
 // Restore one branch (E2) from a previewed version's inspector.
 const branchRestore = branchRestorePanel({ api, act, esc, mapId: () => state.map?.id, version: () => state.versionPreview?.version, returnLive, reopen: id => previewVersion(id), toast, rerender: () => renderDetail(true),
   afterRestore: () => { state.versions = null; loadVersions(); } });
-// Exports use the live map; the page's layout is reused unless it shows a version or growth history.
-dialogs.register(exportPanel({ api, map: () => state.map, selected: () => state.selected, positions: () => (state.historySource ? null : state.positions), download }));
 // The rail (I1): Pin and Archive act on any map through the action queue; the open map uses its own revision.
-const rail = railPanel({ esc, maps: () => state.maps, currentId: () => state.map?.id, unreadableLabel, api, openReference, recover: recoverDialog({ api, esc, openMap: id => openMap(id), refresh: () => refresh(), resolveConflict: target => merge.open({ mapId: target.id, title: target.title }) }),
+const rail = railPanel({ esc, maps: () => state.maps, currentId: () => state.map?.id, unreadableLabel, api, openReference, recover: recoverDialog({ api, esc, openMap: id => openMap(id), refresh: () => refresh(), resolveConflict: target => merge().then(dialog => dialog.open({ mapId: target.id, title: target.title }), error => toast(`This tool could not be loaded: ${error.message}`)) }),
   // The open map goes through the action queue, except while growth history shows (act() refuses then);
   // either way the rail is refreshed at once, so its labels and order are never a poll behind.
   act: async (mapId, input) => {

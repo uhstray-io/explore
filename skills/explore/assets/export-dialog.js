@@ -34,11 +34,12 @@ export function exportPanel({ api, map, selected, positions, download }) {
     $('#export-branch-label').textContent = idea ? `“${idea.title}” and everything below it` : 'One branch: select an idea first';
     save.disabled = !current.ready(); status.textContent = '';
   }
-  $('#export-open').addEventListener('click', () => { render(); openFromTools($('#export-dialog')); format.focus(); });
+  const open = () => { render(); openFromTools($('#export-dialog')); format.focus(); };
+  $('#export-open').addEventListener('click', open);
   format.addEventListener('change', render);
   save.addEventListener('click', async () => {
     const open = map(); if (!open) return;
     try { await mode().save(open); } catch (error) { status.textContent = error.message; }
   });
-  return { render, mapChanged() { picker.mapChanged(); save.disabled = !mode().ready(); } };
+  return { open, mapChanged() { picker.mapChanged(); save.disabled = !mode().ready(); } };
 }

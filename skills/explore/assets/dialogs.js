@@ -42,6 +42,23 @@ export function mapToolDialog({ id, opener = null, render, busy = () => false, o
   return { dialog, open, mapChanged() { if (dialog.open && !busy()) render(); } };
 }
 
+// A dialog whose module loads on first use (#229), so the page starts without it and a module that fails to load
+// breaks only its own tool. `load()` imports and builds it once; a part with `mapChanged()` is then registered, so a
+// dialog never loaded is never told about map changes. With an `opener`, the first click loads it and calls its
+// `open()`; from then on the module's own listener on that button opens it. A failed load says so in a toast and the
+// next click tries again. Returns `get()`, which resolves to the built part.
+export function onFirstUse({ opener = null, load, register = part => part, toast }) {
+  let part = null, loading = null;
+  const get = () => (part ? Promise.resolve(part) : (loading ??= load().then(built => { part = built; if (built?.mapChanged) register(built); return built; }).finally(() => { loading = null; })));
+  const button = opener ? document.querySelector(opener) : null;
+  const first = async () => {
+    try { (await get())?.open?.(); }
+    catch (error) { toast(`This tool could not be loaded: ${error.message}`); button.addEventListener('click', first, { once: true }); }
+  };
+  button?.addEventListener('click', first, { once: true });
+  return get;
+}
+
 // The parts of the page that follow the open map: `register(part)` adds one with a `mapChanged()`, and the app calls
 // `mapChanged()` once per render instead of naming each.
 export function dialogRegistry() {

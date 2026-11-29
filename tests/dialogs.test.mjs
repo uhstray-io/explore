@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { writeHtml, forgetHtml, mapToolDialog, dialogRegistry } from '../skills/explore/assets/dialogs.js';
+import { writeHtml, forgetHtml, mapToolDialog, dialogRegistry, onFirstUse } from '../skills/explore/assets/dialogs.js';
 import { glossaryDialog } from '../skills/explore/assets/glossary-dialog.js';
 
 // The scaffolding the Map tools dialogs share (#223).
@@ -61,6 +61,53 @@ test('the registry calls every registered part once per map change, and app.js n
     const source = await readFile(new URL(`../skills/explore/assets/${file}.js`, import.meta.url), 'utf8');
     assert.doesNotMatch(source, /\$\('#tools-dialog'\)\.close\(\)|\bwritten\b = /, `${file} uses the shared helper`);
   }
+});
+
+// A button whose listeners honour { once }.
+function button() {
+  let handlers = [];
+  return { addEventListener(type, fn, options = {}) { handlers.push({ fn, once: !!options.once }); },
+    click() { const now = handlers; handlers = handlers.filter(handler => !handler.once); return Promise.all(now.map(handler => handler.fn({}))); } };
+}
+
+test('a dialog loads on its first click, is built and registered once, opens, and leaves later clicks to its own listener', async () => {
+  const opener = button(), registered = [], toasts = [];
+  let loads = 0, opens = 0;
+  globalThis.document = { querySelector: selector => (selector === '#demo-open' ? opener : null) };
+  try {
+    const get = onFirstUse({ opener: '#demo-open', toast: message => toasts.push(message), register: part => registered.push(part),
+      load: async () => { loads++; const part = { open: () => opens++, mapChanged() {} }; opener.addEventListener('click', part.open); return part; } });
+    assert.equal(loads, 0, 'nothing loads before it is used');
+    await opener.click();
+    assert.equal(loads, 1); assert.equal(opens, 1); assert.equal(registered.length, 1, 'registered for map changes once loaded');
+    await opener.click();
+    assert.equal(loads, 1, 'built once'); assert.equal(opens, 2, 'the module\'s own listener opens it, once');
+    assert.equal(await get(), registered[0]); assert.deepEqual(toasts, []);
+  } finally { delete globalThis.document; }
+});
+
+test('a dialog module that fails to load says so, leaves the page working, and is tried again on the next click', async () => {
+  const opener = button(), toasts = [], registered = [];
+  let fail = true;
+  globalThis.document = { querySelector: () => opener };
+  try {
+    onFirstUse({ opener: '#demo-open', toast: message => toasts.push(message), register: part => registered.push(part),
+      load: async () => { if (fail) throw new SyntaxError('Unexpected token'); return { open() {} }; } });
+    await opener.click();
+    assert.deepEqual(toasts, ['This tool could not be loaded: Unexpected token']); assert.equal(registered.length, 0, 'never told about map changes');
+    fail = false; await opener.click();
+    assert.equal(toasts.length, 1, 'the retry worked'); assert.equal(registered.length, 0, 'a part without mapChanged is not registered');
+    const get = onFirstUse({ load: async () => { throw new Error('offline'); }, toast: () => {} });
+    await assert.rejects(get(), /offline/, 'without an opener, the caller gets the failure');
+  } finally { delete globalThis.document; }
+});
+
+test('the page loads Map tools dialogs on first use, not at startup', async () => {
+  const app = await readFile(new URL('../skills/explore/assets/app.js', import.meta.url), 'utf8');
+  const eager = [...app.matchAll(/from '\.\/([\w-]+-dialog)\.js'/g)].map(match => match[1]).sort();
+  assert.deepEqual(eager, ['agent-dialog', 'brief-dialog', 'import-dialog', 'project-brief-dialog', 'recover-dialog', 'usage-dialog'], 'only what first paint or the rail needs');
+  const lazy = [...app.matchAll(/import\('\.\/([\w-]+)\.js'\)/g)].map(match => match[1]).sort();
+  assert.deepEqual(lazy, ['answers-dialog', 'assumptions-dialog', 'export-dialog', 'glossary-dialog', 'handoff-dialog', 'merge-dialog', 'review-dialog', 'sources-dialog']);
 });
 
 test('the glossary dialog is not rewritten when the map changes without changing the glossary', async () => {
