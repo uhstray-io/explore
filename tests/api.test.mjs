@@ -31,12 +31,13 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 
 test('a request refused after a restart reads the session again and is sent once more with the new token', async () => {
   const server = fakeServer(), events = [];
-  const client = await connected(server, { onReconnecting: active => events.push(active ? 'reconnecting' : 'settled'), onReconnected: session => events.push(`kept ${session.token}`) });
+  const client = await connected(server, { onReconnecting: active => events.push(`${active ? 'reconnecting' : 'settled'} ${client.reconnecting}`), onReconnected: session => events.push(`kept ${session.token}`) });
+  assert.equal(client.reconnecting, false);
   assert.equal((await client.request('/maps')).route, '/api/maps');
   server.restart();
   assert.deepEqual(await client.request('/maps/m1/action', { type: 'explore' }), { route: '/api/maps/m1/action', body: { type: 'explore' } });
   assert.equal(client.session.token, 't2');
-  assert.deepEqual(events, ['reconnecting', 'kept t2', 'settled']);
+  assert.deepEqual(events, ['reconnecting true', 'kept t2', 'settled false']);
   assert.deepEqual(server.sent('/api/maps/m1/action'), ['t1', 't2'], 'the mutation is sent once more, after one refusal');
   assert.equal(server.sessionReads, 2);
 });
@@ -109,4 +110,10 @@ test('a request is sent at most twice, even when its retry is refused again', as
   const unlucky = createApi({ fetch: restartsAfterRead }); await unlucky.connect();
   await assert.rejects(unlucky.request('/maps/m1/action', { type: 'explore' }), { message: 'Open the workspace again to reconnect.' });
   assert.equal(server.sent('/api/maps/m1/action').length, 2);
+});
+
+test('a request before the first session read says the page is not connected yet', async () => {
+  const server = fakeServer(), client = createApi({ fetch: server.fetch });
+  await assert.rejects(client.request('/maps'), { message: 'Not connected to the workspace yet.' });
+  assert.equal(server.calls.length, 0); assert.equal(client.session, null);
 });
