@@ -157,6 +157,33 @@ test('CLI discovers nodes beyond forty with bounded pages, full-text matching, a
   } finally { await app.close(); }
 });
 
+test('CLI search matches every word of a query in any order, and a quoted phrase as written (AGENT-36)', async () => {
+  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const workspace = await mkdtemp(path.join(root, 'words-'));
+  const app = await startServer({ workspace, port: 0 });
+  const cli = async args => JSON.parse((await exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), ...args, '--workspace', workspace])).stdout);
+  try {
+    const map = await app.store.create({ title: 'Field notebook sync', idea: 'Notes that work offline.' });
+    const job = await app.store.claim('setup', map.id);
+    const done = await app.store.complete(map.id, job.jobId, job.claimKey, { summary: 'Sync explored.', body: 'Findings about merging edits.', questions: ['How often do two people edit one record?'] });
+    await app.store.action(map.id, { type: 'answer', expectedRevision: done.revision, nodeId: map.rootId, questionId: done.nodes[0].questions[0].id, answer: 'Rarely; usually one volunteer per record.' });
+    await app.store.create({ title: 'Garden sync plan', idea: 'A shared allotment.' });
+    const titles = async query => (await cli(['maps', '--query', query])).maps.map(m => m.title);
+    assert.deepEqual(await titles('field sync'), ['Field notebook sync'], 'words need not be adjacent');
+    assert.deepEqual(await titles('SYNC field'), ['Field notebook sync'], 'in any order, case-insensitively');
+    assert.deepEqual(await titles('"field sync"'), [], 'a quoted phrase still needs adjacency');
+    assert.deepEqual(await titles('"notebook sync"'), ['Field notebook sync']);
+    assert.deepEqual(await titles('field garden'), [], 'every word must match');
+    const content = await cli(['maps', '--query', 'volunteer record', '--content']);
+    assert.equal(content.total, 1); assert.equal(content.hits[0].mapId, map.id);
+    assert.deepEqual(content.hits[0].matches[0], { nodeId: map.rootId, field: 'answer', excerpt: 'Rarely; usually one volunteer per record.' });
+    assert.equal((await cli(['maps', '--query', '"volunteer record"', '--content'])).total, 0);
+    const nodes = await cli(['read', '--map', map.id, '--query', 'merging notebook']);
+    assert.equal(nodes.matching, 1, 'read --map --query matches words across the title and findings of one idea');
+    assert.equal((await cli(['read', '--map', map.id, '--query', '"merging notebook"'])).matching, 0);
+  } finally { await app.close(); }
+});
+
 test('CLI discovers a large saved-map catalog and invalidates changed catalog pages', async () => {
   const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'catalog-'));
@@ -169,7 +196,8 @@ test('CLI discovers a large saved-map catalog and invalidates changed catalog pa
     const last = await cli(['maps', '--offset', '40', '--revision', first.revision]);
     assert.equal(last.maps.length, 3); assert.equal(last.nextOffset, null);
     assert.equal(new Set([...first.maps, ...last.maps].map(m => m.id)).size, 43);
-    const found = await cli(['maps', '--query', 'WORKSHOP 42']); assert.equal(found.matching, 1);
+    // Quoted, so "42" cannot match a random map ID on its own: unquoted words may match in any searched field.
+    const found = await cli(['maps', '--query', '"WORKSHOP 42"']); assert.equal(found.matching, 1);
     await app.store.create({ title: 'Newest fixture', idea: 'Invalidates the catalog revision.' });
     await assert.rejects(cli(['maps', '--offset', '40', '--revision', first.revision]), /list changed/);
     assert.equal((await cli(['status'])).maps.length, 20);

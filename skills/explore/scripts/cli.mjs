@@ -3,7 +3,7 @@ import { readFile, writeFile, mkdir, appendFile } from 'node:fs/promises';
 import { atomicJson } from './store.mjs';
 import { runDoctor, readConnection } from './doctor.mjs';
 import { runtimePath } from './server-lock.mjs';
-import { catalogRevision } from './search.mjs';
+import { catalogRevision, searchTerms, matchesTerms } from './search.mjs';
 import { goalOf } from '../assets/guidance.js';
 
 const args = process.argv.slice(2);
@@ -39,8 +39,9 @@ const page = (items, revision, fields = ['title']) => {
   const limit = integer('limit', 20, 1, 40);
   if (offset && option('revision') === undefined) throw new Error('Continuation requires --revision from the previous page.');
   if (option('revision') !== undefined && option('revision') !== String(revision)) throw new Error('This list changed. Restart the read at offset 0, then continue with its new revision.');
-  const query = option('query', '').toLocaleLowerCase();
-  const matches = query ? items.filter(item => fields.some(field => String(item[field] || '').toLocaleLowerCase().includes(query))) : items;
+  // Every word of the query must appear in one of the fields, in any order; a quoted phrase must appear as written.
+  const terms = searchTerms(option('query', ''));
+  const matches = terms.length ? items.filter(item => matchesTerms(fields.map(field => item[field]), terms)) : items;
   const selected = matches.slice(offset, offset + limit);
   return { revision, total: items.length, matching: matches.length, offset, nextOffset: offset + selected.length < matches.length ? offset + selected.length : null, items: selected };
 };

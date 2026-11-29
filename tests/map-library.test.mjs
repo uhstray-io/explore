@@ -81,6 +81,19 @@ test('search finds text only in an answer or a source note, with short excerpts 
   await assert.rejects(searchMaps(store, { query: 'x' }), error => error.status === 400);
 });
 
+test('content search matches a record holding every word, in any order; a quoted phrase must be adjacent', async () => {
+  const { store, settled, act } = await workspace();
+  const map = await settled('Field notebook sync', 'Notes that work offline.', { summary: 'Sync explored.', body: 'Findings.', questions: ['Who edits?'] });
+  await act(map, { type: 'answer', nodeId: map.rootId, questionId: map.nodes[0].questions[0].id, answer: 'Rarely; usually one volunteer per record.' });
+  let result = await searchMaps(store, { query: 'record volunteer' });
+  assert.deepEqual(result.hits.map(h => h.mapId), [map.id]);
+  assert.deepEqual(result.hits[0].matches, [{ nodeId: map.rootId, field: 'answer', excerpt: 'Rarely; usually one volunteer per record.' }]);
+  assert.equal((await searchMaps(store, { query: '"volunteer record"' })).total, 0, 'a quoted phrase still needs adjacency');
+  assert.equal((await searchMaps(store, { query: '"one volunteer" record' })).total, 1);
+  assert.equal((await searchMaps(store, { query: 'volunteer offline' })).total, 0, 'every word must be in the same record');
+  await assert.rejects(searchMaps(store, { query: '""' }), error => error.status === 400, 'a query with no words is refused');
+});
+
 test('a pull that only changes pin or archive state is not an outside change', async () => {
   const { store, settled } = await workspace();
   const map = await settled('Field notebook', 'Notes.');
