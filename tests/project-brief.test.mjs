@@ -378,7 +378,7 @@ test('an investigation keeps its own findings before the brief: the brief gives 
 test('the server gives how the brief\'s files stand, and names each refused path', async () => {
   const ctx = await setup(), app = await startServer({ workspace: ctx.workspace, port: 0 });
   try {
-    const { token } = await (await fetch(`${app.address}/api/session`)).json(), headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+    const { token } = app, headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
     const map = await ctx.store.get(ctx.map.id);
     let response = await fetch(`${app.address}/api/maps/${map.id}/action`, { method: 'POST', headers, body: JSON.stringify({ type: 'request-map-job', jobType: PROJECT_BRIEF, options: { files: ['README.md', '.env'] }, expectedRevision: map.revision }) });
     assert.equal(response.status, 400); assert.deepEqual((await response.json()).errors, [{ path: '.env', message: 'This looks like a secret or credentials file, so it is never read.' }]);

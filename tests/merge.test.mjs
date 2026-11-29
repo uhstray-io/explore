@@ -174,7 +174,7 @@ test('the server previews and applies a merge, and refuses one it did not previe
   await r.conflict();
   const app = await startServer({ workspace: r.workspace, port: 0 });
   try {
-    const { token } = await (await fetch(`${app.address}/api/session`)).json(), headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+    const { token } = app, headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
     const post = (route, body) => fetch(`${app.address}/api/maps/${r.mapId}/merge/${route}`, { method: 'POST', headers, body: JSON.stringify(body) });
     let response = await post('preview', { ref: 'teammate' });
     assert.equal(response.status, 400, 'a branch name is no longer a merge');

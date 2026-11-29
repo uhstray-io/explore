@@ -10,10 +10,7 @@ async function fixture() {
   await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'bridge-presence-'));
   const app = await startServer({ workspace, port: 0 });
-  let session;
-  try { session = await (await fetch(`${app.address}/api/session`)).json(); }
-  catch (error) { await app.close(); throw error; }
-  const headers = { Authorization: `Bearer ${session.token}` };
+  const headers = { Authorization: `Bearer ${app.token}` };
   const get = async route => {
     const response = await fetch(`${app.address}/api${route}`, { headers });
     assert.equal(response.status, 200);
