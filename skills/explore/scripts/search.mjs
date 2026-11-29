@@ -1,11 +1,10 @@
 import { createHash } from 'node:crypto';
+import { need } from './problem.mjs';
 
 // Search every saved map's content (I1): map titles and original ideas, and each idea's title, premise, summary,
 // findings, questions, answers and sources. A record matches when it holds every word of the query, in any order
 // (searchTerms). Each map returns at most three distinct matches with short excerpts; pages carry a revision so a
 // resumed read never mixes states. A map that cannot be read is reported and never stops the search.
-class SearchProblem extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
-const need = (condition, message, status) => { if (!condition) throw new SearchProblem(message, status); };
 const excerptLength = 160, perMap = 3;
 // One revision for a list of maps, shared by `maps` and the content search.
 export const catalogRevision = maps => createHash('sha256').update(JSON.stringify(maps.map(m => [m.id, m.revision ?? null, m.updatedAt ?? null]))).digest('hex').slice(0, 16);

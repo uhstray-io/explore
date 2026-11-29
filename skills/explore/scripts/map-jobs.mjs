@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { packetBudget } from './guidance.mjs';
 import { textField, sourceList } from './fields.mjs';
+import { need } from './problem.mjs';
 import { isOpen, effectiveAnswerState, certaintyText } from '../assets/questions.js';
 
 // Map jobs (F1) read across many saved answers instead of one branch. The first is "Check answers":
@@ -12,8 +13,6 @@ export const categories = ['possible-tension', 'unresolved-choice', 'untested-as
 // Records a claimed job read, kept on the job (never sent to the agent) so results can be checked against them.
 export const includedKey = Symbol('included');
 
-class MapJobProblem extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
-const need = (condition, message, status) => { if (!condition) throw new MapJobProblem(message, status); };
 const fail = message => need(false, message);
 const clip = (value, limit) => { const text = String(value ?? ''); return text.length > limit ? `${text.slice(0, limit - 1)}…` : text; };
 

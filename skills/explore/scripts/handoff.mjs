@@ -6,9 +6,8 @@ import { packetBudget } from './guidance.mjs';
 import { outdatedRecords, proposalOutdated } from './map-jobs.mjs';
 import { chosenRecords, recordsPacket, citedRecords, editableReview, oneLine, clip } from './record-drafts.mjs';
 import { HANDOFF, handoffFormats, maxHandoffRecords, handoffTitleMax, handoffTextMax, withArticle } from '../assets/handoff.js';
+import { need } from './problem.mjs';
 
-class HandoffProblem extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
-const need = (condition, message) => { if (!condition) throw new HandoffProblem(message); };
 const fail = message => need(false, message);
 
 const formatOf = options => {

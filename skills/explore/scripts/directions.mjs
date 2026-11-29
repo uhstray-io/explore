@@ -3,10 +3,9 @@
 // refuses a title the idea already has a direction for, as agent suggestions are refused.
 import { hypothesisTest } from './hypotheses.mjs';
 import { existingChild } from './result-checks.mjs';
+import { need } from './problem.mjs';
 
 export const directionKinds = new Set(['research', 'hypothesis']);
-class DirectionProblem extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
-const need = (condition, message, status) => { if (!condition) throw new DirectionProblem(message, status); };
 
 export function addDirection(store, map, parent, { title, body, kind = 'research', test }, { detail, unique = false } = {}) {
   need(directionKinds.has(kind), 'Choose a direction or a hypothesis.');

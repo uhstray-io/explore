@@ -4,10 +4,9 @@ import { modes, goalFields, goalMax, goalOf, modeLine } from '../assets/guidance
 import { markdownText } from '../assets/workspace-view.js';
 import { textField } from './fields.mjs';
 import { trustRoom } from './packet-trust.mjs';
+import { need } from './problem.mjs';
 
-class GuidanceProblem extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
-const fail = message => { throw new GuidanceProblem(message); };
-const need = (condition, message, status) => { if (!condition) throw new GuidanceProblem(message, status); };
+const fail = message => need(false, message);
 const now = () => new Date().toISOString();
 const labels = { objective: 'The objective', successCriteria: 'What done looks like' };
 

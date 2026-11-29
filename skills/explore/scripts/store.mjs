@@ -40,6 +40,7 @@ import { untrustedUse, trustFields, trustOrdered, investigationReason, typedReas
 import { signature, signatureMatches, nearbyBrief, certaintyFields, ownFindings, sentAnswers } from './neighbourhood.mjs';
 import { rankContext, admitContext, selectionKey } from './relevance.mjs';
 import { packetSections } from './context.mjs';
+import { Problem, need } from './problem.mjs';
 import { nodeKinds, semanticRelations, mapFolderPattern, validId as isExploreId, isOpenJob, openJobKey, unreadableMessages, readProblem, readMapFile, maxMapBytes, validateMap, unreadableReasons } from './map-validation.mjs';
 
 const now = () => new Date().toISOString();
@@ -51,11 +52,7 @@ export { isCompleted, hasFindings } from './completion.mjs'; // Kept here too: m
 const onceExisted = (map, id) => !!map.growth?.batches.some(batch => batch.nodeIds?.includes(id));
 // A map file the server cannot open, as opposed to one that is missing or a request that is wrong.
 const unreadable = error => error instanceof Problem && Object.hasOwn(unreadableMessages, error.code);
-export class Problem extends Error {
-  // `errors` lists each failed check when a result breaks the exploration rules (K3).
-  constructor(message, status = 400, code, errors) { super(message); this.status = status; if (code) this.code = code; if (errors) this.errors = errors; }
-}
-function need(condition, message, status, code) { if (!condition) throw new Problem(message, status, code); }
+export { Problem } from './problem.mjs'; // Kept here too: many modules read it from the Store.
 // A result's research guidance (C6): absent, or one of the profile keys.
 function validTopicProfile(value) {
   if (value === undefined) return {};
@@ -615,7 +612,7 @@ export class Store {
         case 'answer': {
           const q = n.questions.find(q => q.id === input.questionId);
           const refusal = answerRefusal({ completed: isCompleted(map, n), question: q ?? null }); // Shared with an answers file's preview (K11).
-          if (refusal) throw new Problem(refusal.message, refusal.code);
+          if (refusal) throw new Problem(refusal.message, refusal.status, refusal.code);
           const answerState = input.answerState ?? 'tentative';
           need(answerStates.includes(answerState), 'Choose Tentative, Decided or Assumption.');
           q.answer = text(input.answer, 'Answer', answerMax); q.answerState = answerState; q.answeredAt = now(); delete q.deferredAt; n.contentRevision++;

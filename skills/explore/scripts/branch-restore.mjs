@@ -3,14 +3,13 @@ import { isOpenJob, readProblem } from './map-validation.mjs';
 import { snapshotOf } from './versions.mjs';
 import { branchIds } from '../assets/graph.js';
 import { peopleRemoved, peopleOnIdeas, dropOnIdeas } from './people.mjs';
+import { need } from './problem.mjs';
 
 // Restore one branch from a saved version (E2): an idea and everything below it come back as they were, and the
 // rest of the map stays as it is now. The user previews exactly what changes; the action recomputes the same plan,
 // refuses if it differs from the preview, and saves once, so E1's Undo reverses it. No research is queued.
 // `rules` is the Store: its isComplete, hasConclusions and affectedBy read a map and change nothing.
 
-class RestoreProblem extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
-const need = (condition, message, status) => { if (!condition) throw new RestoreProblem(message, status); };
 const linkKey = edge => `${edge.from}\u0000${edge.to}\u0000${edge.type}`;
 // JSON with sorted keys, so the same idea saved with its fields in another order still compares equal.
 const canonical = value => JSON.stringify(value, (key, entry) => entry && typeof entry === 'object' && !Array.isArray(entry)

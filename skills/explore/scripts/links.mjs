@@ -1,12 +1,11 @@
 import { semanticRelations } from './map-validation.mjs';
 import { textField } from './fields.mjs';
+import { need } from './problem.mjs';
 
 // Connections the user records (D1): "this idea depends on, supports, contradicts or relates to that one", across
 // branches too. A link changes no findings and never starts work. A later change to a prerequisite flags what
 // depends on it, through the existing review traversal; work already reading either idea sees a changed
 // signature and comes back for review. Agent-recorded links have no `addedBy`.
-class LinkProblem extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
-const need = (condition, message, status) => { if (!condition) throw new LinkProblem(message, status); };
 const fail = message => need(false, message);
 const relationOf = input => {
   const relation = input.relation ?? 'depends_on';

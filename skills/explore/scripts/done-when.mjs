@@ -1,10 +1,8 @@
 import { canSetDoneWhen, normalizeDoneWhen, doneWhenMax } from '../assets/done-when.js';
+import { need } from './problem.mjs';
 
 // A branch's stopping point (K4): what the user says would be enough. Only the user's actions set it; it never
 // flags findings or queues work, and an agent's result cannot carry it.
-class DoneWhenProblem extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
-const need = (condition, message, status) => { if (!condition) throw new DoneWhenProblem(message, status); };
-
 // The one place it changes, from `activate` or `set-done-when`. A complete or running branch is refused before the
 // text is looked at; the text becomes one line of at most 400 characters, and empty clears it. Returns whether it
 // changed; a change records done-when-set.

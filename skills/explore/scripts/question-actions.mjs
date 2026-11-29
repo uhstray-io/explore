@@ -1,6 +1,7 @@
 import { isOpen, canContinue, normalizeQuestion, canResearch, RESEARCH } from '../assets/questions.js';
 import { normalizeComparison } from './options.mjs';
 import { textField, sourceList } from './fields.mjs';
+import { need } from './problem.mjs';
 import { nearbyIdeas, nearbyBrief, answerBrief, ownFindings, signatureMatches } from './neighbourhood.mjs';
 
 // The question ⋯ menu (B7): rate a question, dismiss it, bring it back, or ask for a better one.
@@ -10,8 +11,6 @@ export const REGENERATE = 'regenerate-question';
 // Help me answer (B9) researches a question; it never answers.
 export { RESEARCH };
 
-class QuestionProblem extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
-const need = (condition, message, status) => { if (!condition) throw new QuestionProblem(message, status); };
 const clip = (value, limit) => { const text = String(value ?? ''); return text.length > limit ? `${text.slice(0, limit - 1)}…` : text; };
 const now = () => new Date().toISOString();
 const reasonText = value => {

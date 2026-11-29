@@ -4,6 +4,7 @@ import { randomBytes, createHash } from 'node:crypto';
 import { atomicJson, folderRefusal, refusalText, removeInterruptedWrites } from './files.mjs';
 import { undoDependencies } from '../assets/workspace-view.js';
 import { decodeMap, readProblem } from './map-validation.mjs';
+import { Problem, need } from './problem.mjs';
 
 // Version history (E1). Each saved change to a map is one standalone file in the map's folder,
 // ideas/<map-id>/versions/<time>-<random>.json, committed with the map so anyone who pulls can
@@ -14,9 +15,6 @@ const idPattern = /^\d{8}T\d{9}Z-[a-f0-9]{6}$/;
 const isVersionFile = name => name.endsWith('.json') && idPattern.test(name.slice(0, -5));
 // Saves that only move ideas or keep the queue's own books are not versions of the content.
 const bookkeeping = new Set(['started', 'interrupted']);
-
-class VersionProblem extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
-const need = (condition, message, status) => { if (!condition) throw new VersionProblem(message, status); };
 
 // Fields that change without changing a map's content: the counters every save changes, and pin and archive
 // state (I1). Two saved forms that differ only in these are the same map to everyone reading it.
@@ -175,7 +173,7 @@ export class Versions {
   async write(mapId, id, record) {
     for (const [folder, name] of [[path.dirname(this.folder(mapId)), 'map folder'], [this.folder(mapId), 'versions folder']]) {
       const refused = await folderRefusal(folder);
-      if (refused) throw Object.assign(new VersionProblem(`this map's ${name} is ${refusalText(refused)}, so Explore writes no versions into it`, 409), { refused });
+      if (refused) throw Object.assign(new Problem(`this map's ${name} is ${refusalText(refused)}, so Explore writes no versions into it`, 409), { refused });
     }
     // Compact JSON: a version is read by Explore, not diffed by people, and smaller files keep more Undo depth
     // within the byte limit (CORE-9, #200). Older pretty-printed versions read the same.

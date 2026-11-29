@@ -4,9 +4,8 @@
 import { addDirection } from './directions.mjs';
 import { markdownText } from '../assets/workspace-view.js';
 import { notesOf, openThoughts, thoughtTitle } from '../assets/jot.js';
+import { need } from './problem.mjs';
 
-class ThoughtProblem extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
-const need = (condition, message, status) => { if (!condition) throw new ThoughtProblem(message, status); };
 
 export const thoughtActions = {
   // An old open thought becomes an inactive direction under the idea given, as Add a direction makes one: its first

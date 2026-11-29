@@ -5,9 +5,8 @@ import { textField } from './fields.mjs';
 import { includedKey, includedRecords } from './map-jobs.mjs';
 import { certaintyText } from '../assets/questions.js';
 import { answerChoices } from '../assets/workspace-view.js';
+import { need } from './problem.mjs';
 
-class DraftProblem extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
-const need = (condition, message, status) => { if (!condition) throw new DraftProblem(message, status); };
 export const clip = (value, limit) => { const text = String(value ?? ''); return text.length > limit ? `${text.slice(0, limit - 1)}…` : text; };
 // A field that must be one line, such as a title.
 export const oneLine = (value, field, max, fail, options) => { const text = textField(value, field, max, fail, options); if (text !== undefined && /[\r\n]/.test(text)) fail(`${field} must be one line.`); return text; };
