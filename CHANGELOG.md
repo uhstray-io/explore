@@ -53,6 +53,7 @@ Small fixes around the map
 - **Find an idea** and the command palette also find words in an idea's findings, questions, answers and sources; title matches come first, and other matches say where they matched (#PR).
 - **Connect your agent** leads with the prompt and **Copy prompt**; how long the agent keeps listening and background notifications are folded under **Agent settings**, and the prompt uses the page's own words ("the branches I chose to explore", "the Explore CLI") (#PR).
 - A map opens showing all of its ideas when they fit at 60% or more; a larger map, or a link to a particular idea, still opens centred on that idea (#PR).
+- "Queued safely" no longer floats over the bottom of the map: it is a status line above the canvas with a **Connect your agent** button (#PR).
 
 Fixes
 - A result that differs from the one already saved for a completed job is refused instead of reporting `saved: true` (#412); unknown top-level fields in a result are rejected (#401); the question limit per result is one number (#396).

@@ -651,7 +651,8 @@ const rail = railPanel({ esc, maps: () => state.maps, currentId: () => state.map
     }
     await refresh(); return true;
   } });
-$('#bridge-status').addEventListener('click', agentDialog({ api, toast, alerts, session: () => client.session || {}, map: () => state.map, offline: () => Boolean(state.offline) }));
+const showAgent = agentDialog({ api, toast, alerts, session: () => client.session || {}, map: () => state.map, offline: () => Boolean(state.offline) });
+$('#bridge-status').addEventListener('click', showAgent); $('#queued-connect').addEventListener('click', showAgent); // The queued line opens it too (UX-24).
 $('#usage-open').addEventListener('click', usageDialog({ api, esc }));
 $('#create-form').addEventListener('submit', async event => {
   event.preventDefault();
