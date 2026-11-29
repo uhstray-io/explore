@@ -1,10 +1,10 @@
-import { mkdir, readFile, readdir, writeFile, rm, access, stat } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm, access, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { defaultRegistry, INVESTIGATE, isInvestigation, jobTypeOf } from './job-types.mjs';
 import { applyDoneWhen } from './done-when.mjs';
 import { normalizeDoneWhen, doneWhenMax } from '../assets/done-when.js';
-import { atomicWrite, atomicJson } from './files.mjs';
+import { atomicWrite, atomicJson, replaceFile, folderRefusal } from './files.mjs';
 import { renderViews } from './views.mjs';
 import { projectForPacket, projectForClaim, projectInstruction, promptedBy } from './project-brief.mjs';
 import { hasContent, mapGitStatus } from './git.mjs';
@@ -100,6 +100,7 @@ function viewFile(folder, nodeId) {
 // Why a map's views could not be written, safe to show anyone: the view that failed, named by its idea, and the
 // error's code. Never the error's message, which for a file can hold its absolute path (SEC-12).
 function viewFailure(error) {
+  if (error?.refused) return `${error.view} is ${error.refused === 'link' ? 'a link to somewhere else' : 'not a folder'}, so Explore wrote no views into it; replace it with a real folder`;
   const code = systemCode(error);
   if (error?.view) return `${error.view} could not be written${code}`;
   return code ? `a view could not be written${code}` : 'part of this map cannot be shown in its views';
@@ -258,7 +259,7 @@ export class Store {
     });
     // Views carry their revision: a crash here cannot make them authoritative.
     const viewProblem = await this.writeViews(map);
-    if (versionError) throw new Problem(`Map saved, but this version could not be recorded${systemCode(versionError)}.`, 500, 'saved');
+    if (versionError) throw new Problem(`Map saved, but this version could not be recorded${versionError.refused ? `: ${versionError.message}` : systemCode(versionError)}.`, 500, 'saved');
     if (viewProblem) throw new Problem(`Map revision ${map.revision} was saved, but readable views could not be generated: ${viewProblem}. Reopen the map before retrying.`, 500, 'saved');
     return map;
   }
@@ -276,18 +277,25 @@ export class Store {
   renderViews(map) { return renderViews(map, { resultIsStale: (shown, job) => this.resultIsStale(shown, job) }); }
   // An idea whose ID is not an Explore ID gets no view (validate reports it as invalid-id); the others still do.
   // A write that fails says which view it was (`view`), for viewFailure.
+  // A map folder or nodes/ that is a link, which a collaborator can commit, is never written through: no view is
+  // written and the map is listed with the reason (SEC-2). Each view replaces its file by a rename, so a view
+  // file that is a link is replaced, not followed.
   async project(map, views = this.renderViews(map)) {
     const dir = path.dirname(this.file(map.id)), nodes = path.join(dir, 'nodes');
     const naming = view => error => { throw Object.assign(error, { view }); };
+    for (const [folder, view] of [[dir, 'the map folder'], [nodes, 'the nodes folder']]) {
+      const refused = await folderRefusal(folder).catch(naming(view));
+      if (refused) throw Object.assign(new Error(`${view} is ${refused}`), { view, refused });
+    }
     await mkdir(nodes, { recursive: true }).catch(naming('the nodes folder'));
     for (const [id, text] of views.nodes) {
       const file = viewFile(nodes, id);
-      if (file) await writeFile(file, text).catch(naming(`the view of ${id}`));
+      if (file) await replaceFile(file, text).catch(naming(`the view of ${id}`));
     }
     // Views of ideas that no longer exist, after a restart or restore, are removed; map.json is the source.
     const current = new Set(map.nodes.map(n => `${n.id}.md`));
-    for (const name of await readdir(path.join(dir, 'nodes'))) if (/^node-[a-z0-9-]+\.md$/.test(name) && !current.has(name)) await rm(path.join(dir, 'nodes', name), { force: true });
-    await writeFile(path.join(dir, 'README.md'), views.readme).catch(naming('the map’s README'));
+    for (const name of await readdir(nodes)) if (/^node-[a-z0-9-]+\.md$/.test(name) && !current.has(name)) await rm(path.join(nodes, name), { force: true });
+    await replaceFile(path.join(dir, 'README.md'), views.readme).catch(naming('the map’s README'));
   }
   // Stops open work without running anything. An investigation leaves its idea interrupted; other kinds
   // release what they held, so a pending regeneration gives its question back. Returns the stopped jobs.

@@ -1,7 +1,7 @@
 import { readFile, readdir, lstat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { randomBytes, createHash } from 'node:crypto';
-import { atomicJson } from './files.mjs';
+import { atomicJson, folderRefusal } from './files.mjs';
 import { undoDependencies } from '../assets/workspace-view.js';
 import { decodeMap, readProblem } from './map-validation.mjs';
 
@@ -123,11 +123,11 @@ export class Versions {
   async record(map, { labels, author, at = new Date().toISOString(), kept = false, name, checkpoint = false } = {}) {
     const content = contentHash(map), versions = await this.scan(map.id), newest = versions[0];
     if (newest?.contentHash === content && !(name && newest.name)) {
-      if (name) { const file = this.file(map.id, newest.id); await atomicJson(file, { ...JSON.parse(await readFile(file, 'utf8')), name, ...(checkpoint ? { checkpoint: true } : {}) }); }
+      if (name) { const file = this.file(map.id, newest.id); await this.write(map.id, file, { ...JSON.parse(await readFile(file, 'utf8')), name, ...(checkpoint ? { checkpoint: true } : {}) }); }
       return newest.id;
     }
     const id = `${at.replace(/[-:.]/g, '')}-${randomBytes(3).toString('hex')}`;
-    await atomicJson(this.file(map.id, id), { format: 'explore-version', version: 1, mapId: map.id, revision: map.revision, at,
+    await this.write(map.id, this.file(map.id, id), { format: 'explore-version', version: 1, mapId: map.id, revision: map.revision, at,
       ...(author ? { author } : {}), ...(kept ? { kept: true } : {}), ...(name ? { name } : {}), ...(checkpoint ? { checkpoint: true } : {}), labels, contentHash: content, map: snapshotOf(map) });
     await this.prune(map.id);
     return id;
@@ -141,6 +141,16 @@ export class Versions {
       kept += 1; bytes += version.bytes;
       if ((kept > this.limits.count || bytes > this.limits.bytes) && allowed.has(version.id)) await this.unlinkVersion(mapId, version.id).catch(() => {});
     }
+  }
+  // Every version file is written here. The map's folder and its versions folder must be real folders (versions/
+  // may not exist yet): one that is a link, which a collaborator can commit, is never written through, so no
+  // history lands wherever it points (SEC-2). The file itself is replaced by a rename, never followed.
+  async write(mapId, file, record) {
+    for (const [folder, name] of [[path.dirname(this.folder(mapId)), 'map folder'], [this.folder(mapId), 'versions folder']]) {
+      const refused = await folderRefusal(folder);
+      if (refused) throw Object.assign(new VersionProblem(`this map's ${name} is ${refused === 'link' ? 'a link to somewhere else' : 'not a folder'}, so Explore writes no versions into it`, 409), { refused });
+    }
+    await atomicJson(file, record);
   }
   async unlinkVersion(mapId, id) { const file = this.file(mapId, id); await unlink(file); this.headers.delete(file); }
   // Removes one version the shared rule allows: the storage cleanup's only way to delete history (J5).
@@ -161,7 +171,7 @@ export class Versions {
       record.name = name;
     }
     delete record.checkpoint; // Once the user names or unnames it, it is theirs.
-    await atomicJson(file, record);
+    await this.write(mapId, file, record);
   }
 }
 
