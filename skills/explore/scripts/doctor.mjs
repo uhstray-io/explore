@@ -40,6 +40,7 @@ export async function readConnection(workspace, { uid = posix ? process.getuid()
 // files are the ones this copy's page loads (#224), so a damaged copy is checked against what it would serve.
 export const packageFiles = [
   'SKILL.md', 'package.json', 'scripts/server.mjs', 'scripts/asset-graph.mjs', 'scripts/store.mjs', 'scripts/views.mjs', 'scripts/job-types.mjs', 'scripts/contributor.mjs', 'scripts/files.mjs', 'scripts/versions.mjs', 'scripts/options.mjs', 'scripts/map-jobs.mjs', 'scripts/question-actions.mjs', 'scripts/restart.mjs', 'scripts/map-validation.mjs', 'scripts/validate.mjs', 'scripts/package-version.mjs', 'scripts/install.mjs', 'scripts/server-lock.mjs', 'scripts/support-report.mjs', 'scripts/git.mjs', 'scripts/library.mjs', 'scripts/search.mjs', 'scripts/links.mjs', 'scripts/reuse.mjs', 'scripts/listeners.mjs', 'scripts/neighbourhood.mjs', 'scripts/fields.mjs', 'scripts/result-checks.mjs', 'scripts/job-claims.mjs', 'scripts/transfer.mjs', 'version.json', 'scripts/context.mjs', 'scripts/brief.mjs', 'scripts/cli.mjs', 'scripts/doctor.mjs', 'references/bridge.md', 'references/exploration.md', 'references/format.md', 'references/topics/general.md', 'references/topics/software-versions.md', 'references/topics/products-services.md', 'references/topics/concepts-tradeoffs.md', 'scripts/branch-restore.mjs', 'scripts/viewer.mjs', 'scripts/stats.mjs', 'scripts/done-when.mjs', 'scripts/glossary.mjs', 'scripts/folds.mjs', 'scripts/workspace-files.mjs', 'scripts/directions.mjs', 'scripts/relevance.mjs', 'scripts/completion.mjs', 'scripts/reconsider.mjs', 'scripts/hypotheses.mjs', 'scripts/assumptions.mjs', 'scripts/limitations.mjs', 'scripts/claims.mjs', 'scripts/pinned-answers.mjs', 'scripts/guidance.mjs', 'scripts/challenge.mjs', 'scripts/record-drafts.mjs', 'scripts/handoff.mjs', 'scripts/discussions.mjs', 'scripts/people.mjs', 'scripts/project-brief.mjs', 'scripts/alternatives.mjs', 'scripts/merge.mjs', 'scripts/merge-sources.mjs', 'scripts/merge-flow.mjs', 'scripts/packet-trust.mjs', 'scripts/queued-ledger.mjs', 'scripts/browser-access.mjs', 'scripts/retired-work.mjs', 'scripts/thoughts.mjs', 'scripts/stop-hook.mjs', 'scripts/problem.mjs', 'scripts/map-blocks.mjs',
+  'scripts/result-format.mjs', 'scripts/cli-help.mjs', 'references/job-types.md', 'references/investigation.md', 'references/actions.md', 'references/reading.md',
   ...servedAssets(path.join(skillDirectory, 'assets')).map(file => `assets/${file}`),
   // Read or imported only by scripts: the exported viewer's template and styles, and the runtime folder names.
   'assets/viewer-page.js', 'assets/viewer.css', 'assets/runtime-folders.js',
@@ -144,7 +145,7 @@ async function inspect({ workspace = process.cwd(), timeout = 2500 } = {}) {
     if (ignored.outcome === 'exit' && ignored.code === 1) add('git-ignore', 'warning', `Git does not ignore ${runtimeFolder}/connection.json, which holds the local server token, so committing everything would include it. Restarting the server restores ${runtimeFolder}/.gitignore; if Git already tracks files in ${runtimeFolder}/, remove them from the index with git rm -r --cached ${runtimeFolder}.`);
   }
   // The runtime folder holds the token and claim keys, so on POSIX only its owner should reach it. The server
-  // tightens it when it starts; Windows ignores these modes (see references/bridge.md).
+  // tightens it when it starts; Windows ignores these modes (see references/reading.md).
   if (posix) {
     const runtime = await stat(runtimePath(workspace)).catch(() => null);
     if (runtime?.isDirectory() && runtime.mode & openToOthers) add('runtime-access', 'warning', `Other users on this machine can open ${runtimeFolder}/, which holds the local server token. Restarting the server makes it private to you, or run chmod 700 ${runtimeFolder}.`);
@@ -171,7 +172,8 @@ export async function runDoctor({ workspace = process.cwd(), support = false, ou
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const value = name => { const i = args.indexOf(name); if (i < 0) return undefined; if (!args[i + 1] || args[i + 1].startsWith('--')) throw new Error(`${name} requires a value.`); return args[i + 1]; };
-  try {
+  if (args.includes('--help') || args.includes('-h')) console.log('node doctor.mjs [--workspace PATH] [--support [--out FILE]]\nRead-only setup and reconnection diagnostics; needs no server. --support prints a redacted report for a bug report; --out writes it to a new file.');
+  else try {
     const { stdout, stderr } = await runDoctor({ workspace: value('--workspace') ?? process.cwd(), support: args.includes('--support'), out: value('--out') });
     if (stdout) console.log(stdout);
     if (stderr) console.error(stderr);
