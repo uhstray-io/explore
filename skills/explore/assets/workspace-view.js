@@ -154,7 +154,7 @@ const versionWords = {
   'answer-changed': 'Answer changed', 'outcome-recorded': 'Outcome recorded', 'disprove-if-set': 'Assumption note changed', 'thought-added': 'Thought added to the inbox', 'thought-edited': 'Thought edited', 'thought-discarded': 'Thought discarded', 'thought-placed': 'Thought placed', 'answer-reworded': 'Answer reworded', reaffirmed: 'Finding still holds', cleared: 'Finding no longer relevant',
   'branch-restarted': 'Branch restarted', 'before-restart': 'Before a restart', 'map-imported': 'Map imported', 'glossary-added': 'Glossary term added', 'guidance-changed': 'Goal and mode changed', 'glossary-edited': 'Glossary term edited', 'glossary-removed': 'Glossary term removed', 'glossary-accepted': 'Glossary term accepted', 'glossary-dismissed': 'Proposed term dismissed', 'done-when-set': 'Stopping point set', 'map-recovered': 'Recovered from a version',
   'assignment-requested': 'Someone asked to look at a branch', 'assignment-taken': 'Request taken', 'assignment-passed': 'Request passed on', 'assignment-done': 'Request marked done',
-  'proposal-reviewed': 'Agent work reviewed', 'adr-saved': 'Decision record saved', 'adr-accepted': 'Decision record accepted', 'adr-deprecated': 'Decision record deprecated', 'adr-superseded': 'Decision record superseded', 'adr-updated': 'Decision record updated', 'adr-settings-changed': 'Decision record settings changed', 'adr-question-answered': 'Gap question answered', 'alternative-suggested': 'What-if alternative added', 'alternative-preferred': 'Current direction chosen', commented: 'Comment added', 'project-brief-edited': 'Project brief edited', 'project-brief-approved': 'Project brief approved', 'project-brief-discarded': 'Project brief draft discarded', 'project-brief-cleared': 'Project brief cleared', 'discussion-resolved': 'Discussion resolved', 'discussion-reopened': 'Discussion reopened',
+  'proposal-reviewed': 'Agent work reviewed', 'adr-saved': 'Decision record saved', 'alternative-suggested': 'What-if alternative added', 'alternative-preferred': 'Current direction chosen', commented: 'Comment added', 'project-brief-edited': 'Project brief edited', 'project-brief-approved': 'Project brief approved', 'project-brief-discarded': 'Project brief draft discarded', 'project-brief-cleared': 'Project brief cleared', 'discussion-resolved': 'Discussion resolved', 'discussion-reopened': 'Discussion reopened',
 };
 export function versionLabel(version) {
   if (version.name) return version.name;
@@ -167,9 +167,6 @@ export function versionLabel(version) {
 // again steps further back: each earlier undo cancels the change it undid. Copies kept around a
 // pull are bookkeeping, never a change to undo. Without any change of mine, the latest change counts.
 const keptCopies = new Set(['before-outside-change', 'preserved']);
-// Changes that wrote a decision record's file (F6): a version of the map cannot take a file back, so Undo never reaches
-// past one; it offers nothing until a later change.
-const fileWrites = new Set(['adr-saved', 'adr-accepted', 'adr-deprecated', 'adr-superseded', 'adr-updated']);
 const passed = labels => labels.some(label => keptCopies.has(label));
 function findUndo(versions, me) {
   const cancelled = new Set();
@@ -180,7 +177,9 @@ function findUndo(versions, me) {
     if (labels.includes('change-undone')) { pending += 1; continue; }
     if (pending) { pending -= 1; cancelled.add(version.id); continue; }
     const target = versions[index + 1];
-    if (!target || versions.slice(0, index + 1).some(other => (other.labels || []).some(label => fileWrites.has(label)))) return null;
+    // An older Explore saved decision records into the project (`adr-saved`, removed by #360). Undoing past one would
+    // drop the draft's record of its file while the file stays, so Undo stops there, as it did then.
+    if (!target || versions.slice(0, index + 1).some(other => (other.labels || []).includes('adr-saved'))) return null;
     const alsoUndone = versions.slice(0, index).filter(other => !cancelled.has(other.id) && other.author !== me
       && !passed(other.labels || []) && !(other.labels || []).includes('change-undone'));
     return { target, undoing: version, alsoUndone };
@@ -229,7 +228,7 @@ export function restoreSummary({ counts, reopened, queuedCancelled = 0 }, { undo
     counts.linksRemoved && `removes ${count(counts.linksRemoved, 'connection')}`,
     counts.linksAdded && `brings back ${count(counts.linksAdded, 'connection')}`,
     counts.termsChanged && `changes the glossary`,
-    counts.thoughtsChanged && 'changes the inbox',
+    counts.thoughtsChanged && 'changes the earlier thoughts',
     counts.assignmentsChanged && 'changes who is asked to look at branches',
     counts.discussionsChanged && 'changes discussions',
     counts.briefChanged && 'changes the project brief',
@@ -293,7 +292,7 @@ export function answerRefLabel(map, ref) {
   const node = map.nodes.find(n => n.id === ref.nodeId), question = node?.questions.find(q => q.id === ref.questionId);
   return `${node?.title ?? 'A removed idea'}${question ? ` · ${question.text}` : ''}`;
 }
-// One point of an answer review (Check answers, Challenge decisions): its kind in `words`, the explanation, what would
+// One point of an answer review (Review my answers, through either lens): its kind in `words`, the explanation, what would
 // settle it, the answers it rests on (each selects its idea), then `extra` (such as sources), and Keep or Dismiss while
 // unreviewed and `live`. `kept` is the markup for a kept point, if the review offers more there.
 export function reviewItemHtml(map, item, { esc, proposalId, words, live = true, extra = '', kept = '' }) {
@@ -306,21 +305,6 @@ export function reviewItemHtml(map, item, { esc, proposalId, words, live = true,
 
 export const reviewWords = { 'possible-tension': 'Possible tension', 'unresolved-choice': 'Unresolved choice', 'untested-assumption': 'Untested assumption' };
 export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-// The Check answers panel: what will be read, progress, and the latest points to keep or dismiss.
-export function checkAnswersHtml({ map, preview, listening, esc }) {
-  const records = preview?.records || [], omitted = preview?.omittedRecords || [];
-  const answers = records.filter(r => r.kind === 'answer').length, open = records.filter(r => r.kind === 'open-question').length;
-  const earlier = omitted.filter(r => r.reason === 'earlier premise').length, over = omitted.length - earlier;
-  const reads = preview ? `<p class="form-note">Reads ${plural(answers, 'answer')} and ${plural(open, 'open question')}.${earlier ? ` ${plural(earlier, 'answer')} from an earlier premise ${earlier === 1 ? 'is' : 'are'} left out.` : ''}${over ? ` ${over} didn't fit and ${over === 1 ? 'is' : 'are'} left out.` : ''}</p>` : '';
-  const job = (map.jobs || []).filter(j => j.type === 'check-answers' && ['queued', 'running'].includes(j.status)).at(-1);
-  const progress = job
-    ? `<p class="state-note">${job.status === 'running' ? 'Your agent is checking your answers…' : listening ? 'Your agent will pick this up next.' : 'Saved in the queue. Connect your agent to run the check.'}</p><button class="secondary" data-cancel-job="${esc(job.id)}">Stop</button>`
-    : '<button class="primary" data-check-answers>Check answers</button>';
-  const latest = proposalsOf(map, 'check-answers').at(-1);
-  const items = latest ? (latest.items.length ? latest.items.map(item => reviewItemHtml(map, item, { esc, proposalId: latest.id, words: reviewWords })).join('') : '<p class="form-note">No tensions found in these answers.</p>') : '';
-  const results = latest ? `<h3 class="section-label">Latest check · ${esc(new Date(latest.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }))}</h3>${latest.stale ? '<p class="state-note warning">Some answers changed since this check. Run it again for a fresh read.</p>' : ''}${latest.summary ? `<p>${esc(latest.summary)}</p>` : ''}${items}` : '';
-  return `<p>Your agent reads your saved answers and points out possible tensions, unresolved choices and untested assumptions. It never changes an answer, and every point waits for you to keep or dismiss it.</p>${reads}${progress}${results}`;
-}
 
 // The one ⋯ menu shape shared by questions and ideas; app.js opens, closes and steers every `.item-menu`.
 export function menuHtml(id, label, items) {

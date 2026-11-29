@@ -165,6 +165,14 @@ test('--target installs into any skills folder and --update backs it up beside i
   assert.equal(unknown.code, 1); assert.match(unknown.stderr, /--target DIR/);
 });
 
+test('an installed copy carries the LICENSE and none of the prototype study files', async () => {
+  const { dir, project } = await sandbox();
+  assert.equal((await install(await packageAt(dir, '0.2.0'), project)).code, 0);
+  assert.equal(await readFile(path.join(installed(project), 'LICENSE'), 'utf8'), await readFile('LICENSE', 'utf8'));
+  const names = await readdir(installed(project), { recursive: true });
+  assert.deepEqual(names.filter(name => path.basename(name).startsWith('prototype')), []);
+});
+
 test('a briefly refused rename is retried; a real error is not', async () => {
   const { renameWithRetry } = await import('../skills/explore/scripts/files.mjs');
   const code = process.platform === 'win32' ? 'EPERM' : 'EBUSY';

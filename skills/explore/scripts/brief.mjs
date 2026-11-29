@@ -10,7 +10,7 @@ import { findingsBasis, unsupportedClaimCount, basisNote } from '../assets/claim
 import { agreedTerms, proposedTerms } from '../assets/glossary.js';
 import { goalOf } from '../assets/guidance.js';
 import { goalLines } from './guidance.mjs';
-import { openThoughts } from '../assets/inbox.js';
+import { openThoughts } from '../assets/jot.js';
 import { proposalsOf, reviewWords } from '../assets/workspace-view.js';
 import { CHALLENGE, challengeWords } from '../assets/challenge.js';
 import { reconsideredBriefText } from './reconsider.mjs';
@@ -88,7 +88,7 @@ export function mapBrief(map, nodeId = null) {
   const render = () => {
     const lines = [`# ${line(brief.title)} — exploration brief`, '', `Map: ${map.id} | Revision: ${map.revision}${nodeId ? ` | Branch: ${nodeId}` : ''}`, '', brief.guidance,
       '', '## Original idea (excerpt)', '', ...brief.originalIdea.split('\n').map(text => `> ${line(text)}`), ...(brief.goal ? ['', ...goalLines(map)] : []), '', '## Progress', '',
-      `${brief.counts.nodes} ideas; ${brief.counts.explored} explored; ${brief.counts.accepted} accepted and current; ${brief.counts.stale} need review; ${brief.counts.awaitingAnswer} awaiting answers.${brief.counts.openThoughts ? ` ${brief.counts.openThoughts === 1 ? '1 open thought' : `${brief.counts.openThoughts} open thoughts`} in the inbox, not yet placed.` : ''}`,
+      `${brief.counts.nodes} ideas; ${brief.counts.explored} explored; ${brief.counts.accepted} accepted and current; ${brief.counts.stale} need review; ${brief.counts.awaitingAnswer} awaiting answers.${brief.counts.openThoughts ? ` ${brief.counts.openThoughts === 1 ? '1 open thought' : `${brief.counts.openThoughts} open thoughts`} from the old inbox, not yet added as directions.` : ''}`,
       '', 'Sections may overlap. This is a bounded index, not an exhaustive specification.'];
     for (const section of brief.sections) {
       lines.push('', `## ${section.label}`, '');

@@ -41,8 +41,9 @@ export function chosenAnswers(map, selection, { min = 0, max = 200 } = {}) {
 }
 
 // What a check reads: the original idea, then every current answer and open question, root first.
-// Answers from an earlier premise are left out and named, so the agent knows they exist.
-export function answerRecords(map, selection = []) {
+// Answers from an earlier premise are left out and named, so the agent knows they exist. Without `openQuestions`, a
+// review of every answer reads answers alone.
+export function answerRecords(map, selection = [], { openQuestions = true } = {}) {
   const chosen = selection.length ? new Set(selection.map(item => `${item.nodeId}/${item.questionId}`)) : null;
   const rootNode = map.nodes.find(node => node.id === map.rootId) || map.nodes[0];
   const records = [{ kind: 'idea', text: clip(map.originalIdea || rootNode.prompt, 1200) }], omitted = [];
@@ -51,7 +52,7 @@ export function answerRecords(map, selection = []) {
     const base = { nodeId: node.id, questionId: question.id, nodeTitle: clip(node.title, 100), question: clip(question.text, 400) };
     if (question.supersededAt) omitted.push({ nodeId: node.id, questionId: question.id, reason: 'earlier premise' });
     else if (question.answer) records.push({ kind: 'answer', ...base, answer: clip(question.answer, 1000), certainty: certaintyText(question), status: node.status, reviewState: node.reviewState, stale: !!node.stale });
-    else if (!chosen && isOpen(question)) records.push({ kind: 'open-question', ...base });
+    else if (!chosen && openQuestions && isOpen(question)) records.push({ kind: 'open-question', ...base });
   }
   return { records, omitted };
 }
@@ -83,14 +84,16 @@ export function outdatedRecords(map, proposal) {
 }
 
 const findingFields = ['category', 'explanation', 'resolution', 'refs'];
-// An answer review (Check answers, Challenge decisions): the agent reads chosen answers, or every one, and returns at
-// most 12 findings, each with a category, an explanation, what would settle it and the 1–8 answers it rests on. They
-// become one proposal the user keeps or dismisses item by item. A type gives its words and its few differences:
+// An answer review (Review my answers, through either lens: Check answers or Challenge decisions): the agent reads
+// chosen answers, or every one, and returns at most 12 findings, each with a category, an explanation, what would
+// settle it and the 1–8 answers it rests on. They become one proposal the user keeps or dismisses item by item. A type
+// gives its words and its few differences:
 //   choose      { min, max } answers it may be asked to read (min 0 reads every answer when none are chosen)
+//   openQuestions  a review of every answer also reads the open questions
 //   summary     the result may carry a summary of at most 1,000 characters
 //   sources     each finding may cite at most this many sources the agent read
 //   refine      adjusts a checked finding, given the map
-export function answerReviewJob({ label, reason, categories: kinds, instruction, choose = {}, summary = false, sources = 0, refine = finding => finding }) {
+export function answerReviewJob({ label, reason, categories: kinds, instruction, choose = {}, openQuestions = true, summary = false, sources = 0, refine = finding => finding }) {
   const resultFormat = {
     ...(summary ? { summary: 'optional, at most 1,000 characters' } : {}),
     findings: [{ category: kinds.join(' | '), explanation: 'at most 1,000 characters', resolution: 'what would settle it, at most 1,000 characters', refs: [{ nodeId: 'from records', questionId: 'from records' }],
@@ -99,7 +102,7 @@ export function answerReviewJob({ label, reason, categories: kinds, instruction,
   };
   function packet({ map, job, budget = 15500 }) {
     const selection = job.input?.selection?.length ? chosenAnswers(map, job.input.selection, choose) : [];
-    const { records, omitted } = answerRecords(map, selection);
+    const { records, omitted } = answerRecords(map, selection, { openQuestions });
     const build = () => ({ records, omittedRecords: omitted, resultFormat, instruction,
       retrieval: 'Use CLI read --map MAP --node NODE --section questions --question ID for an answer shortened here.' });
     // Leave room for the shared identifying fields the Store adds. Reading every answer drops the last ones that do
@@ -176,9 +179,10 @@ export const mapJobActions = {
   'review-proposal': { target: 'map', apply: ({ map, input, store, actor }) => {
     const proposal = (map.proposals || []).find(p => p.id === input.proposalId), item = proposal?.items.find(i => i.id === input.itemId);
     need(item, 'That review point no longer exists.', 404);
-    // Each job type says how its points are reviewed: Check answers keeps or dismisses, and may change its mind; a sort
-    // (K8) only dismisses here, once, since accepting places the thought.
+    // Each job type says how its points are reviewed: Check answers keeps or dismisses, and may change its mind. An old
+    // map's proposal from work Explore no longer offers (the inbox's sort, #371) stays as history and is not reviewed.
     const definition = store.jobType(proposal.type ?? CHECK_ANSWERS);
+    need(definition, 'Explore no longer offers this kind of review.', 409);
     need((definition?.reviewDecisions ?? ['accepted', 'dismissed']).includes(input.decision), definition?.reviewRefusal ?? 'Choose Keep or Dismiss.');
     need(!definition?.finalReview || item.review === 'unreviewed', 'This was already accepted or dismissed.', 409);
     definition?.review?.({ map, proposal, item, input, actor }); // An editable item takes the user's text (F5).

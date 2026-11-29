@@ -40,19 +40,23 @@ import { doneWhenActions } from './done-when.mjs';
 import { branchRestoreActions } from './branch-restore.mjs';
 import { libraryActions } from './library.mjs';
 import { linkActions } from './links.mjs';
-import { inboxJobTypes, inboxActions } from './inbox.mjs';
-import { reconsiderJobTypes, reconsiderActions } from './reconsider.mjs';
+import { thoughtActions } from './thoughts.mjs';
 import { challengeJobTypes } from './challenge.mjs';
 import { handoffJobTypes } from './handoff.mjs';
 import { assignmentActions } from './assignments.mjs';
 import { discussionActions } from './discussions.mjs';
 import { projectBriefJobTypes, projectBriefActions } from './project-brief.mjs';
 import { alternativeActions } from './alternatives.mjs';
-import { adrJobTypes, adrActions } from './adr.mjs';
 import { hypothesisActions } from './hypotheses.mjs';
 import { assumptionActions } from './assumptions.mjs';
 import { listenSetting } from '../assets/listening.js';
-import { retiredJobTypes } from './retired-work.mjs';
+import { retiredJobTypes as retiredByReading } from './retired-work.mjs';
+
+// Kinds of work Explore no longer offers: no registry may reuse their names, and an old map's queued or running one
+// is cancelled when the server starts, so nothing waits on it. Its finished jobs stay in the history. The kinds
+// retired-work.mjs handles when a map is read are included; reconsider: Compare with my criteria (#370);
+// sort-thoughts: the inbox's agent sort (#371).
+export const retiredJobTypes = new Set([...retiredByReading, 'reconsider', 'sort-thoughts']);
 
 export const INVESTIGATE = 'investigate';
 
@@ -86,7 +90,7 @@ export function createRegistry({ jobTypes = {}, actions = {}, settings = {} } = 
 }
 
 // Map-wide reviews such as Check answers are part of every default registry.
-export const defaultRegistry = createRegistry({ jobTypes: { ...mapJobTypes, ...questionJobTypes, ...reconsiderJobTypes, ...inboxJobTypes, ...adrJobTypes, ...challengeJobTypes, ...handoffJobTypes, ...projectBriefJobTypes }, actions: { ...mapJobActions, ...questionActions, ...restartActions, ...doneWhenActions, ...pinnedAnswerActions, ...glossaryActions, ...foldActions, ...goalActions, ...branchRestoreActions, ...linkActions, ...libraryActions, ...assumptionActions, ...hypothesisActions, ...reconsiderActions, ...inboxActions, ...adrActions, ...assignmentActions, ...discussionActions, ...projectBriefActions, ...alternativeActions } });
+export const defaultRegistry = createRegistry({ jobTypes: { ...mapJobTypes, ...questionJobTypes, ...challengeJobTypes, ...handoffJobTypes, ...projectBriefJobTypes }, actions: { ...mapJobActions, ...questionActions, ...restartActions, ...doneWhenActions, ...pinnedAnswerActions, ...glossaryActions, ...foldActions, ...goalActions, ...branchRestoreActions, ...linkActions, ...libraryActions, ...assumptionActions, ...hypothesisActions, ...thoughtActions, ...assignmentActions, ...discussionActions, ...projectBriefActions, ...alternativeActions } });
 
 export function jobTypeOf(job) { return job.type || INVESTIGATE; }
 export function isInvestigation(job) { return jobTypeOf(job) === INVESTIGATE; }

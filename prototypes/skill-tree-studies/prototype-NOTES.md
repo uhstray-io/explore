@@ -2,7 +2,7 @@
 
 Question: does a dense, spatial constellation or an ordered set of research paths make a complex idea easier and more inviting to explore?
 
-Historical study notes: the localhost variant selector has been retired by issue 08. The server now serves the real constellation workspace, including for old variant URLs. Use the [standalone snapshots](../../../prototypes/README.md) to revisit the archived study and original card design. The descriptions below record the study's behavior before integration.
+Historical study notes: the localhost variant selector has been retired by issue 08. The server now serves the real constellation workspace, including for old variant URLs. Use the [standalone snapshots](../README.md) to revisit the archived study and original card design. The descriptions below record the study's behavior before integration.
 
 ## Visual plan
 
@@ -35,7 +35,7 @@ Both variants use the same illustrative Grill My Mind fixture (79 nodes), with o
 - Does the question interruption feel natural? Is the glow meaningful?
 - Try 200+ real nodes, touch navigation, and dense cross-links later.
 
-Decision recorded 2026-09-23: the user selected Constellation/version 1 for the next working prototype and rejected Research paths/version 2. Enhancements or a future change of direction remain possible. The original card map is retained for comparison. Standalone snapshots and static verification are recorded in [prototypes/README.md](../../../prototypes/README.md). Prototype selection is resolved; live integration is tracked separately in [issue 08](../../../.scratch/grill-my-mind/issues/08-live-constellation.md). Remove the rejected variant from the active UI during that integration, preserving the standalone snapshots. These current studies still simulate research.
+Decision recorded 2026-09-23: the user selected Constellation/version 1 for the next working prototype and rejected Research paths/version 2. Enhancements or a future change of direction remain possible. The original card map is retained for comparison. Standalone snapshots and static verification are recorded in [prototypes/README.md](../README.md). Prototype selection is resolved; live integration is tracked separately in [issue 08](../../.scratch/explore/issues/08-live-constellation.md). Remove the rejected variant from the active UI during that integration, preserving the standalone snapshots. These current studies still simulate research.
 
 ## Light mode and movable nodes
 

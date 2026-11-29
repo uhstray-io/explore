@@ -27,6 +27,8 @@ The families are software architecture, product idea, personal decision, communi
 
 When you change a case, bump `version`. `compare` refuses runs of different versions, and also refuses runs whose cases differ under the same version.
 
+The hashes are taken over LF text, so a checkout with CRLF line endings hashes like one with LF. Runs prepared on Windows before this was added hashed the CRLF bytes and cannot be compared with runs prepared after it; prepare both again.
+
 ## Protocol
 
 1. **Prepare one run for each guidance version, on the same cases.**

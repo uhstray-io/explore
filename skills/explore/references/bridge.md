@@ -20,6 +20,7 @@ node scripts/cli.mjs read --map <map-id> --node <node-id> --section questions --
 node scripts/cli.mjs read --map <map-id> --node <node-id> --section findings --offset <nextOffset> --revision <revision> --workspace <repo>
 node scripts/cli.mjs brief --map <map-id> [--node <node-id>] [--format markdown] --workspace <repo>
 node scripts/cli.mjs usage [--map <map-id>] --workspace <repo>
+node scripts/cli.mjs usage --features --workspace <repo>
 node scripts/cli.mjs act --map <map-id> --file <action.json> --workspace <repo>
 ```
 
@@ -161,19 +162,6 @@ A `question-research` packet carries the `question` (`id`, `text`, its `why` whe
 
 Options and a recommendation are required; when the evidence does not settle it, use `"optionId": null` with `missing`. Any other field, including `questions`, `suggestions`, `links`, `body` or an `answer`, rejects the result. The research stays on the job: it never answers the question, never changes the idea's findings, options or status, and never completes the branch. It is shown under the question as "Research from your agent, not your answer", where the user may copy a suggested answer into their own draft. Research is earlier research, with nothing to copy, once the question is set aside or the premise or an answer nearby changes, whether that happens while you work or later. The user asks for it with `request-research` (`questionId`); never request it on their behalf.
 
-## Reconsidering with the user's criteria
-
-Only the user asks for this (`reconsider`); never request it on their behalf. A `reconsider` packet carries an idea's comparison (C1) and the criteria the user gave it, each `{ id, label, priority }` with priority `high`, `normal` or `low`: `node` (premise, summary and the user's answers, each with how sure the user is), `options` (without suggested answers), the original `recommendation`, `criteria`, and the idea's `claims` and `limitations` if any. If the packet would be too long, the oldest answers, then claims, then limitations that block nothing are left out (counted in `omitted`), and then the options' wording, the premise, the recommendation and the limitations' summaries are shortened, in that order (listed in `omitted.shortened`); `retrieval` says how to read them in full. Work on an idea that changed after the user asked is not sent. Do no new research: judge from the saved evidence. Return:
-
-```json
-{
-  "assessments": [{"optionId": "crdt", "criterionId": "crit-1a2b3c4d", "text": "Works with no signal: each device keeps editing.", "basis": "evidence"}],
-  "recommendation": {"optionId": "lock", "rationale": "Why, against the user's priorities", "mainTradeoff": "What it costs"},
-  "changed": "What changed from the original recommendation, and why"
-}
-```
-
-Give exactly one assessment (at most 300 characters) for every option and criterion in the packet, with `basis` `evidence`, `reasoning` or `unknown`. The recommendation follows the same rules as a comparison, `optionId: null` with `missing` included; if a limitation on the idea blocks a recommendation, it must stay null. `changed` is at most 600 characters. Anything else rejects the result. The result stays on its job: the idea's own options, recommendation, status and findings never change, and the user chooses to use it or keep the original.
 
 ## Regenerating a question
 
@@ -181,80 +169,36 @@ A `regenerate-question` packet carries the `question` to replace, the user's `us
 
 Every investigation packet carries `questionFeedback`: up to 10 of the map's most recent questions the user rated, dismissed or replaced, with any reason (trimmed first when the packet is over budget), and `selected.dismissedQuestions`, which are never to be asked again.
 
-## Map jobs: Check answers
+## Map jobs: answer reviews
 
-A map job reads across many saved answers instead of one branch. Only the user starts one, from the browser's Map tools; an agent never requests a map job, as it never activates a branch. `next` returns it with `jobType: "check-answers"`, `nodeId: null` and:
+A map job reads across many saved answers instead of one branch. Only the user starts one, from the browser's Map tools; an agent never requests a map job, as it never activates a branch. **Review my answers** queues one of two job types, by the lens the user chose: `check-answers` (look for tensions and open choices) or `challenge` (argue against them). `next` returns either with `nodeId: null` and:
 
-- `records`: the original idea, then every current answer (with its question, idea title, certainty, work and review state, staleness) and open question, root first. A user may have narrowed the check to chosen answers.
-- `omittedRecords`: IDs left out, with the reason (`earlier premise`, or `over the packet budget`).
+- `records`: the original idea, then the current answers (with its question, idea title, certainty, work and review state, staleness), root first: the ones the user chose, or every one. A whole-map `check-answers` also reads the open questions.
+- `omittedRecords`: IDs left out, with the reason (`earlier premise`, or `over the packet budget`; a user's own choice is never cut).
 - `resultFormat`, `instruction`, and `retrieval`: how to read an answer shortened here in full.
 
 Like every map job, the packet also carries the map's title and, when the map has them, its goal and agreed glossary terms. Deliver with the same `result --job ID --file result.json`:
 
 ```json
 {
-  "summary": "Optional overview.",
+  "summary": "Optional overview, check-answers only.",
   "findings": [
     {"category": "possible-tension", "explanation": "What does not fit together.", "resolution": "What would settle it.", "refs": [{"nodeId": "…", "questionId": "…"}]}
   ]
 }
 ```
 
-Categories: `possible-tension`, `unresolved-choice`, `untested-assumption`. At most 12 findings; text up to 1,000 characters; each finding cites 1–8 records from `records`. An empty list is a valid result. Any other field rejects the result. Report what you notice between saved statements; never call an answer wrong or answer for the user. The result becomes a proposal: each point waits for the user to keep or dismiss it, and nothing in the map changes. A tension that rests on an answer the user has not marked Decided is shown as an unresolved choice. A check is marked stale once an answer it read changes, or how sure the user is of it, or an open question it read is answered, or a changed premise sets it aside; another question on the same idea leaves it current. A check of chosen answers that were set aside before you took it fails with the reason instead of reading fewer. `GET /api/maps/ID/job-preview?type=check-answers` shows the packet without starting anything.
+At most 12 findings, an empty list being a valid result; explanation and resolution up to 1,000 characters each; each cites 1–8 records from `records`. Any other field rejects the result. Per lens:
 
-## Map jobs: Challenge decisions
+- `check-answers`: categories `possible-tension`, `unresolved-choice`, `untested-assumption`. Report what you notice between saved statements; never call an answer wrong or answer for the user. A tension that rests on an answer the user has not marked Decided is shown as an unresolved choice.
+- `challenge`: categories `assumption`, `counterargument`, `alternative`, `evidence-gap`, and no summary; a finding may add `"sources": [{"title": "…", "url": "https://…", "note": "The claim it supports"}]`, at most 3 you actually read. Argue in good faith; do not manufacture objections when none matter, and missing context is not evidence against a choice. Each finding is a hypothesis: never ask the user to change an answer.
 
-Only the user asks for this (`request-map-job` with `challenge`); never request it on their behalf. `next` returns it with `jobType: "challenge"` and `nodeId: null`. It is an answer review like Check answers, with the same packet shape: `records` holds the original idea, then exactly the 1–40 saved answers the user chose (`{ nodeId, questionId, nodeTitle, question, answer, certainty, status, reviewState, stale }`), with the map's title and, when it has them, its goal and agreed glossary terms. The browser shows the user that packet first, through `GET /api/maps/ID/job-preview?type=challenge&selection=[…]`. If a chosen answer was set aside before you take the job, it fails with the reason. Argue against them in good faith:
+The result becomes a proposal: each point waits for the user to keep or dismiss it, and nothing in the map changes. A review is marked stale once an answer it read changes, or how sure the user is of it, or an open question it read is answered, or a changed premise sets it aside; another question on the same idea leaves it current. A review of chosen answers that were set aside before you took it fails with the reason instead of reading fewer. `GET /api/maps/ID/job-preview?type=TYPE[&selection=[…]]` shows the packet without starting anything; the browser shows it to the user before queueing.
 
-```json
-{
-  "findings": [{
-    "category": "assumption",
-    "explanation": "What the answer takes for granted",
-    "resolution": "What would confirm or settle it",
-    "refs": [{"nodeId": "node-…", "questionId": "q-…"}],
-    "sources": [{"title": "…", "url": "https://…", "note": "The claim it supports"}]
-  }]
-}
-```
-
-`category` is `assumption`, `counterargument`, `alternative` or `evidence-gap`. Give at most 12 findings (an empty list is fine: do not manufacture objections when none matter), each with an explanation and a resolution of at most 1,000 characters, 1–8 refs to answers you were given, and at most 3 sources you actually read. Missing context is not evidence against a choice. Each finding is a hypothesis for the user to keep or dismiss: never ask the user to change an answer, and never present one as a finding about the map. Anything else rejects the result.
-
-## Map jobs: Draft an ADR
-
-Only the user asks for this (`request-map-job` with `adr-draft`); never request it on their behalf. An `adr-draft` packet carries `records`, the 1–40 the user chose: saved answers (`{ nodeId, questionId, idea, question, answer, certainty, reviewState, stale }`) and explored ideas' findings (`{ nodeId, idea, summary, findings, reviewState, stale }`), with an optional `titleHint`, `userNotes` (the user's own answers to an earlier draft's gap questions: their words, to use as such) and `sections`, the `{ key, heading }` to write in. Without a repository template these are the five below; with one (F6) they are the template's own headings, in its order, keyed by what they stand for (`context`, `drivers`, `options`, `decision`, `consequences`, `references`) or `section-N`, and `resultFormat` names them. Draft from those records alone, with no new research:
-
-```json
-{
-  "title": "Store notes on the device and sync later",
-  "context": "Markdown",
-  "decision": "Markdown",
-  "consequences": "Markdown",
-  "alternatives": "Markdown, optional",
-  "openQuestions": "Markdown, optional",
-  "refs": [{"nodeId": "node-…", "questionId": "q-…"}, {"nodeId": "node-…"}]
-}
-```
-
-Return the title, the `sections` by key, and `refs`; with Explore's own sections, `context`, `decision` and `consequences` are required. The title is at most 120 characters and each section at most 6,000. Where the user never gave a reason, write "Not recorded"; never invent one. The title is one line. `refs` names at least one record you were given, each once; anything else rejects the result. Records that would not fit are shortened and marked `shortened`, with `retrieval` saying how to read them in full. Explore renders the record in those sections (Status: Proposed, the date it is saved, and a sources section with map, node and question IDs) and keeps it as one proposal item. The user edits and accepts it (`review-proposal` with `decision` and the edited `text`, user-only), and only the browser's Save file writes it to the ADR folder (`docs/adr/` unless the user's settings name another), never over an existing file. The user alone accepts, deprecates or supersedes a saved record, through the browser. You only draft: never write an ADR file yourself, never change a record's status, and never call the ADR routes, which are the browser's.
-
-## Map jobs: Questions about an ADR draft
-
-Only the user asks for this (`request-map-job` with `adr-questions`, on a draft they accepted). The packet carries the accepted `draft` as Markdown. Ask at most three questions whose answers would fill real gaps in its reasoning: missing decision drivers, options never weighed, why alternatives were rejected, consequences, or when to revisit it. Return `{ "questions": ["…"] }`, each at most 400 characters; an empty list is a valid result and never means the draft is ready. Any other field rejects the result. The questions stay on the draft, never on an idea, so no branch reopens. Never answer them yourself: the user answers in the browser, and their answers reach the next draft as `userNotes`.
-
-## Map jobs: Propose an ADR update
-
-Only the user asks for this (`request-map-job` with `adr-update`), once the records a saved ADR rests on changed. The packet carries `current` (the ADR file as it is) and `records`, the changed ones. Propose the whole record revised to fit them, keeping everything still true as written, with no new research and no invented reasons:
-
-```json
-{ "markdown": "# Title\n\nStatus: Proposed\n…", "refs": [{"nodeId": "node-…", "questionId": "q-…"}] }
-```
-
-`markdown` is at most 64 KiB; `refs` names the changed records you relied on, at least one when any were given. Any other field rejects the result. It becomes an editable proposal item. The user decides what happens to it: an accepted update replaces a Proposed record in place after they see both versions, and is saved as a new record that supersedes an Accepted one. Accepted reasoning is never rewritten in place. Never write the file yourself.
 
 ## Map jobs: Implementation handoff
 
-Only the user asks for this (`request-map-job` with `handoff` and `options.format`); never request it on their behalf. `next` returns it with `jobType: "handoff"` and `nodeId: null`. The packet carries `records`, the 1–40 the user chose, as for an ADR draft (saved answers with their certainty, and explored ideas' findings, each with its review state and staleness, shortened and marked when they would not fit), with `idea` (the original idea), `format` (`brief`, `spec`, `plan`, `prompt` or `tasks`) and an instruction for that format, plus the map's title, goal and agreed terms as every map job has. The browser shows the user that packet first, through `GET /api/maps/ID/job-preview?type=handoff&selection=[…]&options={"format":"…"}`. Write the document for whoever implements the work:
+Only the user asks for this (`request-map-job` with `handoff` and `options.format`); never request it on their behalf. `next` returns it with `jobType: "handoff"` and `nodeId: null`. The packet carries `records`, the 1–40 the user chose: saved answers (`{ nodeId, questionId, idea, question, answer, certainty, reviewState, stale }`) and explored ideas' findings (`{ nodeId, idea, summary, findings, reviewState, stale }`), shortened and marked `shortened` when they would not fit, with `retrieval` saying how to read them in full. It also carries `idea` (the original idea), `format` (`brief`, `spec`, `plan`, `prompt`, `tasks` or `adr`, an architecture decision record in the sections the instruction names) and an instruction for that format, plus the map's title, goal and agreed terms as every map job has. The browser shows the user that packet first, through `GET /api/maps/ID/job-preview?type=handoff&selection=[…]&options={"format":"…"}`. Write the document for whoever implements the work:
 
 ```json
 {
@@ -264,7 +208,7 @@ Only the user asks for this (`request-map-job` with `handoff` and `options.forma
 }
 ```
 
-The title is one line of at most 120 characters, and the markdown at most 24,000. `refs` names at least one record you were given, each once, with `questionId` only for an answer; anything else rejects the result. Owners, estimates and acceptance criteria the records never give stay "Not recorded"; an answer that is not Decided, a finding that is unreviewed, stale or no longer relied on (`reviewState: "cleared"`), and anything the records disagree on go under "Open questions", never under "Decisions". You only write the document: never start implementing, run commands, open issues or send it anywhere. The user edits and accepts it (`review-proposal` with `decision` and the edited `text`, user-only), and only then copies or downloads it from the live map, with a footer Explore adds: the map and the revision it was copied at, each record it was written from with how settled it is and a `*` where you cited it, who accepted it and when, and which sources changed since.
+The title is one line of at most 120 characters, and the markdown at most 24,000. `refs` names at least one record you were given, each once, with `questionId` only for an answer; anything else rejects the result. Owners, estimates and acceptance criteria the records never give stay "Not recorded"; an answer that is not Decided, a finding that is unreviewed, stale or no longer relied on (`reviewState: "cleared"`), and anything the records disagree on go under "Open questions", never under "Decisions". You only write the document: never start implementing, run commands, open issues, write it to a file or send it anywhere. The user edits and accepts it (`review-proposal` with `decision` and the edited `text`, user-only), and only then copies or downloads it from the live map, with a footer Explore adds: the map and the revision it was copied at, each record it was written from with how settled it is and a `*` where you cited it, who accepted it and when, and which sources changed since.
 
 ## Map jobs: Project brief
 
@@ -280,21 +224,9 @@ Only the user asks for this (`request-map-job` with `project-brief` and `options
 
 Sections are `purpose`, `stack`, `architecture`, `conventions` and `constraints`. At most 25 facts, 15 inferences and 10 unknowns; texts at most 400 characters (unknowns 300), quotes 10–300, ids short (lowercase letters, digits, hyphens), unique, and never starting with `statement-` (the user's own). A fact's `file` must be a listed path and its `quote` must appear in that file word for word (line endings and runs of spaces aside), or the result is rejected and nothing changes; so is a quote that looks like a secret. An inference rests on 0–3 of the facts. The result becomes the brief's draft; the user edits and approves it (`update-project-brief`, `approve-project-brief`, `cancel-project-brief`, `clear-project-brief`, all user-only), and only an approved brief reaches investigations. Never approve or edit a brief yourself.
 
-## Map jobs: Sort thoughts
+## The user's notes
 
-The user jots rough thoughts into the map's inbox and, when they ask, a `sort-thoughts` packet carries them: `thoughts` (`{ id, text }`, whole thoughts only, at most 20, those never sorted before first; `remainingThoughts` counts the open ones left for a later sort) and `ideas`, an index of the map in reading order (`{ id, title, kind, status, completed, summary }`, summaries shortened), with `omittedIdeas` counted; use `read --map ID --query TEXT` for more. Propose a place for each thought; never activate anything:
-
-```json
-{
-  "placements": [
-    {"thoughtId": "thought-1a2b3c4d", "action": "new-branch", "parentId": "node-…", "title": "Paper backup", "body": "Why it matters and what to explore", "kind": "research"},
-    {"thoughtId": "thought-5e6f7a8b", "action": "note", "nodeId": "node-…", "reason": "It adds to the storage question."},
-    {"thoughtId": "thought-9c0d1e2f", "action": "unplaced", "reason": "Not about this exploration."}
-  ]
-}
-```
-
-Give exactly one placement per thought; `parentId` and `nodeId` must exist. Titles are at most 100 characters, bodies 4,000, reasons 600; `kind` is `research` (the default) or `hypothesis`, which may carry `test`: how to test it. A new branch's title must be new under its parent and used once in the result. Any other field rejects the result. Prefer a note when a thought adds to an existing branch, and a new branch when it opens a separate question; a thought that changes a finished premise becomes a new branch, not a note. The result is stored as a proposal: only the user accepts a placement. A note keeps the user's own words, and a later branch packet carries an idea's newest notes as `selected.userNotes` (within 1,500 characters, each at most 600 and marked when shortened, the rest counted in `omittedNotes`; `read --section notes` has them all): the user's context, not findings or answers.
+An idea can carry notes, the user's own words placed there from the inbox older maps had. A branch packet carries an idea's newest notes as `selected.userNotes` (within 1,500 characters, each at most 600 and marked when shortened, the rest counted in `omittedNotes`; `read --section notes` has them all): the user's context, not findings or answers.
 
 ## Mutations
 
@@ -308,9 +240,7 @@ If someone pulled or switched branches since you last read the map, an action fa
 - `record-outcome`: `outcome` (`supported`, `refuted` or `inconclusive`), optional `note` (at most 1,000 characters). User-only, on a hypothesis: never record an outcome, even when asked in a result. It works on a finished hypothesis and changes no findings. A first refuted or inconclusive outcome, or any change of outcome, is like a changed answer: work running on the hypothesis or on the ideas resting on it (below it or depending on it) becomes stale, and their findings are flagged for review (`hypothesis-outcome`); their questions stay answerable. A first supported does neither. Nearby ideas in packets carry `kind` and `outcome` for a hypothesis. Event `outcome-recorded`.
 - `suggest` may carry `kind`: `research` (the default) or `hypothesis`, with an optional `test`.
 - `set-disprove-if`: `questionId`, `text` (at most 1,000 characters; empty removes it). User-only: the user's note on what would show one of their own current answers marked Assumption is wrong. It is an annotation like `set-answer-state`: allowed on finished branches, and it never changes content; a change that changes nothing is refused. Event `disprove-if-set`. A packet shows the note as `disproveIf` on that answer.
-- `inbox-add` (`text`), `inbox-edit` (`thoughtId`, `text`) and `inbox-discard` (`thoughtId`), no `nodeId`: the user's own inbox. `place-thought` (`proposalId`, `itemId`): user-only; it accepts one suggestion from a sort. Never take these on the user's behalf.
-- `set-criteria`: `criteria` (up to 8 `{ id?, label, priority }`, labels at most 120 characters and each once; an empty list clears them). User-only: the user's own criteria for an idea's options. It queues nothing and changes no findings.
-- `reconsider`, `adopt-reconsideration` and `dismiss-reconsideration` (`jobId`): user-only. Asking queues a `reconsider` job; using a result or keeping the original changes only which recommendation leads, never the idea's own options, findings or status. Never take these on the user's behalf.
+- `add-thought`: `thoughtId`, with `nodeId` the idea it goes under. User-only: adds one of an older map's open thoughts as an inactive direction, once. Never take it on the user's behalf.
 - `set-answer-state`: `questionId`, `answerState`. Changes how sure a saved, current answer is. It is an annotation: allowed on finished branches, and it never re-runs research, flags findings or changes content. User-only.
 - `rate-question`: `questionId`, `rating` (`good`, `bad` or `null` to clear), optional `reason` (600). Feedback, not content: allowed on answered questions and finished branches, never re-runs research. User-only; an agent never rates.
 - `dismiss-question`: `questionId`. Sets an open question aside on an unfinished branch; it then rejects answers. When nothing else blocks, the branch continues. `restore-question` brings it back while the branch is waiting for answers. User-only.
@@ -351,7 +281,7 @@ A user may paste a reference to an idea, such as `Explore idea "Title": map-3e4d
 
 Each section response includes `excerpt`, work/review state, staleness, total/matching record counts, `totalCharacters`, `offset`, `nextOffset`, and `revision`. Summary and findings reads also identify `contentKind` as `findings` or `premise`; an unfinished branch can contain a revised premise before it has new research. Question reads label superseded records as belonging to earlier premises and preserve any actual answer; unanswered superseded questions are not awaiting the user. Default raw-text limit is 4,000 characters; `--limit` accepts 1–6,000. Formatted JSON is capped at 8,000 characters even with escaped text. Continue only if needed, passing `--offset <nextOffset> --revision <revision>` with the same section/query/question. A changed map rejects continuation, preventing silent mixing of versions. Offsets count JavaScript UTF-16 code units, not UTF-8 bytes or model tokens.
 
-Successful CLI commands append content-free counts to `.explore/context-usage.jsonl`. `usage [--map ID]` sums recorded stdout characters and UTF-8 bytes, including formatting and its newline, by command. It excludes its own reports, failed commands, direct file reads, browser observations, research tools, model replies, and host compaction. It does not measure vendor token use or active context. No credentials or excerpts are stored in the log.
+Successful CLI commands append content-free counts to `.explore/context-usage.jsonl`. `usage [--map ID]` sums recorded stdout characters and UTF-8 bytes, including formatting and its newline, by command. It excludes its own reports, failed commands, direct file reads, browser observations, research tools, model replies, and host compaction. It does not measure vendor token use or active context. No credentials or excerpts are stored in the log. `usage --features [--archived include]` is a different report: which Explore features the saved maps have used (maps, uses and last use per feature, read from each map's events and jobs), as JSON. It only reads `ideas/` and sends nothing anywhere.
 
 `brief --map ID` returns a bounded extraction of the saved map's findings, answers, open questions, review state, stale material, directions, work states, and relationships. This includes partial findings while a branch waits for an answer. A revised premise without a current result appears separately from findings; superseded questions and actual answers appear as records of previous premises. `--node ID` narrows it to that branch. Each section identifies its source nodes and omitted items; use targeted reads when a detail matters. The default JSON omits the duplicate Markdown representation; `--format markdown` prints the readable version instead. Neither form runs research, accepts conclusions, nor changes a map. These are saved statements, not a newly verified synthesis. Brief output, including Markdown, is counted exactly by `usage`.
 
