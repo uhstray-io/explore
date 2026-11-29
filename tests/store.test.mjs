@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, readdir, writeFile, unlink, access, rename, rm, symlink, link, lstat } from 'node:fs/promises';
 import path from 'node:path';
 import { Store, searchPrivacy } from '../skills/explore/scripts/store.mjs';
-import { untrustedUse } from '../skills/explore/scripts/packet-trust.mjs';
+import { untrustedUse, typedReason } from '../skills/explore/scripts/packet-trust.mjs';
+import { packetBudgetCharacters, jobTypeWidth } from '../skills/explore/scripts/guidance.mjs';
+import { defaultRegistry } from '../skills/explore/scripts/job-types.mjs';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { validId } from '../skills/explore/scripts/map-validation.mjs';
 import { growthTimeline, mapAtGrowthStep } from '../skills/explore/assets/history.js';
@@ -189,16 +191,19 @@ test('context stays bounded as irrelevant branches grow', async () => {
 // C12 (#15): guidance only. Explore cannot see what a host's search tool sends.
 const privacy = /Keep names, private figures and personal details out of search queries and URLs; if a search needs them, skip it and say so\./;
 
-test('typed work carries the same sentence, and a type that keeps the usual 800 characters free still fits', async () => {
+test('typed work carries the same sentence, and a type that fills the whole budget it is given still fits (CORE-20)', async () => {
   const { store, map } = await fixture(); const saved = await store.get(map.id);
   saved.title = 'T'.repeat(100); // The longest map title.
-  const job = { id: 'job-typed', type: 'probe', reason: 'A probe.' };
-  // Fills its budget up to the 800-character reserve, the way the real types trim their context.
-  const filling = { label: 'Probe', packet: ({ budget }) => { const packet = { instruction: 'Do the probe.', filler: '' }; packet.filler = 'x'.repeat(budget - 800 - JSON.stringify(packet).length); return packet; } };
-  const packet = await store.typedPacket(saved, job, filling, saved.nodes[0], { claimKey: 'k'.repeat(48) });
+  // The longest reason any registered type gives, and a type name at the widest a registry accepts.
+  const reason = Object.values(defaultRegistry.jobTypes).map(typedReason).sort((a, b) => b.length - a.length)[0];
+  const job = { id: 'job-0000typd', type: 'x'.repeat(jobTypeWidth) };
+  // Fills every character of its budget, the way the real types trim their context: the budget already leaves room
+  // for the identity, the notices and the goal (identityReserve, packetBudget).
+  const filling = { label: 'Probe', reason, glossary: false, packet: ({ budget }) => { const packet = { instruction: 'Do the probe.', filler: '' }; packet.filler = 'x'.repeat(budget - JSON.stringify(packet).length); return packet; } };
+  const packet = await store.typedPacket(saved, job, filling, saved.nodes[0], { claimKey: 'k'.repeat(36) });
   assert.equal(packet.instruction, `Do the probe. ${searchPrivacy} ${untrustedUse}`);
   assert.match(packet.instruction, privacy);
-  assert.ok(packet.contextCharacters <= 15500);
+  assert.ok(packet.contextCharacters <= packetBudgetCharacters);
 });
 
 test('unsupported schema fails without rewriting the original file', async () => {

@@ -1,6 +1,7 @@
 import { isOpen, canContinue, normalizeQuestion, canResearch, RESEARCH } from '../assets/questions.js';
 import { normalizeComparison } from './options.mjs';
-import { textField, sourceList } from './fields.mjs';
+import { textField, sourceList, clip } from './fields.mjs';
+import { need } from './problem.mjs';
 import { nearbyIdeas, nearbyBrief, answerBrief, ownFindings, signatureMatches } from './neighbourhood.mjs';
 
 // The question ⋯ menu (B7): rate a question, dismiss it, bring it back, or ask for a better one.
@@ -10,9 +11,6 @@ export const REGENERATE = 'regenerate-question';
 // Help me answer (B9) researches a question; it never answers.
 export { RESEARCH };
 
-class QuestionProblem extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
-const need = (condition, message, status) => { if (!condition) throw new QuestionProblem(message, status); };
-const clip = (value, limit) => { const text = String(value ?? ''); return text.length > limit ? `${text.slice(0, limit - 1)}…` : text; };
 const now = () => new Date().toISOString();
 const reasonText = value => {
   if (value === undefined || value === null || value === '') return undefined;
@@ -128,8 +126,8 @@ export const questionJobTypes = {
         retrieval: 'Use CLI read --map MAP --node NODE --section premise|findings|questions|sources to read more of any idea named here.',
         instruction: researchInstruction,
       };
-      // 800 characters stay free for the fields every packet carries.
-      const limit = budget - 800, size = () => JSON.stringify(packet).length;
+      // `budget` already keeps room for the fields every packet carries (identityReserve).
+      const limit = budget, size = () => JSON.stringify(packet).length;
       const sizes = packet.context.map(item => JSON.stringify(item).length + 1);
       for (let total = size(); total > limit && packet.context.length;) { total -= sizes.pop(); packet.context.pop(); packet.omittedContext++; }
       while (size() > limit && packet.context.length) { packet.context.pop(); packet.omittedContext++; } // The count's own digits.

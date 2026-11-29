@@ -4,6 +4,7 @@ import { stanceWords } from '../assets/stance.js';
 import { CHALLENGE } from '../assets/challenge.js';
 import { RESEARCH } from '../assets/questions.js';
 import { nodeKinds as kindList } from '../assets/graph.js';
+import { isRecord } from './fields.mjs';
 // Map validation (H1): the one place that decides what a map.json may contain. The Store reads every map
 // through decodeMap and readProblem, so it refuses exactly the problems marked `unreadable`; the validate
 // command reports all of them. Pure and dependency-free. Each problem has a code, a location such as
@@ -97,8 +98,6 @@ const messages = {
   'contains-parent': "A containment link disagrees with the idea's parent.",
   'missing-original': 'A what-if alternative names an original idea that is no longer on the map.',
 };
-
-const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isText = value => typeof value === 'string';
 export const isObjectId = value => isText(value) && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(value);
 // One commit the removed Merge from a branch took in (H4, removed by #356): its object ID and when. Old maps still carry
@@ -199,6 +198,8 @@ const shapes = {
   job: { id: anId({ code: 'invalid-job-id' }, validJobId), status: oneOf(jobStates), nodeId: anId({ optional: true, nullable: true }) },
   batch: { sequence: rule(Number.isSafeInteger, { code: 'invalid-growth' }), at: text({ code: 'invalid-growth' }), nodeIds: list({ code: 'invalid-growth' }), edges: list({ code: 'invalid-growth' }) },
 };
+// The top-level fields validation knows; map-blocks.mjs must classify each one (CORE-5).
+export const validatedMapFields = Object.keys(shapes.map);
 
 export function validateMap(map, { folderId } = {}) {
   const errors = [], warnings = [];

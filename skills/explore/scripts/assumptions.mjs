@@ -4,10 +4,9 @@ import { textField } from './fields.mjs';
 import { markdownText } from '../assets/workspace-view.js';
 import { isAssumption, disproveIfMax } from '../assets/questions.js';
 import { interpretationsOf } from '../assets/assumptions.js';
+import { need } from './problem.mjs';
 
 export const maxAssumptions = 8, assumptionMax = 600;
-class AssumptionProblem extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
-const need = (condition, message, status) => { if (!condition) throw new AssumptionProblem(message, status); };
 
 // Returns { assumptions } to keep on the result, or {} when it has none. `fail(message)` throws the caller's error.
 export function normalizeAssumptions(result, fail) {

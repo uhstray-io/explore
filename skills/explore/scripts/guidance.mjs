@@ -3,11 +3,10 @@
 import { modes, goalFields, goalMax, goalOf, modeLine } from '../assets/guidance.js';
 import { markdownText } from '../assets/workspace-view.js';
 import { textField } from './fields.mjs';
-import { trustRoom } from './packet-trust.mjs';
+import { trustRoom, searchPrivacy } from './packet-trust.mjs';
+import { need } from './problem.mjs';
 
-class GuidanceProblem extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
-const fail = message => { throw new GuidanceProblem(message); };
-const need = (condition, message, status) => { if (!condition) throw new GuidanceProblem(message, status); };
+const fail = message => need(false, message);
 const now = () => new Date().toISOString();
 const labels = { objective: 'The objective', successCriteria: 'What done looks like' };
 
@@ -54,12 +53,24 @@ export function goalForPacket(map) {
     ...(goal.objective ? { objective: shorten(goal.objective) } : {}), ...(goal.successCriteria ? { successCriteria: shorten(goal.successCriteria) } : {}) } };
 }
 export const goalUse = 'Shape the work by the goal: the mode\'s focus, the objective and what done looks like. A change applies to new work only.';
-// The room a typed job's own content may use: the budget less the goal and its sentence, and the notice naming the
-// fields that hold map text (SEC-7). Requests that check a packet before it is queued (Check answers) use the same
-// number, so a job accepted is a job that fits.
-export function packetBudget(map, { goal = true, budget = 15500 } = {}) {
+// The most characters one work packet may hold (CORE-20). Every packet is built and checked against this one number.
+export const packetBudgetCharacters = 15500;
+// The longest job type name; its identity is measured at this width when the type is not yet known (createRegistry).
+export const jobTypeWidth = 32;
+// The room the fields that identify typed work take, which the Store adds after the type's own content: map ID and
+// title, a revision and claim key at their widest, the job ID and type, the type's reason, and the search-privacy
+// sentence appended to its instruction. `type` left out is measured at its widest, so a request checked before it is
+// queued never gets more room than the claim will.
+export function identityReserve(map, { reason, type } = {}) {
+  const identity = { mapId: map.id, mapTitle: map.title, mapRevision: 1e9, jobId: 'job-00000000', jobType: type ?? 'x'.repeat(jobTypeWidth), claimKey: 'k'.repeat(36), reason };
+  return JSON.stringify(identity).length + searchPrivacy.length + 1;
+}
+// The room a typed job's own content may use: the budget less the goal and its sentence, the notice naming the fields
+// that hold map text (SEC-7), and identityReserve. `reason` is the type's own sentence (typedReason). Requests that
+// check a packet before it is queued (Check answers, handoff) use the same number, so a job accepted is a job that fits.
+export function packetBudget(map, { goal = true, budget = packetBudgetCharacters, reason = '', type } = {}) {
   const shared = goal ? goalForPacket(map) : {};
-  return budget - trustRoom - (shared.goal ? JSON.stringify(shared).length + goalUse.length + 1 : 0);
+  return budget - trustRoom - identityReserve(map, { reason, type }) - (shared.goal ? JSON.stringify(shared).length + goalUse.length + 1 : 0);
 }
 
 // Markdown for the README and the brief, after the original idea. [] when nothing is set.

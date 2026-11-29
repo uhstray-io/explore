@@ -7,24 +7,41 @@
 //     It is the only type that may change an idea's status, findings, questions,
 //     completion or growth history, with one exception: a regenerate-question job's
 //     store hook adds its new question to the idea. No other type changes an idea.
-//   Other types: { label, target: 'node' | 'map', reason, packet(context), validate(result, context) }
-//     reason  the sentence the packet gives as its `reason` (SEC-7): Explore's own words, never the stored job's.
-//     glossary: false keeps the map's agreed glossary (K9) out of this type's packets; every other type gets it.
-//     goal: false keeps the map's goal (A1: mode, objective, success criteria) out too; every other type gets it,
-//             and its packet() gets a `budget` already reduced by its size (packetBudget).
-//     packet  returns the type-specific fields of the work packet, including `instruction`. The Store adds the
-//             identifying fields and appends searchPrivacy and untrustedUse to the instruction, so write an instruction
-//             that reads well followed by them, and keep 800 characters of `budget` free for the identifying fields
-//             and searchPrivacy. It also lists in `untrusted` every other field that carries text, as map text
-//             (packet-trust.mjs), and `budget` is already reduced by the room that takes.
-//     validate returns the normalized result kept on the job record, or throws a Problem.
-//     context is { map, job, node } (node is null for map-level jobs).
-//     isStale(context), optional, decides whether a result is stale when it arrives. With `recheck: true` it is
-//     asked again whenever the map is shown, so a delivered result can become stale later; that context also has
-//     `signatures`, a memo to pass to signatureMatches for the one read (#154).
-//     A map-level job has `nodeId: null`.
-//     Optional: release({ map, job }) when work stops without a result, and beforeSave(map) to keep the type's own
-//     invariants before every save.
+//   Other types are objects of these hooks (CORE-13). createRegistry refuses any other key, so a misspelt hook such as
+//   `isstale` fails at start instead of being ignored. The type name is at most 32 characters (jobTypeWidth). A
+//   map-level job has `nodeId: null`, and `node` is null in its contexts. "Problem" is scripts/problem.mjs.
+//
+//   Hook             Needed  Called by (file: function)              Given                                  Returns / means
+//   label            yes     store: enqueueJob, typedPacket, events  -                                      the name events and errors use
+//   target           yes     store: action; map-jobs: request        -                                      'node' or 'map'
+//   packet           yes     store: typedPacket                      { map, job, node, store, budget }      the type's packet fields with `instruction` (below)
+//   validate         yes     store: prepareDelivery                  result, { map, job, node, store }      the normalized result kept on the job, or throws a Problem
+//   reason           no      store: enqueueJob; packet-trust:        -                                      the packet's `reason` sentence (SEC-7), never the
+//                            typedReason                                                                    stored job's; defaults to one naming `label`
+//   glossary         no      store: typedPacket                      -                                      false keeps the agreed glossary (K9) out of its packets
+//   goal             no      store: typedPacket; guidance:           -                                      false keeps the map's goal (A1) out of its packets
+//                            packetBudget
+//   prepare          no      map-jobs: request-map-job;              { map, input, store }                  the job's `input`, after refusing what cannot be asked or
+//                            store: previewMapJob                                                           cannot fit; a map type needs it to be requested at all
+//   isStale          no      store: deliver; store: resultIsStale    { map, job, node[, signatures] }       whether a delivered result is stale
+//   recheck          no      store: resultIsStale                    -                                      true asks isStale again whenever the map is shown;
+//                                                                                                           `signatures` is a memo for signatureMatches (#154)
+//   store            no      store: deliver                          { map, job, result, stale, makeId, at } saves the result into the map (proposals, a question)
+//   release          no      store: deactivateOpenWork, claim,       { map, job }                           undoes what queueing reserved when work stops unfinished
+//                            fail, action (cancel-job)
+//   beforeSave       no      store: save                             map                                    keeps the type's own invariants before every save
+//   reusable         no      reuse: reusableResult; store: claim     -                                   true lets an identical earlier result be offered (Z4)
+//   outdatedRecords  no      store: publicMap (proposals)            map, proposal                          the records a proposal read that changed since
+//   publicView       no      store: publicMap                        map, clone                             adds what the type shows in the app's map
+//   review           no      map-jobs: review-proposal               { map, proposal, item, input, actor }  applies the user's decision to one item (an edit)
+//   reviewDecisions  no      map-jobs: review-proposal               -                                      the decisions allowed; default ['accepted', 'dismissed']
+//   reviewRefusal    no      map-jobs: review-proposal               -                                      the message for any other decision
+//   finalReview      no      map-jobs: review-proposal               -                                      true allows one decision per item
+//
+//   packet() details: the Store adds the identifying fields and appends searchPrivacy and untrustedUse to the
+//   instruction, so write an instruction that reads well followed by them. It also lists in `untrusted` every other
+//   field that carries text, as map text (packet-trust.mjs). `budget` is already reduced by the room all of that takes
+//   and by the goal (packetBudget, identityReserve in guidance.mjs), so the type's own fields may use all of it.
 //
 // Actions: { target: 'node' | 'map', apply({ map, node, input, store }) }
 //   Store.action skips the idea lookup only for map-level actions. Every action still
@@ -50,6 +67,7 @@ import { projectBriefJobTypes, projectBriefActions } from './project-brief.mjs';
 import { alternativeActions } from './alternatives.mjs';
 import { assumptionActions } from './assumptions.mjs';
 import { listenSetting } from '../assets/listening.js';
+import { jobTypeWidth } from './guidance.mjs';
 import { retiredJobTypes as retiredByReading } from './retired-work.mjs';
 
 // Kinds of work Explore no longer offers: no registry may reuse their names, and an old map's queued or running one
@@ -70,6 +88,9 @@ export const retiredSettings = new Set(['researchModelHint']);
 // switch in Store.action: 'set-answer-state' and 'answer-later' are handled there but missing here (#197).
 const builtInActions = new Set(['activate', 'answer', 'suggest', 'cancel', 'cancel-job', 'accept', 'revise', 'fork-revision', 'position', 'restore-version', 'name-version', 'unname-version', 'change-answer', 'reaffirm', 'clear-finding']);
 const targets = new Set(['node', 'map']);
+// Every hook in the table at the top of this file, and nothing else.
+export const knownHooks = new Set(['label', 'target', 'packet', 'validate', 'reason', 'glossary', 'goal', 'prepare', 'isStale', 'recheck', 'store',
+  'release', 'beforeSave', 'reusable', 'outdatedRecords', 'publicView', 'review', 'reviewDecisions', 'reviewRefusal', 'finalReview']);
 
 // The only actions an agent takes (PRODUCT-20, #357): every other action is the user's, in the browser. The CLI's
 // `act` refuses the rest, and the server refuses them from the agent's token (#145). `fork-revision` is the agent's
@@ -85,7 +106,10 @@ export function isAgentAction(input) {
 export function createRegistry({ jobTypes = {}, actions = {}, settings = {} } = {}) {
   for (const [type, definition] of Object.entries(jobTypes)) {
     if (type === INVESTIGATE) throw new Error('The investigate job type is built in.');
+    if (type.length > jobTypeWidth) throw new Error(`Job type ${type} is longer than ${jobTypeWidth} characters, the width its packet's identity is measured at.`);
     if (retiredJobTypes.has(type)) throw new Error(`The ${type} job type was removed; older maps still hold its jobs, so its name may not be reused.`);
+    const unknown = Object.keys(definition).filter(key => !knownHooks.has(key));
+    if (unknown.length) throw new Error(`Job type ${type} has keys that are not hooks: ${unknown.join(', ')}. The hooks are listed at the top of job-types.mjs.`);
     if (!targets.has(definition.target) || typeof definition.packet !== 'function' || typeof definition.validate !== 'function' || !definition.label)
       throw new Error(`Job type ${type} needs a label, a target of node or map, and packet and validate functions.`);
   }

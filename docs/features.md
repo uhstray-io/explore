@@ -8,7 +8,7 @@ Where each feature lives. `tests/feature-index.test.mjs` checks that every path 
 
 | Feature | Issue | Job types / actions | Server | UI | Tests | Reference |
 | --- | --- | --- | --- | --- | --- | --- |
-| Job types, map-level jobs, shared settings | X1 #1 | `investigate` | `scripts/job-types.mjs` | - | `tests/job-types.test.mjs` | `references/bridge.md` |
+| Job types, map-level jobs, shared settings | X1 #1 | `investigate` | `scripts/job-types.mjs`, `scripts/problem.mjs` | - | `tests/job-types.test.mjs` | `references/bridge.md` |
 | Goal: mode, objective, success criteria | A1 #2 | `set-guidance` | `scripts/guidance.mjs` | `assets/guidance.js` | `tests/guidance.test.mjs` | `references/exploration.md` |
 | How sure is this answer | B1 #3 | - | `scripts/store.mjs` | `assets/questions.js` | `tests/answer-certainty.test.mjs` | `references/format.md` |
 | Importance and Why? on a question | B2 #4, B4 #6 | - | `scripts/question-actions.mjs` | `assets/questions.js` | `tests/question-importance.test.mjs` | `references/exploration.md` |
@@ -26,7 +26,7 @@ Where each feature lives. `tests/feature-index.test.mjs` checks that every path 
 | Dependencies you add yourself | D1 #17 | `link`, `unlink` | `scripts/links.mjs` | `assets/workspace-view.js` | `tests/user-links.test.mjs` | `references/bridge.md` |
 | Review flagged findings | D3 #18 | - | `scripts/store.mjs` | `assets/workspace-view.js` | `tests/review-flagged.test.mjs` | `references/exploration.md` |
 | Impact level and critical paths | D4 #19 | - | - | `assets/impact.js`, `assets/more-filters.js` | `tests/impact.test.mjs` | - |
-| History: versions, undo, restore, checkpoints | E1 #20 | - | `scripts/versions.mjs` | `assets/history.js`, `assets/history-panel.js` | `tests/versions.test.mjs`, `tests/history-panel.test.mjs` | `references/format.md` |
+| History: versions, undo, restore, checkpoints | E1 #20 | - | `scripts/versions.mjs`, `scripts/map-blocks.mjs` | `assets/history.js`, `assets/history-panel.js` | `tests/versions.test.mjs`, `tests/history-panel.test.mjs`, `tests/map-blocks.test.mjs` | `references/format.md` |
 | Restore one branch | E2 #21 | `restore-branch` | `scripts/branch-restore.mjs` | `assets/branch-restore.js` | `tests/branch-restore.test.mjs` | - |
 | Try a different answer | E3 #22 | `fork-alternative`, `prefer-alternative` | `scripts/alternatives.mjs` | `assets/alternatives.js` | `tests/alternatives.test.mjs` | `references/exploration.md` |
 | Review my answers (Check answers, Challenge decisions) | F1 #24, F2 #25 | `check-answers`, `challenge`, `request-map-job`, `review-proposal` | `scripts/map-jobs.mjs`, `scripts/challenge.mjs` | `assets/answer-review.js`, `assets/review-dialog.js`, `assets/challenge.js` | `tests/check-answers.test.mjs`, `tests/challenge.test.mjs` | `references/bridge.md` |
@@ -35,7 +35,7 @@ Where each feature lives. `tests/feature-index.test.mjs` checks that every path 
 | Map validator and CI example | H1 #30 | - | `scripts/validate.mjs`, `scripts/map-validation.mjs` | - | `tests/validate.test.mjs` | `references/format.md` |
 | Link to a node | H2 #31 | - | - | `assets/app.js` | `tests/node-links.test.mjs` | - |
 | Detect outside changes | H3 #32 | - | `scripts/store.mjs` | - | `tests/outside-changes.test.mjs` | `references/format.md` |
-| Resolve the Git conflict | H4 #33 | - | `scripts/merge.mjs`, `scripts/merge-flow.mjs`, `scripts/merge-sources.mjs` | `assets/merge-dialog.js`, `assets/recover-dialog.js` | `tests/merge.test.mjs` | - |
+| Resolve the Git conflict | H4 #33 | - | `scripts/merge.mjs`, `scripts/merge-flow.mjs`, `scripts/merge-sources.mjs`, `scripts/map-blocks.mjs` | `assets/merge-dialog.js`, `assets/recover-dialog.js` | `tests/merge.test.mjs` | - |
 | Contributor names | H5 #34 | - | `scripts/contributor.mjs` | - | `tests/contributors.test.mjs` | - |
 | Discussions, including threads for someone | H6 #35, H7 #36 | `comment`, `pass-discussion`, `resolve-discussion`, `reopen-discussion` | `scripts/discussions.mjs`, `scripts/people.mjs` | `assets/discussions.js` | `tests/discussions.test.mjs` | - |
 | Claim keys kept out of map files | H8 #37 | - | `scripts/queued-ledger.mjs`, `scripts/job-claims.mjs` | - | `tests/queued-ledger.test.mjs`, `tests/claim-hashes.test.mjs` | `references/bridge.md` |
@@ -60,7 +60,7 @@ Where each feature lives. `tests/feature-index.test.mjs` checks that every path 
 | Answer questions in a Markdown file | K11 #57 | - | `scripts/cli.mjs` | `assets/answer-file.js`, `assets/answers-dialog.js` | `tests/answer-file.test.mjs` | `references/bridge.md` |
 | Alert when a result arrives | K12 #58 | - | - | `assets/alerts.js` | `tests/alerts.test.mjs` | - |
 | Hypothesis nodes | K13 #59 | - | `scripts/hypotheses.mjs` | `assets/hypothesis.js` | `tests/hypotheses.test.mjs` | - |
-| Restart branch | Z2 #60 | `restart-branch` | `scripts/restart.mjs` | - | `tests/restart-branch.test.mjs` | - |
+| Restart branch | Z2 #60 | `restart-branch` | `scripts/restart.mjs`, `scripts/map-blocks.mjs` | - | `tests/restart-branch.test.mjs` | - |
 | Reuse earlier research answers | Z4 #62 | - | `scripts/reuse.mjs` | `assets/question-clicks.js` | `tests/research-reuse.test.mjs` | - |
 | Collapse and focus branches | Z6 #64 | `fold`, `reveal` | `scripts/folds.mjs` | `assets/folds.js` | `tests/folds.test.mjs` | - |
 | Outline view | Z7 #65 | - | - | `assets/outline.js` | `tests/outline.test.mjs` | - |

@@ -1,9 +1,8 @@
 import { pinsOf, samePin, isPinned, canAddPin, maxPins } from '../assets/pinned-answers.js';
+import { need } from './problem.mjs';
 
 // Pin or unpin a saved answer (Z11). The pins live in map.view: saving them records no event, so no version, and
 // they never reach a brief or a work packet.
-class PinnedAnswerProblem extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
-const need = (condition, message, status) => { if (!condition) throw new PinnedAnswerProblem(message, status); };
 
 export const pinnedAnswerActions = {
   // User-only. `nodeId`, `questionId`, `pinned`. Unpinning works even when the idea is gone.

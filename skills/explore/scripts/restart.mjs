@@ -3,13 +3,11 @@ import { branchIds } from '../assets/graph.js';
 import { answerStates, hasCurrentAnswer, isBlocking, laterQuestions, replaceAnswer } from '../assets/questions.js';
 import { isOpenJob } from './map-validation.mjs';
 import { peopleRemoved, peopleOnIdeas, removeIdeas } from './people.mjs';
+import { Problem, need } from './problem.mjs';
 
 // Restart a finished branch from a changed answer (Z2). The user previews what would be deleted; the
 // action recomputes the same plan, refuses if anything changed since, and saves a named checkpoint
 // version before deleting anything, so restoring it brings everything back.
-
-class RestartProblem extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
-const need = (condition, message, status) => { if (!condition) throw new RestartProblem(message, status); };
 
 // What restarting `node` from its answer to `questionId` would do. The hash covers every idea in the
 // branch, so the action can refuse a plan the user did not see.
@@ -70,7 +68,7 @@ export const restartActions = {
     // The checkpoint comes first: if it cannot be saved, nothing changes.
     let checkpoint;
     try { checkpoint = await store.withMapLock(map.id, async () => store.versions.record(map, { labels: ['before-restart'], name: await checkpointName(store, map, node), checkpoint: true })); }
-    catch (error) { throw new RestartProblem(`The checkpoint could not be saved, so nothing was restarted: ${error.message}`, 500); }
+    catch (error) { throw new Problem(`The checkpoint could not be saved, so nothing was restarted: ${error.message}`, 500); }
     const at = new Date().toISOString();
     for (const other of plan.flagged) store.flagForReview(other, { sourceId: node.id, kind: 'branch-restarted' });
     removeIdeas(map, plan.below); // A restarted idea's directions are new: none arrive hidden.

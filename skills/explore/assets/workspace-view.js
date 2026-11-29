@@ -224,6 +224,8 @@ export function importanceHtml(question, { esc }) {
 export function restoreSummary({ counts, reopened, queuedCancelled = 0 }, { undo = false } = {}) {
   const verb = undo ? 'Undoing' : 'Restoring';
   const parts = [
+    counts.titleChanged && 'renames the map',
+    counts.originalIdeaChanged && 'changes the original idea',
     counts.nodesRemoved && `removes ${count(counts.nodesRemoved, 'idea')}`,
     counts.nodesAdded && `brings back ${count(counts.nodesAdded, 'idea')}`,
     counts.nodesChanged && `changes ${count(counts.nodesChanged, 'idea')}`,

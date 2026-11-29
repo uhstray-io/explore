@@ -6,9 +6,8 @@ import { hypothesisOf } from '../assets/hypothesis.js';
 import { textField, shortId } from './fields.mjs';
 import { placeDirection } from './directions.mjs';
 import { alternativeLimit, alternativeOf, clip, scenarioGroup, scenarioOf } from '../assets/alternatives.js';
+import { need } from './problem.mjs';
 
-class AlternativeProblem extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
-const need = (condition, message, status) => { if (!condition) throw new AlternativeProblem(message, status); };
 const fail = message => need(false, message);
 
 export const alternativeActions = {
