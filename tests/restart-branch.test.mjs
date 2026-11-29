@@ -8,6 +8,7 @@ import { growthTimeline } from '../skills/explore/assets/history.js';
 import { reviewStepHtml, restartPreviewHtml } from '../skills/explore/assets/workspace-view.js';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { testRoot } from './helpers/temp.mjs';
+import { browserToken } from './helpers/browser.mjs';
 
 // A finished "Venue" branch answered twice, with three ideas below it, an outside idea that depends
 // on one of them, and an unrelated idea. Illustrative fixture under .test-output, never ideas/.
@@ -245,7 +246,7 @@ test('the browser previews a restart without writing, then confirms it', async (
   const app = await startServer({ workspace, port: 0 });
   try {
     const f = await fixture(undefined, app.store), venue = f.find('Venue');
-    const { token } = app;
+    const token = await browserToken(app); // Restarting a branch is the user's (#145).
     const request = async (route, body) => {
       const res = await fetch(app.address + '/api' + route, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
       return { status: res.status, data: await res.json() };

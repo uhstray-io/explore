@@ -8,6 +8,7 @@ import { startServer } from '../skills/explore/scripts/server.mjs';
 import { renderViews } from '../skills/explore/scripts/views.mjs';
 import { runtimePath } from '../skills/explore/scripts/server-lock.mjs';
 import { testDirectory } from './helpers/temp.mjs';
+import { browserToken } from './helpers/browser.mjs';
 
 // What the views, the CLI and the server accept from text they did not write (#149).
 const exec = promisify(execFile);
@@ -39,9 +40,10 @@ test('the server refuses a body that is not a JSON object with 400', async () =>
   const app = await startServer({ workspace, port: 0 });
   try {
     const map = await app.store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
+    const token = await browserToken(app);
     for (const route of ['/api/recover-copy', `/api/maps/${map.id}/action`, `/api/maps/${map.id}/result`, '/api/maps'])
       for (const body of ['null', '[]', '"text"', '7']) {
-        const response = await fetch(app.address + route, { method: 'POST', headers: { Authorization: `Bearer ${app.token}`, 'Content-Type': 'application/json' }, body });
+        const response = await fetch(app.address + route, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body });
         assert.equal(response.status, 400, `${route} ${body}`);
         assert.equal((await response.json()).error, 'Request body must be a JSON object.');
       }
