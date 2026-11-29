@@ -1,6 +1,6 @@
 // A branch investigation's work packet, the checks on its result and what a delivered result changes (CORE-7, #198),
 // and the packet of typed work beside it. Nothing here reads or writes a file: the Store claims, saves and delivers.
-import { INVESTIGATE, object, text, resultOwnedFields } from './map-rules.mjs';
+import { INVESTIGATE, object, text, resultOwnedFields, flagForReview, event, node, recordGrowth } from './map-rules.mjs';
 import { normalizeDoneWhen, doneWhenMax } from '../assets/done-when.js';
 import { projectForPacket, projectInstruction, promptedBy } from './project-brief.mjs';
 import { topicProfiles, topicProfileLabel } from '../assets/workspace-view.js';
@@ -189,18 +189,18 @@ export function validateResult(result, map, node) {
 }
 // What a delivered investigation result changes in the map, before the Store saves it: the job is completed, and the
 // idea gets the findings, questions and suggestions, or, when its inputs changed while it ran, is flagged instead.
-export function applyInvestigationResult(store, map, job, n, normalized, { resultSha256, warnings }) {
+export function applyInvestigationResult(map, job, n, normalized, { resultSha256, warnings }) {
   const stale = !signatureMatches(map, n, job.inputSignature);
   delete job.interruptedBy; // A run interrupted by a restart that delivers anyway is simply completed (AGENT-8).
   Object.assign(job, { status: 'completed', finishedAt: now(), result: normalized, resultSha256, stale }, warnings.length ? { resultWarnings: warnings.map(({ code, field }) => ({ code, field })) } : {});
   if (stale) {
-    store.flagForReview(n, { sourceId: n.id, kind: 'result-during-change' }); n.status = 'interrupted';
-    store.event(map, 'stale-result', n.id, 'Result retained in job history. A premise changed during research.');
+    flagForReview(n, { sourceId: n.id, kind: 'result-during-change' }); n.status = 'interrupted';
+    event(map, 'stale-result', n.id, 'Result retained in job history. A premise changed during research.');
   } else {
     n.summary = normalized.summary; n.body = normalized.body; n.sources = normalized.sources;
     // These belong to the findings: a new result replaces them, and one without them clears them.
     for (const key of resultOwnedFields) { delete n[key]; if (normalized[key] !== undefined) n[key] = normalized[key]; }
-    addProposals(map, normalized.glossary, { jobId: job.id, store }); // The agent's terms wait for the user.
+    addProposals(map, normalized.glossary, { jobId: job.id }); // The agent's terms wait for the user.
     applyHypothesisResult(n, normalized, job.id, now()); // A proposed outcome, never the outcome (K13).
     n.questions.push(...normalized.questions.map(q => ({ ...q, askedAt: now(), jobId: job.id }))); n.contentRevision++; n.stale = false; n.reviewState = 'unreviewed';
     n.status = normalized.questions.length ? 'awaiting-answer' : 'explored';
@@ -208,7 +208,7 @@ export function applyInvestigationResult(store, map, job, n, normalized, { resul
     const addedNodes = [], addedEdges = [];
     for (const s of normalized.suggestions) {
       if (existingChild(map, n, s.title)) continue; // Reported as existing-branch.
-      const child = store.node(s.title, s.body, s.kind, n.id, { test: s.test });
+      const child = node(s.title, s.body, s.kind, n.id, { test: s.test });
       const edge = { from: n.id, to: child.id, type: 'contains' };
       map.nodes.push(child); map.edges.push(edge);
       addedNodes.push(child); addedEdges.push(edge);
@@ -218,7 +218,7 @@ export function applyInvestigationResult(store, map, job, n, normalized, { resul
       map.edges.push(added); addedEdges.push(added);
     }
     if (addedNodes.length) job.createdNodeIds = addedNodes.map(node => node.id); // So a repeated delivery names them too (AGENT-26).
-    store.recordGrowth(map, addedNodes, addedEdges);
-    store.event(map, 'result', n.id, job.id);
+    recordGrowth(map, addedNodes, addedEdges);
+    event(map, 'result', n.id, job.id);
   }
 }

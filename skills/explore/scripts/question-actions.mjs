@@ -2,6 +2,8 @@ import { isOpen, canContinue, normalizeQuestion, canResearch, RESEARCH } from '.
 import { normalizeComparison } from './options.mjs';
 import { textField, sourceList, clip } from './fields.mjs';
 import { need } from './problem.mjs';
+import { isCompleted } from './completion.mjs';
+import { event } from './map-rules.mjs';
 import { nearbyIdeas, nearbyBrief, answerBrief, ownFindings, signatureMatches } from './neighbourhood.mjs';
 
 // The question ⋯ menu (B7): rate a question, dismiss it, bring it back, or ask for a better one.
@@ -24,8 +26,8 @@ function findQuestion(node, questionId) {
 }
 const by = actor => actor?.name ? { name: actor.name } : undefined;
 // An open question on an unfinished branch: the only kind that can be dismissed or regenerated.
-function openQuestion(map, node, questionId, store, verb) {
-  need(!store.isComplete(map, node), 'This branch is complete. Add a new direction instead.', 409);
+function openQuestion(map, node, questionId, verb) {
+  need(!isCompleted(map, node), 'This branch is complete. Add a new direction instead.', 409);
   const question = findQuestion(node, questionId);
   need(isOpen(question), `Only an open question can be ${verb}.`, 409);
   return question;
@@ -54,7 +56,7 @@ function restoreOriginal(node, questionId) {
 }
 
 export const questionActions = {
-  'rate-question': { target: 'node', apply: ({ map, node, input, store, actor }) => {
+  'rate-question': { target: 'node', apply: ({ map, node, input, actor }) => {
     const question = findQuestion(node, input.questionId);
     need(!question.supersededAt, 'This question belongs to an earlier premise.', 409);
     need(input.rating === null || ['good', 'bad'].includes(input.rating), 'Rate a question good or bad, or clear the rating.');
@@ -63,24 +65,24 @@ export const questionActions = {
       const reason = reasonText(input.reason);
       Object.assign(question, { rating: input.rating, ...(reason ? { ratingReason: reason } : {}), ratedAt: now(), ...(by(actor) ? { ratedBy: by(actor) } : {}) });
     }
-    store.event(map, 'question-rated', node.id, `${question.id}: ${input.rating ?? 'cleared'}`);
+    event(map, 'question-rated', node.id, `${question.id}: ${input.rating ?? 'cleared'}`);
   } },
   'dismiss-question': { target: 'node', apply: ({ map, node, input, store, actor }) => {
-    const question = openQuestion(map, node, input.questionId, store, 'dismissed');
+    const question = openQuestion(map, node, input.questionId, 'dismissed');
     Object.assign(question, { dismissedAt: now(), ...(by(actor) ? { dismissedBy: by(actor) } : {}) });
-    store.event(map, 'question-dismissed', node.id, question.id);
+    event(map, 'question-dismissed', node.id, question.id);
     if (canContinue(node)) store.enqueue(map, node, 'The user dismissed the remaining questions. Continue without them and do not ask them again.');
   } },
-  'restore-question': { target: 'node', apply: ({ map, node, input, store }) => {
+  'restore-question': { target: 'node', apply: ({ map, node, input }) => {
     const question = findQuestion(node, input.questionId);
     need(question.dismissedAt && !question.replacedBy, 'Only a dismissed question can be brought back.', 409);
-    need(node.status === 'awaiting-answer' && !store.isComplete(map, node), 'A question can be brought back only while its branch is waiting for answers.', 409);
+    need(node.status === 'awaiting-answer' && !isCompleted(map, node), 'A question can be brought back only while its branch is waiting for answers.', 409);
     delete question.dismissedAt; delete question.dismissedBy;
-    store.event(map, 'question-restored', node.id, question.id);
+    event(map, 'question-restored', node.id, question.id);
   } },
   // Research a question the user is still deciding, answered or not. The research stays on its job.
   'request-research': { target: 'node', apply: ({ map, node, input, store }) => {
-    const completed = store.isComplete(map, node);
+    const completed = isCompleted(map, node);
     need(!completed, 'This branch is complete. Add a new direction instead.', 409);
     const question = findQuestion(node, input.questionId);
     need(canResearch(question, { completed }), 'Only a current question can be researched.', 409);
@@ -88,7 +90,7 @@ export const questionActions = {
   } },
   // Replace an unhelpful question: the original is set aside and the branch waits for the new one.
   'regenerate-question': { target: 'node', apply: ({ map, node, input, store, actor }) => {
-    const question = openQuestion(map, node, input.questionId, store, 'regenerated');
+    const question = openQuestion(map, node, input.questionId, 'regenerated');
     need(!question.deferredAt, 'A question saved for later cannot be regenerated. Answer it, or ask for research to help.', 409);
     const reason = reasonText(input.reason);
     Object.assign(question, { dismissedAt: now(), ...(by(actor) ? { dismissedBy: by(actor) } : {}), replacedBy: 'pending',

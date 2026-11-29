@@ -445,7 +445,7 @@ export class Store {
         }
         case 'activate':
           need(canContinue(n), 'Answer the pending questions before continuing.');
-          if (input.doneWhen !== undefined) applyDoneWhen(this, map, n, input.doneWhen);
+          if (input.doneWhen !== undefined) applyDoneWhen(map, n, input.doneWhen);
           this.enqueue(map, n, 'User activated this branch. Explore only this direction.'); break;
         case 'answer': {
           const q = n.questions.find(q => q.id === input.questionId);
@@ -509,7 +509,7 @@ export class Store {
           break;
         }
         case 'suggest': // A direction, or a hypothesis (K13) whose context is the claim, with how to test it.
-          addDirection(this, map, n, { title: text(input.title, 'Title', 100), body: text(input.body, 'Direction', 4000), kind: input.kind, test: input.test }, { detail: 'User added a direction; not yet activated.' }); break;
+          addDirection(map, n,{ title: text(input.title, 'Title', 100), body: text(input.body, 'Direction', 4000), kind: input.kind, test: input.test }, { detail: 'User added a direction; not yet activated.' }); break;
         case 'cancel':
           need(!isCompleted(map, n), 'This branch is complete and cannot be restarted.', 409);
           need(['queued', 'running'].includes(n.status), 'Only queued or running work can be stopped.', 409);
@@ -535,7 +535,7 @@ export class Store {
           const child = this.node(input.title ? text(input.title, 'Title', 100) : `Changed premise: ${n.title}`.slice(0, 100), revised, hypothesisOf(n) ? 'hypothesis' : 'research', n.id, { test: hypothesisOf(n)?.test ?? '' });
           child.revises = n.id;
           this.invalidatePremises(map, n.id, 'premise-forked');
-          placeDirection(this, map, n, child, { event: 'revision-suggested', detail: `Changed premise for ${n.id}; original findings preserved.` });
+          placeDirection(map, n, child,{ event: 'revision-suggested', detail: `Changed premise for ${n.id}; original findings preserved.` });
           if (input.resolveReview === true) {
             Object.assign(n, { stale: false, reviewState: 'cleared', clearedAt: now(), replacedBy: child.id }, actor?.name ? { resolvedBy: { name: actor.name } } : {});
             delete n.reviewCauses; delete n.earlierCauses;
@@ -665,7 +665,7 @@ export class Store {
         this.event(map, 'job-result', job.nodeId, `${definition.label}; ${job.id}`);
         return { map: await this.save(map), warnings: [], created: createdByJob(map, job) };
       }
-      applyInvestigationResult(this, map, job, n, normalized, { resultSha256, warnings });
+      applyInvestigationResult(map, job, n, normalized, { resultSha256, warnings });
       return { map: await this.save(map), warnings, created: createdByJob(map, job) };
     });
   }

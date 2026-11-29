@@ -1,5 +1,6 @@
 import { textField, shortId } from './fields.mjs';
 import { need } from './problem.mjs';
+import { event } from './map-rules.mjs';
 import { markdownText } from '../assets/workspace-view.js';
 import { glossaryOf, agreedTerms, proposedTerms, sameTerm, replacedTerm } from '../assets/glossary.js';
 
@@ -22,31 +23,31 @@ const room = map => need(agreedTerms(map).length < limits.agreed, `The glossary 
 
 export const glossaryActions = {
   // User-only. `term`, `definition`.
-  'glossary-add': { target: 'map', apply: ({ map, input, store }) => {
+  'glossary-add': { target: 'map', apply: ({ map, input }) => {
     const entry = { term: term(input.term), definition: definition(input.definition) };
     unique(map, entry.term); room(map);
     const at = now();
     map.glossary = [...glossaryOf(map), { id: newTermId(), ...entry, status: 'agreed', origin: 'user', createdAt: at, updatedAt: at }];
-    store.event(map, 'glossary-added', null, entry.term);
+    event(map, 'glossary-added', null, entry.term);
   } },
   // User-only. `termId`, and `term` and/or `definition`.
-  'glossary-edit': { target: 'map', apply: ({ map, input, store }) => {
+  'glossary-edit': { target: 'map', apply: ({ map, input }) => {
     const entry = find(map, input.termId, 'agreed');
     need(input.term !== undefined || input.definition !== undefined, 'Change the term or its definition.');
     const next = { term: input.term === undefined ? entry.term : term(input.term), definition: input.definition === undefined ? entry.definition : definition(input.definition) };
     unique(map, next.term, entry);
     Object.assign(entry, next, { updatedAt: now() });
-    store.event(map, 'glossary-edited', null, entry.term);
+    event(map, 'glossary-edited', null, entry.term);
   } },
   // A proposal for the same term stays: the user decides about it separately.
-  'glossary-remove': { target: 'map', apply: ({ map, input, store }) => {
+  'glossary-remove': { target: 'map', apply: ({ map, input }) => {
     const entry = find(map, input.termId, 'agreed');
     map.glossary = glossaryOf(map).filter(item => item !== entry);
-    store.event(map, 'glossary-removed', null, entry.term);
+    event(map, 'glossary-removed', null, entry.term);
   } },
   // `termId`, and optionally the user's own `definition`. A proposal for an agreed term changes that term's
   // definition; any other becomes a new agreed term.
-  'glossary-accept': { target: 'map', apply: ({ map, input, store }) => {
+  'glossary-accept': { target: 'map', apply: ({ map, input }) => {
     const proposal = find(map, input.termId, 'proposed');
     const chosen = input.definition === undefined ? proposal.definition : definition(input.definition);
     const target = replacedTerm(map, proposal);
@@ -58,12 +59,12 @@ export const glossaryActions = {
       rest.push({ ...accepted, definition: chosen, status: 'agreed', updatedAt: now() });
     }
     map.glossary = rest;
-    store.event(map, 'glossary-accepted', null, (target ?? proposal).term);
+    event(map, 'glossary-accepted', null, (target ?? proposal).term);
   } },
-  'glossary-dismiss': { target: 'map', apply: ({ map, input, store }) => {
+  'glossary-dismiss': { target: 'map', apply: ({ map, input }) => {
     const proposal = find(map, input.termId, 'proposed');
     map.glossary = glossaryOf(map).filter(item => item !== proposal);
-    store.event(map, 'glossary-dismissed', null, proposal.term);
+    event(map, 'glossary-dismissed', null, proposal.term);
   } },
 };
 
@@ -78,14 +79,14 @@ export function normalizeGlossaryProposals(result, fail) {
 }
 // Stores a current result's proposals. One identical to the agreed entry, or to a waiting proposal, is dropped; one
 // for an agreed term records that term in `replaces`.
-export function addProposals(map, proposals, { jobId, store }) {
+export function addProposals(map, proposals, { jobId }) {
   for (const { term: proposed, definition: meaning } of proposals ?? []) {
     const agreed = replacedTerm(map, { term: proposed });
     if (agreed?.definition === meaning) continue;
     if (proposedTerms(map).some(entry => sameTerm(entry.term, proposed) && entry.definition === meaning)) continue;
     const at = now();
     map.glossary = [...glossaryOf(map), { id: newTermId(), term: proposed, definition: meaning, status: 'proposed', origin: 'agent', ...(agreed ? { replaces: agreed.id } : {}), jobId, createdAt: at, updatedAt: at }];
-    store.event(map, 'glossary-proposed', null, proposed);
+    event(map, 'glossary-proposed', null, proposed);
   }
 }
 

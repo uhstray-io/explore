@@ -58,7 +58,7 @@ async function recordedEvents() {
   for (const file of files) {
     const source = await readFile(path.join(scripts, file), 'utf8');
     // In `cond === 'x' ? 'a' : 'b'` only the branches are event names.
-    for (const [, argument] of source.matchAll(/\.event\(\s*map\s*,\s*((?:[^,()'`]|'[^']*')+)/g)) for (const [, name] of argument.slice(Math.max(0, argument.indexOf('?'))).matchAll(/'([^']+)'/g)) names.add(name);
+    for (const [, argument] of source.matchAll(/\bevent\(\s*map\s*,\s*((?:[^,()'`]|'[^']*')+)/g)) for (const [, name] of argument.slice(Math.max(0, argument.indexOf('?'))).matchAll(/'([^']+)'/g)) names.add(name);
     for (const [, name] of source.matchAll(/\bevent\s*[:=]\s*'([a-z-]+)'/g)) names.add(name);
   }
   return names;

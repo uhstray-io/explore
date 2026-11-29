@@ -7,6 +7,7 @@ import { textField, shortId } from './fields.mjs';
 import { placeDirection } from './directions.mjs';
 import { alternativeLimit, alternativeOf, clip, scenarioGroup, scenarioOf } from '../assets/alternatives.js';
 import { need } from './problem.mjs';
+import { node as newIdea, hasConclusions, flagForReview, flagAffected, event } from './map-rules.mjs';
 
 const fail = message => need(false, message);
 
@@ -26,7 +27,7 @@ export const alternativeActions = {
     need(!/[\r\n]/.test(title), 'The title is one line.');
     // Beside the original: a sibling, or for the first idea, a child of it.
     const parent = map.nodes.find(other => other.id === node.parentId) ?? node, at = new Date().toISOString();
-    const child = placeDirection(store, map, parent, store.node(title, node.prompt || node.body, node.kind, parent.id, hypothesisOf(node) ? { test: hypothesisOf(node).test ?? '' } : {}),
+    const child = placeDirection(map, parent, newIdea(title, node.prompt || node.body, node.kind, parent.id, hypothesisOf(node) ? { test: hypothesisOf(node).test ?? '' } : {}),
       { event: 'alternative-suggested', detail: `What if, for ${node.id}: a different answer to "${clip(question.text, 120)}".` });
     child.questions = node.questions.slice(0, node.questions.indexOf(question) + 1).filter(hasCurrentAnswer).map(q => {
       const copy = copyQuestion(q, { id: shortId('q'), copiedFrom: { nodeId: node.id, questionId: q.id } });
@@ -41,7 +42,7 @@ export const alternativeActions = {
   // original. It accepts no finding and changes no answer; choosing what is already chosen is refused. Moving the choice
   // onto an alternative is the user changing their mind (#353): the original's findings and what rests on them are
   // flagged, as a changed answer flags them. Moving it back, or between alternatives, flags nothing more.
-  'prefer-alternative': { target: 'node', apply: ({ map, node, input, store }) => {
+  'prefer-alternative': { target: 'node', apply: ({ map, node, input }) => {
     const group = scenarioGroup(map, node);
     need(group && group.origin.id === node.id, 'Choose the original idea of a "what if".', 409);
     need(input.preferred === null || [group.origin, ...group.alternatives].some(other => other.id === input.preferred), 'Choose the original or one of its alternatives.');
@@ -49,11 +50,11 @@ export const alternativeActions = {
     need(input.preferred !== group.preferred || reason !== (node.scenarioPreference?.reason ?? null), 'That is already your choice.', 409);
     const isAlternative = id => group.alternatives.some(other => other.id === id);
     if (isAlternative(input.preferred) && !isAlternative(group.preferred)) {
-      if (store.hasConclusions(map, node)) store.flagForReview(node, { sourceId: node.id, kind: 'answer-changed' });
-      store.flagAffected(map, node.id, 'answer-changed');
+      if (hasConclusions(map, node)) flagForReview(node, { sourceId: node.id, kind: 'answer-changed' });
+      flagAffected(map, node.id, 'answer-changed');
     }
     node.scenarioPreference = { preferred: input.preferred, ...(reason ? { reason } : {}), at: new Date().toISOString() };
-    store.event(map, 'alternative-preferred', node.id, input.preferred ?? 'none');
+    event(map, 'alternative-preferred', node.id, input.preferred ?? 'none');
   } },
 };
 
