@@ -9,8 +9,10 @@ import { execFile } from 'node:child_process';
 const maxOutput = 64 * 1024;
 const repositoryVariables = new Set(['GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_CONFIG', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_COUNT', 'GIT_OBJECT_DIRECTORY', 'GIT_DIR', 'GIT_WORK_TREE',
   'GIT_IMPLICIT_WORK_TREE', 'GIT_GRAFT_FILE', 'GIT_INDEX_FILE', 'GIT_NO_REPLACE_OBJECTS', 'GIT_REPLACE_REF_BASE', 'GIT_PREFIX', 'GIT_SHALLOW_FILE', 'GIT_COMMON_DIR']);
-// The environment every Git command runs with: `inherited` without those variables, plus the fixed settings.
-export const gitEnvironment = (inherited = process.env) => ({ ...Object.fromEntries(Object.entries(inherited).filter(([name]) => !repositoryVariables.has(name.toUpperCase()) && !/^GIT_CONFIG_(KEY|VALUE)_\d+$/i.test(name))), LC_ALL: 'C', LANGUAGE: 'C', GIT_NO_LAZY_FETCH: '1' });
+// Whether an inherited variable may pass to Git: not one of those, and not an inline-config pair (GIT_CONFIG_KEY_n, GIT_CONFIG_VALUE_n).
+const inheritable = name => !repositoryVariables.has(name.toUpperCase()) && !/^GIT_CONFIG_(KEY|VALUE)_\d+$/i.test(name);
+// The environment every Git command runs with: the inheritable part of `inherited`, plus the fixed settings.
+export const gitEnvironment = (inherited = process.env) => ({ ...Object.fromEntries(Object.entries(inherited).filter(([name]) => inheritable(name))), LC_ALL: 'C', LANGUAGE: 'C', GIT_NO_LAZY_FETCH: '1' });
 
 // Resolves, and never rejects, with one of:
 //   { outcome: 'ok', stdout }            Git succeeded. stdout is text, or a Buffer with encoding: 'buffer'.

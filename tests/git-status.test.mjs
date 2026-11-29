@@ -101,7 +101,8 @@ test('inherited Git variables cannot point the check at another repository', asy
   assert.equal((await mapGitStatus(folder)).state, 'not-committed', 'its own repository, where the map is new');
 });
 
-test('inherited inline config is dropped from the environment Git runs with (SEC-13, #190)', () => {
+// Inherited inline config (GIT_CONFIG_COUNT with GIT_CONFIG_KEY_n and GIT_CONFIG_VALUE_n) never reaches Git (SEC-13, #190).
+test('inherited inline config is dropped from the environment Git runs with', () => {
   const env = gitEnvironment({ GIT_CONFIG_KEY_0: 'core.fsmonitor', GIT_CONFIG_VALUE_12: 'x', git_config_key_3: 'y', GIT_CONFIG_COUNT: '13', GIT_CONFIG_KEY_d: 'kept', GIT_TRACE: '1', PATH: 'p' });
   for (const name of ['GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_12', 'git_config_key_3', 'GIT_CONFIG_COUNT']) assert.equal(name in env, false, `${name} is dropped`);
   assert.equal(env.GIT_TRACE, '1'); assert.equal(env.PATH, 'p');
@@ -110,8 +111,8 @@ test('inherited inline config is dropped from the environment Git runs with (SEC
 });
 
 test('inherited inline config does not reach Git', async t => {
-  const { folder } = await repo();
-  if ((await runGit(['--version'], { cwd: folder })).outcome === 'missing') return t.skip('Git is not installed');
+  let folder;
+  try { ({ folder } = await repo()); } catch { t.skip('Git is not available.'); return; }
   const inline = { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'explore.probe', GIT_CONFIG_VALUE_0: 'leaked' };
   const saved = Object.fromEntries(Object.keys(inline).map(name => [name, process.env[name]]));
   Object.assign(process.env, inline);
