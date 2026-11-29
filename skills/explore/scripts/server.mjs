@@ -169,7 +169,6 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
         waitedSeconds: Math.round((Date.now() - started) / 1000), ...(requested > wait ? { clamped: true, wait } : {}) };
     }],
     ['POST', '/api/maps', async ({ body }) => store.view(await store.create(body)), { status: 201 }],
-    ['POST', '/api/demo', async () => store.view(await store.demo()), { status: 201 }],
     ['POST', '/api/settings', ({ body }) => store.updateSettings(body)],
     ['POST', '/api/recover-copy', ({ body }) => store.recoverCopy(body.mapId, body.version)],
     // Resolve a Git conflict on a map (H4): read-only Git to preview, then one save through the Store.

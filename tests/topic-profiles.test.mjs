@@ -5,7 +5,8 @@ import path from 'node:path';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { packageFiles } from '../skills/explore/scripts/doctor.mjs';
 import { brokenReferenceLinks } from '../scripts/reference-links.mjs';
-import { topicProfiles, runNoteHtml } from '../skills/explore/assets/workspace-view.js';
+import { topicProfiles } from '../skills/explore/assets/topic-profiles.js';
+import { runNoteHtml } from '../skills/explore/assets/workspace-view.js';
 import { readdir } from 'node:fs/promises';
 import { testRoot } from './helpers/temp.mjs';
 

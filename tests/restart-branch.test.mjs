@@ -221,7 +221,7 @@ test('a flag from a restart says so and shows the answer before and after', asyn
   const f = await fixture(), venue = f.find('Venue');
   const preview = await previewRestart(f.store, f.map.id, { nodeId: venue.id, questionId: f.firstId });
   const map = await f.act({ type: 'restart-branch', nodeId: venue.id, questionId: f.firstId, answer: 'Indoors.', previewHash: preview.hash });
-  const html = reviewStepHtml({ map, nodeId: map.nodes.find(n => n.title === 'Budget').id, index: 0, total: 1, esc: String });
+  const html = reviewStepHtml({ map, nodeId: map.nodes.find(n => n.title === 'Budget').id, index: 0, total: 1 });
   assert.match(html, /Venue<\/button> was restarted from a changed answer/);
   assert.match(html, /<strong>Before:<\/strong> Outdoors\./); assert.match(html, /<strong>Now:<\/strong> Indoors\./);
 });
@@ -229,14 +229,13 @@ test('a flag from a restart says so and shows the answer before and after', asyn
 test('the restart preview names what is deleted, flagged and kept, and how to confirm', () => {
   const preview = { deleteCount: 3, deleted: [{ id: 'node-a', title: 'Green' }, { id: 'node-b', title: '<Hall>' }], nextOffset: 2, superseded: [{ id: 'q-2', text: 'Rain plan?' }],
     flagged: [{ id: 'node-c', title: 'Budget' }], linksRemoved: 4, checkpointName: 'Before restarting Venue, 2026-11-27' };
-  const esc = value => String(value).replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const html = restartPreviewHtml(preview, { esc });
+  const html = restartPreviewHtml(preview);
   assert.match(html, /^<div class="state-note warning restart-preview"/);
   assert.match(html, /Ideas to delete \(3\)/); assert.match(html, /&lt;Hall&gt;/); assert.match(html, /data-restart-more="2"/);
   assert.match(html, /1 later question on this branch is set aside/);
   assert.match(html, /Budget/); assert.match(html, /Before restarting Venue, 2026-11-27/);
   assert.match(html, /data-restart-confirm[^>]*>Delete 3 ideas and restart</); assert.match(html, /data-restart-cancel[^>]*>Cancel</);
-  const none = restartPreviewHtml({ ...preview, deleteCount: 0, deleted: [], nextOffset: null, superseded: [], flagged: [], linksRemoved: 0 }, { esc });
+  const none = restartPreviewHtml({ ...preview, deleteCount: 0, deleted: [], nextOffset: null, superseded: [], flagged: [], linksRemoved: 0 });
   assert.match(none, /data-restart-confirm[^>]*>Restart this branch</);
   assert.doesNotMatch(none, /Ideas to delete|data-restart-more|set aside|flagged/i);
 });
@@ -310,7 +309,7 @@ test('restarting drops the requests saved before #365 on the ideas it deletes, c
   let map = await f.refresh();
   const earlier = await previewRestart(f.store, map.id, { nodeId: venue.id, questionId: f.firstId });
   assert.deepEqual(earlier.peopleRemoved, { discussions: 2, openDiscussions: 0 }, 'every request that goes, each one closed history');
-  assert.match(restartPreviewHtml(earlier, { esc: String }), /Restarting deletes 3 ideas below this branch, with 4 links and 2 discussions\./);
+  assert.match(restartPreviewHtml(earlier), /Restarting deletes 3 ideas below this branch, with 4 links and 2 discussions\./);
   map = await f.store.action(map.id, { expectedRevision: map.revision, nodeId: f.find('Hall').id, type: 'comment', text: 'Can you look?', for: 'Eve' }, actor);
   await assert.rejects(f.act({ type: 'restart-branch', nodeId: venue.id, questionId: f.firstId, answer: 'Indoors.', previewHash: earlier.hash }), /Preview the restart again/, 'a request asked for since the preview changes what it deletes');
   const preview = await previewRestart(f.store, map.id, { nodeId: venue.id, questionId: f.firstId });
@@ -329,7 +328,7 @@ test('restarting drops the discussions on the ideas it deletes, counts the open 
   map = await f.store.action(map.id, { expectedRevision: map.revision, nodeId: settled.nodeId, type: 'resolve-discussion', threadId: settled.id }, actor);
   const earlier = await previewRestart(f.store, map.id, { nodeId: venue.id, questionId: f.firstId });
   assert.deepEqual([earlier.peopleRemoved.discussions, earlier.peopleRemoved.openDiscussions], [2, 1], 'the resolved one goes too, and is counted');
-  assert.match(restartPreviewHtml(earlier, { esc: String }), /with 4 links and 2 discussions \(1 still open\)\./);
+  assert.match(restartPreviewHtml(earlier), /with 4 links and 2 discussions \(1 still open\)\./);
   await say('Permit', 'A reply since.', map.discussions.threads[0].id);
   await assert.rejects(f.act({ type: 'restart-branch', nodeId: venue.id, questionId: f.firstId, answer: 'Indoors.', previewHash: earlier.hash }), /Preview the restart again/, 'a reply since the preview changes what it deletes');
   const again = await previewRestart(f.store, map.id, { nodeId: venue.id, questionId: f.firstId }), permit = (await f.refresh()).discussions.threads[0];

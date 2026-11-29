@@ -7,7 +7,7 @@ import { startServer } from '../skills/explore/scripts/server.mjs';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { runDoctor } from '../skills/explore/scripts/doctor.mjs';
 import { recoverHtml } from '../skills/explore/assets/recover-dialog.js';
-import { versionLabel } from '../skills/explore/assets/workspace-view.js';
+import { versionLabel } from '../skills/explore/assets/versions-view.js';
 import { newStore } from './helpers/maps.mjs';
 import { apiClient, serverFixture } from './helpers/server.mjs';
 import { browserToken } from './helpers/browser.mjs';
@@ -256,8 +256,7 @@ test('a healthy map can copy a version out too, and the copy is its own map', as
 });
 
 test('the recovery list offers Preview and Copy only for usable versions, and says why the others cannot be used', () => {
-  const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
-  const html = recoverHtml({ mapId: 'map-0000000a', problem: 'invalid-json', versions: [{ id: 'v1', at: '2026-11-02T10:00:00.000Z', revision: 4, labels: ['suggested'] }, { id: 'v2', at: '2026-11-01T10:00:00.000Z', revision: 3, labels: ['result'], problem: 'invalid-map' }], unusable: [{ id: 'v0', problem: 'conflict-markers' }] }, { esc });
+  const html = recoverHtml({ mapId: 'map-0000000a', problem: 'invalid-json', versions: [{ id: 'v1', at: '2026-11-02T10:00:00.000Z', revision: 4, labels: ['suggested'] }, { id: 'v2', at: '2026-11-01T10:00:00.000Z', revision: 3, labels: ['result'], problem: 'invalid-map' }], unusable: [{ id: 'v0', problem: 'conflict-markers' }] });
   assert.match(html, /cannot be opened/); assert.match(html, /copying never changes this map’s own files/);
   assert.match(html, /data-recover-preview="v1"/); assert.match(html, /data-recover-copy="v1"/);
   assert.doesNotMatch(html, /data-recover-preview="v2"|data-recover-copy="v2"|data-recover-copy="v0"/);
@@ -307,7 +306,6 @@ test('a version is usable by the rule that opens a map, so what the list offers 
 });
 
 test('the recovery list escapes everything it shows', () => {
-  const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
-  const html = recoverHtml({ versions: [{ id: 'v"1', at: '2026-11-02T10:00:00.000Z', revision: '<img src=x onerror=alert(1)>', labels: [], name: '<b>x</b>' }], unusable: [] }, { esc });
+  const html = recoverHtml({ versions: [{ id: 'v"1', at: '2026-11-02T10:00:00.000Z', revision: '<img src=x onerror=alert(1)>', labels: [], name: '<b>x</b>' }], unusable: [] });
   assert.doesNotMatch(html, /<img|<b>/); assert.match(html, /&lt;img/); assert.match(html, /data-recover-copy="v&quot;1"/);
 });

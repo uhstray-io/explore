@@ -7,7 +7,7 @@ import path from 'node:path';
 import { textField } from './fields.mjs';
 import { runtimeFolders } from '../assets/runtime-folders.js';
 import { findWorkspaceFile, readFound } from './workspace-files.mjs';
-import { markdownText } from '../assets/workspace-view.js';
+import { markdownText } from '../assets/text.js';
 import { briefFiles, briefLimits, briefSections, fileState, isRecord, projectBriefOf, PROJECT_BRIEF, STATEMENT } from '../assets/project-brief.js';
 
 import { Problem, need } from './problem.mjs';
@@ -154,7 +154,7 @@ async function validateBrief(result, { job, store }) {
 
 export const projectBriefJobTypes = {
   [PROJECT_BRIEF]: {
-    label: 'Project brief', target: 'map', goal: false, glossary: false, // The files alone: no goal or glossary to lean on.
+    label: 'Project context', target: 'map', goal: false, glossary: false, // The files alone: no goal or glossary to lean on.
     reason: 'The user asked for a brief of their project from chosen files.',
     prepare: async ({ input, store }) => ({ files: await checkFiles(store.workspace, input.options?.files) }),
     // Checked again here: a job pulled with someone else's map.json names only paths that pass now, or fails unread.

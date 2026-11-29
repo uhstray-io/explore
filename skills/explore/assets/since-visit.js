@@ -1,6 +1,7 @@
 import { isWaiting } from './questions.js';
-import { plural } from './workspace-view.js';
+import { plural } from './text.js';
 import { readPreference, writePreference } from './preferences.js';
+import { escapeHtml as esc } from './html.js';
 
 // Since you were last here (K2): what happened on a map since this browser last showed it, read from the map's
 // event log. It is worked out in the browser, never queues work and never writes to the map. The cursor is per
@@ -48,7 +49,7 @@ export function sinceLastVisit(map, cursor, until = null) {
 }
 
 // The card shown above the overview. Each line is a button; none of them changes the map.
-export function sinceVisitHtml(summary, { esc, when }) {
+export function sinceVisitHtml(summary, { when } = {}) {
   const ideas = (list, label) => list.items.map(node => `<li><button type="button" class="text-button" data-focus-node="${esc(node.id)}">${label}: ${esc(node.title)}</button></li>`).join('')
     + (list.total > list.items.length ? `<li class="since-more">and ${list.total - list.items.length} more</li>` : '');
   const lines = [
@@ -67,7 +68,7 @@ export function sinceVisitHtml(summary, { esc, when }) {
 //                           and the tab visible it remembers the visit, so the user's own changes never count as new.
 //                           The first render after the tab was hidden first summarises what arrived meanwhile, as of
 //                           the moment the tab was shown again, whichever refresh brings it.
-export function sinceVisitPanel({ esc, openFilter, focusAfterDismiss }) {
+export function sinceVisitPanel({ openFilter, focusAfterDismiss }) {
   const box = document.querySelector('#since-visit'), key = mapId => `explore-seen:${mapId}`;
   const read = mapId => { try { return JSON.parse(readPreference(key(mapId))); } catch { return null; } };
   const remember = map => writePreference(key(map.id), JSON.stringify(visitCursor(map)));
@@ -81,7 +82,7 @@ export function sinceVisitPanel({ esc, openFilter, focusAfterDismiss }) {
     const next = sinceLastVisit(map, read(map.id), until);
     if (next || until === null) { summary = next; dismissed = false; } // A quiet return keeps the card the user has not used yet.
     away = document.hidden ? true : null; // A map opened in a background tab is summarised again when first shown.
-    box.innerHTML = summary ? sinceVisitHtml(summary, { esc, when: new Date(summary.since).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }) : '';
+    box.innerHTML = summary ? sinceVisitHtml(summary, { when: new Date(summary.since).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }) : '';
   };
   return {
     open: map => summarise(map),

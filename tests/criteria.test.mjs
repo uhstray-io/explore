@@ -12,7 +12,6 @@ import { testRoot } from './helpers/temp.mjs';
 // Compare with my criteria (C9) was removed by #370. An old map that carries criteria, an adopted reconsideration and
 // a queued one still opens: the adopted one is shown read-only, and the queued one is cancelled when the server starts.
 // Illustrative fixtures only, never ideas/.
-const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 const options = [{ id: 'crdt', title: 'Merge edits automatically', description: 'Each device merges changes.', fit: 'Several people edit offline.' }, { id: 'lock', title: 'One editor at a time', description: 'A note is locked while edited.', fit: 'One person edits each note.' }];
 const comparison = { options, recommendation: { optionId: 'crdt', rationale: 'Field teams edit together.', mainTradeoff: 'More engineering.' } };
 const criteria = [{ id: 'crit-1a2b3c4d', label: 'Works with no signal', priority: 'high' }, { id: 'crit-5e6f7a8b', label: 'Cheap to run', priority: 'low' }];
@@ -48,10 +47,10 @@ test('an old map with an adopted reconsideration opens and shows it read-only; a
   assert.equal(await store.claim('agent', map.id), null, 'nothing is handed to an agent');
 
   // The inspector: the adopted one first, read-only, with the original below it.
-  const lead = reconsideredHtml(saved, node, { esc });
+  const lead = reconsideredHtml(saved, node);
   assert.match(lead, /Reconsidered with your criteria[\s\S]*Why One editor at a time[\s\S]*Read-only/);
   assert.doesNotMatch(lead, /<button/, 'nothing to press');
-  assert.match(optionsHtml(node, esc, () => '', lead), /Originally recommended/);
+  assert.match(optionsHtml(node, () => '', lead), /Originally recommended/);
   // Markdown, read and the brief agree.
   const markdown = await readFile(path.join(path.dirname(store.file(map.id)), 'nodes', `${node.id}.md`), 'utf8');
   assert.match(markdown, /### Your criteria\n\n- High: Works with no signal\n- Low: Cheap to run[\s\S]*### Reconsidered with your criteria/);
@@ -69,5 +68,5 @@ test('an adopted reconsideration stops leading once the idea changes', async () 
   assert.ok(adoptedReconsideration(saved, node));
   assert.equal(adoptedReconsideration(saved, { ...node, summary: 'Changed since.' }), null);
   assert.equal(adoptedReconsideration(saved, { ...node, criteria: criteria.slice(1) }), null);
-  assert.equal(reconsideredHtml(saved, { ...node, stale: true }, { esc }), '');
+  assert.equal(reconsideredHtml(saved, { ...node, stale: true }), '');
 });

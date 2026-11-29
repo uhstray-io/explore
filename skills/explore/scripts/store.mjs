@@ -281,25 +281,6 @@ export class Store {
       return this.save(this.isNew(map));
     });
   }
-  demo() {
-    return this.serial(async () => {
-      const root = this.node('An app that works offline', 'Explore a shared field notebook that works without a connection, then synchronizes when the team is back online.', 'idea');
-      root.status = 'explored'; root.summary = 'A shared field notebook, wherever the work takes you.';
-      const a = this.node('When edits disagree', 'What should happen when two teammates change the same note offline?', 'question', root.id);
-      a.status = 'awaiting-answer'; a.questions = [{ id: id('q'), text: 'Should conflicting edits be merged automatically, or should a person choose which version to keep?', answer: null }];
-      const b = this.node('What lives on the device?', 'Explore storage, attachments, and what happens when a device runs out of space.', 'research', root.id);
-      const c = this.node('The first useful version', 'A notebook that lets one person capture text offline and sync it later.', 'decision', root.id);
-      c.status = 'explored'; c.reviewState = 'accepted';
-      const d = this.node('A lost device', 'What information needs protection, and can the team revoke access?', 'risk', b.id);
-      const nodes = [root, a, b, c, d];
-      const map = { schemaVersion: 1, id: id('map'), title: 'An app that works offline', rootId: root.id, revision: 0, demo: true,
-        createdAt: now(), updatedAt: now(), nodes, edges: nodes.slice(1).map(n => ({ from: n.parentId, to: n.id, type: 'contains' })),
-        jobs: [], history: [], view: { positions: {} } };
-      this.recordGrowth(map, nodes, map.edges);
-      this.event(map, 'example-created', root.id, 'Illustrative content, not agent research.');
-      return this.save(this.isNew(map));
-    });
-  }
   // Resolves the saved map.
   action(mapId, input, options) { return this.actionWithCreated(mapId, input, options).then(({ map }) => map); }
   // Resolves { map, created }: the map and the ideas and questions the action added (AGENT-26), against the IDs the

@@ -8,14 +8,14 @@ import { Store } from '../skills/explore/scripts/store.mjs';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { diagnose } from '../skills/explore/scripts/doctor.mjs';
 import { checkNames } from '../skills/explore/scripts/support-report.mjs';
-import { claimedWords, waitingWords, versionLabel } from '../skills/explore/assets/workspace-view.js';
+import { claimedWords, waitingWords } from '../skills/explore/assets/workspace-view.js';
+import { versionLabel } from '../skills/explore/assets/versions-view.js';
 import { testDirectory } from './helpers/temp.mjs';
 
 // #167: an agent that must stop hands a claimed job back with `release`; how long a running job has been claimed is
 // shown, never acted on; claim files left for a week are pruned; repeated rejected results stop being taken.
 const exec = promisify(execFile);
 const cliPath = path.resolve('skills/explore/scripts/cli.mjs');
-const esc = value => String(value).replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`);
 const valid = { summary: 'Sync matters.', body: 'Phones keep notes offline.' };
 
 test('release queues a running job again in this copy, clears its claim, and the next claim takes it', async () => {
@@ -76,13 +76,13 @@ test('a hint from the third refused result in a row, and none taken after the te
 test('the inspector and doctor show which worker has claimed a running job, and for how long', async () => {
   const at = Date.parse('2026-01-02T03:00:00.000Z');
   const running = minutes => ({ status: 'running', worker: '<b>codex</b>', startedAt: new Date(at - minutes * 60000).toISOString() });
-  assert.equal(claimedWords(running(0), { esc, at }), 'Claimed by &#60;b&#62;codex&#60;/b&#62; for less than a minute.');
-  assert.match(claimedWords(running(1), { esc, at }), /for 1 minute\.$/);
-  assert.match(claimedWords(running(90), { esc, at }), /for 90 minutes\.$/);
-  assert.match(claimedWords(running(300), { esc, at }), /for 5 hours\.$/);
-  assert.match(claimedWords(running(4 * 1440), { esc, at }), /for 4 days\.$/);
-  assert.equal(claimedWords({ status: 'queued' }, { esc, at }), '');
-  assert.match(waitingWords({ ...running(5), startedAt: new Date(Date.now() - 5 * 60000).toISOString() }, true, 'researching this question', esc), /^Your agent is researching this question\. Claimed by .+ for 5 minutes\.$/);
+  assert.equal(claimedWords(running(0), { at }), 'Claimed by &lt;b&gt;codex&lt;/b&gt; for less than a minute.');
+  assert.match(claimedWords(running(1), { at }), /for 1 minute\.$/);
+  assert.match(claimedWords(running(90), { at }), /for 90 minutes\.$/);
+  assert.match(claimedWords(running(300), { at }), /for 5 hours\.$/);
+  assert.match(claimedWords(running(4 * 1440), { at }), /for 4 days\.$/);
+  assert.equal(claimedWords({ status: 'queued' }, { at }), '');
+  assert.match(waitingWords({ ...running(5), startedAt: new Date(Date.now() - 5 * 60000).toISOString() }, true, 'researching this question'),/^Your agent is researching this question\. Claimed by .+ for 5 minutes\.$/);
 
   const workspace = await testDirectory('release-doctor-'), store = new Store(path.join(workspace, 'ideas'));
   const map = await store.create({ title: 'Field notebook', idea: 'Shared notes must work offline.' });

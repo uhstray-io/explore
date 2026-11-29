@@ -1,4 +1,5 @@
 import { changeLinks, changeWalk, treeOrder } from './graph.js';
+import { escapeHtml as esc } from './html.js';
 
 // Impact level and critical paths (D4): how much of the map rests on each idea. A change to an idea reaches its
 // `contains` branch and, transitively, the ideas linked as depending on what it reached: the walk along which the Store
@@ -108,11 +109,11 @@ const bandReason = entry => {
 export const bandLine = entry => `${bandWords[entry.band]} (${bandReason(entry)})`;
 
 // The inspector's Impact section: the band, the sentence, and the first 12 affected ideas, each with how the change
-// gets there, in the Nearby ideas style.
-export function impactHtml(map, node, { esc }) {
+// gets there, in the Nearby ideas style. Nothing at all when changing the idea affects no other (UX-9).
+export function impactHtml(map, node) {
   const entry = impactOf(map, node.id), byId = cacheOf(map).byId;
+  if (!entry.affected.length) return '';
   const head = `<h3 class="section-label">Impact</h3><p class="impact-band-line"><span class="impact-band ${entry.band}">${bandWords[entry.band]}</span> <span class="impact-reason">(${esc(bandReason(entry))})</span></p><p class="impact-sentence">${esc(impactSentence(entry, map))}</p>`;
-  if (!entry.affected.length) return head;
   const titleOf = id => byId.get(id)?.title ?? 'a missing idea';
   const branch = new Set(entry.inBranch);
   const via = id => {

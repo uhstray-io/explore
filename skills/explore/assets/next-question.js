@@ -1,6 +1,8 @@
 import { downstreamOf, branchIds, branchComplete } from './graph.js';
 import { isBlocking, importanceRank, importanceLabel } from './questions.js';
 import { questionSequence, overviewFilters } from './workspace-view.js';
+import { escapeHtml as esc } from './html.js';
+import { clickMap } from './clicks.js';
 
 // Suggest the next question (B3): one idea waiting for an answer, and the question its inspector shows first, with
 // the reasons. Worked out in the browser from the saved map: no agent, no job, no change to the map.
@@ -51,7 +53,7 @@ export function suggestNextQuestion(map, { dismissed = new Set() } = {}) {
 // The suggestion at the top of "Needs your answer". It owns the Not now set, which lives in browser memory only.
 //   html(map)    the card, or '' when there is nothing to suggest.
 //   click(event) Open question and Not now; returns true when it handled the click.
-export function nextQuestionPanel({ esc, focusNode, rerender }) {
+export function nextQuestionPanel({ focusNode, rerender }) {
   const dismissed = new Set();
   return {
     html(map) {
@@ -62,13 +64,15 @@ export function nextQuestionPanel({ esc, focusNode, rerender }) {
         + `<ul>${result.reasons.map(reason => `<li>${esc(reason)}</li>`).join('')}</ul><div class="next-question-actions"><button type="button" class="secondary" data-next-open="${esc(candidate.nodeId)}">Open question</button>`
         + `<button type="button" class="text-button" data-next-dismiss="${esc(candidate.key)}">Not now</button></div></div>`;
     },
-    click(event) {
-      const open = event.target.closest('[data-next-open]');
-      if (open) { focusNode(open.dataset.nextOpen); return true; }
-      const dismiss = event.target.closest('[data-next-dismiss]');
-      if (!dismiss) return false;
-      dismissed.add(dismiss.dataset.nextDismiss); rerender();
-      return true;
-    },
+    click,
+    clicks: clickMap(['data-next-open', 'data-next-dismiss'], click), // The page's click routes (UICODE-22).
   };
+  function click(event) {
+    const open = event.target.closest('[data-next-open]');
+    if (open) { focusNode(open.dataset.nextOpen); return true; }
+    const dismiss = event.target.closest('[data-next-dismiss]');
+    if (!dismiss) return false;
+    dismissed.add(dismiss.dataset.nextDismiss); rerender();
+    return true;
+  }
 }

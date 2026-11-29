@@ -92,7 +92,7 @@ test('a late result and a changed answer also record their cause; older flags sa
   const legacy = await store.get(map.id);
   legacy.nodes[0].stale = true; delete legacy.nodes[0].reviewCauses;
   const { reviewStepHtml } = await import('../skills/explore/assets/workspace-view.js');
-  const html = reviewStepHtml({ map: legacy, nodeId: legacy.nodes[0].id, index: 0, total: 1, esc: String });
+  const html = reviewStepHtml({ map: legacy, nodeId: legacy.nodes[0].id, index: 0, total: 1 });
   assert.match(html, /Flagged before causes were recorded/);
 });
 
@@ -100,7 +100,7 @@ test('the review step names what changed and offers the three choices in order',
   const { act, venue } = await finishedTree();
   const saved = await act({ type: 'fork-revision', nodeId: venue.id, body: 'Outdoor.' });
   const { reviewStepHtml } = await import('../skills/explore/assets/workspace-view.js');
-  const html = reviewStepHtml({ map: saved, nodeId: venue.id, index: 1, total: 2, esc: String });
+  const html = reviewStepHtml({ map: saved, nodeId: venue.id, index: 1, total: 2 });
   assert.match(html, /Item 2 of 2/);
   assert.match(html, /explored with a changed premise/);
   assert.match(html, /data-select="[^"]+"/);

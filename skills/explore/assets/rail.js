@@ -1,3 +1,4 @@
+import { escapeHtml as esc } from './html.js';
 // The map rail (I1): maps in the Store's order (pinned first), each with one ⋯ menu holding Pin and Archive.
 const unreadableNote = 'Cannot be opened';
 // Which maps a list shows: `exclude` hides archived maps except one with work waiting, `only` shows just archived
@@ -7,7 +8,7 @@ export function listedMaps(maps, archived = 'exclude') {
   if (archived === 'only') return maps.filter(map => map.archived);
   return maps.filter(map => map.unreadable || !map.archived || map.busy);
 }
-export function railHtml(maps, { esc, currentId, showArchived, unreadableLabel = () => unreadableNote }) {
+export function railHtml(maps, { currentId, showArchived, unreadableLabel = () => unreadableNote } = {}) {
   const shown = listedMaps(maps, showArchived ? 'only' : 'exclude');
   if (!shown.length) return `<p class="empty-list">${showArchived ? 'No archived maps.' : 'Your ideas will find a home here.'}</p>`;
   return shown.map(map => {
@@ -20,7 +21,7 @@ export function railHtml(maps, { esc, currentId, showArchived, unreadableLabel =
   }).join('');
 }
 // Search results across maps: each match opens its map at the idea.
-export function searchResultsHtml(result, { esc }) {
+export function searchResultsHtml(result) {
   if (!result.hits.length) return '<p class="empty-list">Nothing found.</p>';
   return result.hits.map(hit => `<div class="search-hit"><strong>${esc(hit.mapTitle)}${hit.archived ? ' · Archived' : ''}</strong>${hit.matches.map(match => `<button type="button" class="text-button" data-open-reference="${esc(hit.mapId)}/${esc(match.nodeId)}"><small>${esc(match.field)}</small> ${esc(match.excerpt)}</button>`).join('')}${hit.more ? `<small>and ${hit.more} more in this map</small>` : ''}</div>`).join('')
     + (result.nextOffset !== null ? '<p class="empty-list">More maps match. Search with more words to narrow it down.</p>' : '');
@@ -48,12 +49,12 @@ export function railDrawer({ $, doc = document }) {
 
 // The rail in the page: list, Archived toggle, Pin and Archive, and search. `act(mapId, input)` runs an action on any
 // map through the app's own queue and resolves true when it saved.
-export function railPanel({ esc, maps, currentId, unreadableLabel, act, api, openReference, recover }) {
+export function railPanel({ maps, currentId, unreadableLabel, act, api, openReference, recover }) {
   const $ = selector => document.querySelector(selector), list = $('#map-list'), box = $('#map-search-results'), search = $('#map-search');
   let showArchived = false, timer = null, shown = null;
   function render() {
     if (list.querySelector('.item-menu:not([hidden])')) return; // A poll never closes a menu the user has open.
-    const html = railHtml(maps(), { esc, currentId: currentId(), showArchived, unreadableLabel });
+    const html = railHtml(maps(), { currentId: currentId(), showArchived, unreadableLabel });
     // Compared with what was last written, not innerHTML: the browser reads a bare hidden attribute back as hidden="".
     if (html !== shown) { list.innerHTML = html; shown = html; }
   }
@@ -80,7 +81,7 @@ export function railPanel({ esc, maps, currentId, unreadableLabel, act, api, ope
     if (query.length < 2) { close(); return; }
     timer = setTimeout(async () => {
       let html;
-      try { html = searchResultsHtml(await api(`/search?query=${encodeURIComponent(query)}`), { esc }); } catch (error) { html = `<p class="empty-list">${esc(error.message)}</p>`; }
+      try { html = searchResultsHtml(await api(`/search?query=${encodeURIComponent(query)}`)); } catch (error) { html = `<p class="empty-list">${esc(error.message)}</p>`; }
       if (search.value.trim() !== query) return; // A reply for an older query is dropped.
       box.innerHTML = html; box.hidden = false;
     }, 300);

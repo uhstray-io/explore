@@ -1,6 +1,7 @@
 import { treeOrder, branchIds, presentation, kindOf, workStateOf } from './graph.js';
 import { hiddenLabel } from './folds.js';
 import { readPreference, writePreference } from './preferences.js';
+import { escapeHtml as esc } from './html.js';
 
 // The outline (Z7): every idea as an indented list in reading order, for keyboard and screen-reader use and for
 // scanning large maps. It follows the WAI-ARIA tree pattern with flat rows (aria-level, -setsize, -posinset) and
@@ -45,7 +46,7 @@ export function outlineMove(rows, id, key) {
 
 // The tree's rows, from the map alone: the tab stop, the selection and a filter are set on the page (`mark`), so
 // moving, selecting and filtering never redraw. Each row is named "title, state", as an idea on the canvas is.
-export function outlineHtml(rows, { esc, glyphs }) {
+export function outlineHtml(rows, { glyphs } = {}) {
   const row = item => {
     const node = item.node, shown = presentation(node), state = shown.label, deep = item.level - 1 > maxIndent;
     // presentation() already says what the user must do (Needs your answer, needs review); a folded row adds what it hides.
@@ -66,7 +67,7 @@ export function outlineHtml(rows, { esc, glyphs }) {
 // `select(id)` opens an idea in the inspector; `showMap({ refocus })` runs when the user returns to the map, with
 // `refocus` true when focus was in the outline and needs a new place. The rows follow `state.view` (shownNodes), and
 // `fold(id, collapsed)` saves a fold, returning false where folds cannot change (growth history).
-export function outlinePanel({ $, $$, esc, glyphs, state, select, showMap, fold = () => false }) {
+export function outlinePanel({ $, $$, glyphs, state, select, showMap, fold = () => false }) {
   const box = $('#outline');
   let view = 'map', rows = [], drawnFrom = null, drawnView = null, written = '', current = null, muted = null, quiet = null;
   if (readPreference('explore-view') === 'outline') view = 'outline';
@@ -88,7 +89,7 @@ export function outlinePanel({ $, $$, esc, glyphs, state, select, showMap, fold 
     // panel returns the same view object until the map, its folds or the branch focus change.
     if (drawnFrom === state.visibleMap && drawnView === state.view && written) { mark(); return; }
     rows = outlineRows(state.visibleMap, state.view); drawnFrom = state.visibleMap; drawnView = state.view;
-    const html = outlineHtml(rows, { esc, glyphs });
+    const html = outlineHtml(rows, { glyphs });
     if (html === written) { mark(); return; }
     const focused = box.contains(document.activeElement);
     box.innerHTML = written = html;

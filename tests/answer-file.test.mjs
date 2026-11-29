@@ -12,7 +12,6 @@ import { newMap, explore } from './helpers/maps.mjs';
 import { skillDirectory } from './helpers/paths.mjs';
 
 // Answer questions in a Markdown file (K11, #57). Illustrative fixtures only, never ideas/.
-const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 const exec = promisify(execFile);
 const idea = (id, extra = {}) => ({ id, parentId: id === 'root' ? null : 'root', title: `Idea ${id}`, summary: 'S', status: 'awaiting-answer', reviewState: 'unreviewed', questions: [], sources: [], ...extra });
 const q = (id, extra = {}) => ({ id, text: `Question ${id}?`, answer: null, ...extra });
@@ -79,13 +78,13 @@ test('the preview says what each answer would do, by the answer action\'s own ru
   assert.deepEqual(preview.map(item => item.status), ['ready', 'answered', 'superseded', 'completed', 'unknown', 'too-long', 'dismissed', 'ready'], '12,000 characters is still ready');
   assert.deepEqual(preview[0], { questionId: 'q-aaaaaaaa', answer: '<b>Lead</b> & **group**', line: 1, status: 'ready', nodeId: 'root', question: 'Who <decides>?', title: 'Idea <root>', deferred: false });
   assert.equal(preview[1].reason, 'This question was already answered. Refresh the map.', 'the Store\'s own words');
-  const html = answerPreviewHtml(preview, { esc });
+  const html = answerPreviewHtml(preview);
   assert.match(html, /<p class="answer-preview-question">Line 1 · Idea &lt;root&gt; · Who &lt;decides&gt;\?<\/p><p class="answer-preview-text">&lt;b&gt;Lead&lt;\/b&gt; &amp; \*\*group\*\*<\/p><p class="answer-preview-status">Ready to save · Tentative \(no state given\)<\/p>/);
   assert.doesNotMatch(html, /<b>|<root>|<decides>/); assert.match(html, /Ready to save · Decided/);
   assert.match(html, /Already answered: the saved answer is kept/); assert.match(html, /Unknown question q-zzzzzzzz/);
   assert.match(html, /<p class="answer-preview-text">x{2000}…<\/p>/, 'a long answer is shown shortened');
   const odd = answerPreview(map, [{ questionId: 'toString', answer: 'x', line: 9 }]);
-  for (const outcome of [{}, { saved: [], failed: new Map() }]) assert.doesNotMatch(answerPreviewHtml(odd, { esc, ...outcome }), /function/, 'an ID named like an object\'s own property is still an unknown question');
+  for (const outcome of [{}, { saved: [], failed: new Map() }]) assert.doesNotMatch(answerPreviewHtml(odd, { ...outcome }), /function/, 'an ID named like an object\'s own property is still an unknown question');
 });
 
 test('answers are saved one at a time, saved-for-later ones first within an idea, and a failure is checked again and retried once', async () => {
@@ -161,7 +160,7 @@ test('the answer action refuses by the same rule the preview uses', async () => 
 // The shared fake DOM for the browser flow.
 function fakeDialog({ map, act, live = () => true }) {
   const dom = fakeDom(), downloads = [];
-  answersDialog({ map, act, live, esc, download: (text, type, name) => downloads.push({ text, type, name }) });
+  answersDialog({ map, act, live, download: (text, type, name) => downloads.push({ text, type, name }) });
   return { element: dom.element, downloads };
 }
 

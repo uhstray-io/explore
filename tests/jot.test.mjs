@@ -14,7 +14,6 @@ import { investigationResultFormat } from '../skills/explore/scripts/result-form
 const formatRoom = JSON.stringify({ resultFormat: investigationResultFormat }).length - 1;
 
 // Jot a direction (#371), which replaced the thought inbox (K8) and its agent sort. Illustrative fixtures only, never ideas/.
-const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 const thoughtIds = ['thought-0000000a', 'thought-0000000b', 'thought-0000000c'], sortJob = 'job-0000b001';
 
 async function setup() {
@@ -54,7 +53,7 @@ test('a jotted direction goes under the selected idea, or else the starting idea
     assert.deepEqual([added.title, added.parentId, added.status], [title, parent.id, 'suggested']);
     assert.equal(saved.jobs.filter(job => job.nodeId === added.id).length, 0, 'nothing queued');
   }
-  assert.match(jotUnderHtml(storage, { esc }), /Under: <strong>Storage<\/strong> <button[^>]*data-jot-change/);
+  assert.match(jotUnderHtml(storage), /Under: <strong>Storage<\/strong> <button[^>]*data-jot-change/);
 });
 
 test('an old map with open thoughts opens: each can be added as a direction once, and the old sort is cancelled', async () => {
@@ -82,10 +81,10 @@ test('an old map with open thoughts opens: each can be added as a direction once
   await assert.rejects(act({ type: 'request-map-job', jobType: 'sort-thoughts' }), /cannot be requested/);
 
   // The panel lists what is left, each with Add as direction; read-only shows them without it.
-  const html = earlierThoughtsHtml(saved, { esc, live: true });
+  const html = earlierThoughtsHtml(saved, { live: true });
   assert.match(html, /Earlier thoughts \(1\)[\s\S]*Check whether phones encrypt[\s\S]*data-add-thought="thought-0000000b" aria-describedby="thought-text-thought-0000000b">Add as direction/);
-  assert.doesNotMatch(earlierThoughtsHtml(saved, { esc, live: false }), /<button/);
-  assert.equal(earlierThoughtsHtml({ nodes: [] }, { esc, live: true }), '');
+  assert.doesNotMatch(earlierThoughtsHtml(saved, { live: false }), /<button/);
+  assert.equal(earlierThoughtsHtml({ nodes: [] }, { live: true }), '');
   const brief = mapBrief(saved);
   assert.equal(brief.counts.openThoughts, 1); assert.match(brief.markdown, /1 open thought from the old inbox/);
 });
@@ -113,7 +112,7 @@ test('the field adds under the idea shown, opens Find an idea to change it, adds
   const form = element('#jot-form'); form.addEventListener = (type, handler) => { listeners[type] = handler; };
   const map = { rootId: 'root', nodes: [{ id: 'root', title: 'Root' }, { id: 'a', title: 'A <idea>' }], inbox: [{ id: 'thought-1', text: 'Later.', state: 'open' }] };
   let selected = null, live = true; const calls = [], toasts = [];
-  const jot = jotField({ $: element, esc, toast: text => toasts.push(text), act: async (...args) => { calls.push(args); return true; }, map: () => map, selected: () => selected, live: () => live });
+  const jot = jotField({ $: element, toast: text => toasts.push(text), act: async (...args) => { calls.push(args); return true; }, map: () => map, selected: () => selected, live: () => live });
   jot.render();
   assert.match(element('#jot-under').innerHTML, /Under: <strong>Root<\/strong>/);
   assert.equal(element('#jot-thoughts').hidden, false);
@@ -151,7 +150,7 @@ test('notes placed from the old inbox stay the user\'s own context: shown, read 
   assert.match(packet.instruction, /userNotes are the user's own notes/);
   assert.equal(contextExcerpt(saved, saved.rootId, { section: 'notes' }).totalRecords, 3);
   assert.ok(noteLines({ notes: [{ text: 'Mine *bold* <b>.' }] }).includes(String.raw`- Mine \*bold\* \<b\>.`), 'escaped');
-  assert.match(notesHtml({ notes: [{ text: '<b>' }] }, { esc }), /Your notes[\s\S]*&lt;b&gt;/);
+  assert.match(notesHtml({ notes: [{ text: '<b>' }] }), /Your notes[\s\S]*&lt;b&gt;/);
 });
 
 test('maps without an inbox or notes load unchanged; malformed ones are reported', () => {

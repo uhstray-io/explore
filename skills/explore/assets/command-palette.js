@@ -1,5 +1,6 @@
-import { commandResults } from './workspace-view.js';
+import { commandResults } from './idea-search.js';
 import { cssQuote } from './dialog-focus.js';
+import { escapeHtml as esc } from './html.js';
 
 // The command palette (Z8): everything the user can do now, and the ideas on the map, in one searchable list.
 //
@@ -58,7 +59,7 @@ export function availableCommands({ $, $$, map, openEditor, toast }) {
 
 // The palette dialog. Ctrl+K or ⌘K opens it too, outside text fields and other dialogs.
 // `beforeOpen()` brings controls that are drawn only when shown (the Map tools rows) up to date before they are listed.
-export function commandPalette({ $, $$, esc, state, focusNode, openEditor, toast, beforeOpen = () => {} }) {
+export function commandPalette({ $, $$, state, focusNode, openEditor, toast, beforeOpen = () => {} }) {
   const dialog = $('#command-dialog'), input = $('#command-input'), list = $('#command-list'), count = $('#command-count');
   let options = [], active = 0, returnTo = null, ran = false;
   function render() {

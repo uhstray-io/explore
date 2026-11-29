@@ -28,6 +28,7 @@ Removed or simplified
 - **Try a different answer** is the one way to explore another answer beside the original, replacing "What if I'd answered differently?" and "Explore beside the original"; a hypothesis's outcome is now the answer to "What did the test show?" and **Record outcome** is removed (#436).
 - **Start a discussion** and **Revise this premise** (**Explore a changed premise** once finished) move into the idea's ⋯ menu; the Discussion section shows only when an idea has a thread (#444).
 - Asking someone to look at a branch is now a discussion **for** them: their reply takes it up, **Resolve** means done, and **Pass on** names someone else. The Assigned filter is gone; **Open discussions** marks threads for you. Requests in older maps show read-only in the Discussion section (#444).
+- **Or look around an example** no longer saves a map into `ideas/`: the example opens read-only in your browser with a "nothing here is saved" banner, **Start your own**, and three pointers through answering, exploring and accepting. Example maps saved before still open (#463).
 
 Working with your agent
 - With no server running, `create`, `next --wait 0`, `result`, `fail`, `read`, `brief`, `maps`, `act`, `export`, `import` and `answers` run directly, holding the server lock for that one command and printing `"mode": "direct"`, so a host that cannot keep a process running can still explore; you open the app later to answer (#457).
@@ -51,6 +52,8 @@ Map tools and history
 - Map tools' dialogs load the first time you open them, so one that fails to load says so and the rest of the app keeps working (#446).
 
 Small fixes around the map
+- An idea's inspector shows what the agent found first, then what you can do, then where the idea sits; Impact is left out when changing the idea affects no other idea (#463).
+- One vocabulary throughout the app, listed in `CONTEXT.md`: New map, Needs your answer, suggested idea, **Project context** (was Project brief), the **Stress-test** mode (was Challenge) and **Bring back** for a dismissed question (#463).
 - Opening a map works again in the browser; it failed with "Illegal invocation" since History became one panel (#455).
 - The Maps rail no longer says "Saved in this repo" for every map; the map heading's Git label is the one place that says where a map is saved (#455).
 - After the last answer, a dismissal or Save for later, Explore says the branch will continue only when an agent is listening; otherwise it says the branch is queued until you connect one (#455).
@@ -129,6 +132,7 @@ Project
 - `docs/mcp-evaluation.md` compares a dependency-free MCP front end with staying CLI-only, and recommends staying CLI-only until a host test shows fewer failed deliveries (#457).
 - `node scripts/check.mjs` fails on an imported name a module never uses; the dead exports, unused imports and misplaced comments it and the review found are gone (#451).
 - The server serves, and `doctor` checks, exactly the browser files the page loads, found from `index.html` and its imports instead of two hand-kept lists; `doctor` now also checks the favicon (#459).
+- Every HTML helper escapes its own fields with one shared escape, page clicks go through one registry that refuses two features claiming the same control, and `workspace-view.js` is split into modules named for what they hold, so no server script loads inspector HTML (#463).
 - The repository is licensed under MIT, with a copy of the license in the skill package (#440).
 - Tests write their scratch files to one folder per run that is removed when the run passes, and `npm test` runs them through a single script (#441).
 - The guidance benchmark is optional tooling (#382); continuous integration runs on Linux and Windows (#383); `SECURITY.md` points to private vulnerability reporting (#384).

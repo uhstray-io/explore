@@ -8,13 +8,13 @@ import { mapBrief } from '../skills/explore/scripts/brief.mjs';
 import { validateMap, readProblem } from '../skills/explore/scripts/map-validation.mjs';
 import { compareVersion } from '../skills/explore/scripts/versions.mjs';
 import { discussionLines, discussionRecords } from '../skills/explore/scripts/discussions.mjs';
-import { mapOverview, versionLabel, restoreSummary } from '../skills/explore/assets/workspace-view.js';
+import { mapOverview } from '../skills/explore/assets/workspace-view.js';
+import { versionLabel, restoreSummary } from '../skills/explore/assets/versions-view.js';
 import { discussionHtml, discussionRequest, openDiscussionsFilter, threadsOf } from '../skills/explore/assets/discussions.js';
 import { formerRequestsOf } from '../skills/explore/assets/former-requests.js';
 
 // A request to look at a branch is a discussion thread for someone (#365, folding H7's assignments into H6's
 // discussions). Illustrative fixtures only, never ideas/.
-const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 const ben = { name: 'Ben' }, ana = { name: 'Ana' };
 
 async function setup() {
@@ -56,7 +56,7 @@ test('replying takes a request up, Pass on changes who it is for and says so, an
   let saved = await act({ type: 'comment', text: 'Look at storage?', for: 'Ana' });
   const before = JSON.stringify([saved.nodes, saved.edges, saved.jobs, saved.growth]), id = threadsOf(saved)[0].id;
   saved = await act({ type: 'comment', text: 'On it.', threadId: id }, ana);
-  assert.match(discussionHtml(saved, { id: threadsOf(saved)[0].nodeId }, { esc, live: true }), /<p class="discussion-for">For Ana · taken up<\/p>/, 'her reply takes it up');
+  assert.match(discussionHtml(saved, { id: threadsOf(saved)[0].nodeId }, { live: true }), /<p class="discussion-for">For Ana · taken up<\/p>/, 'her reply takes it up');
   saved = await act({ type: 'pass-discussion', threadId: id, to: 'Cy', note: 'You know the phones.' }, ana);
   let thread = threadsOf(saved)[0];
   assert.deepEqual([thread.for, thread.messages.at(-1).text, thread.messages.at(-1).by], [{ name: 'Cy' }, 'Passed on to Cy: You know the phones.', { name: 'Ana' }]);
@@ -83,19 +83,19 @@ test('one Open discussions filter lists threads and who they wait for, marking t
   assert.match(group('Ben').lines(group('Ben').nodes[0])[0].text, /^2 open discussions; for Ana, you; latest from Ben · /);
   assert.match(group(null).lines(group(null).nodes[0])[0].text, /^2 open discussions; for Ana, Ben; /);
   assert.equal(mapOverview(saved, { filters: [openDiscussionsFilter(saved)] }).groups.some(entry => entry.id === 'assigned'), false, 'no Assigned filter');
-  assert.match(discussionHtml(saved, branch, { esc, live: true, me: 'Ben' }), /<p class="discussion-for">For Ben \(you\)<\/p>/);
+  assert.match(discussionHtml(saved, branch, { live: true, me: 'Ben' }), /<p class="discussion-for">For Ben \(you\)<\/p>/);
 });
 
 test('an old map with requests opens, and shows each one read-only in its idea\'s discussion section and Markdown view', async () => {
   const { store, map, branch, act } = await withOldRequests();
   const saved = await store.get(map.id);
   assert.equal(readProblem(saved), null); assert.deepEqual(validateMap(saved).errors, [], 'validation still accepts `assignments`');
-  const html = discussionHtml(saved, branch, { esc, live: true });
+  const html = discussionHtml(saved, branch, { live: true });
   assert.match(html, /<h3 class="section-label"[^>]*>Discussion<\/h3><details class="discussion-resolved" data-editor="discussion-resolved"><summary>Resolved and earlier requests \(2\)<\/summary><article class="discussion-thread former-request resolved" data-request="assignment-open" aria-label="Earlier request for Ana"><p class="discussion-for">Request for Ana, taken by Ana<\/p><p class="discussion-text">Check &lt;older&gt; phones\.<\/p>/, 'an open request is closed history, collapsed with the resolved threads');
   assert.match(html, /<article class="discussion-thread former-request resolved" data-request="assignment-done"[^>]*><p class="discussion-for">Request for Cy, done<\/p>/, 'and so is a done one');
   assert.deepEqual(mapOverview(saved, { filters: [openDiscussionsFilter(saved)] }).groups.find(group => group.id === 'discussions').nodes, [], 'never in Open discussions');
   assert.doesNotMatch(html.slice(html.indexOf('former-request'), html.indexOf('</section>')), /<form|data-discussion-action|data-assignment/, 'nothing to do on an earlier request');
-  assert.match(discussionHtml(saved, branch, { esc, live: false }), /Request for Ana, taken by Ana/, 'and in history');
+  assert.match(discussionHtml(saved, branch, { live: false }), /Request for Ana, taken by Ana/, 'and in history');
   const lines = discussionLines(saved, branch).join('\n');
   assert.match(lines, /## Discussion \(not answers\)\n\n### Request for Ana, taken by Ana\n\n```text\nCheck <older> phones\.\n```\n\n- Requested for Ana by Ben · 2026-11-04/);
   assert.match(lines, /### Request for Cy, done\n\n- Requested for Cy · 2026-11-01\n\n- Marked done by Cy · 2026-11-02/);
@@ -136,13 +136,13 @@ test('a hand-edited or newer assignments block the views cannot read is still re
 
 test('the Start a discussion form asks who it is for; a thread for someone offers Pass on; the forms ask for the right action', () => {
   const map = { discussions: { version: 1, threads: [{ id: 'thread-1', nodeId: 'node-a', createdAt: '2026-11-04T10:00:00.000Z', status: 'open', for: { name: 'Ana <b>' }, messages: [{ id: 'm-1', at: '2026-11-04T10:00:00.000Z', by: { name: 'Ben' }, text: 'Look?' }] }] } };
-  const html = discussionHtml(map, { id: 'node-a' }, { esc, live: true, starting: true, drafts: { 'discussion-new:node-a-for': 'Cy <i>', 'discussion-pass:thread-1-to': 'Dee' } });
+  const html = discussionHtml(map, { id: 'node-a' }, { live: true, starting: true, drafts: { 'discussion-new:node-a-for': 'Cy <i>', 'discussion-pass:thread-1-to': 'Dee' } });
   assert.match(html, /<label for="discussion-for">For \(optional\)<\/label><input id="discussion-for" name="for" maxlength="80" data-draft="discussion-new:node-a-for" value="Cy &lt;i&gt;">/);
   assert.match(html, /aria-label="Discussion Ben started for Ana &lt;b&gt;"><p class="discussion-for">For Ana &lt;b&gt;<\/p>/);
   assert.match(html, /<details class="discussion-pass" data-editor="pass:thread-1"><summary>Pass on<\/summary><form data-pass-thread="thread-1" data-node-id="node-a"><label for="to-thread-1">Pass on to<\/label><input id="to-thread-1" data-draft="discussion-pass:thread-1-to" name="to" maxlength="80" required value="Dee">/);
-  assert.doesNotMatch(discussionHtml(map, { id: 'node-a' }, { esc, live: false }), /discussion-pass|<form/, 'nothing to do in history');
+  assert.doesNotMatch(discussionHtml(map, { id: 'node-a' }, { live: false }), /discussion-pass|<form/, 'nothing to do in history');
   const plain = { discussions: { version: 1, threads: [{ ...map.discussions.threads[0], for: undefined }] } };
-  assert.doesNotMatch(discussionHtml(plain, { id: 'node-a' }, { esc, live: true }), /discussion-pass|discussion-for/, 'a thread for nobody has no Pass on');
+  assert.doesNotMatch(discussionHtml(plain, { id: 'node-a' }, { live: true }), /discussion-pass|discussion-for/, 'a thread for nobody has no Pass on');
   assert.deepEqual(discussionRequest({ id: 'discussion-form', dataset: {} }, { text: 'Hi', for: 'Ana' }), { type: 'comment', input: { text: 'Hi', for: 'Ana' } });
   assert.deepEqual(discussionRequest({ id: 'discussion-form', dataset: {} }, { text: 'Hi', for: ' ' }), { type: 'comment', input: { text: 'Hi' } });
   assert.deepEqual(discussionRequest({ id: '', dataset: { passThread: 'thread-1' } }, { to: 'Cy', note: '' }), { type: 'pass-discussion', input: { threadId: 'thread-1', to: 'Cy' } });

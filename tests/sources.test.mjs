@@ -14,12 +14,11 @@ import { fakeDom } from './helpers/fake-dom.mjs';
 import { newMap } from './helpers/maps.mjs';
 
 // Map-wide source library (K10, #56). Illustrative fixtures only, never ideas/.
-const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 const source = (url, extra = {}) => ({ title: `Title of ${url}`, url, note: 'A note.', retrievedAt: '2026-01-01T00:00:00.000Z', ...extra });
 const idea = (id, sources = [], extra = {}) => ({ id, parentId: id === 'root' ? null : 'root', title: `Idea ${id}`, summary: `Summary ${id}`, body: `Body ${id}`, status: 'explored', reviewState: 'unreviewed', questions: [], sources, ...extra });
 const library = map => sourceLibrary({ id: 'map-1', rootId: 'root', jobs: [], edges: [], ...map });
 const entryOf = (entries, url) => entries.find(entry => entry.url === url);
-const html = (entries, options = {}) => sourcesHtml(entries, { esc, query: '', flaggedOnly: false, note: '', ...options });
+const html = (entries, options = {}) => sourcesHtml(entries, { query: '', flaggedOnly: false, note: '', ...options });
 
 test('citations of one URL group together, ignoring the fragment, a trailing slash and an empty query but keeping a query', () => {
   assert.equal(normalizeSourceUrl('https://example.org/docs/#offline'), 'https://example.org/docs');
@@ -116,7 +115,7 @@ test('the list filters by title, site, citing idea or note, keeps flagged source
 // The shared fake DOM for the dialog: elements by ID, with listeners and a modal state.
 function fakeDialog({ map, note = () => '' }) {
   const dom = fakeDom(), chosen = [];
-  const dialog = sourcesDialog({ esc, map, note, focusNode: id => chosen.push(id) });
+  const dialog = sourcesDialog({ map, note, focusNode: id => chosen.push(id) });
   return { element: dom.element, focused: dom.focused, chosen, dialog };
 }
 

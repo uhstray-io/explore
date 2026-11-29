@@ -5,7 +5,6 @@ import { historySteps } from '../skills/explore/assets/history.js';
 import { historyPanel, historyStepWords, additionsOnly } from '../skills/explore/assets/history-panel.js';
 
 // One History panel (#361): saved versions, and before them the growth steps from before the first version.
-const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const node = (id, parentId = 'root') => ({ id, parentId: id === 'root' ? null : parentId, kind: 'idea', title: `Idea ${id}`, summary: '', status: 'explored', reviewState: 'unreviewed', questions: [], sources: [] });
 const contains = (from, to) => ({ from, to, type: 'contains' });
 function grownMap() {
@@ -72,7 +71,7 @@ function panel({ list = versions(), held = null } = {}) {
     return { version, map, revision: 9, counts: { nodesAdded: 0, nodesRemoved: 1, nodesChanged: 0, linksAdded: 0, linksRemoved: 1 }, reopened: [] };
   };
   let view;
-  view = historyPanel({ $: io.$, state, api, act: async (...args) => { actions.push(args); return true; }, esc, toast: message => toasts.push(message), redraw: () => view.render(), busy: () => false,
+  view = historyPanel({ $: io.$, state, api, act: async (...args) => { actions.push(args); return true; }, toast: message => toasts.push(message), redraw: () => view.render(), busy: () => false,
     timers: { set: fn => { fn(); return 1; }, clear() {} } });
   return { io, state, view, calls, actions, toasts, click: dataset => io.$('#history-panel').fire('click', { target: { closest: () => ({ dataset }) } }) };
 }
@@ -92,6 +91,15 @@ test('History opens on the newest step, previews versions and growth read-only, 
   assert.equal(state.versionPreview.version.id, 'v1'); assert.equal(io.$('#history-slider').value, '3');
   assert.deepEqual(actions, [], 'browsing never acts');
   assert.ok(calls.every(call => typeof call === 'string'), 'only reads'); assert.deepEqual(calls, ['/maps/map-1/versions', '/maps/map-1/versions/v2', '/maps/map-1/versions/v1']);
+});
+
+test('History escapes a version\'s name and author (#226)', async () => {
+  const bad = '<img src=x onerror=alert(1)>';
+  const { io } = panel({ list: [{ id: 'v2', at: '2026-03-02T10:00:00.000Z', labels: ['result'], revision: 8, name: `x" onmouseover="${bad}`, author: bad }] });
+  await io.$('#show-history').fire('click'); await tick();
+  const html = io.$('#history-version').innerHTML;
+  assert.ok(!html.includes('<img') && !html.includes('" onmouseover="'), html);
+  assert.match(html, /value="x&quot; onmouseover=&quot;&lt;img/);
 });
 
 test('Escape, Close or Return to live close History, with or without a preview, and focus the History button', async () => {
@@ -164,7 +172,7 @@ test('the default timers work as a browser runs them, so opening a map can reset
   globalThis.clearTimeout = strict(clear); globalThis.setTimeout = strict(set);
   try {
     const io = fakePage(), state = { map: grownMap(), historyStep: null, historySource: null, versionPreview: null, versionChoice: null };
-    const view = historyPanel({ $: io.$, state, api: async () => ({ versions: [] }), act: async () => true, esc, toast() {}, redraw() {}, busy: () => false });
+    const view = historyPanel({ $: io.$, state, api: async () => ({ versions: [] }), act: async () => true, toast() {}, redraw() {}, busy: () => false });
     assert.doesNotThrow(() => view.reset());
   } finally { globalThis.clearTimeout = clear; globalThis.setTimeout = set; }
 });

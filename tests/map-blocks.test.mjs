@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { coreKeys, blockKeys, mapBlocks, restorableFields, wholeFields, collections } from '../skills/explore/scripts/map-blocks.mjs';
 import { validatedMapFields } from '../skills/explore/scripts/map-validation.mjs';
 import { compareVersion } from '../skills/explore/scripts/versions.mjs';
-import { restoreSummary } from '../skills/explore/assets/workspace-view.js';
-import { newMap } from './helpers/maps.mjs';
+import { restoreSummary } from '../skills/explore/assets/versions-view.js';
+import { newMap, savedExample } from './helpers/maps.mjs';
 
 // CORE-5 (#196): one table classifies every top-level field, and restore, its preview, the merge and removing ideas
 // read it. A new block that is not classified fails here before it can reach one of them and miss another.
@@ -14,7 +14,7 @@ test('every top-level key of a map that uses every feature is a core key or has 
   const { store, map, act } = await newMap('map-blocks-', { mode: 'decide', objective: 'Pick a sync model.' });
   await act({ type: 'glossary-add', term: 'Sync', definition: 'Copying changes between devices.' });
   await act({ type: 'comment', nodeId: map.rootId, text: 'Worth a look.' });
-  await act({ type: 'pin', pinned: true });  const worked = await store.get(map.id), demo = await store.demo();
+  await act({ type: 'pin', pinned: true });  const worked = await store.get(map.id), demo = await savedExample(store);
   // Blocks only older maps or other features write, set by hand so the fixture holds every one at once.
   assert.ok(worked.glossary.length && worked.discussions.threads.length && worked.library.pinned && worked.objective, 'the features were used');
   const maximal = { ...worked, ...demo, minReader: 1, importedFrom: 'x', recoveredFrom: 'x', inbox: [], proposals: [], assignments: { version: 1, items: [] },

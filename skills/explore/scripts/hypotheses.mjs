@@ -2,7 +2,7 @@
 // designs a test and may propose an outcome; the user's outcome is their answer to "What did the test show?" (#369).
 import { textField } from './fields.mjs';
 import { hypothesisOutcomes, outcomeWords, outcomeOf, day, historyOf, hypothesisOf, currentOutcome, outcomeNow, earlierOutcomes, outcomeQuestionText, testMax, rationaleMax } from '../assets/hypothesis.js';
-import { markdownText } from '../assets/workspace-view.js';
+import { markdownText } from '../assets/text.js';
 
 // Optional text that is only spaces is empty.
 const optionalText = (value, label, max, fail) => textField(typeof value === 'string' ? value.trim() : value, label, max, fail, { optional: true }) ?? '';

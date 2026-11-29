@@ -6,7 +6,7 @@ import { maxSources, sourceTitleMax, sourceNoteMax } from './fields.mjs';
 import { optionLimits as O } from './options.mjs';
 import { QUESTIONS_PER_RESULT } from './result-checks.mjs';
 import { nodeKinds, semanticRelations } from './map-validation.mjs';
-import { topicProfiles } from '../assets/workspace-view.js';
+import { topicProfiles } from '../assets/topic-profiles.js';
 import { stanceWords } from '../assets/stance.js';
 
 // An investigation result's own limits; Store.validateResultFields checks these.

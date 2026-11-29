@@ -6,7 +6,6 @@ import { isPinned, canAddPin, resolvePins, pinnedAnswersHtml, pinMenuItem, pinne
 import { newMap, explore } from './helpers/maps.mjs';
 
 // Pin reference answers (Z11, #69). Illustrative maps under .test-output, never ideas/.
-const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 async function workspace() {
   const { store, map: created, act } = await newMap('pins-');
   let map = await explore(store, created.id, { summary: 'Offline first.', body: 'Findings.', questions: ['What is the budget?', 'Who is the audience?', 'Which phones?', 'How long?', 'Where?'] });
@@ -61,7 +60,7 @@ test('the inspector shows pins from other ideas above the open questions, with G
   const pins = [{ nodeId: root, questionId: q1.id }, { nodeId: root, questionId: q2.id }, { nodeId: 'node-elsewhere', questionId: 'q-x' }];
   map.nodes[0].questions[0].answer = 'Under 500. '.repeat(60);
   assert.deepEqual(resolvePins(map, pins).map(row => row.available), [true, true, false]);
-  const html = pinnedAnswersHtml(map, pins, { esc, selectedId: 'node-other', open: true, live: true });
+  const html = pinnedAnswersHtml(map, pins, { selectedId: 'node-other', open: true, live: true });
   assert.match(html, /<details class="pinned-answers" data-editor="pins-open" open>/);
   // Two answers from one idea: each control names its question, so focus can come back to the right one.
   assert.equal([...html.matchAll(/data-pin-go="[^"]+" data-node-id="[^"]+" data-question-id="([^"]+)"/g)].map(match => match[1]).join(), [q1.id, q2.id].join());
@@ -69,19 +68,19 @@ test('the inspector shows pins from other ideas above the open questions, with G
   assert.match(html, /<details data-editor="pin-full-[^"]+"><summary>Show full answer/, 'its open state is kept across renders');
   assert.match(html, /This answer is no longer on the map\./);
   // History and saved versions show pins but cannot unpin.
-  const historic = pinnedAnswersHtml(map, pins, { esc, selectedId: 'node-other', open: false, live: false });
+  const historic = pinnedAnswersHtml(map, pins, { selectedId: 'node-other', open: false, live: false });
   assert.match(historic, /data-editor="pins-closed"/); assert.doesNotMatch(historic, /data-pin-unpin/); assert.match(historic, /Not in this view of the map\./);
   assert.match(historic, /data-pin-go=/);
-  assert.doesNotMatch(pinnedAnswersHtml(map, pins.slice(0, 2), { esc, selectedId: root, open: false, live: true }), /What is the budget/, 'the selected idea’s own answers are not repeated');
-  assert.equal(pinnedAnswersHtml(map, [], { esc, selectedId: root, open: true, live: true }), '');
+  assert.doesNotMatch(pinnedAnswersHtml(map, pins.slice(0, 2), { selectedId: root, open: false, live: true }), /What is the budget/, 'the selected idea’s own answers are not repeated');
+  assert.equal(pinnedAnswersHtml(map, [], { selectedId: root, open: true, live: true }), '');
 });
 
 test('Pin answer is a ⋯ menu item that unpins once pinned, and explains itself at the limit', async () => {
   const { root, questions: [q1, q2] } = await workspace();
   const pins = [{ nodeId: root, questionId: q1.id }];
-  assert.match(pinMenuItem({ nodeId: root, questionId: q2.id, pins, esc }), /role="menuitem"[^>]*data-pin-answer="pin">Pin answer</);
-  assert.match(pinMenuItem({ nodeId: root, questionId: q1.id, pins, esc }), /data-pin-answer="unpin">Unpin answer</);
-  const full = pinMenuItem({ nodeId: root, questionId: q2.id, pins: [...pins, { nodeId: 'n', questionId: 'y' }, { nodeId: 'n', questionId: 'z' }], esc });
+  assert.match(pinMenuItem({ nodeId: root, questionId: q2.id, pins }), /role="menuitem"[^>]*data-pin-answer="pin">Pin answer</);
+  assert.match(pinMenuItem({ nodeId: root, questionId: q1.id, pins }), /data-pin-answer="unpin">Unpin answer</);
+  const full = pinMenuItem({ nodeId: root, questionId: q2.id, pins: [...pins, { nodeId: 'n', questionId: 'y' }, { nodeId: 'n', questionId: 'z' }] });
   assert.match(full, /aria-disabled="true">Pin answer · Unpin one to add another</); assert.doesNotMatch(full, /data-pin-answer/);
   assert.match(pinnedLabel(pins, { nodeId: root, questionId: q1.id }), />Pinned</);
   assert.equal(pinnedLabel(pins, { nodeId: root, questionId: q2.id }), '');

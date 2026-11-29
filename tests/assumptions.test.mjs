@@ -13,7 +13,6 @@ import { testRoot } from './helpers/temp.mjs';
 import { fakeDom, clickOn } from './helpers/fake-dom.mjs';
 
 // The assumptions register (K6, #53). Illustrative fixtures only, never ideas/.
-const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 
 async function asked(questions = ['Who decides?', 'When?'], extra = {}) {
   const root = testRoot; await mkdir(root, { recursive: true });
@@ -102,7 +101,7 @@ test('the register lists current Assumption answers and the agent\'s interpretat
   assert.deepEqual(root, { kind: 'answer', nodeId: 'root', title: 'Idea root', questionId: 'q-root', question: 'Question q-root?', text: 'Answer q-root.', wouldChangeIf: 'A field test fails.', stale: false, dependents: 4 });
   assert.equal(a.text, 'Phones have storage.'); assert.equal(a.wouldChangeIf, 'Most devices are full.'); assert.equal(a.stale, true); assert.equal(a1.wouldChangeIf, null);
   for (const entry of entries) assert.equal(entry.dependents, downstreamOf(map, entry.nodeId).size - 1, entry.nodeId + ': what a change would reach');
-  assert.match(dependentsHtml(map, 'root', { esc }), /^<button type="button" class="relationship" data-focus-node="a"><strong>Idea a<\/strong><\/button><button type="button" class="relationship" data-focus-node="b">/, 'listed nearest first when opened');
+  assert.match(dependentsHtml(map, 'root'), /^<button type="button" class="relationship" data-focus-node="a"><strong>Idea a<\/strong><\/button><button type="button" class="relationship" data-focus-node="b">/, 'listed nearest first when opened');
   map.nodes[0].questions[0].answerState = 'decided';
   assert.equal(assumptionRegister(map).some(entry => entry.questionId === 'q-root'), false, 'marking it Decided removes it');
   assert.deepEqual(assumptionRegister({ id: 'm', rootId: 'r', jobs: [], edges: [], nodes: [idea('r', null)] }), [], 'a map without these fields has an empty register');
@@ -116,7 +115,7 @@ test('the dialog groups the entries, says what would change each one, and offers
   const map = registerMap();
   Object.assign(map.nodes[0].questions[0], { text: 'Who <decides>?', answer: 'The <lead>.', disproveIf: 'A <test> fails.' });
   Object.assign(map.nodes[1], { title: 'Storage <a>' }); map.nodes[1].assumptions[0].statement = 'Phones have <storage>.';
-  const entries = assumptionRegister(map), html = assumptionsHtml(entries, { esc, live: true, editing: null });
+  const entries = assumptionRegister(map), html = assumptionsHtml(entries, { live: true, editing: null });
   const [yours, agents] = html.split('<h3 class="section-label">Agent interpretations</h3>');
   assert.match(yours, /^<h3 class="section-label">Your assumptions<\/h3>/); assert.doesNotMatch(html, /<(lead|test|storage|a)>/, 'everything is escaped');
   assert.match(yours, /<p class="assumption-question">Who &lt;decides&gt;\?<\/p><p class="assumption-text">The &lt;lead&gt;\.<\/p><p class="assumption-change">Would change if: A &lt;test&gt; fails\. <button type="button" class="text-button" data-assumption-edit="root q-root" aria-label="Edit what would change your answer to: Who &lt;decides&gt;\?">Edit<\/button><\/p>/);
@@ -125,12 +124,12 @@ test('the dialog groups the entries, says what would change each one, and offers
   assert.match(yours, /No other ideas rest on this\./); assert.match(agents, /<summary>2 ideas rest on this<\/summary>/);
   assert.match(yours, /data-focus-node="root">Show “Idea root”<\/button><\/article>/); assert.match(agents, /Show “Storage &lt;a&gt;”/);
   assert.match(agents, /<p class="assumption-text">Phones have &lt;storage&gt;\.<\/p>/); assert.match(agents, /Needs review: an earlier premise changed\./); assert.doesNotMatch(agents, /data-assumption-edit/);
-  const readOnly = assumptionsHtml(entries, { esc, live: false, editing: null });
+  const readOnly = assumptionsHtml(entries, { live: false, editing: null });
   assert.doesNotMatch(readOnly, /data-assumption-edit/, 'read-only history offers no edits'); assert.doesNotMatch(readOnly, /rest on this/, 'nor impact, which is live-only');
-  const editing = assumptionsHtml(entries, { esc, live: true, editing: 'root q-root' });
+  const editing = assumptionsHtml(entries, { live: true, editing: 'root q-root' });
   assert.match(editing, /<textarea id="assumption-disprove" maxlength="1000" rows="3">A &lt;test&gt; fails\.<\/textarea>/); assert.match(editing, /data-assumption-remove="root q-root"/);
-  assert.doesNotMatch(assumptionsHtml(entries, { esc, live: true, editing: 'a1 q-a1' }), /data-assumption-remove/, 'nothing to remove without a note');
-  const empty = assumptionsHtml([], { esc, live: true, editing: null });
+  assert.doesNotMatch(assumptionsHtml(entries, { live: true, editing: 'a1 q-a1' }), /data-assumption-remove/, 'nothing to remove without a note');
+  const empty = assumptionsHtml([], { live: true, editing: null });
   assert.match(empty, /No answers are marked Assumption\./); assert.match(empty, /None recorded\. Your agent records its interpretations in results saved from now on\./);
 });
 
@@ -138,7 +137,7 @@ test('the dialog groups the entries, says what would change each one, and offers
 function fakeDialog({ map, note = () => '', reply = true }) {
   const dom = fakeDom(), calls = [], toasts = [], chosen = [];
   const state = { reply };
-  const dialog = assumptionsDialog({ act: async (...args) => { calls.push(args); return state.reply; }, map, note, esc, toast: message => toasts.push(message), focusNode: id => chosen.push(id) });
+  const dialog = assumptionsDialog({ act: async (...args) => { calls.push(args); return state.reply; }, map, note, toast: message => toasts.push(message), focusNode: id => chosen.push(id) });
   const click = dataset => clickOn(dom.element('assumptions-body'), dataset);
   return { element: dom.element, calls, toasts, chosen, focused: dom.focused, dialog, click, state };
 }
@@ -306,11 +305,11 @@ test('a kept untested assumption from a review is in the register, labelled, lin
   assert.equal(points.length, 1, 'exactly one: the kept untested assumption');
   assert.deepEqual({ ...points[0], dependents: undefined }, { kind: 'review-point', nodeId: 'a', title: 'Sync <timing>', stale: false, proposalId: 'proposal-1', itemId: 'k1', text: 'Point k1 <b>.', wouldChangeIf: 'Settle k1.', refs: [{ nodeId: 'gone' }, { nodeId: 'a' }], dependents: undefined },
     'on the first cited idea that still exists');
-  const html = assumptionsHtml(assumptionRegister(map), { esc, live: true, editing: null });
+  const html = assumptionsHtml(assumptionRegister(map), { live: true, editing: null });
   assert.match(html, /<h3 class="section-label">From a review you kept<\/h3><article class="assumption-entry"><p class="assumption-text">Point k1 &lt;b&gt;\.<\/p><p class="assumption-change">What would settle it: Settle k1\.<\/p>/);
   assert.match(html, /data-focus-node="a">Show “Sync &lt;timing&gt;”<\/button>/, 'a link to the cited idea');
   map.proposals[0].stale = true; // Answers it read changed since.
-  assert.match(assumptionsHtml(assumptionRegister(map), { esc, live: true, editing: null }), /May no longer apply: answers this review read changed since\./);
+  assert.match(assumptionsHtml(assumptionRegister(map), { live: true, editing: null }), /May no longer apply: answers this review read changed since\./);
   const brief = mapBrief(map), section = brief.sections.find(s => s.id === 'assumptions');
   assert.equal(section.total, 1); assert.match(brief.markdown, /From a review you kept, may no longer apply — Point k1 \\<b\\>\. — would change if: Settle k1\./);
   assert.equal(assumptionRegister({ ...map, proposals: [{ ...map.proposals[0], items: [item('k1', 'untested-assumption', 'accepted', { refs: [{ nodeId: 'gone' }] })] }] }).length, 0, 'a point whose ideas are all gone is left out');

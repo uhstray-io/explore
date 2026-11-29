@@ -1,7 +1,7 @@
 // When an idea is complete, and when its body is findings rather than its premise. Shared by the Store and the modules
 // it loads; it imports only the view's job check, so job types can use it with no
 // import cycle back to the Store, which re-exports both.
-import { isInvestigationJob } from '../assets/workspace-view.js';
+import { isInvestigationJob } from '../assets/jobs.js';
 
 // A finished investigation of this idea that still counts. Only branch investigations complete an idea or
 // count as its findings; other job types never do, and runs from before a restart are history.

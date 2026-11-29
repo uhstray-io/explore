@@ -3,6 +3,8 @@
 // Store and the app; reads only.
 import { alternativeOf, branchIds, presentation } from './graph.js';
 import { cssQuote } from './dialog-focus.js';
+import { escapeHtml as esc } from './html.js';
+import { clickMap } from './clicks.js';
 
 export const alternativeLimit = 5;
 export const clip = (text, length) => { const value = String(text ?? ''); return value.length > length ? `${value.slice(0, length - 1)}…` : value; };
@@ -71,18 +73,18 @@ export function compareAlternatives(map, aId, bId) {
 // Try a different answer (#353), the one way to explore another answer beside the original: on an original idea's
 // current answers only. In a saved answer's ⋯ menu on an unfinished branch (live only, where app.js draws it); on a
 // finished one, Change answer offers it instead (tryBesideButton), so the menu has one way, not two.
-export function whatIfItem(node, question, { esc, completed = false }) {
+export function whatIfItem(node, question, { completed = false } = {}) {
   if (completed || alternativeOf(node) || !question.answer || question.supersededAt) return [];
   return [`<button type="button" role="menuitem" tabindex="-1" data-what-if="${esc(question.id)}" data-node-id="${esc(node.id)}">Try a different answer</button>`];
 }
 // Change answer on a finished branch (change-answer.js): Try it beside the original sends fork-alternative. None on an
 // alternative, whose own answers are tried on its original.
-export function tryBesideButton(node, question, { esc }) {
+export function tryBesideButton(node, question) {
   if (alternativeOf(node)) return '';
   return `<button type="button" class="primary" data-save-change="fork" data-question-id="${esc(question.id)}" data-node-id="${esc(node.id)}">Try it beside the original</button>`;
 }
 // Its editor, under the answer while open (`open`, from state.whatIf): the other answer, kept as a draft through a redraw.
-export function whatIfEditorHtml(node, question, { esc, drafts = {}, open }) {
+export function whatIfEditorHtml(node, question, { drafts = {}, open }) {
   if (!open) return '';
   const key = `what-if:${question.id}`, id = esc(question.id), nodeId = esc(node.id);
   return `<form class="what-if" data-what-if-form="${id}" data-node-id="${nodeId}"><label for="what-if-${id}">What if you had answered</label><textarea id="what-if-${id}" name="answer" rows="3" maxlength="12000" required data-draft="${esc(key)}">${esc(drafts[key] ?? '')}</textarea>`
@@ -90,7 +92,7 @@ export function whatIfEditorHtml(node, question, { esc, drafts = {}, open }) {
 }
 // On an idea in a group: what it is (the original, an alternative, the current direction), Compare, and Make this the
 // current direction (or, on the current one, No current direction). Read-only when not `live`.
-export function scenarioHtml(map, node, { esc, live }) {
+export function scenarioHtml(map, node, { live } = {}) {
   const group = scenarioGroup(map, node); if (!group) return '';
   const others = [group.origin, ...group.alternatives].filter(other => other !== node), current = group.preferred === node.id, own = group.entries.find(entry => entry.node === node);
   const role = node === group.origin ? 'The original' : 'A what-if alternative';
@@ -100,7 +102,7 @@ export function scenarioHtml(map, node, { esc, live }) {
   return `<section class="scenario${current ? ' current' : ''}" aria-label="What if"><p><strong>${role}</strong> · ${state}${own ? `: what if you had answered “${esc(clip(own.alternativeAnswer ?? '', 160))}”` : '.'}</p>${actions}</section>`;
 }
 // Two ideas side by side, in a dialog styled like the brief: two columns that stack when narrow.
-export function compareHtml(comparison, { esc }) {
+export function compareHtml(comparison) {
   if (!comparison) return '<p class="form-note">These two ideas are no longer in one what-if group.</p>';
   const column = side => `<section class="compare-side"><h3>${esc(side.title)}</h3><p class="form-note">${side.role === 'original' ? 'The original' : 'A what-if alternative'}${side.current ? ' · your current direction' : ''}</p>`
     + `<dl><dt>${esc(side.question || 'The answer')}</dt><dd>${esc(side.answer ?? 'Not recorded')}</dd><dt>Summary</dt><dd>${esc(side.summary || '—')}</dd>${side.findings ? `<dt>Findings</dt><dd>${esc(side.findings)}</dd>` : ''}`
@@ -120,6 +122,9 @@ export async function alternativeClick(event, { state, act, toast, renderDetail,
   if (pair) { compare(pair.dataset.compare, pair.dataset.with); return true; }
   return false;
 }
+// The page's click routes for these controls (UICODE-22). What if is in the answer's ⋯ menu, which closes after.
+export const alternativeClicks = app => clickMap(['data-what-if', 'data-what-if-cancel', 'data-prefer', 'data-compare'],
+  async event => { if (await alternativeClick(event, app)) app.closeMenus(); });
 // The action a submitted what-if form asks for, or null for any other form. Sent, the editor closes and focus goes to
 // the newest Compare button, the last one (`focus` names what to focus; its last match takes it).
 export const whatIfRequest = (form, data) => (form.dataset?.whatIfForm ? { type: 'fork-alternative', input: { questionId: form.dataset.whatIfForm, answer: data.answer }, closes: 'whatIf', focus: '[data-compare]' } : null);

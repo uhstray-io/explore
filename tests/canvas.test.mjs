@@ -93,7 +93,7 @@ test('the selected idea is aria-current, never pressed, and the canvas is a desc
   assert.doesNotMatch(template, /aria-pressed/); assert.match(template, /\$\{n\.id === state\.selected \? ' aria-current="true"' : ''\}/);
   assert.match(app, /if \(chosen\) card\.setAttribute\('aria-current', 'true'\); else card\.removeAttribute\('aria-current'\);/);
   assert.doesNotMatch(app, /card\.setAttribute\('aria-pressed'/);
-  assert.match(html, /<div id="canvas" class="canvas" role="group" aria-roledescription="map" aria-label="Constellation" aria-describedby="canvas-instruction canvas-keys">/);
+  assert.match(html, /<div id="canvas" class="canvas" role="group" aria-roledescription="map" aria-label="Map canvas" aria-describedby="canvas-instruction canvas-keys">/);
   assert.match(html, /<p id="canvas-keys" class="visually-hidden">Up goes to the parent idea/);
   assert.match(html, /<div id="canvas-instruction" class="canvas-instruction">/);
 });

@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { availableCommands, commandPalette } from '../skills/explore/assets/command-palette.js';
-import { commandResults, ideaMatches } from '../skills/explore/assets/workspace-view.js';
+import { commandResults } from '../skills/explore/assets/idea-search.js';
+import { ideaMatches } from '../skills/explore/assets/idea-search.js';
 
 // Command palette (Z8, #66). A fake page whose controls behave like the real ones: marked with data-command or in a
 // ⋯ menu, visible or not (checkVisibility), and replaced by new elements when the inspector is redrawn.
-const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 const map = { nodes: [
   { id: 'node-a', title: 'Offline sync', summary: 'Conflicts', questions: [{ id: 'q-1', text: 'Which phones?' }, { id: 'q-2', text: 'Who edits?' }] },
   { id: 'node-b', title: 'Photos', summary: '', questions: [] },
@@ -100,7 +100,7 @@ test('the palette opens from the button or Ctrl+K, runs the chosen option, and E
   try {
     const opened = [], previous = { focus() { focused.current = this; } };
     const state = { selected: null, historyStep: null, visibleMap: { nodes: Array.from({ length: 14 }, (_, i) => ({ id: `n${i}`, title: `Sync idea ${i}`, summary: '', questions: [] })) } };
-    commandPalette({ $: selector => dom[selector] ?? null, $$: () => [], esc, state, focusNode: id => opened.push(id), openEditor() {}, toast() {} });
+    commandPalette({ $: selector => dom[selector] ?? null, $$: () => [], state, focusNode: id => opened.push(id), openEditor() {}, toast() {} });
     const key = (target = { tagName: 'BODY' }) => { let prevented = false; for (const fn of listeners.keydown) fn({ key: 'k', ctrlKey: true, target, preventDefault() { prevented = true; } }); return prevented; };
     assert.equal(key({ tagName: 'INPUT' }), false, 'ignored in a text field');
     globalThis.document.activeElement = previous;
@@ -126,11 +126,11 @@ test('the palette offers each Map tools tool and the rail utilities, and nothing
     getAttribute(name) { return this.attributes[name] ?? null; }, hasAttribute(name) { return name in this.attributes; }, checkVisibility: () => false, matches: () => false,
     closest(selector) { for (let at = this; at; at = at.parent) if (selector === '[hidden]' && at.hidden) return at; return null; }, click() { clicks.push(this.dataset.commandLabel); } });
   const rail = label => ({ ...row(label), parent: page, dataset: { command: label.toLowerCase(), commandLabel: undefined }, textContent: label, click() { clicks.push(label); } });
-  const controls = ['Review my answers', 'Assumptions', 'Sources', 'Glossary', 'Implementation handoff', 'Project brief', 'Export', 'Answer in a file'].map(label => row(label, label === 'Sources'));
+  const controls = ['Review my answers', 'Assumptions', 'Sources', 'Glossary', 'Implementation handoff', 'Project context', 'Export', 'Answer in a file'].map(label => row(label, label === 'Sources'));
   controls.push(rail('Usage'), rail('Import a map'));
   const io = { $: () => null, $$: selector => (selector === '[data-command]' ? controls : []) };
   const offered = query => commandResults(availableCommands({ ...io, map: null, openEditor() {}, toast() {} }), [], query).actions;
-  for (const [query, label] of [['glossary', 'Glossary'], ['assumptions', 'Assumptions'], ['export', 'Export'], ['handoff', 'Implementation handoff'], ['usage', 'Usage'], ['import', 'Import a map'], ['review my answers', 'Review my answers'], ['project brief', 'Project brief'], ['answer in a file', 'Answer in a file']]) {
+  for (const [query, label] of [['glossary', 'Glossary'], ['assumptions', 'Assumptions'], ['export', 'Export'], ['handoff', 'Implementation handoff'], ['usage', 'Usage'], ['import', 'Import a map'], ['review my answers', 'Review my answers'], ['project context', 'Project context'], ['answer in a file', 'Answer in a file']]) {
     const found = offered(query);
     assert.deepEqual(found.map(command => command.label), [label], query);
     found[0].run(); assert.equal(clicks.at(-1), label, `running "${query}" opens that tool`);
@@ -146,7 +146,7 @@ test('opening the palette first brings Map tools\' rows up to date', () => {
   globalThis.document = { activeElement: null, addEventListener() {}, querySelector: () => null };
   try {
     let refreshed = 0;
-    const palette = commandPalette({ $: selector => dom[selector] ?? null, $$: () => [], esc, state: { visibleMap: null }, focusNode() {}, openEditor() {}, toast() {}, beforeOpen: () => refreshed++ });
+    const palette = commandPalette({ $: selector => dom[selector] ?? null, $$: () => [], state: { visibleMap: null }, focusNode() {}, openEditor() {}, toast() {}, beforeOpen: () => refreshed++ });
     palette.open(); assert.equal(refreshed, 1); assert.equal(dom['#command-dialog'].open, true);
   } finally { delete globalThis.document; }
 });

@@ -1,3 +1,4 @@
+import { escapeHtml as esc } from './html.js';
 // Hypothesis ideas (K13): "I think X is true". The idea's premise is the claim; it records how to test the claim. The
 // outcome is the user's answer to the agent's question "What did the test show?" (#369), so answers, certainty and
 // Change answer cover it like any other. The agent may design the test and propose an outcome, kept apart as
@@ -57,7 +58,7 @@ export function outcomeLabel(node) {
 export const suggestPayload = data => ({ title: data.title, body: (data.body ?? '').trim() || data.title, ...(data.kind === 'hypothesis' ? { kind: 'hypothesis', test: (data.test ?? '').trim() } : {}) });
 
 // Add a direction: a direction or a hypothesis, and for a hypothesis how to test it (shown only when it is chosen).
-export function directionKindHtml(nodeId, { esc, drafts }) {
+export function directionKindHtml(nodeId, { drafts } = {}) {
   const id = esc(nodeId), kind = drafts[`${nodeId}-kind`] === 'hypothesis' ? 'hypothesis' : 'research';
   const choice = (value, label, hint) => `<label class="mode-choice"><input type="radio" name="kind" value="${value}" data-draft="${id}-kind"${kind === value ? ' checked' : ''}> <span><strong>${label}</strong> ${hint}</span></label>`;
   return `<fieldset class="mode-choices direction-kind"><legend>Add it as</legend>${choice('research', 'A direction', 'to explore')}${choice('hypothesis', 'A hypothesis', 'a claim to test: the context is the claim')}</fieldset>`
@@ -67,7 +68,7 @@ export function directionKindHtml(nodeId, { esc, drafts }) {
 // The inspector's Hypothesis section, read-only: how to test it, the outcome (your answer to "What did the test show?",
 // which you give or change with the question itself), the agent's proposal apart, and an outcome recorded on an older
 // map with its earlier ones.
-export function hypothesisHtml(node, { esc }) {
+export function hypothesisHtml(node) {
   const record = hypothesisOf(node); if (!record) return '';
   const field = (label, text, extra = '') => `<p class="hypothesis-field${extra}"><small>${label}</small>${text}</p>`;
   const recordText = item => `${outcomeWords[item.outcome]} · ${esc(day(item.at))}.${item.note ? ` ${esc(item.note)}` : ''}`;

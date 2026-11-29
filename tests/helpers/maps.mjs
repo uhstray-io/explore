@@ -1,6 +1,11 @@
 import path from 'node:path';
 import { Store } from '../../skills/explore/scripts/store.mjs';
+import { exampleMap } from '../../skills/explore/assets/example-map.js';
 import { testDirectory } from './temp.mjs';
+
+// The app's example map (PRODUCT-24), saved in a scratch Store as an import would save it: five ideas, one in each
+// state the example teaches. The app itself never saves it.
+export const savedExample = async store => store.get((await store.importMap(exampleMap())).imported);
 
 // A scratch folder with a Store over its ideas/ folder: { dir, ideas, store }.
 export async function newStore(prefix) {

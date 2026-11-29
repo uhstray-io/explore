@@ -2,9 +2,10 @@
 // proposed terms with Accept, Edit and accept, and Dismiss. A proposal that would replace a term shows both.
 import { agreedTerms, proposedTerms, replacedTerm } from './glossary.js';
 import { mapToolDialog, writeHtml } from './dialogs.js';
+import { escapeHtml as esc } from './html.js';
 
 // The dialog body. `editing` is the id being edited: an agreed term, or a proposal being edited before accepting.
-export function glossaryHtml(map, { esc, editing = null }) {
+export function glossaryHtml(map, { editing = null } = {}) {
   const agreed = agreedTerms(map), proposed = proposedTerms(map);
   const field = (id, label, value, max, rows = 0) => `<label for="${id}">${label}</label>${rows ? `<textarea id="${id}" maxlength="${max}" rows="${rows}">${esc(value)}</textarea>` : `<input id="${id}" maxlength="${max}" value="${esc(value)}">`}`;
   const term = entry => editing === entry.id
@@ -23,10 +24,10 @@ export function glossaryHtml(map, { esc, editing = null }) {
 }
 
 // The dialog's behaviour. `act(nodeId, type, input)` is the app's action call (null for map-level actions).
-export function glossaryDialog({ act, map, esc, toast }) {
+export function glossaryDialog({ act, map, toast }) {
   const $ = selector => document.querySelector(selector), body = $('#glossary-body'), form = $('#glossary-add-form');
   let editing = null;
-  const render = () => { const shown = map(); if (!shown) return false; writeHtml(body, glossaryHtml(shown, { esc, editing })); return true; };
+  const render = () => { const shown = map(); if (!shown) return false; writeHtml(body, glossaryHtml(shown, { editing })); return true; };
   const run = async (type, input, done) => { if (await act(null, type, input)) { editing = null; render(); toast(done); return true; } return false; };
   // The map moved on: the open dialog is redrawn, unless the user is editing in it, and only when the glossary changed.
   const { open, mapChanged } = mapToolDialog({ id: 'glossary-dialog', opener: '#glossary-open', render, busy: () => editing !== null, onOpen: () => { editing = null; } });

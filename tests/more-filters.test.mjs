@@ -4,7 +4,6 @@ import { moreFiltersHtml, moreFiltersPanel } from '../skills/explore/assets/more
 import { mapOverview } from '../skills/explore/assets/workspace-view.js';
 
 // More map filters (Z9, #67): answer state and importance. Pure fixtures; nothing touches ideas/.
-const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 const q = (id, fields = {}) => ({ id, text: `Question ${id}?`, answer: null, ...fields });
 const node = (id, questions, fields = {}) => ({ id, title: `Idea ${id}`, status: 'awaiting-answer', questions, ...fields });
 const map = () => ({ id: 'map-1', nodes: [
@@ -60,12 +59,12 @@ test('long text is shortened per row, empty groups explain themselves, and nothi
 
 test('the panel shows both groups with counts and marks the active choice', () => {
   const groups = mapOverview(map()).groups.filter(group => group.kind !== 'progress');
-  const html = moreFiltersHtml(groups, { esc, active: 'state:assumption' });
+  const html = moreFiltersHtml(groups, { active: 'state:assumption' });
   assert.match(html, /How settled answers are/); assert.match(html, /Importance of open questions/);
   assert.match(html, /data-more-filter="state:assumption" aria-pressed="true"><span>Assumption<\/span><strong>1<\/strong>/);
   assert.match(html, /data-more-filter="importance:unranked" aria-pressed="false"><span>Unranked<\/span><strong>1<\/strong>/);
   assert.doesNotMatch(html, /Impact/, 'a section only for the kinds the overview has');
-  const impact = moreFiltersHtml([...groups, { id: 'impact:high-open', kind: 'impact', short: 'High impact, still open', nodes: [] }], { esc, active: null });
+  const impact = moreFiltersHtml([...groups, { id: 'impact:high-open', kind: 'impact', short: 'High impact, still open', nodes: [] }], { active: null });
   assert.match(impact, /aria-label="Impact"><h3>Impact<\/h3><button type="button" data-more-filter="impact:high-open"/);
 });
 
@@ -95,7 +94,7 @@ test('the panel opens on the active choice, chooses, keeps focus through a redra
   const dom = fakePanel(), chosen = [], listed = [];
   globalThis.document = dom.doc;
   try {
-    const panel = moreFiltersPanel({ esc, openFilter: filter => chosen.push(filter), focusList: () => listed.push(true) });
+    const panel = moreFiltersPanel({ openFilter: filter => chosen.push(filter), focusList: () => listed.push(true) });
     let groups = mapOverview(map()).groups.filter(group => group.kind !== 'progress');
     panel.render(groups, 'state:assumption');
     assert.equal(dom.button.textContent, 'Filter: Assumption'); assert.equal(dom.clear.hidden, false);
@@ -125,7 +124,7 @@ test('the panel closes when focus or a click goes elsewhere, not when focus has 
   const dom = fakePanel();
   globalThis.document = dom.doc;
   try {
-    const panel = moreFiltersPanel({ esc, openFilter() {}, focusList() {} });
+    const panel = moreFiltersPanel({ openFilter() {}, focusList() {} });
     panel.render(mapOverview(map()).groups.filter(group => group.kind !== 'progress'), 'answer');
     assert.equal(dom.button.textContent, 'More filters', 'a progress filter is not one of these');
     dom.wrap.fire('keydown', key(dom.button, 'ArrowDown'));

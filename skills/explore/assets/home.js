@@ -1,4 +1,5 @@
 import { listedMaps } from './rail.js';
+import { escapeHtml as esc } from './html.js';
 
 // The home screen (UX-13, UX-14). While the first list of maps loads it says so, busy, rather than showing the
 // empty-workspace hero to someone whose maps are about to appear. Then a workspace with maps shows "Continue
@@ -14,7 +15,7 @@ export function homeCards(maps) {
 }
 const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 const day = at => { const date = new Date(at); return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); };
-export function homeHtml(cards, { esc }) {
+export function homeHtml(cards) {
   return cards.map(card => {
     const details = [card.demo ? 'Example map' : plural(card.ideas, 'idea', 'ideas'), card.needAnswer ? `${card.needAnswer} ${card.needAnswer === 1 ? 'needs' : 'need'} your answer` : '', card.changedAt && day(card.changedAt) ? `Updated ${day(card.changedAt)}` : ''].filter(Boolean);
     return `<li><button type="button" class="home-card" data-map="${esc(card.id)}"><strong>${card.pinned ? '<span aria-hidden="true">★ </span>' : ''}${esc(card.title)}</strong><small>${details.map(esc).join(' · ')}</small>${card.pinned ? '<span class="visually-hidden">, pinned</span>' : ''}</button></li>`;
@@ -23,7 +24,7 @@ export function homeHtml(cards, { esc }) {
 
 // The three states in the page: `show(null)` while the list is unknown, `show(maps)` once it is known, `hide()` when a
 // map opens. The cards are rewritten only when they change, so a poll never moves keyboard focus.
-export function homeView({ $, esc }) {
+export function homeView({ $ }) {
   let written = null, visible = true;
   function show(maps) {
     visible = true;
@@ -31,7 +32,7 @@ export function homeView({ $, esc }) {
     $('#loading').hidden = !!maps; $('#loading').setAttribute('aria-busy', String(!maps));
     $('#welcome').hidden = !maps || cards.length > 0;
     $('#home').hidden = !cards?.length;
-    if (cards?.length) { const html = homeHtml(cards, { esc }); if (html !== written) $('#home-maps').innerHTML = written = html; }
+    if (cards?.length) { const html = homeHtml(cards); if (html !== written) $('#home-maps').innerHTML = written = html; }
   }
   function hide() {
     visible = false;

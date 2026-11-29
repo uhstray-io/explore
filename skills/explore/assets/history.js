@@ -92,10 +92,11 @@ export function historySteps(map, versions = []) {
   return [...growth.map(step => ({ kind: 'growth', index: step.index, at: step.at, step })), ...saved.map(version => ({ kind: 'version', at: version.at, version }))];
 }
 
-// The read-only note for growth history or a saved version, '' on the live map: the inspector and the source library
-// (K10) both show it, so they always say the same.
-export function readOnlyNote({ historyStep, versionPreview }) {
+// The read-only note for growth history, a saved version or the example map (PRODUCT-24), '' on the live map: the
+// inspector and the source library (K10) both show it, so they always say the same.
+export function readOnlyNote({ historyStep, versionPreview, example = false }) {
   if (historyStep === null || historyStep === undefined) return '';
+  if (example) return 'An example: nothing here is saved, so nothing can be answered, explored or accepted. Start your own map to try it.';
   return versionPreview ? `A saved version from ${new Date(versionPreview.version.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}, read-only. These are the findings and status as they were then.`
     : 'Read-only growth history. These are today’s findings and status, not a past version of the research.';
 }

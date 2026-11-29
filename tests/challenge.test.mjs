@@ -14,7 +14,6 @@ import { fakeDom, clickOn } from './helpers/fake-dom.mjs';
 
 // Review my answers (#354): Check answers (F1) and Challenge decisions (F2, #25) as two lenses of one dialog.
 // Illustrative fixtures only, never ideas/.
-const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 
 // A map with three saved answers on an idea that still has an open question, so its answers can change.
 async function setup(store) {
@@ -90,7 +89,7 @@ test('a challenge whose answers were set aside before the agent took it fails wi
   assert.notEqual(claimed?.jobType, CHALLENGE, 'the agent never gets a challenge of fewer answers than the user chose');
   const job = (await store.get(map.id)).jobs.find(entry => entry.type === CHALLENGE);
   assert.equal(job.status, 'failed'); assert.match(job.error, /not a saved answer on this map, or a changed premise set it aside/);
-  assert.match(answerReviewHtml({ map: await store.get(map.id), esc, listening: false, live: true }), /Your agent could not review these answers\. A chosen record is not a saved answer/);
+  assert.match(answerReviewHtml({ map: await store.get(map.id), listening: false, live: true }), /Your agent could not review these answers\. A chosen record is not a saved answer/);
 });
 
 test('results are checked: four categories, refs from what was read, at most 12, valid sources; a valid one adds one unreviewed proposal and changes no idea', async () => {
@@ -155,7 +154,7 @@ test('the browser previews exactly the answers it will send', async () => {
     await app.store.action(map.id, { expectedRevision: (await app.store.get(map.id)).revision, type: 'request-map-job', jobType: CHALLENGE, selection });
     const claimed = await app.store.claim('agent', map.id);
     assert.deepEqual(preview.records, claimed.records, 'the preview is what the agent reads'); assert.equal(JSON.stringify(preview).includes('The field team.'), false);
-    assert.match(answerReviewHtml({ map: shown, esc, listening: false, live: true, lens: CHALLENGE, chosen: selection, preview }), /<li>How often do teams sync\? <span class="form-note">Once a day\.<\/span><\/li>/, 'the dialog lists the exact answers');
+    assert.match(answerReviewHtml({ map: shown, listening: false, live: true, lens: CHALLENGE, chosen: selection, preview }), /<li>How often do teams sync\? <span class="form-note">Once a day\.<\/span><\/li>/, 'the dialog lists the exact answers');
   } finally { await app.close(); }
 });
 
@@ -169,7 +168,7 @@ const fixture = () => {
 };
 
 test('the dialog labels each point by its lens, says when a hypothesis is reasoning, and a kept point can be explored on an idea it cites that still exists', () => {
-  const map = fixture(), html = answerReviewHtml({ map, esc, listening: false, live: true });
+  const map = fixture(), html = answerReviewHtml({ map, listening: false, live: true });
   assert.match(html, /<h3 class="section-label">Arguments against your answers<\/h3><p class="form-note">Points to consider, not findings: your answers stay as they are\.<\/p>/);
   assert.match(html, /<strong>Hidden assumption<\/strong><p>It &lt;assumes&gt; one team\.<\/p><p><strong>What would settle it:<\/strong> Ask\.<\/p>/);
   assert.match(html, /data-select="root">Root &lt;a&gt; · Who &lt;edits&gt;\?<\/button>/, 'refs select the idea'); assert.match(html, /data-select="gone">A removed idea<\/button>/);
@@ -181,16 +180,16 @@ test('the dialog labels each point by its lens, says when a hypothesis is reason
   assert.match(html, /<input type="checkbox" data-review-node="root" data-review-question="q-1"> Who &lt;edits&gt;\?/); assert.match(html, /data-review-preview="">/, 'none chosen reviews every answer');
   assert.match(html, /<input type="radio" name="review-lens" value="check-answers" data-review-lens="check-answers" checked> Look for tensions and open choices/, 'the default lens');
   assert.match(html, /value="challenge" data-review-lens="challenge"> Argue against them/);
-  assert.match(answerReviewHtml({ map, esc, listening: false, live: true, lens: CHALLENGE }), /data-review-lens="challenge" checked>/);
-  assert.match(answerReviewHtml({ map: { ...map, proposals: [{ ...map.proposals[0], stale: true }] }, esc, listening: false, live: true }), /Answers this review read changed since/);
-  const history = answerReviewHtml({ map, esc, listening: false, live: false });
+  assert.match(answerReviewHtml({ map, listening: false, live: true, lens: CHALLENGE }), /data-review-lens="challenge" checked>/);
+  assert.match(answerReviewHtml({ map: { ...map, proposals: [{ ...map.proposals[0], stale: true }] }, listening: false, live: true }), /Answers this review read changed since/);
+  const history = answerReviewHtml({ map, listening: false, live: false });
   assert.match(history, /return to the live map/); assert.doesNotMatch(history, /data-(review-item|review-preview|review-direction|review-lens)/);
   assert.deepEqual(directionFrom(map, map.proposals[0].items[1]), { nodeId: 'root', title: 'Evidence gap: No survey.', body: 'No survey.\n\nWhat would settle it: Survey.' }, 'the first cited idea that exists');
   assert.equal(directionFrom(map, map.proposals[0].items[3]), null);
   const long = directionFrom(map, { category: 'assumption', explanation: 'x'.repeat(200), resolution: 'R', refs: [{ nodeId: 'root' }] });
   assert.equal(long.title.length, 100); assert.match(long.title, /^Hidden assumption: x+…$/);
   assert.equal(directionFrom(map, { category: 'possible-tension', explanation: 'E.', resolution: 'R.', refs: [{ nodeId: 'root' }] }).title, 'Possible tension: E.', 'a check point can be explored too');
-  assert.match(answerReviewHtml({ map: { ...map, nodes: [{ ...map.nodes[0], questions: [] }] }, esc, listening: false, live: true }), /Save some answers first/);
+  assert.match(answerReviewHtml({ map: { ...map, nodes: [{ ...map.nodes[0], questions: [] }] }, listening: false, live: true }), /Save some answers first/);
 });
 
 test('old check-answers and challenge proposals render in the one dialog, newest first, with Keep and Dismiss; progress and failure of either lens show', () => {
@@ -201,25 +200,25 @@ test('old check-answers and challenge proposals render in the one dialog, newest
   map.proposals.push({ id: 'proposal-c', type: CHECK_ANSWERS, summary: 'One <tension>.', items: [{ id: 'item-c', category: 'possible-tension', explanation: 'A check point.', resolution: 'R.', refs: [{ nodeId: 'root', questionId: 'q-1' }], review: 'unreviewed' }] });
   const { latest, earlier } = answerReviewsOf(map);
   assert.equal(latest.id, 'proposal-c'); assert.deepEqual(earlier.map(proposal => proposal.id), ['proposal-1', 'proposal-old'], 'newest first; one with nothing open or kept is not offered');
-  let html = answerReviewHtml({ map, esc, listening: false, live: true });
+  let html = answerReviewHtml({ map, listening: false, live: true });
   assert.match(html, /<h3 class="section-label">Tensions and open choices<\/h3><p>One &lt;tension&gt;\.<\/p>[\s\S]*<strong>Possible tension<\/strong><p>A check point\.<\/p>[\s\S]*data-review-item="item-c" data-proposal="proposal-c" data-decision="accepted">Keep/);
   assert.match(html, /<details class="review-earlier"><summary>Earlier reviews \(2\)<\/summary><h3 class="section-label">Arguments against your answers<\/h3>[\s\S]*It &lt;assumes&gt; one team[\s\S]*<hr><h3 class="section-label">Tensions and open choices · [^<]+<\/h3>[\s\S]*<strong>Untested assumption<\/strong><p>Untyped check\.[\s\S]*data-review-direction="item-o" data-proposal="proposal-old"/);
   assert.doesNotMatch(html, /Teams rotate|All dismissed/, 'dismissed points stay out of earlier reviews');
   map.jobs = [{ id: 'job-i', status: 'queued' }, { id: 'job-x', type: 'adr-draft', status: 'running' }];
-  assert.doesNotMatch(answerReviewHtml({ map, esc, listening: false, live: true }), /data-review-stop/, 'other work is not a review in progress');
+  assert.doesNotMatch(answerReviewHtml({ map, listening: false, live: true }), /data-review-stop/, 'other work is not a review in progress');
   map.jobs.push({ id: 'job-1', type: CHALLENGE, status: 'queued' }, { id: 'job-2', type: CHECK_ANSWERS, status: 'running' });
-  html = answerReviewHtml({ map, esc, listening: false, live: true });
+  html = answerReviewHtml({ map, listening: false, live: true });
   assert.match(html, /Queued for your agent\. <button type="button" class="text-button" data-review-stop="job-1">Stop<\/button>/); assert.match(html, /Your agent is reviewing your answers\. <button type="button" class="text-button" data-review-stop="job-2">/);
   assert.doesNotMatch(html, /data-review-preview/, 'one review at a time');
   map.jobs = [{ id: 'job-1', type: CHALLENGE, status: 'failed', error: 'Too <long>.' }];
-  html = answerReviewHtml({ map, esc, listening: false, live: true });
+  html = answerReviewHtml({ map, listening: false, live: true });
   assert.match(html, /Your agent could not review these answers\. Too &lt;long&gt;\./); assert.match(html, /data-review-preview/, 'a failure leaves the choice open');
-  assert.match(answerReviewHtml({ map: { ...map, jobs: [{ id: 'job-2', type: CHECK_ANSWERS, status: 'interrupted' }] }, esc, listening: false, live: true }), /It stopped before it finished\./);
+  assert.match(answerReviewHtml({ map: { ...map, jobs: [{ id: 'job-2', type: CHECK_ANSWERS, status: 'interrupted' }] }, listening: false, live: true }), /It stopped before it finished\./);
 });
 
 function fakeDialog({ map, act, api, explored = [], selected = [] }) {
   const { element, focused } = fakeDom(), toasts = [];
-  const dialog = reviewDialog({ map, act, api, esc, toast: message => toasts.push(message), live: () => true, listening: () => false, select: id => selected.push(id), exploreAsDirection: direction => explored.push(direction) });
+  const dialog = reviewDialog({ map, act, api, toast: message => toasts.push(message), live: () => true, listening: () => false, select: id => selected.push(id), exploreAsDirection: direction => explored.push(direction) });
   const body = element('review-body');
   const click = dataset => clickOn(body, dataset);
   const tick = (nodeId, questionId, checked = true) => body.fire('change', { target: { closest: () => ({ dataset: { reviewNode: nodeId, reviewQuestion: questionId }, checked }) } });

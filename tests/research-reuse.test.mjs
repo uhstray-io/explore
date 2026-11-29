@@ -15,7 +15,6 @@ import { questionClick } from '../skills/explore/assets/question-clicks.js';
 import { testRoot } from './helpers/temp.mjs';
 
 // Reuse earlier research answers (Z4, #62). Illustrative fixtures only, never ideas/.
-const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 const options = [{ id: 'crdt', title: 'Merge edits automatically', description: 'Each device merges changes.', fit: 'Several people edit offline.' }, { id: 'lock', title: 'One editor at a time', description: 'A note is locked while edited.', fit: 'One person edits each note.' }];
 const research = { summary: 'Two workable models.', options, recommendation: { optionId: 'crdt', rationale: 'Field teams edit together.', mainTradeoff: 'More engineering.' } };
 
@@ -177,10 +176,10 @@ test('the browser asks the server only when the user asks again, and the answer 
 test('every research result ends with a quiet Ask again', () => {
   const question = { id: 'q1', text: 'Which sync model fits?', answer: null };
   const job = { id: 'job-r1', type: RESEARCH, nodeId: 'n1', subjectId: 'q1', status: 'completed', finishedAt: '2026-03-04T10:00:00.000Z', result: research };
-  const html = questionResearchHtml({ question, jobs: [job], listening: false, seen: new Set(), esc });
+  const html = questionResearchHtml({ question, jobs: [job], listening: false, seen: new Set() });
   assert.match(html, /<summary>Research from your agent, not your answer · [^<]*2026<\/summary><p class="question-help-text">Two workable models\.<\/p>/, 'the content comes first');
   assert.match(html, /<p class="reuse-again"><button type="button" class="text-button" data-reuse-again="research" data-node-id="n1" data-question-id="q1" aria-label="Ask again for research">Ask again<\/button><\/p><\/details>$/);
-  assert.match(questionResearchHtml({ question, jobs: [{ ...job, stale: true }], listening: false, seen: new Set(), esc }), /Ask again for current research\.<\/p>[\s\S]*data-reuse-again="research"/, 'earlier research says Ask again, and has it');
+  assert.match(questionResearchHtml({ question, jobs: [{ ...job, stale: true }], listening: false, seen: new Set() }), /Ask again for current research\.<\/p>[\s\S]*data-reuse-again="research"/, 'earlier research says Ask again, and has it');
 });
 
 test('asking again opens and focuses the earlier result and writes nothing; Ask again queues new work and keeps focus on the question', async () => {

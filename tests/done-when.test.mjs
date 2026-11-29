@@ -78,23 +78,22 @@ test('node Markdown, the summary read and the brief’s active work show the sto
 });
 
 test('the inspector offers the field under Explore, shows it with Edit while unfinished, and read-only once complete', () => {
-  const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
   const node = { id: 'node-a', status: 'suggested', doneWhen: '<b>two</b>' };
-  const offered = doneWhenSection(node, { esc, completed: false, live: true });
+  const offered = doneWhenSection(node, { completed: false, live: true });
   assert.match(offered, /<details class="done-when-field" data-editor="done-when"><summary>Set when it’s done \(optional\)<\/summary>/);
   assert.match(offered, /data-done-when-input="node-a"[^>]*value="&lt;b&gt;two&lt;\/b&gt;"/, 'a retry prefills the saved value');
   assert.match(offered, /data-done-when-edit="node-a"/);
   assert.match(offered, /<details class="done-when-field" data-editor="done-when">/, 'its open state survives a poll');
-  assert.match(doneWhenSection(node, { esc, completed: false, live: true, drafts: { 'done-when:node-a': 'typed' } }), /data-draft="done-when:node-a"[^>]*value="typed"/, 'typed text survives a poll');
-  assert.match(doneWhenSection(node, { esc, completed: false, live: true, editing: true, drafts: { 'done-when-edit:node-a': 'mid-edit' } }), /data-draft="done-when-edit:node-a"[^>]*value="mid-edit"/);
-  const done = doneWhenSection({ ...node, status: 'explored' }, { esc, completed: true, live: true });
+  assert.match(doneWhenSection(node, { completed: false, live: true, drafts: { 'done-when:node-a': 'typed' } }), /data-draft="done-when:node-a"[^>]*value="typed"/, 'typed text survives a poll');
+  assert.match(doneWhenSection(node, { completed: false, live: true, editing: true, drafts: { 'done-when-edit:node-a': 'mid-edit' } }), /data-draft="done-when-edit:node-a"[^>]*value="mid-edit"/);
+  const done = doneWhenSection({ ...node, status: 'explored' }, { completed: true, live: true });
   assert.match(done, /Done when:<\/strong> &lt;b&gt;two&lt;\/b&gt;/); assert.doesNotMatch(done, /data-done-when-edit|done-when-field/);
-  assert.doesNotMatch(doneWhenSection({ ...node, status: 'running' }, { esc, completed: false, live: true }), /data-done-when-edit/, 'running work has its packet');
-  assert.match(doneWhenSection(node, { esc, completed: false, live: true, editing: true }), /data-done-when-save="node-a"/);
-  assert.equal(doneWhenSection({ id: 'x', status: 'queued' }, { esc, completed: false, live: false }), '', 'history: nothing to show without one');
-  assert.match(doneWhenSection(node, { esc, completed: false, live: false }), /Done when:<\/strong> &lt;b&gt;two/); assert.doesNotMatch(doneWhenSection(node, { esc, completed: false, live: false }), /data-done-when/, 'history shows it read-only');
-  assert.match(doneWhenMenuItem(node, { esc, completed: false, live: true }), /data-done-when-edit="node-a"/);
-  assert.equal(doneWhenMenuItem({ ...node, status: 'running' }, { esc, completed: false, live: true }), '');
+  assert.doesNotMatch(doneWhenSection({ ...node, status: 'running' }, { completed: false, live: true }), /data-done-when-edit/, 'running work has its packet');
+  assert.match(doneWhenSection(node, { completed: false, live: true, editing: true }), /data-done-when-save="node-a"/);
+  assert.equal(doneWhenSection({ id: 'x', status: 'queued' }, { completed: false, live: false }), '', 'history: nothing to show without one');
+  assert.match(doneWhenSection(node, { completed: false, live: false }), /Done when:<\/strong> &lt;b&gt;two/); assert.doesNotMatch(doneWhenSection(node, { completed: false, live: false }), /data-done-when/, 'history shows it read-only');
+  assert.match(doneWhenMenuItem(node, { completed: false, live: true }), /data-done-when-edit="node-a"/);
+  assert.equal(doneWhenMenuItem({ ...node, status: 'running' }, { completed: false, live: true }), '');
   assert.deepEqual([canSetDoneWhen({ status: 'queued' }, false), canSetDoneWhen({ status: 'running' }, false), canSetDoneWhen({ status: 'suggested' }, true)], [true, false, false]);
 });
 
