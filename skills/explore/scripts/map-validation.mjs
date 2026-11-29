@@ -160,11 +160,12 @@ const shapes = {
     claims: list({ optional: true, nullable: true, unreadable: true }), reviewCauses: list({ optional: true, nullable: true, unreadable: true }) },
   // The inbox is read leniently, as a whole: a malformed thought, its ID included, is reported but the map opens.
   thought: { id: anId({ unreadable: false }), text: text(), state: oneOf(new Set(['open', 'placed', 'discarded'])) },
-  // An idea's Markdown view reads its open request: who it is for, its note, who took it and its events.
+  // A former request (H7, folded into discussions by #365): still read, and shown as a read-only thread entry.
   assignment: { id: anId(), nodeId: anId(), requestedFor: text({ unreadable: true }), note: text({ optional: true, unreadable: true }), status: oneOf(new Set(['requested', 'taken', 'done'])),
     takenBy: rule(value => isRecord(value) && isText(value.name), { optional: true, unreadable: true }), events: list({ unreadable: true }) },
-  // An idea's Markdown view reads its threads: their status, their messages, who wrote each and when.
+  // An idea's Markdown view reads its threads: their status, who each is for, their messages, who wrote each and when.
   thread: { id: anId(), nodeId: anId(), createdAt: text(), status: oneOf(new Set(['open', 'resolved'])), resolvedAt: text({ optional: true }),
+    for: rule(value => isRecord(value) && isText(value.name), { optional: true, unreadable: true }),
     resolvedBy: rule(value => isRecord(value) && isText(value.name), { optional: true, unreadable: true }), messages: list({ unreadable: true }) },
   message: { id: anId(), at: text(), by: rule(value => isRecord(value) && isText(value.name), { optional: true, unreadable: true }), text: text({ unreadable: true }) },
   assignmentEvent: { at: text(), type: text(), by: rule(value => isRecord(value) && isText(value.name), { optional: true, unreadable: true }), to: text({ optional: true }), note: text({ optional: true }) },

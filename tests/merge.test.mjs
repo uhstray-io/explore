@@ -356,16 +356,21 @@ test('the preview shows what apply does with the choices made, and only rules th
   const file = path.join(r.folder, 'map.json'), map = JSON.parse(await readFile(file, 'utf8'));
   map.edges.push({ from: map.rootId, to: map.nodes.find(node => node.title === 'Storage').id, type: 'loves' }); // Readable, but not valid: already so there.
   await writeFile(file, JSON.stringify(map, null, 2) + '\n'); run(r.workspace, 'commit', '-q', '-am', 'A hand-edited link');
-  await r.act({ type: 'assign', nodeId: await byTitle('Sync'), to: 'Ana' }); r.commit('Asked Ana');
+  await r.act({ type: 'comment', nodeId: await byTitle('Sync'), text: 'Ana, can you look?' }); r.commit('Asked Ana');
   r.checkout('main'); await r.explore('Storage', { summary: 'Storage: found.', body: 'Findings.', suggestions: [{ title: 'Cache', body: 'What to keep.' }] }); r.commit('A link here moves theirs along the list');
   await r.conflict();
   let store = r.store(), preview = await previewMerge(store, r.mapId, { conflict: true });
   assert.deepEqual(preview.problems, [], 'a problem the incoming side already had is not new');
   await apply(store, r.mapId, preview);
-  // Both sides open a request on the same idea: the merge would break "one open request per idea".
+  // Both sides hold an open request (saved before #365) on the same idea: the merge would break "one open request per idea".
   const r2 = await repository(), sync = (await r2.store().get(r2.mapId)).nodes.find(node => node.title === 'Sync').id;
-  r2.checkout('teammate'); await r2.act({ type: 'assign', nodeId: sync, to: 'Ana' }); r2.commit('there');
-  r2.checkout('main'); await r2.act({ type: 'assign', nodeId: sync, to: 'Ben' }); r2.commit('here');
+  const ask = async to => {
+    const saved = path.join(r2.folder, 'map.json'), json = JSON.parse(await readFile(saved, 'utf8'));
+    json.assignments = { version: 1, items: [{ id: `assignment-${to.toLowerCase()}`, nodeId: sync, requestedFor: to, status: 'requested', events: [] }] };
+    await writeFile(saved, JSON.stringify(json, null, 2) + '\n'); run(r2.workspace, 'commit', '-q', '-am', `Asked ${to}`);
+  };
+  r2.checkout('teammate'); await ask('Ana');
+  r2.checkout('main'); await ask('Ben');
   await r2.conflict();
   store = r2.store(); preview = await previewMerge(store, r2.mapId, { conflict: true });
   assert.deepEqual(preview.problems.map(problem => problem.code), ['duplicate-open-assignment']);

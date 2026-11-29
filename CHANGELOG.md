@@ -23,6 +23,15 @@ Removed or simplified
 - **Tidy my wording**, **Explain this question** and **Changes since a commit** are removed (#434).
 - A node's premise is no longer printed three times in its Markdown (#395).
 - **Try a different answer** is the one way to explore another answer beside the original, replacing "What if I'd answered differently?" and "Explore beside the original"; a hypothesis's outcome is now the answer to "What did the test show?" and **Record outcome** is removed (#436).
+- **Start a discussion** and **Revise this premise** (**Explore a changed premise** once finished) move into the idea's ⋯ menu; the Discussion section shows only when an idea has a thread (#444).
+- Asking someone to look at a branch is now a discussion **for** them: their reply takes it up, **Resolve** means done, and **Pass on** names someone else. The Assigned filter is gone; **Open discussions** marks threads for you. Requests in older maps show read-only in the Discussion section (#444).
+
+Working with your agent
+- `server.mjs --detach` starts the server in the background and returns once it is ready, `cli.mjs stop` stops it cleanly, and `doctor` offers the start command only when starting is the next step (#443).
+- CLI errors are JSON with a code and one recovery step; a stopped server, an invalid claim and a mistyped option each say what happened (#443).
+- `next` waits up to 300 seconds and 25 by default; `act` and `result` print the IDs they created; claim files are removed once their job is delivered (#443).
+- Research an agent finished while the server restarted can still be delivered when nothing it read changed (#443).
+- `install.mjs --target DIR` installs into any skills folder, including user-level ones (#443).
 
 Fixes
 - A result that differs from the one already saved for a completed job is refused instead of reporting `saved: true` (#412); unknown top-level fields in a result are rejected (#401); the question limit per result is one number (#396).
@@ -37,6 +46,9 @@ Fixes
 - Large maps show, save and zoom with less work: lit connections no longer carry a per-line shadow, wheel zoom stops re-measuring the whole map on every tick, and the map view, the Markdown views, research packets, briefs and answer reviews look ideas and jobs up once instead of scanning for each one (#PR).
 - Saved versions are written as compact JSON, so large maps keep a little more Undo depth; older versions still open (#PR).
 - A work packet's retrieval hint now offers every section an agent can read, including `summary` and `relationships` (#PR).
+
+Added
+- `install.mjs --host claude --stop-hook` adds an opt-in Claude Code Stop hook that keeps a session working while Explore has newly queued jobs (within your listening window); it never blocks when the server is down (#444).
 
 Project
 - The repository is licensed under MIT, with a copy of the license in the skill package (#440).

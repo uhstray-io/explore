@@ -23,7 +23,7 @@ export const eventFeatures = {
   'glossary-added': 'Glossary', 'glossary-edited': 'Glossary', 'glossary-removed': 'Glossary', 'glossary-accepted': 'Glossary', 'glossary-dismissed': 'Glossary', 'glossary-proposed': 'Glossary',
   'guidance-changed': 'Goal and mode', 'done-when-set': 'Done when', 'disprove-if-set': 'Assumptions register', 'outcome-recorded': 'Record outcome',
   'alternative-suggested': 'What-if alternatives', 'alternative-preferred': 'What-if alternatives',
-  'commented': 'Discussions', 'discussion-resolved': 'Discussions', 'discussion-reopened': 'Discussions',
+  'commented': 'Discussions', 'discussion-resolved': 'Discussions', 'discussion-reopened': 'Discussions', 'discussion-passed': 'Discussions',
   'assignment-requested': 'Assignments', 'assignment-taken': 'Assignments', 'assignment-passed': 'Assignments', 'assignment-done': 'Assignments',
   'project-brief-edited': 'Project brief', 'project-brief-approved': 'Project brief', 'project-brief-discarded': 'Project brief', 'project-brief-cleared': 'Project brief',
   'map-merged': 'Resolve a Git conflict',

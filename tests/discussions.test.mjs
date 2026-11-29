@@ -179,7 +179,7 @@ test('the section lists open threads first with a reply box each, resolved ones 
     { id: 'thread-done', nodeId: 'node-c', createdAt: '2026-11-04T10:00:00.000Z', status: 'resolved', messages: [message('message-5', 'Done here.')] }] } };
   const node = { id: 'node-a' };
   assert.deepEqual(nodeThreads(map, 'node-a').map(thread => thread.id), ['thread-new', 'thread-old']);
-  const html = discussionHtml(map, node, { esc, live: true, drafts: { 'discussion-reply:thread-new': 'Half <typed>', 'discussion-new:node-a': 'New <one>' } });
+  const html = discussionHtml(map, node, { esc, live: true, starting: true, drafts: { 'discussion-reply:thread-new': 'Half <typed>', 'discussion-new:node-a': 'New <one>' } });
   assert.ok(html.indexOf('Open one.') < html.indexOf('<details class="discussion-resolved"'), 'open first');
   assert.match(html, /<p class="discussion-meta">Someone · [^<]+<\/p><p class="discussion-text">Reply\.<\/p>/, 'no name: Someone');
   assert.match(html, /<form class="discussion-reply" data-reply-form="thread-new" data-node-id="node-a"><label for="reply-thread-new">Reply to Ana<\/label><textarea id="reply-thread-new" name="text" rows="2" maxlength="4000" required data-draft="discussion-reply:thread-new">Half &lt;typed&gt;<\/textarea>[\s\S]*data-discussion-action="resolve" data-thread="thread-new" data-node-id="node-a" aria-label="Resolve the discussion Ana started">Resolve<\/button>/);
@@ -187,10 +187,12 @@ test('the section lists open threads first with a reply box each, resolved ones 
   assert.match(html, /<article class="discussion-thread" data-thread="thread-new" aria-label="Discussion Ana started">/, 'each open thread is named');
   assert.ok(html.includes('<h3 class="section-label" id="discussion-heading-node-a" tabindex="-1">Discussion</h3>') && discussionFocus({}, 'node-a') === '#discussion-heading-node-a', 'the heading Resolve focuses is there, and focusable');
   assert.match(html, /<label for="discussion-text">Comment<\/label><textarea id="discussion-text" name="text" rows="3" maxlength="4000" required/);
-  assert.match(discussionHtml(map, { id: 'node-z' }, { esc, live: true }), /<details data-editor="discussion"><summary>Start a discussion<\/summary>/, 'an idea with no discussion yet can start one');
+  assert.match(discussionHtml(map, { id: 'node-z' }, { esc, live: true, starting: true }), /<details data-editor="discussion" open><summary>Start a discussion<\/summary>/, 'an idea with no discussion yet can start one');
+  assert.equal(discussionHtml(map, { id: 'node-z' }, { esc, live: true }), '', 'no thread and nothing being started: no section (#352)');
+  assert.doesNotMatch(discussionHtml(map, node, { esc, live: true }), /discussion-form/, 'the form only while a discussion is being started');
   assert.match(html, /<details class="discussion-resolved" data-editor="discussion-resolved"><summary>Resolved \(1\)<\/summary><article class="discussion-thread resolved" data-thread="thread-old" aria-label="Resolved discussion Cy started">[\s\S]*Resolved by Cy &lt;i&gt;\.[\s\S]*data-discussion-action="reopen" data-thread="thread-old"/);
   assert.doesNotMatch(html, /data-reply-form="thread-old"|Elsewhere/, 'no reply to a resolved thread, and only this idea\'s threads');
-  assert.match(html, /<details data-editor="discussion"><summary>Start a discussion<\/summary><form id="discussion-form" data-node-id="node-a">[\s\S]*data-draft="discussion-new:node-a">New &lt;one&gt;<\/textarea>/);
+  assert.match(html, /<details data-editor="discussion" open><summary>Start a discussion<\/summary><form id="discussion-form" data-node-id="node-a">[\s\S]*data-draft="discussion-new:node-a">New &lt;one&gt;<\/textarea>/);
   const history = discussionHtml(map, node, { esc, live: false });
   assert.match(history, /Open one\./); assert.doesNotMatch(history, /<form|data-discussion-|<details data-editor="discussion">/, 'history only shows');
   assert.equal(discussionHtml(map, { id: 'node-d' }, { esc, live: false }), '', 'nothing to show, nothing at all');
@@ -230,11 +232,11 @@ test('Undo and restore name discussion changes; a restart drops threads on the i
   const counts = compareVersion(after, before, () => false).counts;
   assert.deepEqual([counts.discussionsChanged, counts.nodesChanged], [1, 0]);
   assert.match(restoreSummary({ counts, reopened: [] }, { undo: true }), /^Undoing changes discussions\. /);
-  assert.match(restoreSummary({ counts: { ...counts, assignmentsChanged: 1, termsChanged: 1 }, reopened: [] }), /^Restoring changes the glossary, changes who is asked to look at branches and changes discussions\./);
+  assert.match(restoreSummary({ counts: { ...counts, assignmentsChanged: 1, termsChanged: 1 }, reopened: [] }), /^Restoring changes the glossary and changes discussions\./, 'requests from before #365 count as discussions');
   assert.equal((await store.versions.list(map.id)).versions[0].labels[0], 'commented');
   const preview = removed => restartPreviewHtml({ deleteCount: 2, deleted: [], linksRemoved: 3, peopleRemoved: removed, superseded: [], flagged: [], checkpointName: 'c' }, { esc });
-  assert.match(preview({ requests: 1, openRequests: 1, discussions: 3, openDiscussions: 1 }), /Restarting deletes 2 ideas below this branch, with 3 links, 1 request to look at them and 3 discussions \(1 still open\)\./);
-  assert.match(preview({ requests: 2, openRequests: 0, discussions: 1, openDiscussions: 1 }), /with 3 links, 2 requests to look at them and 1 discussion\./, 'every one removed is counted, open or not');
+  assert.match(preview({ discussions: 3, openDiscussions: 1 }), /Restarting deletes 2 ideas below this branch, with 3 links and 3 discussions \(1 still open\)\./);
+  assert.match(preview({ discussions: 2, openDiscussions: 0 }), /with 3 links and 2 discussions\./, 'every one removed is counted, open or not');
   assert.deepEqual(discussionLines({ discussions: { version: 1, threads: [] } }, { id: 'x' }), []);
 });
 

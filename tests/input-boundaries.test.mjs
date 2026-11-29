@@ -53,13 +53,16 @@ test('the CLI refuses a --map or a saved claim mapId that is not a map ID before
   const run = args => exec(process.execPath, [cliPath, ...args, '--workspace', workspace]).then(() => null, error => error);
   for (const bad of ['../settings', 'map-1/action', 'MAP-1']) {
     const failed = await run(['read', '--map', bad]);
-    assert.ok(failed, bad); assert.match(failed.stderr, /--map must be a map ID/);
+    assert.ok(failed, bad); assert.equal(failed.code, 2, 'a usage error');
+    assert.equal(JSON.parse(failed.stderr).error, '--map must be a map ID: lowercase letters, digits and hyphens.');
   }
   const app = await startServer({ workspace, port: 0 });
   try {
     const claims = path.join(runtimePath(workspace), 'claims'); await mkdir(claims, { recursive: true });
     await writeFile(path.join(claims, 'job-0000abcd.json'), JSON.stringify({ mapId: '../settings', jobId: 'job-0000abcd', claimKey: 'k' }));
     const failed = await run(['fail', '--job', 'job-0000abcd', '--reason', 'Stopped.']);
-    assert.ok(failed); assert.match(failed.stderr, /The saved claim's mapId must be a map ID/);
+    assert.ok(failed);
+    const reply = JSON.parse(failed.stderr);
+    assert.equal(reply.code, 'claim-unreadable'); assert.match(reply.error, /names no valid map; its mapId must be a map ID/);
   } finally { await app.close(); }
 });

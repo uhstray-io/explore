@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, access } from 'node:fs/promises';
 import path from 'node:path';
+import http from 'node:http';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { startServer } from '../skills/explore/scripts/server.mjs';
@@ -11,6 +12,9 @@ import { testDirectory } from './helpers/temp.mjs';
 
 const exec = promisify(execFile);
 const skill = path.resolve('skills/explore');
+// A confirmed result deletes its claim file (AGENT-34); a reply lost on the way is retried with the claim kept, which
+// this puts back to stand in for that.
+const keepClaim = async (workspace, jobId) => { const file = path.join(workspace, '.explore/claims', `${jobId}.json`), text = await readFile(file, 'utf8'); return () => writeFile(file, text); };
 test('changes is no longer a command or a route; the committed Markdown views are diffed instead (#373)', async () => {
   const workspace = await testDirectory('cli-changes-');
   const failed = await exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), 'changes', '--map', 'map-00000001', '--workspace', workspace]).then(() => null, error => error);
@@ -37,12 +41,17 @@ test('the public CLI claims work, delivers results, and gives compact idle outpu
     const job = await cli(['next', '--worker', 'test']);
     assert.equal(job.mapId, created.mapId); assert.equal(job.claimKey, undefined); assert.equal(job.jobType, 'investigate');
     const resultFile = path.join(workspace, 'result.json'); await writeFile(resultFile, JSON.stringify({ summary: 'Scope clarified.', body: 'Shared notes need explicit ownership.' }));
+    const lostReply = await keepClaim(workspace, job.jobId);
     const saved = await cli(['result', '--job', job.jobId, '--file', resultFile]); assert.equal(saved.saved, true); assert.deepEqual(saved.warnings, []);
     assert.equal(saved.repeat, undefined);
+    await assert.rejects(access(path.join(workspace, '.explore/claims', `${job.jobId}.json`)), 'a confirmed result deletes its claim file (AGENT-34)');
+    await assert.rejects(cli(['result', '--job', job.jobId, '--file', resultFile]), error => JSON.parse(error.stderr).code === 'claim-missing' && /already delivered/.test(error.stderr));
+    await lostReply();
     // The same result again is an idempotent retry; a different one is refused and exits 1 (AGENT-3).
     await writeFile(resultFile, JSON.stringify({ body: 'Shared notes need explicit ownership.', summary: 'Scope clarified.' }));
     const retried = await cli(['result', '--job', job.jobId, '--file', resultFile]);
     assert.equal(retried.saved, true); assert.equal(retried.repeat, true); assert.equal(retried.revision, saved.revision);
+    await lostReply();
     await writeFile(resultFile, JSON.stringify({ summary: 'Revised.', body: 'Different findings.', questions: ['A new question?'] }));
     await assert.rejects(cli(['result', '--job', job.jobId, '--file', resultFile]), error => error.code === 1 && error.stdout === ''
       && /already completed with a different result; this one was not saved/.test(error.stderr));
@@ -65,6 +74,156 @@ test('the public CLI claims work, delivers results, and gives compact idle outpu
   } finally { await app.close(); }
 });
 
+test('CLI errors are one JSON object on stderr with the code, status and a recovery step; usage errors exit 2 (AGENT-5)', async () => {
+  const workspace = await testDirectory('cli-errors-');
+  const app = await startServer({ workspace, port: 0 });
+  const run = args => exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), ...args, '--workspace', workspace]);
+  const failed = async args => { const error = await run(args).then(() => null, e => e); assert.ok(error, `${args[0]} fails`); return { exit: error.code, stdout: error.stdout, reply: JSON.parse(error.stderr) }; };
+  try {
+    const map = await app.store.create({ title: 'Errors', idea: 'Readable failures.' });
+    const action = path.join(workspace, 'action.json');
+    await writeFile(action, JSON.stringify({ expectedRevision: map.revision - 1, nodeId: map.rootId, type: 'suggest', title: 'Old view', body: 'From a stale read.' }));
+    const stale = await failed(['act', '--map', map.id, '--file', action]);
+    assert.equal(stale.exit, 1); assert.equal(stale.stdout, '');
+    assert.equal(stale.reply.code, 'revision-conflict'); assert.equal(stale.reply.status, 409); assert.match(stale.reply.next, /read --map/);
+    const missing = await failed(['act', '--map', map.id]);
+    assert.equal(missing.exit, 2); assert.equal(missing.reply.code, 'usage'); assert.match(missing.reply.error, /--file is required/);
+    const broken = path.join(workspace, 'broken.json'); await writeFile(broken, '{ nope');
+    const malformed = await failed(['act', '--map', map.id, '--file', broken]);
+    assert.equal(malformed.exit, 1); assert.equal(malformed.reply.code, 'invalid-json');
+    assert.ok(malformed.reply.error.includes(broken)); assert.ok(malformed.reply.next.includes(broken));
+    const absent = await failed(['act', '--map', map.id, '--file', path.join(workspace, 'absent.json')]);
+    assert.equal(absent.reply.code, 'file-unreadable'); assert.match(absent.reply.error, /absent\.json: no such file/);
+    for (const { reply } of [stale, missing, malformed, absent]) assert.ok(!JSON.stringify(reply).includes(app.token));
+    // A job never claimed here (AGENT-7): its own code and no path inside .explore/.
+    for (const args of [['result', '--job', 'job-deadbeef', '--file', action], ['fail', '--job', 'job-deadbeef', '--reason', 'Stopped.']]) {
+      const unclaimed = await failed(args);
+      assert.equal(unclaimed.reply.code, 'claim-missing'); assert.match(unclaimed.reply.error, /No claim for job-deadbeef in this workspace/);
+      assert.match(unclaimed.reply.next, /--workspace you claimed it with/); assert.ok(!JSON.stringify(unclaimed.reply).includes('.explore'));
+    }
+  } finally { await app.close(); }
+});
+
+test('next waits 25 seconds by default, refuses a --wait it cannot use, and times out at the wait plus 10 seconds (AGENT-12, AGENT-6)', async () => {
+  const workspace = await testDirectory('cli-wait-');
+  // A server that accepts the poll and never answers.
+  const held = [];
+  const server = http.createServer((req, res) => { held.push(res); });
+  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
+  const token = 'f'.repeat(64), address = `http://127.0.0.1:${server.address().port}`;
+  await mkdir(path.join(workspace, '.explore'), { recursive: true });
+  await writeFile(path.join(workspace, '.explore/connection.json'), JSON.stringify({ address, token, workspace }), { mode: 0o600 });
+  const run = args => exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), ...args, '--workspace', workspace]).then(() => null, error => error);
+  try {
+    for (const wait of ['abc', '301', '-1', '2.5']) {
+      const refused = await run(['next', '--wait', wait]);
+      assert.equal(refused?.code, 2, `--wait ${wait}`); assert.equal(JSON.parse(refused.stderr).code, 'usage');
+    }
+    assert.equal(held.length, 0, 'a refused --wait sends nothing');
+    const started = Date.now();
+    const timedOut = await run(['next', '--wait', '0']);
+    const reply = JSON.parse(timedOut.stderr);
+    assert.equal(timedOut.code, 1); assert.equal(reply.code, 'server-unreachable'); assert.match(reply.error, /timed out/);
+    assert.ok(Date.now() - started >= 9500, 'the CLI waited the wait plus 10 seconds');
+    assert.match(new URL(held[0].req.url, address).search, /wait=0/);
+    assert.ok(!timedOut.stderr.includes(token));
+    // Without --wait, the CLI asks the server to wait 25 seconds.
+    const waiting = exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), 'next', '--workspace', workspace]);
+    while (held.length < 2) await new Promise(resolve => setTimeout(resolve, 50));
+    assert.equal(new URL(held[1].req.url, address).searchParams.get('wait'), '25');
+    held[1].writeHead(200, { 'Content-Type': 'application/json' }); held[1].end(JSON.stringify({ idle: true, waitedSeconds: 25 }));
+    assert.equal(JSON.parse((await waiting).stdout).waitedSeconds, 25);
+  } finally { for (const res of held) res.destroy(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
+});
+
+test('each command accepts only its own options: a typo or an unknown command is a short usage error (AGENT-27)', async () => {
+  const workspace = await testDirectory('cli-options-');
+  const cliPath = path.join(skill, 'scripts/cli.mjs');
+  const run = args => exec(process.execPath, [cliPath, ...args, '--workspace', workspace], { cwd: workspace }).then(({ stdout }) => ({ code: 0, stdout }), error => ({ code: error.code, stderr: error.stderr }));
+  const typo = await run(['next', '--wiat', '1']);
+  assert.equal(typo.code, 2); assert.equal(JSON.parse(typo.stderr).error, 'Unknown option --wiat for next. Did you mean --wait?');
+  const mapp = await run(['read', '--mapp', 'map-00000001']);
+  assert.equal(mapp.code, 2); assert.match(JSON.parse(mapp.stderr).error, /Unknown option --mapp for read\. Did you mean --map\?/);
+  assert.equal((await run(['next', '25'])).code, 2, 'a stray argument is refused too');
+  const unknown = await run(['frobnicate']);
+  const message = JSON.parse(unknown.stderr).error;
+  assert.equal(unknown.code, 2); assert.ok(message.length <= 300, message); assert.match(message, /^Unknown command frobnicate\. Commands: doctor, .*stop.*; run help for details\.$/);
+  // Every option help lists for a command is accepted by that command. Nothing here has a server, so each call
+  // fails later (or succeeds, for the commands that need none), but never on its arguments.
+  const help = (await run(['help'])).stdout.split('\n');
+  // A command line is two spaces, the command and its syntax, then two or more spaces before any description; an
+  // indented line that starts with an option continues the one above.
+  const lines = []; let current = null;
+  for (const line of help) {
+    const start = line.match(/^ {2}([a-z]+)(?: (export|import)\b)?(.*)$/);
+    if (start) { current = { command: start[1], sub: start[2], text: start[3].split(/ {2,}/)[0] }; lines.push(current); }
+    else if (current && /^ {3,}\[?--/.test(line)) current.text += ` ${line.trim().split(/ {2,}/)[0]}`;
+    else if (!/^ {3}/.test(line)) current = null;
+  }
+  assert.ok(lines.length >= 20, `help lists the commands (${lines.length})`);
+  for (const { command, sub, text } of lines) {
+    const tokens = text.replace(/[[\]]/g, ' ').split(/\s+/).filter(token => token && token !== '|');
+    const flags = tokens.flatMap((token, i) => !token.startsWith('--') ? [] : tokens[i + 1] && !tokens[i + 1].startsWith('--') ? [token, tokens[i + 1]] : [token]);
+    const reply = await run([command, ...(sub ? [sub] : []), ...flags]);
+    assert.doesNotMatch(reply.stderr ?? '', /Unknown option|Unexpected argument|Unknown command/, `${command} ${flags.join(' ')}`);
+  }
+  // And the other way: every option the table accepts is listed in help for that command, so the two cannot drift.
+  const source = await readFile(cliPath, 'utf8');
+  const table = Function(`return ${source.match(/const commandOptions = (\{[\s\S]*?\});/)[1]}`)();
+  const listed = {};
+  for (const { command, text } of lines) for (const [, name] of text.matchAll(/--([a-z-]+)/g)) (listed[command] ??= new Set()).add(name);
+  for (const [command, options] of Object.entries(table)) {
+    if (command === 'help') continue;
+    assert.deepEqual([...(listed[command] ?? [])].sort(), [...options].sort(), `help and the option table agree for ${command}`);
+  }
+});
+
+test('act and result print the IDs of the ideas and questions they created, and a repeated delivery the same ones (AGENT-26)', async () => {
+  const workspace = await testDirectory('cli-created-');
+  const app = await startServer({ workspace, port: 0 });
+  const cli = async args => JSON.parse((await exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), ...args, '--workspace', workspace])).stdout);
+  try {
+    const map = await app.store.create({ title: 'Created IDs', idea: 'Know what you made.' });
+    const job = await cli(['next', '--worker', 'test', '--wait', '0']);
+    const file = path.join(workspace, 'result.json');
+    await writeFile(file, JSON.stringify({ summary: 'Two paths.', body: 'Findings.', questions: ['Which matters more?'], suggestions: [{ title: 'Paper backup', body: 'Offline copy.' }] }));
+    const lostReply = await keepClaim(workspace, job.jobId);
+    const saved = await cli(['result', '--job', job.jobId, '--file', file]);
+    const after = await app.store.get(map.id), child = after.nodes.find(n => n.title === 'Paper backup');
+    assert.deepEqual(saved.created, { nodes: [{ id: child.id, title: 'Paper backup' }], questions: [{ id: after.nodes[0].questions[0].id, nodeId: map.rootId }] });
+    await lostReply(); assert.deepEqual((await cli(['result', '--job', job.jobId, '--file', file])).created, saved.created, 'a repeat names the same IDs');
+    const action = path.join(workspace, 'action.json');
+    await writeFile(action, JSON.stringify({ type: 'suggest', nodeId: map.rootId, title: 'Sync later', body: 'When online.', expectedRevision: after.revision }));
+    const acted = await cli(['act', '--map', map.id, '--file', action]);
+    const suggested = (await app.store.get(map.id)).nodes.find(n => n.title === 'Sync later');
+    assert.deepEqual(acted.created, { nodes: [{ id: suggested.id, title: 'Sync later' }], questions: [] });
+  } finally { await app.close(); }
+});
+
+test('stop shuts the server down cleanly and removes its connection and lock; only the agent token can ask (AGENT-19)', async () => {
+  const workspace = await testDirectory('cli-stop-');
+  let stopped = 0;
+  const app = await startServer({ workspace, port: 0, onStopped: () => { stopped++; } });
+  const exists = file => access(path.join(workspace, '.explore', file)).then(() => true, () => false);
+  try {
+    for (const headers of [{}, { Authorization: `Bearer ${'0'.repeat(64)}` }]) {
+      const refused = await fetch(`${app.address}/api/shutdown`, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: '{}' });
+      assert.equal(refused.status, 401); await refused.body?.cancel();
+    }
+    const code = new URL(app.link).hash.slice(3);
+    const { token: browserToken } = await (await fetch(`${app.address}/api/session`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) })).json();
+    const browser = await fetch(`${app.address}/api/shutdown`, { method: 'POST', headers: { Authorization: `Bearer ${browserToken}`, 'Content-Type': 'application/json' }, body: '{}' });
+    assert.equal(browser.status, 403, 'the browser cannot stop the server'); await browser.body?.cancel();
+    assert.equal((await fetch(`${app.address}/api/maps`, { headers: { Authorization: `Bearer ${app.token}` } })).status, 200, 'still running');
+    assert.ok(await exists('connection.json'));
+    const reply = JSON.parse((await exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), 'stop', '--workspace', workspace])).stdout);
+    assert.deepEqual(reply, { stopped: true, address: app.address });
+    assert.equal(await exists('connection.json'), false); assert.equal(await exists('server.lock'), false);
+    assert.equal(stopped, 1);
+    await assert.rejects(fetch(`${app.address}/api/maps`, { headers: { Authorization: `Bearer ${app.token}` } }));
+  } finally { await app.close(); }
+});
+
 test('the CLI hands out and delivers other kinds of work the same way as branch investigations', async () => {
   const workspace = await testDirectory('cli-typed-');
   const registry = createRegistry({
@@ -83,11 +242,12 @@ test('the CLI hands out and delivers other kinds of work the same way as branch 
     const job = await cli(['next', '--worker', 'test']);
     assert.equal(job.jobType, 'test-helper'); assert.equal(job.claimKey, undefined); assert.equal(job.node.id, map.rootId);
     const result = path.join(workspace, 'note.json'); await writeFile(result, JSON.stringify({ note: 'A short note.' }));
+    const lostReply = await keepClaim(workspace, job.jobId);
     const saved = await cli(['result', '--job', job.jobId, '--file', result]);
     assert.equal(saved.job, 'completed');
-    assert.equal((await cli(['result', '--job', job.jobId, '--file', result])).repeat, true);
-    await writeFile(result, JSON.stringify({ note: 'A different note.' }));
-    await assert.rejects(cli(['result', '--job', job.jobId, '--file', result]), error => error.code === 1 && /different result; this one was not saved\.\s*$/.test(error.stderr));
+    await lostReply(); assert.equal((await cli(['result', '--job', job.jobId, '--file', result])).repeat, true);
+    await lostReply(); await writeFile(result, JSON.stringify({ note: 'A different note.' }));
+    await assert.rejects(cli(['result', '--job', job.jobId, '--file', result]), error => error.code === 1 && /different result; this one was not saved\.$/.test(JSON.parse(error.stderr).error));
     const after = await app.store.get(map.id);
     assert.deepEqual(after.jobs.find(j => j.id === job.jobId).result, { note: 'A short note.' });
     assert.equal(after.nodes[0].status, 'awaiting-answer');
@@ -129,7 +289,7 @@ test('CLI resumes a nontechnical exploration from a real saved answer without ac
     const first = await cli(['next', '--map', map.mapId, '--worker', 'fixture']);
     await writeFile(input, JSON.stringify({ summary: 'A trial could test interest; available tools remain unknown.', body: 'User constraint: one evening of preparation. Interpretation: a small trial may fit. Unknown: whether equipment is supplied.', questions: ['Will participants bring tools or should the organizer supply them?'], suggestions: [{ title: 'Who would attend a trial?', body: 'Compare likely attendance with the available preparation time.', kind: 'research' }] }));
     await cli(['result', '--job', first.jobId, '--file', input]);
-    assert.equal((await cli(['next', '--map', map.mapId])).idle, true);
+    assert.equal((await cli(['next', '--map', map.mapId, '--wait', '0'])).idle, true);
     const paused = await app.store.get(map.mapId);
     assert.equal(paused.nodes[0].status, 'awaiting-answer'); assert.equal(paused.nodes[1].status, 'suggested');
     await writeFile(input, JSON.stringify({ type: 'answer', expectedRevision: paused.revision, nodeId: map.rootId, questionId: paused.nodes[0].questions[0].id, answer: 'Participants will bring tools; I will lend two spare sets.' }));
@@ -148,7 +308,7 @@ test('CLI resumes a nontechnical exploration from a real saved answer without ac
     assert.equal(records.at(-1).characters, rendered.length); assert.equal(records.at(-1).utf8Bytes, Buffer.byteLength(rendered));
     const finalMap = await app.store.get(map.mapId);
     assert.equal(finalMap.nodes[1].status, 'suggested'); assert.equal(finalMap.nodes[0].reviewState, 'unreviewed');
-    assert.equal((await cli(['next', '--map', map.mapId])).idle, true);
+    assert.equal((await cli(['next', '--map', map.mapId, '--wait', '0'])).idle, true);
   } finally { await app.close(); }
 });
 
