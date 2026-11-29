@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
-import { mapGitStatus, parseStatus, git as runGit } from '../skills/explore/scripts/git.mjs';
+import { mapGitStatus, parseStatus, gitEnvironment, git as runGit } from '../skills/explore/scripts/git.mjs';
 import { gitStatusLabel, gitStatusDetail, gitCheckDelay } from '../skills/explore/assets/workspace-view.js';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 
@@ -99,6 +99,26 @@ test('inherited Git variables cannot point the check at another repository', asy
   process.env.GIT_DIR = path.join(other.dir, '.git');
   t.after(() => { if (saved === undefined) delete process.env.GIT_DIR; else process.env.GIT_DIR = saved; });
   assert.equal((await mapGitStatus(folder)).state, 'not-committed', 'its own repository, where the map is new');
+});
+
+// Inherited inline config (GIT_CONFIG_COUNT with GIT_CONFIG_KEY_n and GIT_CONFIG_VALUE_n) never reaches Git (SEC-13, #190).
+test('inherited inline config is dropped from the environment Git runs with', () => {
+  const env = gitEnvironment({ GIT_CONFIG_KEY_0: 'core.fsmonitor', GIT_CONFIG_VALUE_12: 'x', git_config_key_3: 'y', GIT_CONFIG_COUNT: '13', GIT_CONFIG_KEY_d: 'kept', GIT_TRACE: '1', PATH: 'p' });
+  for (const name of ['GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_12', 'git_config_key_3', 'GIT_CONFIG_COUNT']) assert.equal(name in env, false, `${name} is dropped`);
+  assert.equal(env.GIT_TRACE, '1'); assert.equal(env.PATH, 'p');
+  assert.equal(env.GIT_CONFIG_KEY_d, 'kept', 'only numbered pairs are inline config');
+  assert.equal(env.LC_ALL, 'C'); assert.equal(env.GIT_NO_LAZY_FETCH, '1');
+});
+
+test('inherited inline config does not reach Git', async t => {
+  let folder;
+  try { ({ folder } = await repo()); } catch { t.skip('Git is not available.'); return; }
+  const inline = { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'explore.probe', GIT_CONFIG_VALUE_0: 'leaked' };
+  const saved = Object.fromEntries(Object.keys(inline).map(name => [name, process.env[name]]));
+  Object.assign(process.env, inline);
+  t.after(() => { for (const [name, value] of Object.entries(saved)) if (value === undefined) delete process.env[name]; else process.env[name] = value; });
+  assert.equal((await exec('git', ['config', '--get', 'explore.probe'], { cwd: folder })).stdout.trim(), 'leaked', 'Git itself reads the pair');
+  assert.deepEqual(await runGit(['config', '--get', 'explore.probe'], { cwd: folder }), { outcome: 'exit', code: 1, stderr: '' });
 });
 
 test('checking changes nothing in the repository', async () => {

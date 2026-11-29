@@ -136,6 +136,8 @@ test('the support report has exactly its version 1 fields and leaks nothing priv
     assert.equal(report.unreadableMaps, 1); assert.equal(report.savedMaps, 2); assert.deepEqual(report.missingPackageFiles, []);
     assert.deepEqual(Object.keys(report.lock), ['state']);
     assert.ok(report.checks.every(check => Object.keys(check).sort().join() === 'name,status'));
+    assert.deepEqual(report.checks.find(check => check.name === 'damaged-maps'), { name: 'damaged-maps', status: 'warning' });
+    assert.ok(!report.checks.some(check => check.name === 'unknown'), 'every check doctor gave is named');
     for (const secret of ['CANARY', token, workspace, map.id, String(new URL(app.address).port), String(process.pid), 'map-00000bad']) assert.ok(!stdout.includes(secret), secret);
     assert.ok(stdout.length <= 4096);
   } finally { await app.close(); }
@@ -177,6 +179,16 @@ test('the projection keeps nothing from the diagnosis but the listed facts', asy
   assert.match(text, /"name":"unknown","status":"unknown"/, 'an unexpected check becomes unknown');
 });
 
+test('the support report knows the name of every check doctor can give', async () => {
+  const { checkNames } = await import('../skills/explore/scripts/support-report.mjs');
+  const source = await readFile(path.resolve('skills/explore/scripts/doctor.mjs'), 'utf8');
+  // Every call to doctor's add() names its check with a literal, so this list is the whole set.
+  const calls = [...source.matchAll(/\badd\(([^,]*),/g)].map(match => match[1].trim());
+  assert.ok(calls.length >= 8 && calls.every(name => /^'[\w-]+'$/.test(name)), `every check is named by a literal: ${calls.join(', ')}`);
+  const names = [...new Set(calls.map(name => name.slice(1, -1)))];
+  assert.deepEqual(names.filter(name => !checkNames.has(name)), []);
+});
+
 test('a map is never saved larger than the server will open', async () => {
   const workspace = await temporary('doctor-size-');
   const { Store } = await import('../skills/explore/scripts/store.mjs');
@@ -211,9 +223,9 @@ const gitIn = (cwd, ...args) => exec('git', ['-c', 'user.name=Fixture', '-c', 'u
 const gitIgnoreCheck = async workspace => JSON.parse((await run(workspace)).stdout).checks.find(check => check.name === 'git-ignore');
 const untrackedRuntime = async workspace => (await gitIn(workspace, 'status', '--porcelain', '--untracked-files=all')).stdout.split('\n').filter(line => line.startsWith('?? .explore/'));
 
-test('a committed .explore/.gitignore with other content is rewritten at start, so git add leaves the runtime files out', async () => {
+test('a committed .explore/.gitignore with other content is rewritten at start, so git add leaves the runtime files out', async t => {
   const workspace = await temporary('doctor-foreign-ignore-');
-  await gitIn(workspace, 'init', '-q');
+  try { await gitIn(workspace, 'init', '-q'); } catch { t.skip('Git is not available.'); return; }
   await mkdir(path.join(workspace, '.explore'));
   await writeFile(path.join(workspace, '.explore/.gitignore'), '# kept so the folder exists\n');
   await gitIn(workspace, 'add', '-A'); await gitIn(workspace, 'commit', '-q', '-m', 'keep the folder');
@@ -229,9 +241,9 @@ test('a committed .explore/.gitignore with other content is rewritten at start, 
   } finally { await app.close(); }
 });
 
-test('doctor gives no Git warning in a normal repository, or before the runtime folder exists', async () => {
+test('doctor gives no Git warning in a normal repository, or before the runtime folder exists', async t => {
   const workspace = await temporary('doctor-normal-ignore-');
-  await gitIn(workspace, 'init', '-q');
+  try { await gitIn(workspace, 'init', '-q'); } catch { t.skip('Git is not available.'); return; }
   assert.equal(await gitIgnoreCheck(workspace), undefined);
   const app = await startServer({ workspace, port: 0 });
   try {
@@ -254,4 +266,12 @@ test('the runtime .gitignore is kept when it holds only *, whatever its line end
     await ensureRuntime(workspace);
     assert.equal(await readFile(file, 'utf8'), '*\n', JSON.stringify(text));
   }
+});
+
+test('a folder named .gitignore in the runtime folder stops the start with a clear error and is left in place', async () => {
+  const workspace = await temporary('runtime-ignore-folder-');
+  const folder = path.join(workspace, '.explore/.gitignore');
+  await mkdir(folder, { recursive: true });
+  await assert.rejects(ensureRuntime(workspace), /\.explore\/\.gitignore is a folder.*Remove that folder/);
+  assert.deepEqual(await readdir(folder), []);
 });

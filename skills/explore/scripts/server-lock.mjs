@@ -5,17 +5,24 @@ import { atomicWrite } from './files.mjs';
 // The workspace's runtime folder, .explore/: the connection, the server lock and the CLI's claim copies.
 // None of it belongs in a repository, so the folder ignores itself in Git. Its `.gitignore` is the only
 // protection in a project whose own `.gitignore` does not list `.explore/` (Explore never edits that one), so
-// a missing file, or one with any other content (say a collaborator committed one), is rewritten to `*`.
+// a missing file, or one with any other content (say a collaborator committed one), is rewritten to `*`. A
+// folder named `.gitignore` there ignores nothing and is not Explore's to delete, so starting stops with an
+// error that says to remove it.
 import { runtimeFolder, legacyRuntimeFolder, runtimeFolders } from '../assets/runtime-folders.js';
 
 export { runtimeFolder, legacyRuntimeFolder, runtimeFolders }; // Its name before the rename held the same credentials too.
 export const runtimePath = workspace => path.join(path.resolve(workspace), runtimeFolder);
+const ignoresAll = text => text?.replace(/\r\n?/g, '\n').replace(/\n$/, '') === '*';
 export async function ensureRuntime(workspace) {
   const runtime = runtimePath(workspace);
   await mkdir(runtime, { recursive: true });
   const ignore = path.join(runtime, '.gitignore');
-  const current = await readFile(ignore, 'utf8').catch(error => { if (error.code === 'ENOENT') return null; throw error; });
-  if (current?.replace(/\r\n?/g, '\n').replace(/\n$/, '') !== '*') await atomicWrite(ignore, '*\n');
+  const current = await readFile(ignore, 'utf8').catch(error => {
+    if (error.code === 'ENOENT') return null;
+    if (error.code === 'EISDIR') throw new Error(`${runtimeFolder}/.gitignore is a folder, so Git would not ignore the server token. Remove that folder, then start Explore again.`);
+    throw error;
+  });
+  if (!ignoresAll(current)) await atomicWrite(ignore, '*\n');
   return runtime;
 }
 
