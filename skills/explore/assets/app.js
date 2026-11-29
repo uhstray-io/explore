@@ -22,6 +22,7 @@ import { briefDialog } from './brief-dialog.js';
 import { importDialog } from './import-dialog.js';
 import { pinsOf, pinnedAnswersHtml, pinMenuItem, pinnedLabel, pinClick } from './pinned-answers.js';
 import { doneWhenSection, doneWhenClick, doneWhenKey, doneWhenMenuItem, canExplore } from './done-when.js';
+import { elsewhereBarHtml, runHereButton } from './queued-elsewhere.js';
 import { assignmentCardHtml, assignFormHtml, assignmentRequest, assignmentClick, assignedFilter } from './assignments.js';
 import { discussionHtml, discussionRequest, discussionClick, discussionFocus, openDiscussionsFilter } from './discussions.js';
 import { branchRestorePanel } from './branch-restore.js';
@@ -92,7 +93,7 @@ function connectionView(offline = false) {
   $('#bridge-status').classList.toggle('connected', connected);
   $('#bridge-status span').textContent = offline ? 'Server disconnected' : connected ? 'Agent is listening' : state.bridge.listening ? 'Agent on another map' : 'Connect your agent';
   const hint = $('#empty-hint');
-  hint.classList.toggle('hidden', !state.map || state.historyStep !== null || connected || !state.map.jobs.some(j => j.status === 'queued' && !j.unsupported));
+  hint.classList.toggle('hidden', !state.map || state.historyStep !== null || connected || !state.map.jobs.some(j => j.status === 'queued' && !j.unsupported && !j.queuedElsewhere));
   hint.textContent = 'Queued safely. Use the agent button above to continue.';
 }
 function renderRail() { rail.render(); }
@@ -178,6 +179,9 @@ function renderMap(fit = false, preserveView = false) {
   $('#focus-selected').disabled = !state.selected;
   layout();
   state.view = folds.render(); // Which ideas are shown (Z6); a selection a fold hid moves to the folded idea.
+  const elsewhere = elsewhereBarHtml(state.map, { esc, live: !historic }); // SEC-5: work queued in another copy, with Run here.
+  if ($('#elsewhere-bar').innerHTML !== elsewhere) $('#elsewhere-bar').innerHTML = elsewhere;
+  $('#elsewhere-bar').hidden = !elsewhere;
   const focusedNode = document.activeElement?.dataset.node;
   $('#nodes').innerHTML = state.visibleMap.nodes.filter(n => state.view.shown.has(n.id)).map(n => {
     const pos = state.positions[n.id], hidden = state.view.hiddenBelow.get(n.id);
@@ -653,10 +657,10 @@ function renderDetail(force = false) {
     ${n.stale ? `<p class="state-note warning">An earlier premise changed. These findings need another look before you rely on them.${!historic && !reviewHtml ? ` <button type="button" class="text-button" data-review-start="${n.id}">Review this</button>` : ''}</p>` : ''}
     ${completed && !historic ? '<p class="state-note">This branch is complete. Add a new direction to keep exploring; these findings stay here.</p>' : ''}
     ${n.status === 'suggested' && !historic ? '<p class="state-note">A possible direction. Nothing runs until you choose to explore it.</p>' : ''}
-    ${n.status === 'queued' && !historic ? `<p class="state-note">${agentListening() ? 'Your agent will pick up this branch next.' : 'Saved in the queue. Connect your agent to start this investigation.'}</p>` : ''}
+    ${n.status === 'queued' && !historic ? `<p class="state-note">${job?.queuedElsewhere ? 'Queued in another copy. It runs here only when you choose Run here.' : agentListening() ? 'Your agent will pick up this branch next.' : 'Saved in the queue. Connect your agent to start this investigation.'}</p>` : ''}
     ${n.status === 'running' && !historic ? '<p class="state-note">Your agent is exploring this direction. New questions and findings will appear here.</p>' : ''}
     ${job?.error ? `<p class="state-note warning">${esc(job.error)}</p>` : ''}
-    ${!historic ? `<div class="detail-actions">${canExplore(n, completed) ? `<button class="primary" data-explore="${n.id}" data-command="explore" data-node-id="${n.id}">${n.status === 'suggested' ? 'Explore this branch' : 'Retry exploration'}</button>` : ''}${!completed && ['queued', 'running'].includes(n.status) ? `<button class="secondary" data-cancel="${n.id}" data-command="cancel" data-node-id="${n.id}">Stop exploration</button>` : ''}${n.status === 'explored' && n.reviewState !== 'accepted' && !n.stale ? `<button class="secondary" data-accept="${n.id}" data-command="accept" data-node-id="${n.id}">Accept finding</button>` : ''}<button class="secondary" data-branch-brief="${n.id}" data-command="branch-brief" data-node-id="${n.id}">Branch brief</button></div>` : ''}
+    ${!historic ? `<div class="detail-actions">${job?.queuedElsewhere && job.status === 'queued' && !job.unsupported ? runHereButton(job, { esc, primary: true }) : ''}${canExplore(n, completed) ? `<button class="primary" data-explore="${n.id}" data-command="explore" data-node-id="${n.id}">${n.status === 'suggested' ? 'Explore this branch' : 'Retry exploration'}</button>` : ''}${!completed && ['queued', 'running'].includes(n.status) ? `<button class="secondary" data-cancel="${n.id}" data-command="cancel" data-node-id="${n.id}">Stop exploration</button>` : ''}${n.status === 'explored' && n.reviewState !== 'accepted' && !n.stale ? `<button class="secondary" data-accept="${n.id}" data-command="accept" data-node-id="${n.id}">Accept finding</button>` : ''}<button class="secondary" data-branch-brief="${n.id}" data-command="branch-brief" data-node-id="${n.id}">Branch brief</button></div>` : ''}
     ${doneWhenSection(n, { esc, completed, live: !historic, editing: state.doneWhenEditing === n.id, drafts: state.drafts })}
     ${assignmentCardHtml(state.visibleMap, n, { esc, live: !historic, drafts: state.drafts, passing: state.assignmentPassing })}${pinnedAnswersHtml(state.visibleMap, pins, { esc, selectedId: n.id, open: questions.some(isBlocking), live: !historic })}
     ${questionHtml}${discussionHtml(state.visibleMap, n, { esc, live: !historic, drafts: state.drafts })}
@@ -873,6 +877,8 @@ document.addEventListener('click', async event => {
   if (await pinClick(event, { act, focusNode, toast, closeMenus })) return;
   if (await folds.click(event)) return; // The idea's ⋯ menu and the branch bar.
   if (await doneWhenClick(event, { state, act, toast, renderDetail })) { closeMenus(); return; } // Also Explore and Retry.
+  const runHere = event.target.closest('[data-run-here]');
+  if (runHere) { runHere.disabled = true; if (await act(null, 'run-here', { jobId: runHere.dataset.runHere })) toast(agentListening() ? 'Your agent will pick this up next.' : 'Queued here. Connect your agent to start it.'); runHere.disabled = false; return; }
   if (await assignmentClick(event, { state, act, toast, renderDetail }) || await discussionClick(event, { act, toast, renderDetail }) || await alternativeClick(event, { state, act, toast, renderDetail, compare: showCompare })) { closeMenus(); return; } // Take it, Pass on, Mark done (H7); Resolve, Reopen (H6); What if (E3).
   for (const [attribute, action, message] of [['cancel', 'cancel', 'Cancelled. An active agent may finish its current step.'], ['accept', 'accept', 'Finding accepted.']]) {
     const button = event.target.closest(`[data-${attribute}]`);

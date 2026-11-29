@@ -535,6 +535,7 @@ test('the server starts on a map with an escaping node ID and writes nothing at 
 
 test('an investigation packet never points at a file outside nodes/', async () => {
   const { store, map, nodes } = await escapingMap();
+  await store.action(map.id, { type: 'run-here', jobId: 'job-0000beef', expectedRevision: (await store.get(map.id)).revision }); // Written from outside, so chosen here first (SEC-5).
   const files = [], collect = value => {
     if (Array.isArray(value)) value.forEach(collect);
     else if (value && typeof value === 'object') for (const [key, item] of Object.entries(value)) key === 'file' ? files.push(item) : collect(item);

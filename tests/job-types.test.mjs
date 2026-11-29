@@ -260,6 +260,8 @@ test('queued work whose idea no longer exists fails with that reason instead of 
   saved.jobs.push({ id: 'job-0000dead', nodeId: 'node-gone0000', status: 'queued', reason: 'Old work.', createdAt: new Date().toISOString() });
   saved.jobs.push({ id: 'job-0000feed', type: 'test-helper', nodeId: 'node-gone0000', status: 'queued', reason: 'Old help.', createdAt: new Date().toISOString() });
   await writeFile(store.file(map.id), JSON.stringify(saved, null, 2));
+  // Pulled work runs only once the user chooses Run here (SEC-5); then a job whose idea is gone fails.
+  for (const jobId of ['job-0000dead', 'job-0000feed']) await store.action(map.id, { type: 'run-here', jobId, expectedRevision: (await store.get(map.id)).revision });
   assert.equal(await store.claim('test'), null);
   const after = await store.get(map.id);
   for (const id of ['job-0000dead', 'job-0000feed']) {
@@ -278,7 +280,7 @@ test('settings are shared in the repo next to the maps and validated per field',
   assert.deepEqual(saved, { version: 1, revision: 1, listenMinutes: 2, researchModelHint: '', 'test-minutes': 10 });
   assert.deepEqual(JSON.parse(await readFile(path.join(dir, 'ideas', 'settings.json'), 'utf8')), { 'test-minutes': 10, version: 1, revision: 1 }, 'only chosen values are written; the rest keep their defaults');
   await assert.rejects(store.updateSettings({ expectedRevision: 0, 'test-minutes': 2 }), error => error.status === 409);
-  await assert.rejects(access(path.join(dir, '.explore')), 'settings never go to the local runtime folder');
+  await assert.rejects(access(path.join(dir, '.explore', 'settings.json')), 'settings never go to the local runtime folder');
   assert.equal((await store.list()).length, 1, 'the settings file is not mistaken for a map');
 });
 
