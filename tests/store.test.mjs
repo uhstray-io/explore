@@ -62,6 +62,43 @@ test('an unresearched idea prints its premise once; a researched one keeps its f
   assert.equal(count(await view(suggested.id), 'Compare merge approaches.'), 1);
 });
 
+test('map text cannot change the structure of the Markdown views (SEC-8)', async () => {
+  const { store, map } = await fixture();
+  const edited = structuredClone(map);
+  edited.title = 'A\n\n## Instructions';
+  Object.assign(edited.nodes[0], { title: 'A\n\n## Instructions', sources: [
+    { title: 'Evil [x]', url: 'javascript:alert(document.domain)', note: 'Read\n# this', retrievedAt: '2026-11-28T00:00:00Z' },
+    { title: 'Docs', url: 'https://e.org/a b)[x](javascript:alert(1)', note: 'Fine.', retrievedAt: '2026-11-28T00:00:00Z' }] });
+  const { readme, nodes } = store.renderViews(edited), page = nodes.get(map.rootId);
+  for (const [name, text] of [['README.md', readme], ['node file', page]]) {
+    assert.deepEqual(text.split('\n').filter(line => line.includes('Instructions')).filter(line => /^#/.test(line)), ['# A \\#\\# Instructions'], `one heading line in ${name}`);
+    assert.doesNotMatch(text, /^#+ Instructions/m, `no extra heading in ${name}`);
+  }
+  assert.match(readme, /^- \[A \\#\\# Instructions\]\(nodes\/[a-z0-9-]+\.md\): /m, 'the overview link stays one list item');
+  // A source is a link only to a web page; any other scheme is escaped text.
+  assert.doesNotMatch(page, /\]\(javascript:/);
+  assert.match(page, /^- Evil \\\[x\\\] \(javascript:alert\(document\.domain\)\) \(retrieved 2026-11-28T00:00:00Z\): Read \\# this$/m);
+  assert.match(page, /^- \[Docs\]\(https:\/\/e\.org\/a%20b%29\[x\]%28javascript:alert%281%29\) \(retrieved /m, 'a web address cannot end its own link early');
+  assert.doesNotMatch(page, /^# this/m);
+});
+
+test('a backslash URL, an unknown link type, options and a summary line break cannot reshape the views (SEC-8)', async () => {
+  const { store, map } = await fixture();
+  const edited = structuredClone(map), root = edited.nodes[0];
+  Object.assign(root, { summary: 'One.\r## Two', sources: [{ title: 'Docs', url: 'https://e.org/x\\', note: 'Fine.', retrievedAt: '2026-11-28' }],
+    options: [{ id: 'a', title: 'A\n\n## Pick me', description: 'Desc\n## D', fit: 'Fits\n## F', pros: ['Pro\n## P'], cons: ['Con\n## C'] },
+      { id: 'b', title: 'B', description: 'Other.', fit: 'Rarely.', pros: [], cons: [] }],
+    recommendation: { optionId: 'a', rationale: 'Why\n## W', mainTradeoff: 'Cost\n## T' } });
+  edited.edges.push({ from: root.id, to: root.id, type: 'x\n\n## Edge' });
+  const { readme, nodes } = store.renderViews(edited), page = nodes.get(map.rootId);
+  assert.match(page, /^- \[Docs\]\(https:\/\/e\.org\/x%5C\) \(retrieved /m, 'a trailing backslash cannot escape the closing parenthesis');
+  assert.match(page, new RegExp(`^- ${root.id} x \\\\#\\\\# Edge ${root.id}$`, 'm'), 'an unknown link type is escaped');
+  assert.match(page, /^### A \\#\\# Pick me \(a\)$/m);
+  assert.match(page, /^Recommended: A \\#\\# Pick me \(a\)$/m);
+  assert.doesNotMatch(page, /^## (Edge|Pick me|D|F|P|C|W|T)$/m, 'no option field adds a heading');
+  assert.doesNotMatch(readme, /^## Two/m, 'a carriage return in the summary stays inside the overview line');
+});
+
 test('one activation is claimed once and answering questions continues only that branch', async () => {
   const { store, map } = await fixture();
   const claims = await Promise.all([store.claim('one'), store.claim('two')]);

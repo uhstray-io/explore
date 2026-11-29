@@ -54,24 +54,25 @@ export function normalizeRecommendation(recommendation, ids, fail) {
 }
 
 // Plain-text lines for Markdown and section reads; the recommendation is always labelled as judgement.
-// `comparison` is an idea's own or a question's research; `level` nests the headings under their section.
-export function comparisonLines(comparison, { level = 2 } = {}) {
+// `comparison` is an idea's own or a question's research; `level` nests the headings under their section. `format`
+// escapes each short field (node Markdown passes markdownText); a suggested answer is a draft answer and stays as written.
+export function comparisonLines(comparison, { level = 2, format = text => text } = {}) {
   if (!comparison.options?.length) return [];
   const heading = '#'.repeat(level), lines = [`${heading} Options`, ''];
-  if (comparison.optionsLimit) lines.push(`_Only one real option: ${comparison.optionsLimit}_`, '');
+  if (comparison.optionsLimit) lines.push(`_Only one real option: ${format(comparison.optionsLimit)}_`, '');
   for (const option of comparison.options) {
-    lines.push(`${heading}# ${option.title} (${option.id})`, '', option.description, '', `Fits when: ${option.fit}`);
-    if (option.pros.length) lines.push(`Pros: ${option.pros.join('; ')}`);
-    if (option.cons.length) lines.push(`Cons: ${option.cons.join('; ')}`);
+    lines.push(`${heading}# ${format(option.title)} (${format(option.id)})`, '', format(option.description), '', `Fits when: ${format(option.fit)}`);
+    if (option.pros.length) lines.push(`Pros: ${option.pros.map(format).join('; ')}`);
+    if (option.cons.length) lines.push(`Cons: ${option.cons.map(format).join('; ')}`);
     if (option.suggestedAnswer) lines.push(`Suggested answer (a draft, not the user's answer): ${option.suggestedAnswer}`);
     lines.push('');
   }
-  lines.push(`${heading} Recommendation`, '', '_The agent\'s judgement, not a decision._', '', ...recommendationLines(comparison.options, comparison.recommendation));
+  lines.push(`${heading} Recommendation`, '', '_The agent\'s judgement, not a decision._', '', ...recommendationLines(comparison.options, comparison.recommendation, { format }));
   return lines;
 }
 // A recommendation as plain lines, for a comparison and for a reconsideration in use (C9). `format` escapes text.
 export function recommendationLines(options, r, { format = text => text } = {}) {
   if (!r || r.optionId === null) return [`No recommendation yet. Missing: ${format(r?.missing ?? 'not recorded')}`];
   const title = options.find(option => option.id === r.optionId)?.title ?? r.optionId;
-  return [`Recommended: ${format(title)} (${r.optionId})`, `Why: ${format(r.rationale)}`, `Main trade-off: ${format(r.mainTradeoff)}`, ...(r.reconsiderIf ? [`Reconsider if: ${format(r.reconsiderIf)}`] : [])];
+  return [`Recommended: ${format(title)} (${format(r.optionId)})`, `Why: ${format(r.rationale)}`, `Main trade-off: ${format(r.mainTradeoff)}`, ...(r.reconsiderIf ? [`Reconsider if: ${format(r.reconsiderIf)}`] : [])];
 }
