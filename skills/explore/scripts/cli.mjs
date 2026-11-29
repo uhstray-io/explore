@@ -169,7 +169,7 @@ try {
         const m = await api(`/api/maps/${claim.mapId}/${command}`, payload);
         if (check) { output = { mapId: claim.mapId, ...m }; if (!m.ok) process.exitCode = 1; break; } // So `result --check && result` stops.
         output = { saved: true, mapId: m.id, revision: m.revision, job: m.jobs.find(j => j.id === claim.jobId)?.status,
-          stale: m.jobs.find(j => j.id === claim.jobId)?.stale || false, warnings: m.warnings, repeat: m.repeat };
+          stale: m.jobs.find(j => j.id === claim.jobId)?.stale || false, warnings: m.warnings, repeat: m.repeat, created: m.created };
         break;
       }
       case 'read': {
@@ -241,7 +241,7 @@ try {
         }
         output = { stopped: true, address: connection.address }; break;
       }
-      case 'act': { const m = await api(`/api/maps/${required('map')}/action`, await input()); output = { saved: true, mapId: m.id, revision: m.revision }; break; }
+      case 'act': { const m = await api(`/api/maps/${required('map')}/action`, await input()); output = { saved: true, mapId: m.id, revision: m.revision, created: m.created }; break; }
       default: throw usageError(usage);
     }
     rendered ??= JSON.stringify(output, null, 2);

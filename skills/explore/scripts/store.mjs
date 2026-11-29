@@ -91,6 +91,17 @@ function checkClaim(job, claimKey) {
   const [message, code] = stoppedJob[job.status] ?? ['This work is no longer running.', 'job-not-running'];
   throw new Problem(message, 409, code);
 }
+// What a delivered result added (AGENT-26), so the agent need not page through the map to find it: the directions
+// an investigation suggested, kept on its job, and the questions it asked, which carry its job ID.
+function createdByJob(map, job) {
+  const nodes = (job.createdNodeIds ?? []).map(nodeId => map.nodes.find(n => n.id === nodeId)).filter(Boolean).map(({ id, title }) => ({ id, title }));
+  const questions = map.nodes.flatMap(n => (n.questions ?? []).filter(q => q.jobId === job.id).map(q => ({ id: q.id, nodeId: n.id })));
+  return { nodes, questions };
+}
+// What an action added, against the IDs the map held when the action read it (AGENT-26). Keyed by the map object the
+// action returns, so nothing extra is read or saved.
+const idsBeforeAction = new WeakMap();
+const nodeAndQuestionIds = map => ({ nodes: new Set(map.nodes.map(n => n.id)), questions: new Set(map.nodes.flatMap(n => (n.questions ?? []).map(q => q.id))) });
 // Why a different result for a completed job was refused. True whatever the branch's state, so it names no action
 // that state could refuse.
 const alreadyCompleted = 'This job was already completed with a different result; this one was not saved.';
@@ -496,6 +507,13 @@ export class Store {
       return this.save(this.isNew(map));
     });
   }
+  // The ideas and questions an action added to `map`, the map it returned: { nodes: [{ id, title }], questions: [{ id, nodeId }] }.
+  createdBy(map) {
+    const before = idsBeforeAction.get(map);
+    if (!before) return { nodes: [], questions: [] };
+    return { nodes: map.nodes.filter(n => !before.nodes.has(n.id)).map(({ id, title }) => ({ id, title })),
+      questions: map.nodes.flatMap(n => (n.questions ?? []).filter(q => !before.questions.has(q.id)).map(q => ({ id: q.id, nodeId: n.id }))) };
+  }
   // `actor` is { name } from the server's own Git lookup, never from the request body.
   action(mapId, input, { actor = null, file = null } = {}) {
     return this.serial(async () => {
@@ -505,6 +523,7 @@ export class Store {
       // Whatever is on disk is adopted first, so a version replaced by a reset or pull is kept.
       const known = this.adopted.get(mapId)?.fingerprint;
       const { map, fingerprint } = await this.withMapLock(mapId, async () => { const current = await this.read(mapId); await this.adopt(mapId, current); return current; });
+      idsBeforeAction.set(map, nodeAndQuestionIds(map));
       // A view behind Explore's own save is simply stale; only a different file is an outside change.
       need(input.expectedRevision === map.revision, 'This map changed. Refresh and try again; your text has been kept.', 409, 'revision-conflict');
       need((input.expectedFingerprint ?? known ?? fingerprint) === fingerprint, changedOutside, 409, 'changed-outside');
@@ -856,7 +875,7 @@ export class Store {
       const resultSha256 = resultHashOf(result);
       if (job.status === 'completed') {
         need(!job.resultSha256 || job.resultSha256 === resultSha256, alreadyCompleted + (isInvestigation(job) ? keepsSavedResult : ''), 409, 'already-completed');
-        return { map, warnings: job.resultWarnings ?? [], ...(job.resultSha256 ? { repeat: true } : {}) };
+        return { map, warnings: job.resultWarnings ?? [], created: createdByJob(map, job), ...(job.resultSha256 ? { repeat: true } : {}) };
       }
       const { definition, node: n, normalized, errors, warnings } = await this.prepareDelivery(map, job, result);
       if (errors.length) throw new Problem('This result breaks the exploration rules. Fix the listed items and send it again with the same claim.', 400, 'result-checks', errors);
@@ -868,7 +887,7 @@ export class Store {
         // A type may record its result for the user to review (map jobs add a proposal); it never changes ideas.
         if (definition.store) definition.store({ map, job, result: job.result, stale, makeId: id, at: now() });
         this.event(map, 'job-result', job.nodeId, `${definition.label}; ${job.id}`);
-        return { map: await this.save(map), warnings: [] };
+        return { map: await this.save(map), warnings: [], created: createdByJob(map, job) };
       }
       const stale = !signatureMatches(map, n, job.inputSignature);
       Object.assign(job, { status: 'completed', finishedAt: now(), result: normalized, resultSha256, stale }, warnings.length ? { resultWarnings: warnings.map(({ code, field }) => ({ code, field })) } : {});
@@ -896,10 +915,11 @@ export class Store {
           const added = { ...edge };
           map.edges.push(added); addedEdges.push(added);
         }
+        if (addedNodes.length) job.createdNodeIds = addedNodes.map(node => node.id); // So a repeated delivery names them too (AGENT-26).
         this.recordGrowth(map, addedNodes, addedEdges);
         this.event(map, 'result', n.id, job.id);
       }
-      return { map: await this.save(map), warnings };
+      return { map: await this.save(map), warnings, created: createdByJob(map, job) };
     });
   }
   // What delivery and `result --check` share, changing nothing: the job must be running and of a known kind, the

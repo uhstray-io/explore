@@ -191,14 +191,14 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
         if (mergeRoute?.[2] === 'preview') return send(res, 200, await previewMerge(store, mergeRoute[1], body));
         if (mergeRoute?.[2] === 'apply') return send(res, 200, await applyMerge(store, mergeRoute[1], body, { actor: await contributor() }));
         if (url.pathname === '/api/import') return send(res, 200, await store.importMap(body.data, { asCopy: body.asCopy === true }));
-        if (match?.[2] === 'action') return send(res, 200, store.view(await store.action(match[1], body, { actor: await contributor() })));
+        if (match?.[2] === 'action') { const saved = await store.action(match[1], body, { actor: await contributor() }); return send(res, 200, { ...store.view(saved), created: store.createdBy(saved) }); }
         // The only write into the project: an accepted ADR to docs/adr/, with the workspace given here alone.
         if (adrRoute) return send(res, 200, store.view(await store.action(adrRoute[1], { ...body, type: 'adr-save' }, { actor: await contributor(), file: { workspace } })));
         if (adrStatusRoute) return send(res, 200, store.view(await store.action(adrStatusRoute[1], { ...body, type: adrStatusRoute[2] === 'status' ? 'adr-status' : 'adr-apply-update' }, { actor: await contributor(), file: { workspace } })));
         if (match?.[2] === 'result') {
           if (body.check === true) return send(res, 200, await store.checkResult(match[1], body.jobId, body.claimKey, body.result));
-          const { map, warnings, repeat } = await store.deliver(match[1], body.jobId, body.claimKey, body.result);
-          return send(res, 200, { ...store.view(map), warnings, repeat });
+          const { map, warnings, repeat, created } = await store.deliver(match[1], body.jobId, body.claimKey, body.result);
+          return send(res, 200, { ...store.view(map), warnings, repeat, created });
         }
         // A read-only viewer file of chosen ideas (I4), built from the saved map.
         if (match?.[2] === 'viewer') return send(res, 200, viewerFile(await store.get(match[1]), body));

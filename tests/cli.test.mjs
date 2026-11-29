@@ -131,6 +131,28 @@ test('next waits 25 seconds by default, refuses a --wait it cannot use, and time
   } finally { for (const res of held) res.destroy(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
 });
 
+test('act and result print the IDs of the ideas and questions they created, and a repeated delivery the same ones (AGENT-26)', async () => {
+  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const workspace = await mkdtemp(path.join(root, 'cli-created-'));
+  const app = await startServer({ workspace, port: 0 });
+  const cli = async args => JSON.parse((await exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), ...args, '--workspace', workspace])).stdout);
+  try {
+    const map = await app.store.create({ title: 'Created IDs', idea: 'Know what you made.' });
+    const job = await cli(['next', '--worker', 'test', '--wait', '0']);
+    const file = path.join(workspace, 'result.json');
+    await writeFile(file, JSON.stringify({ summary: 'Two paths.', body: 'Findings.', questions: ['Which matters more?'], suggestions: [{ title: 'Paper backup', body: 'Offline copy.' }] }));
+    const saved = await cli(['result', '--job', job.jobId, '--file', file]);
+    const after = await app.store.get(map.id), child = after.nodes.find(n => n.title === 'Paper backup');
+    assert.deepEqual(saved.created, { nodes: [{ id: child.id, title: 'Paper backup' }], questions: [{ id: after.nodes[0].questions[0].id, nodeId: map.rootId }] });
+    assert.deepEqual((await cli(['result', '--job', job.jobId, '--file', file])).created, saved.created, 'a repeat names the same IDs');
+    const action = path.join(workspace, 'action.json');
+    await writeFile(action, JSON.stringify({ type: 'suggest', nodeId: map.rootId, title: 'Sync later', body: 'When online.', expectedRevision: after.revision }));
+    const acted = await cli(['act', '--map', map.id, '--file', action]);
+    const suggested = (await app.store.get(map.id)).nodes.find(n => n.title === 'Sync later');
+    assert.deepEqual(acted.created, { nodes: [{ id: suggested.id, title: 'Sync later' }], questions: [] });
+  } finally { await app.close(); }
+});
+
 test('stop shuts the server down cleanly and removes its connection and lock; only the agent token can ask (AGENT-19)', async () => {
   const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'cli-stop-'));
