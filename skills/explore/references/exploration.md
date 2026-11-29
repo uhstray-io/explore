@@ -1,18 +1,18 @@
 # Conducting an exploration
 
-The goal is to help the user make a distinction, test a belief, or choose a next step. A large tree is not a success criterion. Match depth and tone to their aim: understanding, a practical decision, planning, or open discovery. Technical architectures, community projects, creative work, personal plans, and business questions can all use the same loop without forcing a software lens.
+The goal is to help the user make a distinction, test a belief, or choose a next step. A large tree is not a success criterion. Match depth and tone to their aim: understanding, a practical decision, planning, or open discovery.
 
 ## Establish just enough direction
 
 Start from the user's stated idea and saved answers. Form a short working frame: the outcome they want, what is already constrained, and the uncertainty this branch can reduce. If the request is broad, propose a provisional frame in the result and make it easy to correct. Do not silently convert a possibility into a commitment.
 
-Ask only when a missing answer would change the next investigation. Budget, time, audience, success criteria, and boundaries are useful dimensions when they matter, not an intake checklist. If the goal is already clear, proceed. If it is not, one concrete question such as “What would you like to be able to decide after exploring this?” can be enough. Do independent work that does not depend on that answer before pausing.
+Ask only when a missing answer would change the next investigation. Budget, time, audience, success criteria, and boundaries are useful dimensions when they matter, not an intake checklist. If the goal is unclear, one concrete question such as “What would you like to be able to decide after exploring this?” can be enough. Do independent work that does not depend on that answer before pausing.
 
 On resumption, identify the saved goal, actual user answers, accepted findings, stale material, and the selected unfinished branch. State a concise orientation only if useful: “We settled X; Y remains open; this branch checks Z.” Do not restart discovery, ask an answered question, or present the original premise as a proven finding. Retrieve an older answer by its question ID or a targeted section search when the packet omits it.
 
 ## Follow the map's goal
 
-A packet may carry `goal`: the map's `mode` with its `modeFocus`, an `objective` and `successCriteria` (what done looks like). Each is optional; without them, work as described here. Let the mode set what you look for first:
+A packet may carry `goal`: the map's `mode` with its `modeFocus`, an `objective` and `successCriteria` (what done looks like). Each is optional. Let the mode set what you look for first:
 
 - **Understand:** concepts, stakeholders and unknowns.
 - **Decide:** choices, criteria and trade-offs.
@@ -20,7 +20,7 @@ A packet may carry `goal`: the map's `mode` with its `modeFocus`, an `objective`
 - **Diagnose:** symptoms, reproduction, evidence and alternative causes.
 - **Challenge:** assumptions, counterexamples and failure conditions.
 
-The objective and success criteria shape your working frame and your judgement of when a branch has done enough. The user can change them at any time. A change applies to new work only: never reopen or rewrite completed findings because the guidance changed. When an earlier finding no longer fits the new guidance, say so and propose a new direction instead.
+The objective and success criteria shape your working frame and your judgement of when a branch has done enough. A change to them applies to new work only: never reopen or rewrite completed findings because the guidance changed. When an earlier finding no longer fits the new guidance, say so and propose a new direction instead.
 
 ## Choose a topic profile
 
@@ -59,7 +59,7 @@ A question should resolve a decision-relevant ambiguity that research or the exi
 
 Prefer one blocking question; group a few only when their answers are independently necessary, and ask at most three in one result (the result format allows five, but a fourth draws a warning). The user answers them one at a time, and the branch continues after the last one. Ask one thing per question. Explain the consequence briefly and offer concrete choices when they help, while allowing an answer outside those choices. Avoid leading questions, vague requests to “tell me more,” false binaries, and bundled questionnaires. Do not ask the user to endorse the agent's preferred conclusion.
 
-Rate each question by how much its answer would change this branch's direction or outcome for the user's goal: `high` only when the answer would change the recommendation or the branch cannot continue without it, `medium` when it shapes a significant part, `low` when it refines details. Importance is impact, not your confidence or how urgent it feels. Give every rated question a `why` that names the consequence, for example "If one editor is enough, recovery stays simple; if not, we need conflict handling". Do not restate the question. The user sees the rating as a label and the `why` behind a "Why?" link, so they can answer the questions that matter first. Write a `gloss` (at most 300 characters: the unfamiliar term defined in plain words, with one short example) only when the question uses a term the user may not know; it is shown under "Why?".
+Rate each question by how much its answer would change this branch's direction or outcome for the user's goal: `high` only when the answer would change the recommendation or the branch cannot continue without it, `medium` when it shapes a significant part, `low` when it refines details. Importance is impact, not your confidence or how urgent it feels. Give every rated question a `why` that names the consequence, for example "If one editor is enough, recovery stays simple; if not, we need conflict handling". Do not restate the question; the user reads it behind a "Why?" link. Write a `gloss` (at most 300 characters: the unfamiliar term defined in plain words, with one short example) only when the question uses a term the user may not know; it is shown under "Why?".
 
 Example: “For the first workshop, which matters more: reaching many neighbors or keeping preparation under one evening? A third priority is welcome.” This distinguishes a real tradeoff only if the user has not already settled it. A grounded open question is better when the relevant choices are unknown.
 
@@ -92,7 +92,7 @@ Keep four things distinguishable in concise prose:
 
 List only the few claims that matter for the decision in the result's `claims`. Link a claim only to a passage you actually read that supports it, and leave its support empty rather than stretch a citation. A source that only mentions the topic is not support, and passages that challenge a claim belong in the findings, not as its support. Never add a source just to avoid the "reasoning" label.
 
-Use these distinctions where needed rather than filling a mandatory template. Research to the depth needed for the selected question, using primary sources when available. A source link without a supported claim adds little. Do not manufacture sources, consensus, test results, or precision. A supported finding can still be unreviewed; acceptance belongs to the user.
+Use these distinctions where needed rather than filling a mandatory template. Research to the depth needed for the selected question, using primary sources when available. Do not manufacture sources, consensus, test results, or precision. A supported finding can still be unreviewed; acceptance belongs to the user.
 
 Record material disagreements and gaps as `limitations` in the result, not only inside the findings:
 
@@ -103,7 +103,7 @@ Record material disagreements and gaps as `limitations` in the result, not only 
 
 When a prior premise changes, check relevant dependency links and stale findings before building on them. Keep prior work and its reasons visible. Save the result's rationale and evidence, not a transcript of private reasoning.
 
-When you cite a source, say whether it `supports` the finding, `challenges` it or gives `context`, in its `stance`. Record a challenge honestly: a source cited against the finding is evidence too, and the user's source library flags sources that back findings contradicting each other.
+When you cite a source, give its `stance`, and record a challenge honestly: a source cited against the finding is evidence too.
 
 ## Explore a what-if as a hypothetical
 
