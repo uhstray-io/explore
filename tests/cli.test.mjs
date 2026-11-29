@@ -56,6 +56,7 @@ test('the public CLI claims work, delivers results, and gives compact idle outpu
     await assert.rejects(cli(['result', '--job', job.jobId, '--file', resultFile]), error => error.code === 1 && error.stdout === ''
       && /already completed with a different result; this one was not saved/.test(error.stderr));
     const idle = await cli(['next', '--wait', '0']); assert.equal(idle.idle, true); assert.ok(JSON.stringify(idle).length < 200);
+    assert.match(idle.message, /^No work is waiting\./, 'true of map jobs too, not only branches');
     const read = await cli(['read', '--map', created.mapId]); assert.equal(read.nodes[0].summary, 'Scope clarified.');
     const excerpt = await cli(['read', '--map', created.mapId, '--node', created.rootId, '--section', 'findings']);
     assert.match(excerpt.excerpt, /explicit ownership/); assert.equal(excerpt.nextOffset, null);
@@ -67,10 +68,19 @@ test('the public CLI claims work, delivers results, and gives compact idle outpu
     const branches = await cli(['read', '--map', created.mapId]);
     assert.equal(branches.nodes[0].summary, 'Scope clarified.'); assert.equal(branches.nodes[1].status, 'suggested');
     const usage = await cli(['usage', '--map', created.mapId]);
-    const records = (await readFile(path.join(workspace, '.explore/context-usage.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse).filter(e => e.mapId === created.mapId);
+    const records = (await readFile(path.join(workspace, '.explore/context-usage.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse).filter(e => e.mapId === created.mapId && !e.failed);
     assert.equal(usage.characters, records.reduce((n,e) => n + e.characters, 0));
     assert.equal(usage.commands, records.length); assert.equal(usage.byCommand.read.calls, 3);
     assert.ok(records.every(e => !('claimKey' in e) && !('excerpt' in e)));
+    // The refused deliveries and activation above are logged with a code and no text, and counted apart from output
+    // (AGENT-33); the activation's reply has no code, so it is logged by its HTTP status.
+    const all = await cli(['usage']), lines = (await readFile(path.join(workspace, '.explore/context-usage.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse);
+    assert.deepEqual(lines.filter(e => e.failed).map(({ command, failed, code, mapId }) => ({ command, failed, code, mapId })),
+      [{ command: 'result', failed: true, code: 'claim-missing', mapId: null }, { command: 'result', failed: true, code: 'already-completed', mapId: null }, { command: 'act', failed: true, code: 'http-409', mapId: created.mapId }]);
+    assert.ok(lines.filter(e => e.failed).every(e => !('characters' in e) && Object.keys(e).length === 5));
+    assert.equal(all.failures, 3); assert.deepEqual(all.byCommand.result.failures, { 'already-completed': 1, 'claim-missing': 1 }); assert.equal(all.byCommand.result.calls, 2, 'the two that succeeded');
+    assert.equal((await cli(['usage', '--map', created.mapId])).failures, 1);
+    assert.equal(all.commands, lines.filter(e => !e.failed).length);
   } finally { await app.close(); }
 });
 
@@ -301,6 +311,15 @@ test('CLI resumes a nontechnical exploration from a real saved answer without ac
     const brief = await cli(['brief', '--map', map.mapId]);
     assert.equal(brief.mapId, map.mapId); assert.equal(brief.counts.explored, 1); assert.equal(brief.counts.accepted, 0);
     assert.ok(JSON.stringify(brief).includes('two spare sets'));
+    // AGENT-28: empty sections are named once, not printed; --all-sections keeps the browser's shape.
+    const printed = (await run(['brief', '--map', map.mapId])).stdout;
+    assert.ok(Buffer.byteLength(printed) < 2500, `a two-idea brief stays small: ${Buffer.byteLength(printed)} bytes`);
+    const full = await cli(['brief', '--map', map.mapId, '--all-sections']);
+    assert.deepEqual([...brief.sections.map(s => s.id), ...brief.emptySections].sort(), [...full.sections.map(s => s.id), 'glossary'].sort());
+    assert.deepEqual(brief.emptySections, [...full.sections.filter(s => !s.total).map(s => s.id), 'glossary']);
+    assert.equal(brief.glossary, undefined); assert.equal(full.glossary.agreed.total, 0);
+    assert.ok(brief.sections.every(s => s.total > 0 && !('empty' in s))); assert.doesNotMatch(JSON.stringify(brief), /before this feature/);
+    for (const command of ['maps', 'status']) assert.ok((await cli([command])).maps.every(entry => !('fingerprint' in entry)), `${command} leaves out the fingerprint`);
     const rendered = (await run(['brief', '--map', map.mapId, '--format', 'markdown'])).stdout;
     assert.equal(brief.markdown, undefined, 'JSON output does not duplicate itself in Markdown');
     assert.equal(rendered, mapBrief(await app.store.get(map.mapId)).markdown + '\n');
