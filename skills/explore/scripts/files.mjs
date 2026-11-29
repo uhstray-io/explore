@@ -1,4 +1,4 @@
-import { mkdir, open, readdir, rename, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, open, readdir, rename, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 
@@ -32,18 +32,14 @@ export async function atomicJson(file, value) { await atomicWrite(file, JSON.str
 // atomicWrite's temporary file is `<target>.<uuid>.tmp`. A process stopped between writing it and the rename
 // (killed, or the machine losing power) leaves it behind, as large as the file it was replacing.
 const temporarySuffix = /\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.tmp$/;
-// Remove the temporary files that interrupted writes left in `folder` for targets whose names match `target`.
+// Remove the temporary files that interrupted writes left in `folder` for targets whose names pass `isTarget`.
 // Call it only when no write can be in flight (at startup, under the server lock). Nothing else goes: not a
 // file for another target, not a link, nothing in a subfolder. Cleanup is a courtesy, so a folder that cannot
 // be read or a file that cannot be removed is left as it is.
-export async function removeInterruptedWrites(folder, target) {
+export async function removeInterruptedWrites(folder, isTarget) {
   const entries = await readdir(folder, { withFileTypes: true }).catch(() => []);
   for (const entry of entries) {
     const suffix = entry.isFile() && temporarySuffix.exec(entry.name);
-    if (suffix && target.test(entry.name.slice(0, suffix.index))) await unlink(path.join(folder, entry.name)).catch(() => {});
+    if (suffix && isTarget(entry.name.slice(0, suffix.index))) await unlink(path.join(folder, entry.name)).catch(() => {});
   }
-}
-// Create `file` with `contents` unless it already exists: a file someone has edited is never replaced.
-export async function writeOnce(file, contents) {
-  await writeFile(file, contents, { flag: 'wx' }).catch(error => { if (error.code !== 'EEXIST') throw error; });
 }

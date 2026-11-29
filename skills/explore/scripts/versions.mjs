@@ -10,7 +10,8 @@ import { decodeMap, readProblem } from './map-validation.mjs';
 // preview, undo and restore. There is no index file: the list is derived by scanning, so two
 // people's histories merge in Git as separate new files without conflicts.
 export const versionLimits = { count: 50, bytes: 16 * 1024 * 1024, names: 10 };
-const idPattern = /^\d{8}T\d{9}Z-[a-f0-9]{6}$/, versionFile = /^\d{8}T\d{9}Z-[a-f0-9]{6}\.json$/;
+const idPattern = /^\d{8}T\d{9}Z-[a-f0-9]{6}$/;
+const isVersionFile = name => name.endsWith('.json') && idPattern.test(name.slice(0, -5));
 // Saves that only move ideas or keep the queue's own books are not versions of the content.
 const bookkeeping = new Set(['started', 'interrupted']);
 
@@ -82,9 +83,8 @@ export class Versions {
   // why. A history folder that is a link is never read, so nothing behind it is listed or removed.
   async scanAll(mapId) {
     let names = [];
-    const folder = await lstat(this.folder(mapId)).catch(() => null);
-    if (folder && !folder.isDirectory()) return { versions: [], rejected: [] };
-    try { names = (await readdir(this.folder(mapId))).filter(name => name.endsWith('.json') && idPattern.test(name.slice(0, -5))); }
+    if (!await this.ownFolder(mapId)) return { versions: [], rejected: [] };
+    try { names = (await readdir(this.folder(mapId))).filter(isVersionFile); }
     catch (error) { if (error.code !== 'ENOENT') throw error; }
     const versions = [], rejected = [];
     for (const name of names) {
@@ -101,9 +101,12 @@ export class Versions {
     }
     return { versions: versions.sort((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id)), rejected: rejected.sort((a, b) => b.id.localeCompare(a.id)) };
   }
-  // Temporary files from version writes that never finished. Only at startup; like scanAll, never through a link.
+  // Whether the history folder exists as a real folder: one that is a link is never read, so nothing behind it
+  // is listed or removed.
+  async ownFolder(mapId) { return !!(await lstat(this.folder(mapId)).catch(() => null))?.isDirectory(); }
+  // Temporary files from version writes that never finished. Only at startup, when no write is in flight.
   async removeInterruptedSaves(mapId) {
-    if ((await lstat(this.folder(mapId)).catch(() => null))?.isDirectory()) await removeInterruptedWrites(this.folder(mapId), versionFile);
+    if (await this.ownFolder(mapId)) await removeInterruptedWrites(this.folder(mapId), isVersionFile);
   }
   async list(mapId) {
     const { versions, rejected } = await this.scanAll(mapId);

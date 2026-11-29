@@ -65,4 +65,11 @@ test('a new workspace ignores temporary files in Git, and an existing ignore fil
   await writeFile(path.join(existing, '.gitignore'), '# mine\nscratch/\n');
   await new Store(existing).recover();
   assert.equal(await readFile(path.join(existing, '.gitignore'), 'utf8'), '# mine\nscratch/\n');
+
+  // An ignore file that cannot be written (here a folder in its place) never stops startup or the sweep.
+  const blocked = await workspace(), folder = path.join(blocked, 'map-0badf00d');
+  await mkdir(path.join(blocked, '.gitignore'), { recursive: true }); await mkdir(folder);
+  const stale = path.join(folder, leftover('map.json')); await writeFile(stale, '{');
+  await new Store(blocked).recover();
+  assert.deepEqual(await readdir(folder), []);
 });

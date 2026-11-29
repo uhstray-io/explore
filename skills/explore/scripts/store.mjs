@@ -4,7 +4,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { defaultRegistry, INVESTIGATE, isInvestigation, jobTypeOf } from './job-types.mjs';
 import { applyDoneWhen } from './done-when.mjs';
 import { normalizeDoneWhen, doneWhenMax } from '../assets/done-when.js';
-import { atomicWrite, atomicJson, removeInterruptedWrites, writeOnce } from './files.mjs';
+import { atomicWrite, atomicJson, removeInterruptedWrites } from './files.mjs';
 import { renderViews } from './views.mjs';
 import { projectForPacket, projectForClaim, projectInstruction, promptedBy } from './project-brief.mjs';
 import { hasContent, mapGitStatus } from './git.mjs';
@@ -814,18 +814,20 @@ export class Store {
   }
   // A save stopped between writing its temporary file and renaming it into place (a killed process, a power
   // loss) leaves `<file>.<uuid>.tmp` beside the file. Called only at startup, under the server lock, so no
-  // save can be in flight. `ideas/.gitignore` keeps any later ones out of commits; an existing one is never changed.
+  // save can be in flight.
   async removeInterruptedSaves() {
-    await mkdir(this.directory, { recursive: true });
-    await writeOnce(path.join(this.directory, '.gitignore'), '*.tmp\n');
-    await removeInterruptedWrites(this.directory, /^settings\.json$/);
-    for (const entry of await readdir(this.directory, { withFileTypes: true })) if (entry.isDirectory() && mapFolderPattern.test(entry.name)) {
-      await removeInterruptedWrites(path.join(this.directory, entry.name), /^map\.json$/);
+    await removeInterruptedWrites(this.directory, name => name === 'settings.json');
+    for (const entry of await readdir(this.directory, { withFileTypes: true }).catch(() => [])) if (entry.isDirectory() && mapFolderPattern.test(entry.name)) {
+      await removeInterruptedWrites(path.join(this.directory, entry.name), name => name === 'map.json');
       await this.versions.removeInterruptedSaves(entry.name);
     }
   }
   recover() {
     return this.serial(async () => {
+      // `ideas/.gitignore` keeps any later temporary files out of commits. It is created once and never changed,
+      // and a failure to write it never stops startup.
+      await mkdir(this.directory, { recursive: true });
+      await writeFile(path.join(this.directory, '.gitignore'), '*.tmp\n', { flag: 'wx' }).catch(() => {});
       await this.removeInterruptedSaves();
       // An unreadable map is listed as such and left untouched; it never stops the others or startup.
       for (const item of (await this.list()).filter(item => !item.unreadable)) {
