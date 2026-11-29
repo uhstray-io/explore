@@ -1,6 +1,44 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { constellationLayout, canvasLayout, closePairs, minimumSpacing, connectionPath, presentation, kindOf, workStateOf, nodeKinds, workLabels, overviewView, focusedView, detailLevel, fitView, toScreen, toWorld, viewRect, centredView, openingView, legibleOverviewScale } from '../skills/explore/assets/graph.js';
+import { constellationLayout, canvasLayout, closePairs, minimumSpacing, connectionPath, presentation, kindOf, workStateOf, nodeKinds, workLabels, overviewView, focusedView, detailLevel, fitView, toScreen, toWorld, viewRect, centredView, openingView, legibleOverviewScale, captionText, captionLength, captionClashes } from '../skills/explore/assets/graph.js';
+
+// UX-1 (#233): every idea is captioned; a long title is cut with an ellipsis, and overlapping captions give way.
+test('a caption keeps a short title and cuts a long one to 28 characters with an ellipsis', () => {
+  assert.equal(captionText('What should stay on the device?'), 'What should stay on the dev…');
+  assert.equal([...captionText('What should stay on the device?')].length, captionLength);
+  assert.equal(captionText('A one-week pilot'), 'A one-week pilot');
+  assert.equal(captionText('x'.repeat(28)), 'x'.repeat(28));
+  assert.equal([...captionText('🧭'.repeat(40))].length, 28, 'cut by characters, never inside one');
+});
+
+test('caption clashes: the idea nearer the selection keeps its caption, and no caption covers another idea', () => {
+  const box = (left, top, width = 100, height = 20) => ({ left, top, right: left + width, bottom: top + height });
+  const items = [
+    { id: 'selected', rank: -1, circle: { x: 50, y: 0, r: 20 }, caption: box(0, 30) },
+    { id: 'near', rank: 1, circle: { x: 120, y: 0, r: 20 }, caption: box(70, 30) }, // overlaps the selected caption
+    { id: 'far', rank: 5, circle: { x: 400, y: 0, r: 20 }, caption: box(350, 30) },
+    { id: 'covering', rank: 2, circle: { x: 400, y: 200, r: 20 }, caption: box(360, -10, 40, 15) }, // covers far's circle
+    { id: 'touching', rank: 3, circle: { x: 700, y: 0, r: 20 }, caption: box(600, 0, 80, 20) }, // ends 0 px from its circle's edge
+    { id: 'off', rank: 0, circle: { x: 900, y: 0, r: 20 }, caption: null },
+  ];
+  assert.deepEqual([...captionClashes(items)].sort(), ['covering', 'near']);
+  // Whatever is kept, no two kept captions overlap and none covers another idea's circle.
+  const kept = items.filter(item => item.caption && !captionClashes(items).has(item.id));
+  for (const a of kept) for (const b of kept) if (a !== b) assert.ok(!(a.caption.left < b.caption.right && b.caption.left < a.caption.right && a.caption.top < b.caption.bottom && b.caption.top < a.caption.bottom));
+  assert.deepEqual([...captionClashes([{ ...items[1], rank: -2 }, items[0]])], ['selected'], 'rank decides who keeps it');
+});
+
+test('caption clashes stay linear and exact on a crowded map', () => {
+  const items = Array.from({ length: 2000 }, (_, index) => {
+    const x = (index % 50) * 60, y = Math.floor(index / 50) * 60;
+    return { id: String(index), rank: index, circle: { x, y, r: 20 }, caption: { left: x - 55, top: y + 28, right: x + 55, bottom: y + 44 } };
+  });
+  const started = performance.now(), hidden = captionClashes(items);
+  assert.ok(performance.now() - started < 1000);
+  const kept = items.filter(item => !hidden.has(item.id));
+  assert.ok(kept.length > 0 && hidden.size > 0);
+  for (const a of kept) for (const b of kept) if (a !== b) assert.ok(!(a.caption.left < b.caption.right && b.caption.left < a.caption.right && a.caption.top < b.caption.bottom && b.caption.top < a.caption.bottom), `${a.id} and ${b.id} overlap`);
+});
 
 test('saved maps lay out deterministically without moving saved nodes or modifying research', () => {
   const map = { rootId: 'root', nodes: [{ id: 'root', status: 'explored' }, { id: 'a', parentId: 'root', status: 'suggested' }, { id: 'b', parentId: 'root', status: 'queued' }], view: { positions: { a: { x: -123.5, y: 410 } } }, jobs: [{ nodeId: 'b', status: 'queued' }] };

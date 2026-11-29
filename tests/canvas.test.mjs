@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { connectionsOf, redrawConnections } from '../skills/explore/assets/canvas.js';
+import { connectionsOf, redrawConnections, hideClashingCaptions } from '../skills/explore/assets/canvas.js';
 
 const fakePath = (from, to) => ({ dataset: { from, to }, d: 'unchanged', setAttribute(name, value) { assert.equal(name, 'd'); this.d = value; } });
 
@@ -12,6 +12,26 @@ test('a drag redraws only the dragged idea’s connections (#231)', () => {
   const positions = { root: { x: 0, y: 0 }, a: { x: 10, y: 20 }, b: { x: 5, y: 5 }, c: { x: -3, y: 4 }, d: { x: 1, y: 1 } };
   redrawConnections(moving, positions);
   assert.deepEqual(paths.map(path => path.d), ['M 0 0 L 10 20', 'M 10 20 L 5 5', 'unchanged', 'M -3 4 L 10 20', 'unchanged']);
+});
+
+// #233: captions are measured as laid out; the selected idea keeps its caption, the farther of two clashing loses it.
+test('clashing captions are hidden from the idea farther from the selection, and none far out', () => {
+  const rect = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
+  const card = (node, ring, caption) => {
+    const classes = new Set(['caption-clash']);
+    return { dataset: { node }, classes, getBoundingClientRect: () => ring,
+      classList: { remove: name => classes.delete(name), toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)) },
+      querySelector: () => ({ getClientRects: () => (caption ? [caption] : []), getBoundingClientRect: () => caption }) };
+  };
+  const cards = [card('root', rect(0, 0, 40, 40), rect(-30, 48, 100, 16)), card('a', rect(60, 0, 40, 40), rect(30, 48, 100, 16)),
+    card('b', rect(300, 0, 40, 40), rect(270, 48, 100, 16)), card('c', rect(500, 0, 40, 40), null)];
+  const positions = { root: { x: 0, y: 0 }, a: { x: 60, y: 0 }, b: { x: 300, y: 0 }, c: { x: 500, y: 0 } };
+  hideClashingCaptions(cards, { selected: 'a', positions, far: false });
+  assert.deepEqual(cards.map(item => item.classes.has('caption-clash')), [true, false, false, false]);
+  hideClashingCaptions(cards, { selected: 'root', positions, far: false });
+  assert.deepEqual(cards.map(item => item.classes.has('caption-clash')), [false, true, false, false]);
+  hideClashingCaptions(cards, { selected: 'root', positions, far: true });
+  assert.ok(cards.every(item => !item.classes.has('caption-clash')), 'far out, only the root is captioned, and it always is');
 });
 
 test('every connection on the canvas names its ends', async () => {

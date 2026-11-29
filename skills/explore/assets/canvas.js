@@ -1,6 +1,6 @@
-// Drag helpers for the constellation canvas's connections: which connections an idea has and moving their ends in
-// place. No DOM lookups of its own: callers pass the elements, so tests can use plain objects.
-import { connectionPath } from './graph.js';
+// Helpers for the constellation canvas: an idea's connections during a drag, and which captions show. No DOM lookups
+// of their own: callers pass the elements, so tests can use plain objects.
+import { captionClashes, connectionPath } from './graph.js';
 
 // The connections drawn to or from an idea, among the canvas's paths (#231). Read once when a drag starts.
 export const connectionsOf = (paths, nodeId) => [...paths].filter(path => path.dataset.from === nodeId || path.dataset.to === nodeId);
@@ -11,4 +11,23 @@ export function redrawConnections(paths, positions) {
     const from = positions[path.dataset.from], to = positions[path.dataset.to];
     if (from && to) path.setAttribute('d', connectionPath(from, to));
   }
+}
+
+// Marks the idea cards whose caption would overlap another caption or idea (#233) with `caption-clash`, measured as
+// laid out on screen. The selected idea keeps its caption first, then the ideas nearest to it in the map. Far out only
+// the root's caption shows, and it always shows.
+export function hideClashingCaptions(cards, { selected, positions, far }) {
+  cards = [...cards];
+  if (far) { for (const card of cards) card.classList.remove('caption-clash'); return; }
+  const origin = positions[selected] ?? { x: 0, y: 0 };
+  const items = cards.map((card, index) => {
+    const id = card.dataset.node, ring = card.getBoundingClientRect(), caption = card.querySelector('.node-caption');
+    const box = caption?.getClientRects().length ? caption.getBoundingClientRect() : null;
+    const at = positions[id] ?? origin;
+    return { id, card, circle: { x: ring.left + ring.width / 2, y: ring.top + ring.height / 2, r: ring.width / 2 },
+      caption: box && box.width ? { left: box.left, top: box.top, right: box.right, bottom: box.bottom } : null,
+      rank: id === selected ? -1 : Math.hypot(at.x - origin.x, at.y - origin.y) + index * 1e-9 };
+  });
+  const hidden = captionClashes(items);
+  for (const item of items) item.card.classList.toggle('caption-clash', hidden.has(item.id));
 }

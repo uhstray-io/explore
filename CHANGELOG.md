@@ -70,6 +70,7 @@ Canvas and appearance
 - Dragging an idea on a large map stays smooth: only its own connections are redrawn as it moves (#459).
 - Input, button and filter borders and unexplored ideas are drawn in a darker colour, and muted text is darker in the light theme, so both meet WCAG contrast (#PR).
 - Interface text is larger (nothing below 12 px, findings at 14 px) and follows your browser's font-size setting; on a phone the top bar drops the "Explore /" breadcrumb so its buttons fit (#PR).
+- Every idea on the canvas has a caption at the default zoom, cut to 28 characters; where two captions would overlap, or a caption would cover another idea, the one farther from the selected idea is hidden. Zoomed far out, only the map's own caption shows (#PR).
 
 Fixes
 - Restoring or undoing to a version with a different map title or original idea now says so in its preview ("renames the map", "changes the original idea"); before, it could say it changed nothing (#458).
