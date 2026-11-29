@@ -9,9 +9,11 @@ import { validateMap, readProblem } from '../skills/explore/scripts/map-validati
 import { briefWithStatus, pathProblem, checkFiles, looksLikeSecret, secretPatterns, fileStatus, projectForPacket, promptedBy } from '../skills/explore/scripts/project-brief.mjs';
 import { PROJECT_BRIEF, projectBriefHtml, promptedByHtml, briefLimits } from '../skills/explore/assets/project-brief.js';
 import { projectBriefDialog } from '../skills/explore/assets/project-brief-dialog.js';
+import { fakeDom } from './helpers/fake-dom.mjs';
 import { versionLabel, restoreSummary } from '../skills/explore/assets/workspace-view.js';
 import { compareVersion } from '../skills/explore/scripts/versions.mjs';
 import { testRoot } from './helpers/temp.mjs';
+import { browserToken } from './helpers/browser.mjs';
 
 // Reviewed project brief (G2, #29). Every workspace and file is an illustrative fixture under .test-output, never ideas/.
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
@@ -380,7 +382,7 @@ test('an investigation keeps its own findings before the brief: the brief gives 
 test('the server gives how the brief\'s files stand, and names each refused path', async () => {
   const ctx = await setup(), app = await startServer({ workspace: ctx.workspace, port: 0 });
   try {
-    const { token } = app, headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+    const token = await browserToken(app), headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
     const map = await ctx.store.get(ctx.map.id);
     let response = await fetch(`${app.address}/api/maps/${map.id}/action`, { method: 'POST', headers, body: JSON.stringify({ type: 'request-map-job', jobType: PROJECT_BRIEF, options: { files: ['README.md', '.env'] }, expectedRevision: map.revision }) });
     assert.equal(response.status, 400); assert.deepEqual((await response.json()).errors, [{ path: '.env', message: 'This looks like a secret or credentials file, so it is never read.' }]);
@@ -419,21 +421,11 @@ test('the dialog labels each item for what it is, lists refused paths, warns of 
 
 // A dialog in a fake page: elements by id, a body whose controls are found by selector, and events fired by hand.
 function fakeBriefDialog({ map, act, api, onStatus, live = () => true }) {
-  const elements = new Map(), focused = [], toasts = [], fields = {};
-  const element = id => {
-    if (!elements.has(id)) {
-      const handlers = {};
-      elements.set(id, { id, innerHTML: '', open: false, addEventListener(type, fn) { (handlers[type] ??= []).push(fn); }, fire(type, event = {}) { return Promise.all((handlers[type] || []).map(fn => fn(event))); },
-        showModal() { this.open = true; }, close() { this.open = false; }, focus() { focused.push(`#${id}`); }, contains: () => false,
-        querySelector(selector) { if (fields[selector]) return fields[selector]; const id = /^#([\w-]+)$/.exec(selector)?.[1]; const present = id ? this.innerHTML.includes(`id="${id}"`) : (selector.match(/\[[^\]]+\]/g) ?? []).every(part => this.innerHTML.includes(part.slice(1, -1).split('=')[0])); return present ? { focus: () => focused.push(selector) } : null; } });
-    }
-    return elements.get(id);
-  };
-  globalThis.document = { querySelector: selector => element(selector.replace(/^#/, '')), activeElement: null };
+  const dom = fakeDom(), { element, focused } = dom, toasts = [];
   const dialog = projectBriefDialog({ map, act, api, esc, toast: message => toasts.push(message), live, listening: () => false, onStatus });
   const body = element('project-brief-body');
   const click = dataset => body.fire('click', { target: { closest: () => ({ dataset, disabled: false }) } });
-  return { element, body, dialog, click, focused, toasts, fields };
+  return { dom, element, body, dialog, click, focused, toasts };
 }
 
 test('the dialog asks for the files typed, lists each refused one, rewrites a fact as your statement, approves, and checks files once per revision', async () => {

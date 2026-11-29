@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, readdir, writeFile, rename, rm, symlink } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile, rename, rm, symlink } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { startServer } from '../skills/explore/scripts/server.mjs';
@@ -8,15 +8,15 @@ import { Store } from '../skills/explore/scripts/store.mjs';
 import { runDoctor } from '../skills/explore/scripts/doctor.mjs';
 import { recoverHtml } from '../skills/explore/assets/recover-dialog.js';
 import { versionLabel } from '../skills/explore/assets/workspace-view.js';
-import { testRoot } from './helpers/temp.mjs';
-import { apiClient } from './helpers/server.mjs';
+import { newStore } from './helpers/maps.mjs';
+import { apiClient, serverFixture } from './helpers/server.mjs';
+import { browserToken } from './helpers/browser.mjs';
 
 // Recovery tools (J2, #44). Illustrative maps under .test-output, never ideas/.
 async function workspace() {
-  const root = testRoot; await mkdir(root, { recursive: true });
-  const dir = await mkdtemp(path.join(root, 'recovery-'));
-  const app = await startServer({ workspace: dir, port: 0 });
-  return { dir, app, ...apiClient(app) };
+  const { app, workspace: dir } = await serverFixture({}, 'recovery-');
+  // Copying a version out is the user's (#145), so calls use a browser token.
+  return { dir, app, ...apiClient(app, await browserToken(app)) };
 }
 const anyPath = /[A-Za-z]:\\|\/Users\/|\/home\/|\.test-output/;
 // Every file in a folder and its bytes' hash, to prove nothing in it changed.
@@ -175,8 +175,7 @@ for (const [name, change] of [
 }
 
 test('a claim whose views fail after its save still hands over the packet, and its key delivers', async () => {
-  const root = testRoot; await mkdir(root, { recursive: true });
-  const store = new Store(path.join(await mkdtemp(path.join(root, 'claim-views-')), 'ideas'));
+  const { store } = await newStore('claim-views-');
   const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
   const project = store.project;
   store.project = async saved => { store.project = project; throw writeFailure(path.join(store.directory, saved.id, 'README.md')); };
@@ -192,8 +191,7 @@ test('a claim whose views fail after its save still hands over the packet, and i
 });
 
 test('a claim goes on past work it fails while the map’s views cannot be written', async () => {
-  const root = testRoot; await mkdir(root, { recursive: true });
-  const store = new Store(path.join(await mkdtemp(path.join(root, 'claim-views-')), 'ideas'));
+  const { store } = await newStore('claim-views-');
   const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
   const saved = await store.get(map.id); // Work whose idea is gone comes first: claiming fails it and saves.
   saved.jobs.unshift({ id: 'job-0000dead', nodeId: 'node-gone0000', status: 'queued', reason: 'Old work.', createdAt: new Date().toISOString() });
@@ -209,8 +207,7 @@ test('a claim goes on past work it fails while the map’s views cannot be writt
 });
 
 test('a view that cannot be written is named by its idea, never by a path', async () => {
-  const root = testRoot; await mkdir(root, { recursive: true });
-  const store = new Store(path.join(await mkdtemp(path.join(root, 'view-error-')), 'ideas'));
+  const { store } = await newStore('view-error-');
   const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
   const view = path.join(store.directory, map.id, 'nodes', `${map.rootId}.md`);
   await rm(view); await mkdir(view); // A folder where the view should go: writing it fails.

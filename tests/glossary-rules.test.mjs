@@ -1,8 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile } from 'node:fs/promises';
-import path from 'node:path';
-import { Store } from '../skills/explore/scripts/store.mjs';
+import { readFile } from 'node:fs/promises';
 import { mapBrief } from '../skills/explore/scripts/brief.mjs';
 import { validateMap } from '../skills/explore/scripts/map-validation.mjs';
 import { restoreSummary } from '../skills/explore/assets/workspace-view.js';

@@ -1,10 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import path from 'node:path';
-import { Store } from '../skills/explore/scripts/store.mjs';
 import { exportMap } from '../skills/explore/scripts/transfer.mjs';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { newStore } from './helpers/maps.mjs';

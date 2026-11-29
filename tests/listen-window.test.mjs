@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, readdir } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -10,13 +10,14 @@ import { createListeners } from '../skills/explore/scripts/listeners.mjs';
 import { createRegistry } from '../skills/explore/scripts/job-types.mjs';
 import { agentPrompt, restartCommand, offlineNotice } from '../skills/explore/assets/agent-dialog.js';
 import { testDirectory } from './helpers/temp.mjs';
+import { browserToken } from './helpers/browser.mjs';
 
 // How long the agent keeps listening (K1, #49). Illustrative fixtures under .test-output, never ideas/.
 const exec = promisify(execFile);
 async function fixture(options = {}) {
   const workspace = await testDirectory('listen-');
   const app = await startServer({ workspace, port: 0, ...options });
-  const { token } = app;
+  const token = await browserToken(app); // It saves settings, which only the browser's token may (#145).
   const call = async (route, body) => {
     const response = await fetch(`${app.address}/api${route}`, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
     return { status: response.status, body: await response.json() };

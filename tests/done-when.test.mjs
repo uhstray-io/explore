@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { Store } from '../skills/explore/scripts/store.mjs';
 import { mapBrief } from '../skills/explore/scripts/brief.mjs';
 import { contextExcerpt } from '../skills/explore/scripts/context.mjs';
 import { doneWhenSection, doneWhenClick, doneWhenKey, doneWhenMenuItem, canSetDoneWhen } from '../skills/explore/assets/done-when.js';
 import { newMap, explore } from './helpers/maps.mjs';
+import { skillDirectory } from './helpers/paths.mjs';
 
 // "Done when" for a branch (K4, #52). Illustrative maps under .test-output, never ideas/.
 async function workspace() {
@@ -99,7 +99,7 @@ test('the inspector offers the field under Explore, shows it with Edit while unf
 });
 
 test('the agent guidance stops at the user’s stopping point and says whether it was met', async () => {
-  const guide = await readFile(path.resolve('skills/explore/references/exploration.md'), 'utf8');
+  const guide = await readFile(path.join(skillDirectory, 'references/exploration.md'), 'utf8');
   assert.match(guide, /doneWhen/); assert.match(guide, /whether the stopping point was met/);
 });
 

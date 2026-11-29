@@ -3,8 +3,8 @@ import { testDirectory } from './temp.mjs';
 
 // Authenticated API calls to a running server: call('/maps') reads, call('/maps', body) posts JSON.
 // Resolves to { status, body }.
-export function apiClient(app) {
-  const { token } = app;
+// The agent's token by default; pass a browser token to act as the user (#145).
+export function apiClient(app, token = app.token) {
   const call = async (route, body) => {
     const response = await fetch(`${app.address}/api${route}`, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
     return { status: response.status, body: await response.json() };

@@ -46,7 +46,7 @@ export function fakeDom() {
         fire(type, event = {}) { return Promise.all((handlers[type] || []).map(fn => fn(event))); },
         showModal() { this.open = true; }, close() { this.open = false; },
         click() { this.clicked = (this.clicked ?? 0) + 1; },
-        focus() { this.focusCount++; focused.push(`#${id}`); },
+        focus() { this.focusCount++; focused.push(`#${id}`); }, select() {},
         attributes: {}, setAttribute(name, value) { this.attributes[name] = String(value); }, getAttribute(name) { return this.attributes[name] ?? null; }, removeAttribute(name) { delete this.attributes[name]; },
         scrollIntoView() { this.scrolled = (this.scrolled ?? 0) + 1; }, reset() { this.resets = (this.resets ?? 0) + 1; },
         children: [], append: base.append, replaceChildren: base.replaceChildren, querySelectorAll: base.querySelectorAll, contains: base.contains,

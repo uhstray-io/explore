@@ -89,7 +89,7 @@ function railSetup({ acts = true } = {}) {
     act: async (...args) => { calls.push(args); if (acts) state.maps = state.maps.map(map => (map.id === args[0] && args[1].type === 'archive' ? { ...map, archived: args[1].archived } : map)); return acts; },
     api: async route => { calls.push(['api', route]); return state.replies[route] ?? { hits: [], nextOffset: null }; }, openReference: ref => opened.push(ref), recover: entry => recovered.push(entry) });
   const menu = Object.assign(control({}), { setAttribute() {}, hidden: false });
-  const click = (dataset, extra = {}) => { const stopped = []; const target = control(dataset, { closest: selector => (selector === '.item-menu' ? menu : null) }); target.closest = function closest(selector) { return this.matches(selector) ? this : (selector === '.item-menu' ? menu : null); }; return list.fire('click', { target, stopPropagation: () => stopped.push(true), ...extra }).then(() => stopped); };
+  const click = (dataset, extra = {}) => { const stopped = []; const target = control(dataset, { closest: selector => (selector === '.item-menu' ? menu : null) }); return list.fire('click', { target, stopPropagation: () => stopped.push(true), ...extra }).then(() => stopped); };
   return { dom, calls, opened, recovered, state, panel, list, search, box, menu, click };
 }
 
@@ -145,6 +145,7 @@ test('search waits for two characters and a pause, drops a reply for an older qu
     assert.deepEqual(io.calls.at(-1), ['api', '/search?query=sync']); assert.equal(io.box.hidden, false); assert.match(io.box.innerHTML, /a match/);
     // A reply for an older query is dropped.
     io.search.value = 'later'; await io.search.fire('input'); io.search.value = 'laterx'; t.mock.timers.tick(400); await settled();
+    assert.deepEqual(io.calls.at(-1), ['api', '/search?query=later'], 'a request was made and its reply dropped');
     assert.match(io.box.innerHTML, /a match/, 'the box still shows the earlier results, not the stale reply');
     await io.box.fire('click', { target: control({ openReference: 'map-a/n1' }), stopPropagation() {} });
     assert.deepEqual(io.opened, [{ mapId: 'map-a', nodeId: 'n1' }]); assert.equal(io.search.value, ''); assert.equal(io.box.hidden, true);

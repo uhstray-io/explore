@@ -1,19 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { Store } from '../skills/explore/scripts/store.mjs';
 import { mapBrief } from '../skills/explore/scripts/brief.mjs';
 import { validateMap } from '../skills/explore/scripts/map-validation.mjs';
-import { startServer } from '../skills/explore/scripts/server.mjs';
 import { mapJobTypes, CHECK_ANSWERS } from '../skills/explore/scripts/map-jobs.mjs';
 import { packetBudget } from '../skills/explore/scripts/guidance.mjs';
 import { restoreSummary, versionLabel } from '../skills/explore/assets/workspace-view.js';
 import { briefPreview } from '../skills/explore/assets/brief-dialog.js';
 import { modes, goalInput, goalEdits, goalFieldsHtml, goalSectionHtml, goalEditorHtml } from '../skills/explore/assets/guidance.js';
-import { testRoot } from './helpers/temp.mjs';
+import { serverFixture } from './helpers/server.mjs';
+import { skillDirectory } from './helpers/paths.mjs';
 import { newMap, actor } from './helpers/maps.mjs';
 
 // The map's goal: mode, objective and success criteria (A1, #2). Illustrative maps under .test-output, never ideas/.
@@ -163,12 +162,9 @@ test('one set of fields serves the create dialog and the editor: No mode is a ch
   assert.deepEqual(goalEdits({ ...map, objective: 'x'.repeat(3000) }, { mode: 'design', objective: 'x'.repeat(3000), successCriteria: 'A choice.' }), { mode: 'design' }, 'a long pulled text is not sent back');
 });
 
-test('the CLI creates a map with a goal, changes it with act, and read and brief return it', async () => {
-  const root = testRoot; await mkdir(root, { recursive: true });
-  const workspaceDir = await mkdtemp(path.join(root, 'guidance-cli-'));
-  const app = await startServer({ workspace: workspaceDir, port: 0 });
-  const skill = path.resolve('skills/explore');
-  const cli = async args => JSON.parse((await promisify(execFile)(process.execPath, [path.join(skill, 'scripts/cli.mjs'), ...args, '--workspace', workspaceDir])).stdout);
+test('the CLI creates a map with a goal, refuses to change it with act, and read and brief return the user\'s change', async () => {
+  const { app, workspace: workspaceDir } = await serverFixture({}, 'guidance-cli-');
+  const cli = async args => JSON.parse((await promisify(execFile)(process.execPath, [path.join(skillDirectory, 'scripts/cli.mjs'), ...args, '--workspace', workspaceDir])).stdout);
   try {
     const file = path.join(workspaceDir, 'idea.json'); await writeFile(file, JSON.stringify({ title: 'CLI goal', idea: 'Shared notes.', ...goal }));
     const created = await cli(['create', '--file', file]);
@@ -176,7 +172,9 @@ test('the CLI creates a map with a goal, changes it with act, and read and brief
     assert.deepEqual(read.goal, goal);
     const action = path.join(workspaceDir, 'action.json');
     await writeFile(action, JSON.stringify({ expectedRevision: read.revision, type: 'set-guidance', mode: 'challenge', successCriteria: null }));
-    await cli(['act', '--map', created.mapId, '--file', action]);
+    // Guidance is the user's: the CLI refuses it (#357), and the browser sets it.
+    await assert.rejects(cli(['act', '--map', created.mapId, '--file', action]), error => JSON.parse(error.stderr).code === 'user-only-action');
+    await app.store.action(created.mapId, JSON.parse(await readFile(action, 'utf8')));
     read = await cli(['read', '--map', created.mapId]);
     assert.deepEqual(read.goal, { mode: 'challenge', objective: goal.objective });
     assert.deepEqual((await cli(['brief', '--map', created.mapId])).goal, { mode: 'challenge', objective: goal.objective });

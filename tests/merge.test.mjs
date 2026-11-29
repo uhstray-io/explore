@@ -12,6 +12,8 @@ import { mergeHtml, mergeDialog } from '../skills/explore/assets/merge-dialog.js
 import { recoverHtml, recoverDialog } from '../skills/explore/assets/recover-dialog.js';
 import { versionLabel, reviewStepHtml } from '../skills/explore/assets/workspace-view.js';
 import { testRoot } from './helpers/temp.mjs';
+import { browserToken } from './helpers/browser.mjs';
+import { fakeDom } from './helpers/fake-dom.mjs';
 
 // Resolving a Git conflict on one map (H4, #33), in real repositories under .test-output; never ideas/.
 // The fixtures use Git write commands to build history and to start the merge; Explore itself only ever reads.
@@ -175,7 +177,7 @@ test('the server previews and applies a merge, and refuses one it did not previe
   await r.conflict();
   const app = await startServer({ workspace: r.workspace, port: 0 });
   try {
-    const { token } = app, headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+    const token = await browserToken(app), headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
     const post = (route, body) => fetch(`${app.address}/api/maps/${r.mapId}/merge/${route}`, { method: 'POST', headers, body: JSON.stringify(body) });
     let response = await post('preview', { ref: 'teammate' });
     assert.equal(response.status, 400, 'a branch name is no longer a merge');
@@ -424,20 +426,7 @@ test('Map tools has no Merge from a branch: the merge opens only from Recover on
 });
 
 // A dialog in a fake page: elements by id, and clicks by data attributes.
-function fakePage() {
-  const elements = new Map(), page = { focused: [] };
-  page.element = id => {
-    if (!elements.has(id)) {
-      const handlers = {};
-      elements.set(id, { id, innerHTML: '', textContent: '', open: false, addEventListener: (type, fn) => { (handlers[type] ??= []).push(fn); }, fire: (type, event = {}) => Promise.all((handlers[type] ?? []).map(fn => fn(event))),
-        showModal() { this.open = true; }, close() { this.open = false; }, focus() { page.focused.push(`#${id}`); },
-        querySelector: selector => ({ focus: () => page.focused.push(selector) }) });
-    }
-    return elements.get(id);
-  };
-  globalThis.document = { querySelector: selector => page.element(selector.replace(/^#/, '')) };
-  return page;
-}
+const fakePage = fakeDom;
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
 test('the dialog previews a Git conflict at once, previews again with each choice, steps between conflicts and applies', async () => {

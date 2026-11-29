@@ -13,6 +13,7 @@ Security and safety
 - The read-only Git helper's environment filtering is fixed and hardened (#425, #385).
 - Every field the views and the app read is validated, so a damaged map is refused with a reason instead of breaking a view (#429).
 - A one-time launch link carries the browser token, and the offline state clears properly (#431); the browser reconnects automatically after the server restarts (#418).
+- The server refuses your actions (accepting, answering, activating, restoring, linking, settings and so on) when they come with the agent's token, with `403 user-only-action`, so they work only from the browser (one exception: while no tab has used the server for 90 seconds, a launch link the agent asks for can be traded for a browser token, #447); `answers import --apply` is gone, and you save an answers file in the browser's **Answer in a file** dialog (#449).
 
 Removed or simplified
 - **Merge from a branch** is removed; `git merge` and **Resolve the Git conflict** remain (#432).
@@ -30,6 +31,8 @@ Working with your agent
 - CLI errors are JSON with a code and one recovery step; a stopped server, an invalid claim and a mistyped option each say what happened (#443).
 - `next` waits up to 300 seconds and 25 by default; `act` and `result` print the IDs they created; claim files are removed once their job is delivered (#443).
 - Research an agent finished while the server restarted can still be delivered when nothing it read changed (#443).
+- `next --until-work` keeps waiting silently until work arrives or your listening window closes, so a host that wakes on a finished background command (Claude Code) listens without idle turns. It exits with the idle reply after 25 minutes at most, under Claude Code's 30-minute limit for a background command, and needs `--wait` of at least 1 (#449).
+- `cli.mjs act` sends only the agent's own actions (suggest, fork-revision, cancel, cancel-job, position); anything else, such as accept, answer or activate, is refused with `user-only-action` and left to you in the browser (#449).
 - `install.mjs --target DIR` installs into any skills folder, including user-level ones (#443).
 
 Map tools and history
