@@ -31,6 +31,7 @@ Fixes
 - Map search matches every word, not the whole phrase (#397); the installed skill loads in CommonJS repositories (#415).
 - Committed maps no longer hold plaintext claim keys, and the demo maps are gone from `ideas/` (#411, #404).
 - Opening and checking a very deep map is faster: the parent-loop check takes one pass (#PR).
+- Saved versions are written as compact JSON, so large maps keep a little more Undo depth; older versions still open (#PR).
 
 Project
 - The repository is licensed under MIT, with a copy of the license in the skill package (#440).

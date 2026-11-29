@@ -169,7 +169,9 @@ export class Versions {
       const refused = await folderRefusal(folder);
       if (refused) throw Object.assign(new VersionProblem(`this map's ${name} is ${refusalText(refused)}, so Explore writes no versions into it`, 409), { refused });
     }
-    await atomicJson(this.file(mapId, id), record);
+    // Compact JSON: a version is read by Explore, not diffed by people, and smaller files keep more Undo depth
+    // within the byte limit (CORE-9, #200). Older pretty-printed versions read the same.
+    await atomicJson(this.file(mapId, id), record, { compact: true });
   }
   async unlinkVersion(mapId, id) { const file = this.file(mapId, id); await unlink(file); this.headers.get(this.folder(mapId))?.delete(file); }
   async name(mapId, id, name) {

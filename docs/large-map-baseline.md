@@ -148,3 +148,14 @@ These are local timings, recorded rather than asserted, as the issue asks.
 | 5,000 (the import limit) | 335.0 ms | 15.8 ms |
 
 The 5,000-idea figure after the change is the whole validation, not only the loop check. `tests/validate.test.mjs` asserts a generous 200 ms so a slow CI runner does not fail it.
+
+## How much Undo depth large maps keep (CORE-9, #200)
+
+Version files are now compact JSON; `map.json` stays pretty-printed for readable diffs. Unnamed versions are capped at 50 and 16 MiB per map (`versionLimits`), and on large maps the byte cap decides. Measured 2026-11-29 with Node v24.22.1: a four-child tree whose ideas each hold a premise of about 1.9 KB, saved once and then given 12 `suggest` actions. "Before" is `main` at `2a68fe5`.
+
+| Ideas | Versions kept, before / after | Newest version file, before / after |
+| ---: | ---: | ---: |
+| 500 | 6 / 7 | 2,480,615 / 2,376,018 bytes |
+| 2,000 | 2 / 2 | 9,893,117 / 9,491,520 bytes |
+
+This text-heavy fixture shrinks by about 4%, so a 2,000-idea map still keeps only two unnamed versions: Undo reaches one change back. A structure-heavy map shrinks more: the review measured 29% on the `review-demo.mjs` map. Named versions are kept whatever their size. Leaving `history` out of versions would save more, and is the owner's decision.
