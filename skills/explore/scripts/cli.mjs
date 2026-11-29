@@ -88,8 +88,53 @@ function inFormat(output, format, name) {
   if (typeof output.markdown !== 'string') throw new Error(`The server did not provide a Markdown ${name}.`);
   return output.markdown;
 }
-const usage = `Explore agent bridge (Node 20+)\n\nCommands:\n  doctor                                 Read-only setup/reconnection diagnostics; server optional\n  doctor --support [--out FILE]          A redacted report to attach to a bug report; --out writes a new file\n  status [--query TEXT] [--offset N --revision ID] [--limit 20] [--archived include|only]\n                                         Launch link to open (once, within 10 minutes), bridge status, first map page\n  stop                                   Stop this workspace's server cleanly, when the user is done with the app\n  maps [--query TEXT] [--offset N --revision ID] [--limit 20]\n  maps --query TEXT --content [--offset N --revision ID] [--limit 20]
-                                         Search every map's ideas, answers and sources\n  maps --archived include|only           List archived maps too, or only them\n  create --file idea.json                 {title, idea, mode?, objective?, successCriteria?}\n  export --map ID --out FILE               Complete map as JSON (no claim data); refuses to overwrite\n  export --map ID --out FILE --format mermaid|canvas|svg|print [--node ID]\n                                         A diagram or printable page of the map, or of one idea and all below it\n  import --file FILE [--as-copy]          Import an export or map.json; prints a conflict instead of choosing\n  next [--wait 25] --worker <your-host-name> [--map ID]\n                                         Waits up to --wait seconds (0-300, default 25) for activated work\n  next --until-work [--wait 25] [--worker NAME] [--map ID]\n                                         Polls silently until work arrives or the listening window closes; for a background command\n                                         Stops after 25 minutes at most; rerun it while keepListening is true. --wait 1-300\n  pending [--map ID] [--quiet]            Work queued here and waiting for an agent; claims nothing, server optional.\n                                         With --quiet: nothing when none is waiting, and no map titles\n  result --job ID --file findings.json     {summary, body, questions?, suggestions?, sources?, links?, topicProfile?, options?, recommendation?, limitations?, claims?, assumptions?, glossary?, hypothesis?}\n  result --job ID --file F --check        Check a result against the exploration rules without saving it\n  fail --job ID --reason "..."            When the work itself failed\n  release --job ID                        Hand a claimed job back to the queue when you must stop before delivering\n  read --map ID [--query TEXT] [--offset N --revision N] [--limit 20]\n  read --map ID --node ID [--section ${sectionNames.join('|')}]\n       [--query TEXT | --question ID] [--offset N --revision N] [--limit 4000]\n  brief --map ID [--node ID] [--format json|markdown] [--all-sections]\n                                         JSON leaves empty sections out and names them in emptySections\n  usage [--map ID]                        Recorded CLI output sizes, not model tokens; server optional\n  usage --features [--archived include]   Which features the saved maps have used, as JSON; reads only, server optional\n  act --map ID --file action.json         Agent actions only: suggest, fork-revision, cancel, cancel-job, position. Requires expectedRevision\n  answers export --map ID --out FILE      The map's open questions as a Markdown file to answer in any editor\n  answers import --map ID --file FILE     Preview the answers in a file; the user saves them in the browser. Only when they ask\n\nRun help COMMAND, or COMMAND --help, for one command's options, output and error codes.\nAll commands accept --workspace PATH. With no server running, create, next --wait 0, result, fail, release, read, brief, maps, act, export, import and answers run directly and print mode: direct; status and stop need the server.\nOnly user-activated jobs are returned. Claims are saved locally for result delivery.\nList pages return at most 40 entries. Continue with nextOffset and revision using the same query.\nNode section reads return bounded text excerpts; --limit counts characters there.`;
+const usage = [
+  `Explore agent bridge (Node 20+)`,
+  ``,
+  `Commands:`,
+  `  doctor                                 Read-only setup/reconnection diagnostics; server optional`,
+  `  doctor --support [--out FILE]          A redacted report to attach to a bug report; --out writes a new file`,
+  `  status [--query TEXT] [--offset N --revision ID] [--limit 20] [--archived include|only]`,
+  `                                         Launch link to open (once, within 10 minutes), bridge status, first map page`,
+  `  stop                                   Stop this workspace's server cleanly, when the user is done with the app`,
+  `  maps [--query TEXT] [--offset N --revision ID] [--limit 20]`,
+  `  maps --query TEXT --content [--offset N --revision ID] [--limit 20]`,
+  `                                         Search every map's ideas, answers and sources`,
+  `  maps --archived include|only           List archived maps too, or only them`,
+  `  create --file idea.json                 {title, idea, mode?, objective?, successCriteria?}`,
+  `  export --map ID --out FILE               Complete map as JSON (no claim data); refuses to overwrite`,
+  `  export --map ID --out FILE --format mermaid|canvas|svg|print [--node ID]`,
+  `                                         A diagram or printable page of the map, or of one idea and all below it`,
+  `  import --file FILE [--as-copy]          Import an export or map.json; prints a conflict instead of choosing`,
+  `  next [--wait 25] --worker <your-host-name> [--map ID]`,
+  `                                         Waits up to --wait seconds (0-300, default 25) for activated work`,
+  `  next --until-work [--wait 25] [--worker NAME] [--map ID]`,
+  `                                         Polls silently until work arrives or the listening window closes; for a background command`,
+  `                                         Stops after 25 minutes at most; rerun it while keepListening is true. --wait 1-300`,
+  `  pending [--map ID] [--quiet]            Work queued here and waiting for an agent; claims nothing, server optional.`,
+  `                                         With --quiet: nothing when none is waiting, and no map titles`,
+  `  result --job ID --file findings.json     {summary, body, questions?, suggestions?, sources?, links?, topicProfile?, options?, recommendation?, limitations?, claims?, assumptions?, glossary?, hypothesis?}`,
+  `  result --job ID --file F --check        Check a result against the exploration rules without saving it`,
+  `  fail --job ID --reason "..."            When the work itself failed`,
+  `  release --job ID                        Hand a claimed job back to the queue when you must stop before delivering`,
+  `  read --map ID [--query TEXT] [--offset N --revision N] [--limit 20]`,
+  `  read --map ID --node ID [--section ${sectionNames.join('|')}]`,
+  `       [--query TEXT | --question ID] [--offset N --revision N] [--limit 4000]`,
+  `  brief --map ID [--node ID] [--format json|markdown] [--all-sections]`,
+  `                                         JSON leaves empty sections out and names them in emptySections`,
+  `  usage [--map ID]                        Recorded CLI output sizes, not model tokens; server optional`,
+  `  usage --features [--archived include]   Which features the saved maps have used, as JSON; reads only, server optional`,
+  `  act --map ID --file action.json         Agent actions only: suggest, fork-revision, cancel, cancel-job, position. Requires expectedRevision`,
+  `  answers export --map ID --out FILE      The map's open questions as a Markdown file to answer in any editor`,
+  `  answers import --map ID --file FILE     Preview the answers in a file; the user saves them in the browser. Only when they ask`,
+  ``,
+  `Run help COMMAND, or COMMAND --help, for one command's options, output and error codes.`,
+  `All commands accept --workspace PATH. With no server running, create, next --wait 0, result, fail, release, read, brief, maps, act, export, import and answers`
+    + ` run directly and print mode: direct; status and stop need the server.`,
+  `Only user-activated jobs are returned. Claims are saved locally for result delivery.`,
+  `List pages return at most 40 entries. Continue with nextOffset and revision using the same query.`,
+  `Node section reads return bounded text excerpts; --limit counts characters there.`,
+].join('\n');
 const secrets = [];
 let logFailure = null;
 // The commands that run without a server (AGENT-14), and the short-lived server one of them started.

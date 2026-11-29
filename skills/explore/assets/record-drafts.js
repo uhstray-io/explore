@@ -10,7 +10,6 @@ import { escapeHtml as esc } from './html.js';
 export const localDay = (at = new Date()) => { const day = new Date(at); return Number.isNaN(day.getTime()) ? 'an unknown date' : `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`; };
 // Text from the map as one line of at most `limit` characters: titles and questions are the agent's or a pulled file's,
 // so a newline in one can never start a line of its own in a file Explore writes.
-export const oneLineText = (value, limit) => { const text = String(value ?? '').replace(/\s+/g, ' ').trim(); return text.length > limit ? `${text.slice(0, limit - 1)}…` : text; };
 // The IDs that find a record again.
 export const recordIds = (map, record) => [map.id, record.nodeId, ...(record.questionId ? [record.questionId] : [])].join(', ');
 

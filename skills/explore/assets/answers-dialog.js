@@ -1,6 +1,6 @@
 import { answerFileMarkdown, parseAnswerFile, answerPreview, applyAnswers } from './answer-file.js';
 import { answerStateLabels, answerMax } from './questions.js';
-import { downloadName } from './text.js';
+import { downloadName, plural } from './text.js';
 import { openFromTools } from './dialogs.js';
 import { escapeHtml as esc } from './html.js';
 
@@ -25,7 +25,7 @@ export function answerPreviewHtml(items, { saved = null, failed = new Map() } = 
 // history or a saved version) refuses an import, which always changes the live map.
 export function answersDialog({ map, live, act, download }) {
   const $ = selector => document.querySelector(selector), dialog = $('#answers-dialog'), body = $('#answers-body'), summary = $('#answers-summary'), save = $('#answers-save'), picker = $('#answers-file'), status = $('#answers-status');
-  const count = n => `${n} ${n === 1 ? 'answer' : 'answers'}`;
+  const count = n => plural(n, 'answer');
   let preview = [];
   const tool = $('#answer-file-dialog');
   const open = () => { status.textContent = ''; openFromTools(tool); };

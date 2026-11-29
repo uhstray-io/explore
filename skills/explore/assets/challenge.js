@@ -2,6 +2,7 @@
 // saved answers, returning hypotheses to consider: hidden assumptions, counter-arguments, overlooked alternatives and
 // evidence gaps. The user keeps or dismisses each; answers never change. Shared by the Store and the app.
 import { answerChoices, reviewWords } from './review-items.js';
+import { clipLine as clip } from './text.js';
 
 export const CHALLENGE = 'challenge';
 export const maxChallenged = 40;
@@ -9,7 +10,6 @@ export const challengeWords = { assumption: 'Hidden assumption', counterargument
 export const challengeCategories = Object.keys(challengeWords);
 // Every answer review's category labels, for either lens (a check's and a challenge's categories never overlap).
 export const answerReviewWords = { ...reviewWords, ...challengeWords };
-const clip = (value, limit) => { const text = String(value ?? '').replace(/\s+/g, ' ').trim(); return text.length > limit ? `${text.slice(0, limit - 1)}…` : text; };
 
 // What a kept review point prefills in Add a direction, on the first idea it cites that still exists: a short title and
 // the point with what would settle it. Null when every idea it cites is gone. Submitting is the user's choice.

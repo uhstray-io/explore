@@ -1,4 +1,5 @@
 import { escapeHtml as esc } from './html.js';
+import { plural } from './text.js';
 // Resolve a Git conflict left in a map (H4): see what merges by itself, settle each conflict by keeping one side's whole
 // version, and apply. Explore writes no merged text and runs no Git write command; staging the result is the user's.
 const sideWords = { local: 'This side', incoming: 'The incoming side' };
@@ -26,7 +27,6 @@ function versionHtml(conflict, side) {
 const baseHtml = '<p class="form-note" id="merge-base">Compared with the version Git found where the branches split.</p>';
 // What merges by itself, and what the merge would do with the choices made so far.
 function summaryHtml({ counts, flagged, dropped, cancelled, problems = [] }) {
-  const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
   return baseHtml + `<p>${plural(counts.incoming, 'change')} from the incoming side and ${counts.local} from this side merge by themselves${counts.both ? `; ${counts.both} made the same on both` : ''}.</p>`
     + (flagged.length ? `<p class="form-note">Flagged for review, because what they rest on changed on the other side: ${flagged.map(entry => esc(entry.title)).join(', ')}.</p>` : '')
     + (dropped.length ? `<p class="form-note">${plural(dropped.length, 'link')} dropped: an idea at one end did not survive the merge.</p>` : '')

@@ -6,7 +6,8 @@ import { startServer } from '../skills/explore/scripts/server.mjs';
 import { Store, publicMap } from '../skills/explore/scripts/store.mjs';
 import { handoffDialogHtml, handoffFileText, handoffFooter, handoffFilename, HANDOFF } from '../skills/explore/assets/handoff.js';
 import { handoffDialog } from '../skills/explore/assets/handoff-dialog.js';
-import { localDay, draftStatusHtml, oneLineText } from '../skills/explore/assets/record-drafts.js';
+import { localDay, draftStatusHtml } from '../skills/explore/assets/record-drafts.js';
+import { clipLine } from '../skills/explore/assets/text.js';
 import { defaultRegistry } from '../skills/explore/scripts/job-types.mjs';
 import { packetBudget, packetBudgetCharacters } from '../skills/explore/scripts/guidance.mjs';
 import { typedReason } from '../skills/explore/scripts/packet-trust.mjs';
@@ -300,7 +301,7 @@ test('a finding the user no longer relies on is labelled so, and the agent is to
     const packet = await ctx.store.claim('agent', ctx.map.id);
     assert.match(packet.instruction, /a finding that is unreviewed, stale or no longer relied on \(reviewState cleared\)[^.]*under "Open questions", never under "Decisions"/);
   } finally { await ctx.app.close(); }
-  assert.equal(oneLineText('One\rTwo\u2028Three\n\nFour', 80), 'One Two Three Four', 'every line ending, not only \\n');
+  assert.equal(clipLine('One\rTwo\u2028Three\n\nFour', 80), 'One Two Three Four', 'every line ending, not only \\n');
   assert.equal(localDay(new Date(2026, 10, 28, 0, 30)), '2026-11-28', 'just after midnight, too');
 });
 

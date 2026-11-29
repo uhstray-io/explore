@@ -8,6 +8,7 @@ import { skillProblems, FRONTMATTER_RULES } from './skill-frontmatter.mjs';
 import { typeScaleProblems } from './type-scale.mjs';
 import { brokenReferenceLinks, brokenRepositoryLinks } from './reference-links.mjs';
 import { vocabularyProblems } from './vocabulary.mjs';
+import { strayFiles } from '../skills/explore/scripts/package-files.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 // One process parses and links every module without running it (see module-check.mjs): a syntax error, a missing file
@@ -27,13 +28,20 @@ const brokenElsewhere = await brokenRepositoryLinks(root);
 if (brokenElsewhere.length) throw new Error(`Broken repository links: ${brokenElsewhere.join('; ')}`);
 // Files reformatted one at a time (#171) keep every line within 300 characters, so code never packs back onto multi-KB
 // lines. A line holding a data URL or an SVG is exempt. Add a file here in the pull request that reformats it.
-const readableFiles = ['store.mjs', 'map-rules.mjs', 'investigation.mjs', 'core-actions.mjs', 'transfer.mjs', 'view-files.mjs', 'startup.mjs', 'settings.mjs']
-  .map(name => `skills/explore/scripts/${name}`);
+const readableFiles = [
+  ...['store.mjs', 'map-rules.mjs', 'investigation.mjs', 'core-actions.mjs', 'transfer.mjs', 'view-files.mjs', 'startup.mjs', 'settings.mjs',
+    'context.mjs', 'cli.mjs', 'cli-help.mjs', 'doctor.mjs', 'install.mjs', 'package-files.mjs', 'listeners.mjs'].map(name => `skills/explore/scripts/${name}`),
+  ...['workspace-view.js', 'text.js', 'addresses.js', 'versions-view.js', 'git-status.js', 'topic-profiles.js', 'jobs.js', 'review-items.js', 'starter-ideas.js']
+    .map(name => `skills/explore/assets/${name}`),
+];
 const longLines = [];
 for (const file of readableFiles) {
   (await readFile(path.join(root, file), 'utf8')).split('\n').forEach((line, i) => { if (line.length > 300 && !/data:[a-z]+\/|<svg/.test(line)) longLines.push(`${file}:${i + 1}`); });
 }
 if (longLines.length) throw new Error(`Lines over 300 characters (#171): ${longLines.join(', ')}`);
+// Only package files sit in the skill (#174): an install copies only those, so anything else would be left behind unseen.
+const strays = await strayFiles(path.join(root, 'skills/explore'));
+if (strays.length) throw new Error(`Files in skills/explore/ that are not package files (add them to scripts/package-files.mjs or move them out): ${strays.join(', ')}`);
 const versionErrors = versionProblems({ packageJson: JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')), versionJson: await readVersionFile(path.join(root, 'skills/explore')) });
 if (versionErrors.length) throw new Error(versionErrors.join(' '));
 const typeErrors = typeScaleProblems(await readFile(path.join(root, 'skills/explore/assets/app.css'), 'utf8'));
@@ -41,4 +49,4 @@ if (typeErrors.length) throw new Error(`app.css type scale (rem, 12 px or larger
 // The words CONTEXT.md retired stay out of the page and its modules (UX-25).
 const retired = await vocabularyProblems(path.join(root, 'skills/explore/assets'));
 if (retired.length) throw new Error(`Retired words in what the app shows (see CONTEXT.md): ${retired.join('; ')}`);
-console.log(`JavaScript syntax and imports, skill metadata (${FRONTMATTER_RULES}), package version, line lengths in the reformatted files, the app's type scale, reference links in SKILL.md and references/, links in every other Markdown file, and the app's vocabulary passed.`);
+console.log(`JavaScript syntax and imports, skill metadata (${FRONTMATTER_RULES}), package files and version, line lengths in the reformatted files, the app's type scale, reference links in SKILL.md and references/, links in every other Markdown file, and the app's vocabulary passed.`);

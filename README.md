@@ -79,7 +79,7 @@ For first use or connection problems, run `node skills/explore/scripts/cli.mjs d
 
 ## Install in another project
 
-The complete portable package is `skills/explore/`. From this repository:
+The portable package is `skills/explore/`; an install copies only its package files (listed in `scripts/package-files.mjs`), and `node scripts/check.mjs` refuses any other file there. From this repository:
 
 ```sh
 node skills/explore/scripts/install.mjs --host codex --project /path/to/project
@@ -94,6 +94,8 @@ Choose the host you use. These copy to `.agents/skills`, `.claude/skills`, or `.
 For Claude Code you can add `--stop-hook`. It adds a Stop hook to the project's `.claude/settings.json`, beside any hooks already there, so a Claude Code session keeps working while Explore has queued jobs instead of ending its turn with branches waiting. The hook blocks only when this workspace's server is running and has work the agent can claim on a map changed within your listening window, as a listening agent would still be waiting for it; work left queued longer than that no longer keeps sessions going. It never blocks when the server is down, and `--update` keeps an installed hook pointing at the new copy. Without the flag, nothing in your settings changes. `.claude/settings.json` is usually committed, so teammates get the hook too; it stays silent for anyone without a running Explore server in their copy. To keep it to yourself, move the entry to `.claude/settings.local.json`.
 
 For another host, or a user-level folder such as `~/.claude/skills` or `~/.agents/skills`, use `--target DIR` (the folder that will contain `explore/`) instead of `--host`: `node skills/explore/scripts/install.mjs --target ~/.claude/skills`. Without `--project`, staging and backups go in `DIR/../.explore-install/`, and no server lock is checked, so stop any server using that copy before `--update`. Add `--json` to print the result as JSON.
+
+`--status` (with `--project`, `--host` and `--project`, or `--target`) reports, for each host, whether Explore is installed, its version, and whether it holds exactly this package. Add `--dry-run` to an install or `--update` command to see which files it would add, replace or remove; it makes the same checks and writes nothing. `--uninstall` (with `--host` and `--project`, or `--target`) refuses while that project's server runs, moves the installed copy to the backups below, and takes the Explore Stop hook out of `.claude/settings.json`.
 
 To update an installation, run the same command from a newer copy with `--update`. It does the following:
 - **Checks before it starts.** It refuses while that project's Explore server is running, and refuses to install an older version unless you add `--allow-downgrade`. If the copy is already identical, it changes nothing.

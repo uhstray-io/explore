@@ -5,7 +5,7 @@ import { runtimePath, runtimeFolder, legacyRuntimeFolder, inspectLock, lockIsFre
 import { git } from './git.mjs';
 import { toSupportReport, countUnreadableMaps, unreadableMaps, writeSupportReport, leftOut, maxReportBytes } from './support-report.mjs';
 import { fileURLToPath } from 'node:url';
-import { servedAssets } from './asset-graph.mjs';
+import { packageFiles as packageFilesOf } from './package-files.mjs';
 import { open, readdir, readFile, stat, access } from 'node:fs/promises';
 
 const skillDirectory = fileURLToPath(new URL('../', import.meta.url));
@@ -29,23 +29,18 @@ export async function readConnection(workspace, { uid = posix ? process.getuid()
   }
   let address;
   try { address = new URL(value.address); } catch { /* The safe validation error below replaces raw input. */ }
-  if (!address || address.protocol !== 'http:' || address.hostname !== '127.0.0.1' || !address.port || address.username || address.password || address.search || address.hash || address.pathname !== '/' || typeof value.token !== 'string' || !/^[a-f0-9]{64}$/.test(value.token) || typeof value.workspace !== 'string' || !path.isAbsolute(value.workspace)) {
+  if (!address || address.protocol !== 'http:' || address.hostname !== '127.0.0.1' || !address.port
+    || address.username || address.password || address.search || address.hash || address.pathname !== '/'
+    || typeof value.token !== 'string' || !/^[a-f0-9]{64}$/.test(value.token) || typeof value.workspace !== 'string' || !path.isAbsolute(value.workspace)) {
     throw Object.assign(new Error('Invalid local connection settings. Run doctor; connection credentials were not sent.'), { code: 'invalid' });
   }
   if (!sameWorkspace(value.workspace, workspace)) throw Object.assign(new Error('This connection belongs to another workspace location. Start the server from the current workspace; copied runtime files cannot reconnect it.'), { code: 'workspace-mismatch' });
   return { ...value, address: address.origin };
 }
 
-// The package files every installed copy needs; the support report lists missing ones by these names only. The browser
-// files are the ones this copy's page loads (#224), so a damaged copy is checked against what it would serve.
-export const packageFiles = [
-  'SKILL.md', 'package.json', 'scripts/server.mjs', 'scripts/asset-graph.mjs', 'scripts/store.mjs', 'scripts/views.mjs', 'scripts/job-types.mjs', 'scripts/contributor.mjs', 'scripts/files.mjs', 'scripts/versions.mjs', 'scripts/options.mjs', 'scripts/map-jobs.mjs', 'scripts/question-actions.mjs', 'scripts/restart.mjs', 'scripts/map-validation.mjs', 'scripts/validate.mjs', 'scripts/package-version.mjs', 'scripts/install.mjs', 'scripts/server-lock.mjs', 'scripts/support-report.mjs', 'scripts/git.mjs', 'scripts/library.mjs', 'scripts/search.mjs', 'scripts/links.mjs', 'scripts/reuse.mjs', 'scripts/listeners.mjs', 'scripts/neighbourhood.mjs', 'scripts/fields.mjs', 'scripts/result-checks.mjs', 'scripts/job-claims.mjs', 'scripts/runner.mjs', 'scripts/transfer.mjs', 'version.json', 'scripts/context.mjs', 'scripts/brief.mjs', 'scripts/cli.mjs', 'scripts/doctor.mjs', 'references/bridge.md', 'references/exploration.md', 'references/format.md', 'references/topics/general.md', 'references/topics/software-versions.md', 'references/topics/products-services.md', 'references/topics/concepts-tradeoffs.md', 'scripts/branch-restore.mjs', 'scripts/viewer.mjs', 'scripts/stats.mjs', 'scripts/done-when.mjs', 'scripts/glossary.mjs', 'scripts/folds.mjs', 'scripts/workspace-files.mjs', 'scripts/directions.mjs', 'scripts/relevance.mjs', 'scripts/completion.mjs', 'scripts/reconsider.mjs', 'scripts/hypotheses.mjs', 'scripts/assumptions.mjs', 'scripts/limitations.mjs', 'scripts/claims.mjs', 'scripts/pinned-answers.mjs', 'scripts/guidance.mjs', 'scripts/challenge.mjs', 'scripts/record-drafts.mjs', 'scripts/handoff.mjs', 'scripts/discussions.mjs', 'scripts/people.mjs', 'scripts/project-brief.mjs', 'scripts/alternatives.mjs', 'scripts/merge.mjs', 'scripts/merge-sources.mjs', 'scripts/merge-flow.mjs', 'scripts/packet-trust.mjs', 'scripts/queued-ledger.mjs', 'scripts/browser-access.mjs', 'scripts/retired-work.mjs', 'scripts/thoughts.mjs', 'scripts/stop-hook.mjs', 'scripts/problem.mjs', 'scripts/map-blocks.mjs',
-  'scripts/result-format.mjs', 'scripts/cli-help.mjs', 'references/job-types.md', 'references/investigation.md', 'references/actions.md', 'references/reading.md',
-  'scripts/map-rules.mjs', 'scripts/investigation.mjs', 'scripts/core-actions.mjs', 'scripts/view-files.mjs', 'scripts/startup.mjs', 'scripts/settings.mjs',
-  ...servedAssets(path.join(skillDirectory, 'assets')).map(file => `assets/${file}`),
-  // Read or imported only by scripts: the exported viewer's template and styles, and the runtime folder names.
-  'assets/viewer-page.js', 'assets/viewer.css', 'assets/runtime-folders.js',
-];
+// The package files every installed copy needs (package-files.mjs); the support report lists missing ones by these
+// names only. The browser files are the ones this copy's page loads (#224), so a damaged copy is checked against what it would serve.
+export const packageFiles = packageFilesOf(skillDirectory);
 async function missingPackageFiles() {
   const missing = [];
   for (const file of packageFiles) try { await access(path.join(skillDirectory, file)); } catch { missing.push(file); }
@@ -95,7 +90,9 @@ async function inspect({ workspace = process.cwd(), timeout = 2500 } = {}) {
   const found = await unreadableMaps(workspace), damagedMaps = Array.isArray(found) && found.length ? found : null;
   if (damagedMaps) add('damaged-maps', 'warning', `These maps cannot be opened: ${damagedMaps.map(map => `${map.id} (${map.problem})`).join(', ')}. In Explore, choose one under Maps to copy an earlier version out as a new map.`);
   const claimed = await claimedJobs(workspace);
-  if (claimed.length) add('claimed-jobs', 'info', `Claimed and not finished: ${claimed.map(job => `${job.jobId} on ${job.mapId}, by ${job.worker ?? 'an unnamed worker'}${job.claimedMinutes === null ? '' : ` for ${job.claimedMinutes} minutes`}`).join('; ')}. If its agent has stopped, Stop or Retry it in Explore in the browser; an agent that must stop runs release.`);
+  if (claimed.length) add('claimed-jobs', 'info', `Claimed and not finished: ${
+    claimed.map(job => `${job.jobId} on ${job.mapId}, by ${job.worker ?? 'an unnamed worker'}${job.claimedMinutes === null ? '' : ` for ${job.claimedMinutes} minutes`}`).join('; ')
+  }. If its agent has stopped, Stop or Retry it in Explore in the browser; an agent that must stop runs release.`);
   const lock = await inspectLock(workspace);
   const version = await packageVersion();
   const result = { ready: false, state: 'not-started', version: version ?? 'unversioned', workspace, skillDirectory, savedMaps, ...(damagedMaps ? { damagedMaps } : {}), ...(claimed.length ? { claimedJobs: claimed } : {}), lock, checks,
@@ -106,7 +103,9 @@ async function inspect({ workspace = process.cwd(), timeout = 2500 } = {}) {
     result.state = error.code === 'missing' ? 'not-started' : error.code;
     // The CLI's own message points to doctor; doctor itself says what it found.
     add('connection', error.code === 'missing' ? 'info' : 'error', error.code === 'missing' ? 'No server is running for this workspace.' : error.message);
-    result.nextStep = error.code === 'missing' ? 'Run the start command; it returns once the server is ready and leaves it running.' : 'Use the current workspace path. If its runtime files were copied or became invalid, stop the owning workspace server and resolve those local runtime files before restarting; saved ideas do not need replacement.';
+    result.nextStep = error.code === 'missing'
+      ? 'Run the start command; it returns once the server is ready and leaves it running.'
+      : 'Use the current workspace path. If its runtime files were copied or became invalid, stop the owning workspace server and resolve those local runtime files before restarting; saved ideas do not need replacement.';
   }
   if (connection) {
     result.address = connection.address; result.serverVersion = connection.version ?? 'unversioned';
@@ -160,7 +159,8 @@ async function inspect({ workspace = process.cwd(), timeout = 2500 } = {}) {
   // a repository that answers "not ignored" warns (check-ignore exits 1; outside a repository it exits 128).
   if (workspaceExists && await access(runtimePath(workspace)).then(() => true, () => false)) {
     const ignored = await git(['check-ignore', '-q', '--', `${runtimeFolder}/connection.json`], { cwd: workspace });
-    if (ignored.outcome === 'exit' && ignored.code === 1) add('git-ignore', 'warning', `Git does not ignore ${runtimeFolder}/connection.json, which holds the local server token, so committing everything would include it. Restarting the server restores ${runtimeFolder}/.gitignore; if Git already tracks files in ${runtimeFolder}/, remove them from the index with git rm -r --cached ${runtimeFolder}.`);
+    if (ignored.outcome === 'exit' && ignored.code === 1) add('git-ignore', 'warning', `Git does not ignore ${runtimeFolder}/connection.json, which holds the local server token, so committing everything would include it. Restarting the server restores ${
+      runtimeFolder}/.gitignore; if Git already tracks files in ${runtimeFolder}/, remove them from the index with git rm -r --cached ${runtimeFolder}.`);
   }
   // The runtime folder holds the token and claim keys, so on POSIX only its owner should reach it. The server
   // tightens it when it starts; Windows ignores these modes (see references/reading.md).
