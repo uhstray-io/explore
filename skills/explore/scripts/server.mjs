@@ -37,7 +37,7 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
     const existing = await inspectLock(workspace);
     if (existing.state === 'invalid') throw new Error('Invalid server lock. Inspect .explore/server.lock before starting another server.');
     if (!lockIsFree(existing)) throw new Error('A server already owns this workspace. Use the existing URL shown by the CLI status command.');
-    await unlink(lockPath).catch(() => {}); // The recorded process no longer exists.
+    await unlink(lockPath).catch(() => {}); // The recorded process is gone, or its PID now belongs to another program.
     lock = await open(lockPath, 'wx');
   }
   await lock.writeFile(JSON.stringify({ pid: process.pid })); await lock.close();
