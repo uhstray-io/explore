@@ -28,7 +28,7 @@ test('every top-level key of a map that uses every feature is a core key or has 
 test('the restore, merge and preview lists come from the table, and the deliberate exclusions stay out of restore', () => {
   assert.deepEqual(restorableFields, ['title', 'originalIdea', 'mode', 'objective', 'successCriteria', 'rootId', 'nodes', 'edges', 'jobs', 'glossary', 'inbox', 'proposals', 'assignments', 'discussions', 'projectBrief']);
   for (const key of ['adr', 'adrs', 'library', 'view', 'history', 'growth', 'merged']) assert.ok(!restorableFields.includes(key), key);
-  assert.deepEqual(wholeFields, ['title', 'originalIdea', 'mode', 'objective', 'successCriteria', 'guidanceUpdatedAt', 'projectBrief', 'library', 'adr']);
+  assert.deepEqual(wholeFields, ['title', 'originalIdea', 'mode', 'objective', 'successCriteria', 'projectBrief', 'library', 'adr']);
   assert.deepEqual(collections.map(({ name }) => name), ['nodes', 'edges', 'jobs', 'glossary', 'inbox', 'proposals', 'assignments', 'discussions', 'adrs']);
   for (const block of mapBlocks.filter(block => block.restore && !['rootId', 'nodes', 'edges', 'jobs'].includes(block.key)))
     assert.ok(block.preview, `${block.key} is restored, so its preview says when it changes`);

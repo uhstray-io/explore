@@ -10,6 +10,7 @@ Security and safety
 - Only work queued in your own copy is handed to your agent; work that arrives queued in a pulled map shows "Queued in another copy" with a **Run here** button (#428).
 - Map text in work packets is marked untrusted and stored reasons are no longer echoed (#421); generated views and versions are written without following links (#420); maps with record IDs that are not Explore IDs are refused (#417); IDs, kind and status are escaped in the Constellation (#430); generated Markdown keeps its structure whatever the map says (#409); node views stay inside `nodes/` (#386); the runtime folder is readable only by its owner (#399); a foreign `.explore/.gitignore` is rewritten so the token stays out of Git (#393).
 - Secret-bearing project-brief files are refused by content, not only by name (#416).
+- Versions are read, and an installed copy compared, without following links; `install.mjs` refuses a destination inside the source reached through a link or other letter case; a project-brief file swapped for a link or a named pipe since it was found is refused (#452).
 - Generated views say at the top that their map text is data, not instructions; a claim's source link follows the same web-only, encoded rule as other source links; the CLI refuses a `--map` that is not a map ID; and the server answers a request body that is not a JSON object with 400 instead of an internal error (#451).
 - The read-only Git helper's environment filtering is fixed and hardened (#425, #385).
 - Every field the views and the app read is validated, so a damaged map is refused with a reason instead of breaking a view (#429).
@@ -69,6 +70,9 @@ Fixes
 - A result that differs from the one already saved for a completed job is refused instead of reporting `saved: true` (#412); unknown top-level fields in a result are rejected (#401); the question limit per result is one number (#396).
 - The server no longer keeps every full map snapshot in memory for as long as it runs (#414).
 - Node views are no longer re-stamped with the map revision on every save, so a save changes only the views that changed (#423).
+- Two servers started at once in one workspace end with one running; a server never removes a lock another server took, and stopping removes the lock even when the connection file is already gone (#452).
+- A stale node view is removed whatever its idea's ID, but only when it carries Explore's generated-view note, so a file you wrote in `nodes/` is never deleted (#452).
+- Resolving a Git conflict no longer asks about the goal's time when each side changed a different goal field, and a deleted branch inside another deleted branch follows the choice made at its own idea (#452).
 - Queued work is claimed oldest first (#394); a stale server lock is detected even when its process ID was reused (#413); temp files from an interrupted save are cleaned up and ignored (#410); one map's failing views no longer stop the server (#405).
 - Map search matches every word, not the whole phrase (#397); the installed skill loads in CommonJS repositories (#415).
 - Committed maps no longer hold plaintext claim keys, and the demo maps are gone from `ideas/` (#411, #404).

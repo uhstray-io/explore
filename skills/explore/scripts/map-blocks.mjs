@@ -34,7 +34,9 @@ export const mapBlocks = [
   { key: 'originalIdea', restore: true, merge: 'whole', preview: { count: 'originalIdeaChanged', differs: (a, b) => changed(a, b, 'originalIdea') } },
   // The goal (A1): three fields, previewed as one change.
   ...goalFields.map(key => ({ key, restore: true, merge: 'whole', preview: { count: 'guidanceChanged', differs: (a, b) => goalFields.some(field => changed(a, b, field)) } })),
-  { key: 'guidanceUpdatedAt', restore: false, merge: 'whole' },
+  // Every goal edit stamps it, so as a whole value two sides that changed different goal fields would always conflict
+  // on it (#163): the merge takes the later of the two sides' times instead.
+  { key: 'guidanceUpdatedAt', restore: false, merge: 'kept' },
   { key: 'rootId', restore: true, merge: 'kept' },
   // Ideas and links: the preview counts them itself (nodesAdded, linksRemoved, ...).
   { key: 'nodes', restore: true, merge: { label: 'idea', read: map => map.nodes, write: (map, list) => { map.nodes = list; } } },

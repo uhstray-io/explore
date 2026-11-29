@@ -93,15 +93,22 @@ export function mergeMaps(base, local, incoming, { choices = {} } = {}) {
       base: base[field] ?? null, local: local[field] ?? null, incoming: incoming[field] ?? null, ...(choice ? { choice } : {}) });
     setField(field)(choice === 'incoming' ? incoming[field] : local[field]);
   }
+  const stamp = pick(base.guidanceUpdatedAt, local.guidanceUpdatedAt, incoming.guidanceUpdatedAt);
+  const stamped = stamp.conflict ? [local.guidanceUpdatedAt, incoming.guidanceUpdatedAt].filter(time => typeof time === 'string').sort().at(-1) : stamp.value;
+  setField('guidanceUpdatedAt')(stamped);
 
   // Deleted branches the other side worked in are settled whole: their ideas are fixed before ideas are merged one by one.
-  const fixed = { nodes: new Map() };
-  for (const contest of contestedDeletions(base, local, incoming)) {
-    const key = `nodes:${contest.id}`, choice = chosen(key), keep = (choice ?? 'local') === contest.keeping;
+  // An idea inside two contested branches (one deleted on each side, one nested in the other) is settled by the smaller,
+  // nearer branch, whichever side deleted first: the choice made at that idea itself always counts (#163).
+  const fixed = { nodes: new Map() }, contests = contestedDeletions(base, local, incoming);
+  for (const contest of contests) {
+    const key = `nodes:${contest.id}`, choice = chosen(key);
     const version = side => listOf({ local, incoming }[side].nodes).find(node => node.id === contest.id) ?? null;
     conflicts.push({ key, kind: 'nodes', label: 'idea', reason: `deleted on ${contest.deleting === 'local' ? 'this side' : 'the incoming side'}, and worked on below it on the other`,
       base: listOf(base.nodes).find(node => node.id === contest.id) ?? null, local: version('local'), incoming: version('incoming'), ...(choice ? { choice } : {}) });
-    const from = byKey({ local, incoming }[contest.keeping].nodes, byId);
+  }
+  for (const contest of [...contests].sort((a, b) => a.ids.size - b.ids.size)) {
+    const keep = (chosen(`nodes:${contest.id}`) ?? 'local') === contest.keeping, from = byKey({ local, incoming }[contest.keeping].nodes, byId);
     for (const id of contest.ids) if (!fixed.nodes.has(id)) fixed.nodes.set(id, keep ? from.get(id) ?? null : null);
   }
   for (const { name, label, read, write, key = byId, mine, optional } of collections) {
