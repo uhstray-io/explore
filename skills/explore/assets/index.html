@@ -32,11 +32,12 @@
       <section id="welcome" class="welcome" hidden>
         <div class="welcome-copy"><div class="welcome-symbol"
           aria-hidden="true">✳</div><h1>Give an idea<br>room to grow.</h1><p>Start with a thought. Ask better questions.<br>Choose the paths worth exploring.</p><button id="start-exploration"
-          class="primary large">Explore an idea <span aria-hidden="true">＋</span></button><button id="open-example" class="text-button example-link">Or look around an example</button><p class="welcome-guidance">Your
-          agent brings the research. This map keeps the questions, evidence and directions you choose.</p><p class="welcome-guidance">Works in current Chrome, Edge, Firefox and Safari.</p></div>
+          class="primary large">Explore an idea <span aria-hidden="true">＋</span></button><button id="open-example"
+          class="text-button example-link">Or look around an example</button><p class="welcome-guidance">Your agent brings the research. This map keeps the questions, evidence and directions you choose.</p><p class="welcome-guidance">Works in current Chrome, Edge, Firefox and Safari.</p></div>
         <div class="welcome-map" aria-hidden="true"><svg viewBox="0 0 520 420"><path d="M170 210 C270 210 220 90 345 90M170 210 C270 210 225 305 345 305"/><circle cx="170" cy="210"
-          r="6"/><circle cx="345" cy="90" r="5"/><circle cx="345" cy="305" r="5"/></svg><div class="specimen root-specimen"><span>Your starting point</span><strong>What if…</strong><p>Every good question opens a door.</p></div><div class="specimen top-specimen"><span>Another
-          possibility</span><strong>What haven't we considered?</strong></div><div class="specimen bottom-specimen"><span>A direction to explore</span><strong>Let's look a little closer.</strong><div class="specimen-pill">You choose the next step</div></div></div>
+          r="6"/><circle cx="345" cy="90" r="5"/><circle cx="345" cy="305" r="5"/></svg><div class="specimen root-specimen"><span>Your starting point</span><strong>What if…</strong><p>Every good question opens a door.</p></div><div
+          class="specimen top-specimen"><span>Another possibility</span><strong>What haven't we considered?</strong></div><div
+          class="specimen bottom-specimen"><span>A direction to explore</span><strong>Let's look a little closer.</strong><div class="specimen-pill">You choose the next step</div></div></div>
       </section>
       <section id="workspace" class="workspace" hidden aria-label="Map workspace">
         <div class="canvas-column"><div class="canvas-heading"><div><h1 id="canvas-title"></h1><p id="canvas-subtitle"></p><form id="jot-form"
@@ -116,8 +117,8 @@
   <dialog id="compare-dialog" class="brief-dialog compare-dialog" aria-labelledby="compare-title"><button class="close-dialog icon-button"
     aria-label="Close the comparison">×</button><h2 id="compare-title" tabindex="-1">Compare what-ifs</h2><p class="form-note">From what is saved: comparing changes nothing.</p><div id="compare-body"></div></dialog>
   <dialog id="project-brief-dialog" class="brief-dialog project-brief-dialog" aria-labelledby="project-brief-title"><button class="close-dialog icon-button"
-    aria-label="Close project context">×</button><button type="button" class="text-button back-to-tools" data-back-to-tools>← Map
-    tools</button><h2 id="project-brief-title" tabindex="-1">Project context</h2><p class="form-note">Your agent reads files you choose and writes a short summary of your project:
+    aria-label="Close project context">×</button><button type="button"
+    class="text-button back-to-tools" data-back-to-tools>← Map tools</button><h2 id="project-brief-title" tabindex="-1">Project context</h2><p class="form-note">Your agent reads files you choose and writes a short summary of your project:
     facts quoted from them, its own inferences, and what it could not tell. You correct and approve it; only approved project context reaches your agent's
     research. It quotes your files and is saved in the map, so it travels with the map wherever you share it.</p><div id="project-brief-body"></div></dialog>
   <dialog id="handoff-dialog" class="brief-dialog adr-dialog" aria-labelledby="handoff-title"><button class="close-dialog icon-button"
@@ -152,8 +153,8 @@
     id="notify-toggle"> Notify me in the background</label><p id="notify-note" class="form-note"></p></details></dialog>
   <dialog id="tools-dialog" class="brief-dialog tools-dialog" aria-labelledby="tools-title"><button class="close-dialog icon-button" aria-label="Close map tools">×</button><h2 id="tools-title">Map tools</h2><div id="tools-list" class="tools-list">
     <h3 class="section-label tools-group">Review</h3><p id="tools-note-answers" class="tools-note" hidden>Answer a question first; reviews and write-ups read your answers.</p>
-    <button type="button" id="review-open" class="tool-row" data-opens="review-dialog" data-command="tool" data-command-label="Review my answers" data-command-anywhere><strong>Review
-      my answers</strong><span>Tensions, open choices and arguments against your answers</span><small class="tool-count"></small></button>
+    <button type="button" id="review-open" class="tool-row" data-opens="review-dialog" data-command="tool"
+      data-command-label="Review my answers" data-command-anywhere><strong>Review my answers</strong><span>Tensions, open choices and arguments against your answers</span><small class="tool-count"></small></button>
     <button type="button" id="assumptions-open" class="tool-row" data-opens="assumptions-dialog" data-command="tool" data-command-label="Assumptions"
       data-command-anywhere><strong>Assumptions</strong><span>What this map rests on without proof</span><small class="tool-count"></small></button><p id="tools-note-assumptions"
       class="tools-note" hidden>Assumptions show once an answer is marked Assumption, your agent states an interpretation, or you keep one from a review.</p>
@@ -161,14 +162,14 @@
       data-command-anywhere><strong>Sources</strong><span>Every source cited, and what cites it</span><small class="tool-count"></small></button><p id="tools-note-sources" class="tools-note" hidden>Sources show once an idea cites one.</p>
     <button type="button" id="glossary-open" class="tool-row" data-opens="glossary-dialog" data-command="tool" data-command-label="Glossary" data-command-anywhere><strong>Glossary</strong><span>Terms you and your agent agreed on</span><small class="tool-count"></small></button>
     <h3 class="section-label tools-group">Write up</h3><p id="tools-note-handoff" class="tools-note" hidden>Implementation handoff shows once you answer a question.</p>
-    <button type="button" id="handoff-open" class="tool-row" data-opens="handoff-dialog" data-command="tool" data-command-label="Implementation handoff" data-command-anywhere><strong>Implementation
-      handoff</strong><span>A brief, spec, plan, prompt, task list or decision record</span><small class="tool-count"></small></button>
-    <button type="button" id="project-brief-open" class="tool-row" data-opens="project-brief-dialog" data-command="tool" data-command-label="Project context" data-command-anywhere><strong>Project
-      context</strong><span>What your agent read in your project's files</span><small class="tool-count"></small></button>
+    <button type="button" id="handoff-open" class="tool-row" data-opens="handoff-dialog" data-command="tool"
+      data-command-label="Implementation handoff" data-command-anywhere><strong>Implementation handoff</strong><span>A brief, spec, plan, prompt, task list or decision record</span><small class="tool-count"></small></button>
+    <button type="button" id="project-brief-open" class="tool-row" data-opens="project-brief-dialog" data-command="tool"
+      data-command-label="Project context" data-command-anywhere><strong>Project context</strong><span>What your agent read in your project's files</span><small class="tool-count"></small></button>
     <h3 class="section-label tools-group">Share</h3>
     <button type="button" id="export-open" class="tool-row" data-opens="export-dialog" data-command="tool" data-command-label="Export" data-command-anywhere><strong>Export</strong><span>A copy to import again, a diagram, a printable page or a viewer</span><small class="tool-count"></small></button>
-    <button type="button" id="answer-file-open" class="tool-row" data-opens="answer-file-dialog" data-command="tool" data-command-label="Answer in a file" data-command-anywhere><strong>Answer
-      in a file</strong><span>Answer open questions in any editor, then import them</span><small class="tool-count"></small></button>
+    <button type="button" id="answer-file-open" class="tool-row" data-opens="answer-file-dialog" data-command="tool"
+      data-command-label="Answer in a file" data-command-anywhere><strong>Answer in a file</strong><span>Answer open questions in any editor, then import them</span><small class="tool-count"></small></button>
   </div></dialog>
   <dialog id="answer-file-dialog" class="brief-dialog" aria-labelledby="answer-file-title"><button class="close-dialog icon-button"
     aria-label="Close answer in a file">×</button><button type="button" class="text-button back-to-tools"
@@ -179,9 +180,9 @@
   <dialog id="export-dialog" class="brief-dialog" aria-labelledby="export-title"><button class="close-dialog icon-button" aria-label="Close export">×</button><button type="button"
     class="text-button back-to-tools"
     data-back-to-tools>← Map tools</button><h2 id="export-title">Export</h2><p class="form-note">Keep a copy to import again, or put the map in documents, notes and slides. Each idea shows
-    whether its findings are reviewed.</p><div class="export-form"><label for="export-format">Format</label><select id="export-format"><option value="json">Complete map (JSON), to import
-    again</option><option value="mermaid">Mermaid diagram (.mmd)</option><option value="canvas">JSON Canvas, for Obsidian (.canvas)</option><option value="svg">Picture (.svg)</option><option value="print">Printable
-    page, then Save as PDF (.html)</option><option value="viewer">Read-only viewer of chosen ideas (.html)</option></select><fieldset class="export-scope"><legend>Include</legend><label><input type="radio"
+    whether its findings are reviewed.</p><div class="export-form"><label for="export-format">Format</label><select id="export-format"><option value="json">Complete map (JSON), to import again</option>
+    <option value="mermaid">Mermaid diagram (.mmd)</option><option value="canvas">JSON Canvas, for Obsidian (.canvas)</option>
+    <option value="svg">Picture (.svg)</option><option value="print">Printable page, then Save as PDF (.html)</option><option value="viewer">Read-only viewer of chosen ideas (.html)</option></select><fieldset class="export-scope"><legend>Include</legend><label><input type="radio"
     name="export-scope" id="export-whole" checked> The whole map</label><label><input type="radio" name="export-scope"
     id="export-branch"> <span id="export-branch-label"></span></label></fieldset><div id="viewer-pick" class="viewer-pick-box"
     hidden><p class="form-note">Choose the ideas to share; nothing is chosen at first. For each, choose whether its answers and its findings and sources go in. The file opens in any browser, offline, and can be searched. It holds up to 500 ideas and 4 MiB.</p><div id="viewer-tree"

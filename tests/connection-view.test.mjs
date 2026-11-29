@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createConnectionView, connectWhenReachable, launchFragment } from '../skills/explore/assets/connection-view.js';
 import { launchCode, reconnectMessage } from '../skills/explore/assets/api.js';
-import { readPage } from './helpers/markup.mjs';
+import { readPage, elementHtml } from './helpers/markup.mjs';
 
 // A minimal element: text, attributes, a class list and `hidden`.
 function element() {
@@ -55,7 +55,7 @@ test('queued work shows a status line in the canvas toolbar only while no agent 
   const page = await readPage();
   const canvas = page.slice(page.indexOf('<div id="canvas"'), page.indexOf('<div id="outline"'));
   assert.doesNotMatch(canvas, /queued|canvas-hint/, 'nothing about the queue overlays the canvas');
-  assert.match(page, /<div id="queued-bar" class="queued-bar" role="status" hidden>.*<button type="button" id="queued-connect" class="secondary">Connect your agent<\/button><\/div>/);
+  assert.match(elementHtml(page, '<div id="queued-bar"'), /^<div id="queued-bar" class="queued-bar" role="status" hidden>.*<button type="button" id="queued-connect" class="secondary">Connect your agent<\/button><\/div>$/);
   // #234: it sits in the canvas toolbar, after the legend, so it takes no height from the canvas.
   assert.match(page, /<div class="canvas-toolbar"><div class="canvas-key"><div class="legend">.*?<\/div><div id="canvas-instruction"[^>]*>[^<]*<\/div><\/div><div id="queued-bar"/); // In one bar with the keys (#156).
 });

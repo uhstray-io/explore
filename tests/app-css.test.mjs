@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { servedAssets, assetsDirectory } from '../skills/explore/scripts/asset-graph.mjs';
 import { typeScaleProblems } from '../scripts/type-scale.mjs';
-import { readPage } from './helpers/markup.mjs';
+import { readPage, elementHtml } from './helpers/markup.mjs';
 
 // The app's one stylesheet (#220), read as rules with the media query each sits in.
 export function cssRules(text) {
@@ -80,7 +80,7 @@ test('workspace tool buttons keep their label on one line at every width (#157)'
 // #156: one bar under the canvas, a disabled button that does not look busy, and each brief keeping its own items.
 test('the canvas has one footer bar, with Focus selected beside the zoom', async () => {
   const html = await readPage();
-  const toolbar = html.split('\n').find(line => line.includes('<div class="canvas-toolbar">')) ?? '';
+  const toolbar = elementHtml(html, '<div class="canvas-toolbar">');
   assert.match(toolbar, /<div class="canvas-key"><div class="legend">[\s\S]*<div id="canvas-instruction" class="canvas-instruction">/);
   assert.match(toolbar, /<div class="zoom-controls"><button id="focus-selected" aria-label="Focus selected idea"[^>]*data-command-label="Focus selected idea \(F\)">/);
   assert.equal(html.match(/id="canvas-instruction"/g).length, 1);
