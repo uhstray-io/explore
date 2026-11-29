@@ -95,7 +95,10 @@ export function renderViews(map, { resultIsStale }) {
     else if (n.reaffirmedAt) lines.push('', `_Reaffirmed ${day(n.reaffirmedAt)}: the user re-checked it against the change; it was not re-researched._`);
     const dismissedQuestions = n.questions.filter(q => q.dismissedAt);
     const researchFor = q => { const job = questionJobs(own, RESEARCH, q.id).latest; return researchLines(job, !!job && resultIsStale(map, job)); };
-    if (n.questions.length > dismissedQuestions.length) lines.push('', '## Questions and answers', ...n.questions.filter(q => !q.dismissedAt).flatMap(q => ['', `### ${markdownText(q.text)}`, '', ...(q.importance || q.why ? [`_Importance: ${importanceName(q.importance)}${q.why ? ` — ${markdownText(q.why)}` : ''}_`, ''] : []), ...(q.supersededAt ? [`_Question from an earlier premise (${markdownText(q.supersededAt)}); recheck whether its answer still applies._`, ''] : []), q.answer || (q.supersededAt ? '_No answer was recorded; this question no longer blocks work._' : q.deferredAt ? '_Saved for later; it does not block this branch._' : '_Awaiting the user._'),
+    if (n.questions.length > dismissedQuestions.length) lines.push('', '## Questions and answers', ...n.questions.filter(q => !q.dismissedAt).flatMap(q => ['', `### ${markdownText(q.text)}`, '',
+      ...(q.importance || q.why ? [`_Importance: ${importanceName(q.importance)}${q.why ? ` — ${markdownText(q.why)}` : ''}_`, ''] : []),
+      ...(q.supersededAt ? [`_Question from an earlier premise (${markdownText(q.supersededAt)}); recheck whether its answer still applies._`, ''] : []),
+      q.answer || (q.supersededAt ? '_No answer was recorded; this question no longer blocks work._' : q.deferredAt ? '_Saved for later; it does not block this branch._' : '_Awaiting the user._'),
       ...(q.answer ? ['', `_Certainty: ${certaintyText(q)}_`] : []), ...(isAssumption(q) && q.disproveIf ? ['', `_Would be disproved if: ${markdownText(q.disproveIf)}_`] : []),
       ...(q.previousAnswers || []).map(p => `_Earlier answer (${day(p.replacedAt)}${p.wordingFix ? ', wording fix' : ''}): ${p.answer}_`),
       ...(q.answer && q.answeredBy?.name ? ['', `_Answered by ${markdownLiteral(q.answeredBy.name)}${q.answeredAt ? ` · ${day(q.answeredAt)}` : ''}_`] : []),
@@ -107,7 +110,11 @@ export function renderViews(map, { resultIsStale }) {
     if (edges.length) lines.push('', '## Relationships', ...edges.map(e => `- ${markdownText(e.from)} ${edgeTypes.has(e.type) ? e.type : markdownText(e.type)} ${markdownText(e.to)}${markdownText(linkSuffix(e))}`));
     const earlierRuns = own.filter(j => isEarlierResult(j, n));
     for (const j of earlierRuns) {
-      lines.push('', j.restartedAt ? '## Earlier result before this branch was restarted' : '## Earlier investigation result', '', `Job: ${markdownText(j.id)}${j.restartedAt ? ` | Kept from before the restart on ${day(j.restartedAt)}; the full branch is in its checkpoint version.` : j.stale ? ' | A premise changed while this investigation was running.' : ' | Retained history; use the current premise and findings above.'}`, '', j.result.summary, '', j.result.body);
+      lines.push('', j.restartedAt ? '## Earlier result before this branch was restarted' : '## Earlier investigation result', '',
+        `Job: ${markdownText(j.id)}${j.restartedAt
+          ? ` | Kept from before the restart on ${day(j.restartedAt)}; the full branch is in its checkpoint version.`
+          : j.stale ? ' | A premise changed while this investigation was running.' : ' | Retained history; use the current premise and findings above.'}`,
+        '', j.result.summary, '', j.result.body);
       if (j.result.sources?.length) lines.push('', '### Evidence recorded for this result', ...j.result.sources.flatMap(evidenceLine));
     }
     lines.push(...discussionLines(map, n)); // H6: discussions (and earlier requests, #365) last, so they never push the answers down.
