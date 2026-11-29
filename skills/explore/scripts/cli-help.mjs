@@ -4,7 +4,7 @@
 // lists every action with who may send it, both built from the same sources the Store and the server use.
 import { maxWaitSeconds } from '../assets/listening.js';
 import { investigationResultFormat } from './result-format.mjs';
-import { agentActions, builtInActions, defaultRegistry } from './job-types.mjs';
+import { agentActions, defaultRegistry } from './job-types.mjs';
 import { sectionNames } from './context.mjs';
 
 const ws = '--workspace PATH (every command; default: the current directory)';
@@ -41,7 +41,7 @@ const commands = {
     'Prints the brief as JSON (default) or Markdown.', server, errors('not-found, usage')],
   usage: () => ['usage [--map ID] | usage --features [--archived include]', 'Recorded CLI output sizes by command, and failed calls by code; not model tokens. The log is capped at 5 MiB; usage also reads its previous file. --features: which features the saved maps have used. Needs no server.', 'Prints { scope, commands, characters, utf8Bytes, failures, byCommand, skippedLines? } (skippedLines: unreadable log lines, only when there are some).'],
   act: () => {
-    const all = [...new Set([...builtInActions, ...Object.keys(defaultRegistry.actions)])].sort();
+    const all = Object.keys(defaultRegistry.actions).sort(); // Every action, the core ones included (#197).
     return ['act --map ID --file action.json', 'The action file: { type, expectedRevision, nodeId? (not for map-level actions), ...fields }. User-only actions record the user\'s choices: act refuses them (user-only-action) and the user takes them in the browser.',
       `Agent: ${[...agentActions].join(', ')}.\nUser-only: ${all.filter(type => !agentActions.has(type)).join(', ')}.`,
       'Prints { saved, mapId, revision, created }.', server, errors('user-only-action, revision-conflict, changed-outside, invalid-json, not-found')];

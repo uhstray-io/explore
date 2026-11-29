@@ -11,8 +11,8 @@ import { isRecord, canonical, listOf } from './fields.mjs';
 import { conflictSource, readVersions } from './merge-sources.mjs';
 import { need } from './problem.mjs';
 import { validateMap, isOpenJob, openJobKey, mapFolderPattern } from './map-validation.mjs';
-import { isInvestigation } from './job-types.mjs';
-import { fingerprintOf } from './store.mjs';
+import { isInvestigation, event, hasConclusions, flagForReview } from './map-rules.mjs';
+import { fingerprintOf } from './files.mjs';
 import { downstreamOf } from '../assets/graph.js';
 
 const title = (map, id) => map.nodes.find(node => node.id === id)?.title ?? id;
@@ -24,7 +24,7 @@ const title = (map, id) => map.nodes.find(node => node.id === id)?.title ?? id;
 // that the other side changed, are flagged for review, naming the merge as the cause.
 export function settleMerged(store, map, { base, local, incoming }) {
   const at = new Date().toISOString();
-  for (const job of store.deactivateOpenWork(map, { runningOnly: true, at, error: 'Interrupted by a merge. Retry to continue.' })) store.event(map, 'interrupted', job.nodeId ?? null, 'Interrupted by a merge.');
+  for (const job of store.deactivateOpenWork(map, { runningOnly: true, at, error: 'Interrupted by a merge. Retry to continue.' })) event(map, 'interrupted', job.nodeId ?? null, 'Interrupted by a merge.');
   const mine = new Set(listOf(local.jobs).map(job => job.id)), theirsOnly = job => !mine.has(job.id), open = new Map(), cancelled = [];
   for (const job of [...map.jobs].sort((a, b) => Number(theirsOnly(a)) - Number(theirsOnly(b)))) {
     if (!isOpenJob(job)) continue;
@@ -47,8 +47,8 @@ export function settleMerged(store, map, { base, local, incoming }) {
     for (const sourceId of premises) {
       for (const id of downstreamOf(map, [sourceId])) {
         const node = map.nodes.find(n => n.id === id);
-        if (!node || premises.has(id) || !touched.has(id) || node.stale || !store.hasConclusions(map, node)) continue;
-        store.flagForReview(node, { sourceId, kind: 'merged' }); flagged.push(id);
+        if (!node || premises.has(id) || !touched.has(id) || node.stale || !hasConclusions(map, node)) continue;
+        flagForReview(node, { sourceId, kind: 'merged' }); flagged.push(id);
       }
     }
   }
@@ -98,7 +98,7 @@ export function applyMerge(store, mapId, input, { actor = null } = {}) {
     need(!open.length, `Choose a side for every conflict: ${open.length} left.`, 409, 'unchosen');
     need(!problems.length, `The merged map would not be valid, so nothing was saved: ${problems[0]?.message} (${problems[0]?.at}).`, 409, 'invalid');
     const { map } = result;
-    store.event(map, 'map-merged', map.rootId, 'Resolved a Git conflict.');
+    event(map, 'map-merged', map.rootId, 'Resolved a Git conflict.');
     store.track(map, fingerprint); // Saved only over the very file the preview read.
     await store.save(map, { actor, labels: ['map-merged'] });
     return { map: store.view(map), flagged, dropped: result.dropped, cancelled };

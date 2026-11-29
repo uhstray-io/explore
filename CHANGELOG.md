@@ -124,6 +124,7 @@ Agent guidance and output
 - The brief's hand-off line now tells the agent to ask you the pending questions and record only your words, instead of "answer pending questions" (#445).
 
 Project
+- `store.mjs` is split into map rules, investigation, view files, startup and settings modules, every map action (the core ones included) is a registry entry that no feature can silently replace, and the server's API is one route table; nothing you see changes, except that a merge request for an ID that is not a map is refused as "Map not found" (#462).
 - `docs/mcp-evaluation.md` compares a dependency-free MCP front end with staying CLI-only, and recommends staying CLI-only until a host test shows fewer failed deliveries (#457).
 - `node scripts/check.mjs` fails on an imported name a module never uses; the dead exports, unused imports and misplaced comments it and the review found are gone (#451).
 - The server serves, and `doctor` checks, exactly the browser files the page loads, found from `index.html` and its imports instead of two hand-kept lists; `doctor` now also checks the favicon (#459).

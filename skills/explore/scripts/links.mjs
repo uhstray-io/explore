@@ -1,6 +1,7 @@
 import { semanticRelations } from './map-validation.mjs';
 import { textField } from './fields.mjs';
 import { need } from './problem.mjs';
+import { event, recordGrowth } from './map-rules.mjs';
 
 // Connections the user records (D1): "this idea depends on, supports, contradicts or relates to that one", across
 // branches too. A link changes no findings and never starts work. A later change to a prerequisite flags what
@@ -27,7 +28,7 @@ const sameLink = (edge, from, to, relation) => edge.type === relation && ((edge.
 export const linkSuffix = edge => edge.addedBy === 'user' ? ` (added by the user${edge.note ? `: ${String(edge.note).replace(/\s+/g, ' ')}` : ''})` : '';
 
 export const linkActions = {
-  link: { target: 'node', apply: ({ map, node, input, store }) => {
+  link: { target: 'node', apply: ({ map, node, input }) => {
     const relation = relationOf(input), other = map.nodes.find(n => n.id === input.to);
     need(other, 'Choose an idea to connect to.', 404);
     need(other.id !== node.id, 'An idea cannot be connected to itself.');
@@ -35,14 +36,14 @@ export const linkActions = {
     if (relation === 'depends_on') need(!dependsOn(map, other.id, node.id), `That would make a loop: “${other.title}” already depends on this idea.`, 409);
     const note = textField(input.note, 'A note', 1000, fail, { optional: true });
     const edge = { from: node.id, to: other.id, type: relation, addedBy: 'user', ...(note ? { note } : {}) };
-    map.edges.push(edge); store.recordGrowth(map, [], [edge]);
-    store.event(map, 'linked', node.id, `${relation} ${other.id}`);
+    map.edges.push(edge); recordGrowth(map, [], [edge]);
+    event(map, 'linked', node.id, `${relation} ${other.id}`);
   } },
   // Removes a link the user or the agent recorded; containment stays.
-  unlink: { target: 'node', apply: ({ map, node, input, store }) => {
+  unlink: { target: 'node', apply: ({ map, node, input }) => {
     const relation = relationOf(input), index = map.edges.findIndex(edge => sameLink(edge, node.id, input.to, relation));
     need(index >= 0, 'These ideas are not connected this way.', 404);
     map.edges.splice(index, 1);
-    store.event(map, 'unlinked', node.id, `${relation} ${input.to}`);
+    event(map, 'unlinked', node.id, `${relation} ${input.to}`);
   } },
 };

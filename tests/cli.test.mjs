@@ -246,7 +246,7 @@ test('help COMMAND and COMMAND --help print that command\'s own help (AGENT-35)'
   const workspace = await testDirectory('cli-help-');
   const run = args => exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), ...args, '--workspace', workspace], { cwd: workspace }).then(({ stdout }) => ({ code: 0, stdout }), error => ({ code: error.code, stderr: error.stderr }));
   const { investigationResultFormat } = await import('../skills/explore/scripts/result-format.mjs');
-  const { agentActions, builtInActions, defaultRegistry } = await import('../skills/explore/scripts/job-types.mjs');
+  const { agentActions, defaultRegistry } = await import('../skills/explore/scripts/job-types.mjs');
   const result = await run(['result', '--help']);
   assert.equal(result.code, 0); assert.ok(result.stdout.length < 2000, `${result.stdout.length} characters`);
   for (const [field, rule] of Object.entries(investigationResultFormat)) assert.ok(result.stdout.includes(`${field}: ${rule}`), field);
@@ -254,14 +254,9 @@ test('help COMMAND and COMMAND --help print that command\'s own help (AGENT-35)'
   const act = (await run(['act', '--help'])).stdout;
   const agent = act.match(/^Agent: (.+)\.$/m)[1].split(', '), userOnly = act.match(/^User-only: (.+)\.$/m)[1].split(', ');
   assert.deepEqual(agent, [...agentActions]);
-  // Every action Store.action handles itself, read from its source, so a type missing from builtInActions fails here (#197).
-  const store = await readFile(path.join(skill, 'scripts/store.mjs'), 'utf8');
-  const actionBody = store.slice(store.indexOf('  actionWithCreated('), store.indexOf('\n  }\n', store.indexOf('  actionWithCreated(')));
-  const handled = new Set([...actionBody.matchAll(/case '([a-z-]+)':|input\.type === '([a-z-]+)'/g)].map(match => match[1] ?? match[2]));
-  for (const type of ['set-answer-state', 'answer-later', 'run-here']) assert.ok(handled.has(type), `${type} is read from Store.action`);
-  assert.deepEqual([...builtInActions].sort(), [...handled].sort(), 'builtInActions is the set Store.action handles');
-  assert.deepEqual([...agent, ...userOnly].sort(), [...new Set([...handled, ...Object.keys(defaultRegistry.actions)])].sort(), 'every action, once');
-  for (const type of ['set-answer-state', 'answer-later']) assert.ok(userOnly.includes(type), `${type} is listed as user-only`);
+  // Every action is a registry entry, the core ones included (#197), so the help lists each once.
+  assert.deepEqual([...agent, ...userOnly].sort(), Object.keys(defaultRegistry.actions).sort(), 'every action, once');
+  for (const type of ['set-answer-state', 'answer-later', 'run-here']) assert.ok(userOnly.includes(type), `${type} is listed as user-only`);
   assert.match((await run(['next', '--help'])).stdout, /--wait: whole seconds from 0 to 300, default 25/);
   assert.match((await run(['help'])).stdout, /^Explore agent bridge/, 'help alone keeps the global usage');
   const unknown = await run(['help', 'frobnicate']);

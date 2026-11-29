@@ -1,7 +1,10 @@
 import { lstat, mkdir, open, readdir, rename, unlink } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
+
+// A file's identity by content: the SHA-256 of its bytes, so a save can tell whether the file it read is still there.
+export const fingerprintOf = bytes => createHash('sha256').update(bytes).digest('hex');
 
 // Flags for reading a file that may have been swapped since it was checked (#147): on POSIX the open neither follows
 // a link nor waits on a named pipe, so the check after it sees what was really opened. Windows has neither flag.

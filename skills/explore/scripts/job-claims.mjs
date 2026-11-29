@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { isInvestigation } from './job-types.mjs';
+import { isInvestigation } from './map-rules.mjs';
 import { isCompleted } from './completion.mjs';
 import { signatureMatches } from './neighbourhood.mjs';
 import { isOpenJob } from './map-validation.mjs';

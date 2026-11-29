@@ -4,6 +4,8 @@ import { answerStates, hasCurrentAnswer, isBlocking, laterQuestions, replaceAnsw
 import { isOpenJob } from './map-validation.mjs';
 import { peopleRemoved, peopleOnIdeas, removeIdeas } from './people.mjs';
 import { Problem, need } from './problem.mjs';
+import { isCompleted } from './completion.mjs';
+import { affectedBy, hasConclusions, flagForReview, resetFindings, event } from './map-rules.mjs';
 
 // Restart a finished branch from a changed answer (Z2). The user previews what would be deleted; the
 // action recomputes the same plan, refuses if anything changed since, and saves a named checkpoint
@@ -11,8 +13,8 @@ import { Problem, need } from './problem.mjs';
 
 // What restarting `node` from its answer to `questionId` would do. The hash covers every idea in the
 // branch, so the action can refuse a plan the user did not see.
-function restartPlan(store, map, node, questionId) {
-  need(store.isComplete(map, node), 'Only a finished branch can be restarted. Change the answer in place instead.', 409);
+function restartPlan(map, node, questionId) {
+  need(isCompleted(map, node), 'Only a finished branch can be restarted. Change the answer in place instead.', 409);
   const question = node.questions.find(q => q.id === questionId);
   need(question && hasCurrentAnswer(question), 'Choose a saved, current answer on this branch.', 409);
   // Everything below the idea, by containment only: dependency links never widen the deletion.
@@ -21,8 +23,8 @@ function restartPlan(store, map, node, questionId) {
   below.delete(node.id);
   need(!map.jobs.some(job => isOpenJob(job) && (job.nodeId === node.id || below.has(job.nodeId))), 'Wait until queued or running work in this branch finishes, or stop it, before restarting.', 409);
   const superseded = laterQuestions(map, node, question);
-  const reached = store.affectedBy(map, [node.id, ...below]);
-  const flagged = map.nodes.filter(other => other.id !== node.id && !below.has(other.id) && reached.has(other.id) && store.hasConclusions(map, other));
+  const reached = affectedBy(map, [node.id, ...below]);
+  const flagged = map.nodes.filter(other => other.id !== node.id && !below.has(other.id) && reached.has(other.id) && hasConclusions(map, other));
   const deleted = map.nodes.filter(other => below.has(other.id));
   const links = map.edges.filter(edge => below.has(edge.from) || below.has(edge.to));
   const hash = createHash('sha256').update(JSON.stringify([node.id, question.id, question.answer,
@@ -45,7 +47,7 @@ async function checkpointName(store, map, node) {
 export async function previewRestart(store, mapId, { nodeId, questionId, offset, limit } = {}) {
   const map = await store.get(mapId), node = map.nodes.find(n => n.id === nodeId);
   need(node, 'Node not found.', 404);
-  const plan = restartPlan(store, map, node, questionId);
+  const plan = restartPlan(map, node, questionId);
   const from = Math.max(0, Math.trunc(Number(offset)) || 0), size = Math.min(200, Math.max(1, Math.trunc(Number(limit)) || 50));
   return { mapId, revision: map.revision, hash: plan.hash, node: { id: node.id, title: node.title },
     question: { id: plan.question.id, text: plan.question.text }, oldAnswer: plan.question.answer,
@@ -58,7 +60,7 @@ export async function previewRestart(store, mapId, { nodeId, questionId, offset,
 export const restartActions = {
   // User-only. `questionId`, `answer`, `previewHash`, optional `answerState`.
   'restart-branch': { target: 'node', apply: async ({ map, node, input, store, actor }) => {
-    const plan = restartPlan(store, map, node, input.questionId);
+    const plan = restartPlan(map, node, input.questionId);
     need(typeof input.answer === 'string' && input.answer.trim(), 'Answer is required.');
     const answer = input.answer.trim();
     need(answer.length <= 12000, 'Answer must be at most 12000 characters.');
@@ -70,15 +72,15 @@ export const restartActions = {
     try { checkpoint = await store.withMapLock(map.id, async () => store.versions.record(map, { labels: ['before-restart'], name: await checkpointName(store, map, node), checkpoint: true })); }
     catch (error) { throw new Problem(`The checkpoint could not be saved, so nothing was restarted: ${error.message}`, 500); }
     const at = new Date().toISOString();
-    for (const other of plan.flagged) store.flagForReview(other, { sourceId: node.id, kind: 'branch-restarted' });
+    for (const other of plan.flagged) flagForReview(other, { sourceId: node.id, kind: 'branch-restarted' });
     removeIdeas(map, plan.below); // A restarted idea's directions are new: none arrive hidden.
     replaceAnswer(plan.question, { answer, answerState: input.answerState, actor, at, mark: { restart: true } });
     for (const later of plan.superseded) later.supersededAt = at;
     // The idea keeps its premise and answers; its findings start again, and its earlier runs become history.
-    store.resetFindings(node, node.prompt || node.body);
+    resetFindings(node, node.prompt || node.body);
     node.status = 'interrupted'; node.contentRevision++;
     for (const job of map.jobs) if (job.nodeId === node.id && !job.restartedAt) job.restartedAt = at;
-    store.event(map, 'branch-restarted', node.id, `Deleted ${plan.below.size} idea${plan.below.size === 1 ? '' : 's'} below it; checkpoint ${checkpoint}.`);
+    event(map, 'branch-restarted', node.id, `Deleted ${plan.below.size} idea${plan.below.size === 1 ? '' : 's'} below it; checkpoint ${checkpoint}.`);
     // Confirming the restart is the user's go-ahead (decision 6b).
     if (node.questions.some(isBlocking)) node.status = 'awaiting-answer';
     else store.enqueue(map, node, 'The user restarted this branch from a changed answer. Explore it again from the new answer.');
