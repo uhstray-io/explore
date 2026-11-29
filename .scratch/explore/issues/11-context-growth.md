@@ -1,7 +1,7 @@
 # Measure long-session context and narrow linked-document reads
 
 Type: validation
-Status: in progress
+Status: moved to [#438](https://github.com/uhstray-io/explore/issues/438)
 Assignee: User (repository owner)
 Implementation support: Codex
 Blocked by: none

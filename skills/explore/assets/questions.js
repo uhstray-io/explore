@@ -1,6 +1,7 @@
 // Shared by the Store, the agent-facing views and the browser: which questions are open, which
 // still block their branch, and how sure a saved answer is. Keep these pure; later features
 // (suggest the next question, assumptions register, filters, usage) build on them.
+import { isOutcomeQuestion } from './hypothesis.js';
 export const answerStates = ['tentative', 'decided', 'assumption'];
 export const answerStateLabels = { tentative: 'Tentative', decided: 'Decided', assumption: 'Assumption' };
 
@@ -13,6 +14,9 @@ export function isSavedForLater(question) { return isOpen(question) && !!questio
 // Blocking: waiting for the user. Only blocking questions pause a branch.
 // A question being regenerated also blocks: the branch waits for its replacement.
 export function isBlocking(question) { return isWaiting(question) || (question.replacedBy === 'pending' && !question.supersededAt); }
+// Whether the branch can continue: nothing blocks it, and a hypothesis's "What did the test show?" is not still open,
+// even saved for later: the user answers it once they have run the test, and that answer continues the branch (#369).
+export function canContinue(node) { return !node.questions.some(question => isBlocking(question) || (isOpen(question) && isOutcomeQuestion(node, question))); }
 // Older answers have no recorded certainty; they count as Tentative and say so.
 export function effectiveAnswerState(question) {
   if (!question.answer) return null;

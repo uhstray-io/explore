@@ -292,7 +292,7 @@ export function answerRefLabel(map, ref) {
   const node = map.nodes.find(n => n.id === ref.nodeId), question = node?.questions.find(q => q.id === ref.questionId);
   return `${node?.title ?? 'A removed idea'}${question ? ` · ${question.text}` : ''}`;
 }
-// One point of an answer review (Check answers, Challenge decisions): its kind in `words`, the explanation, what would
+// One point of an answer review (Review my answers, through either lens): its kind in `words`, the explanation, what would
 // settle it, the answers it rests on (each selects its idea), then `extra` (such as sources), and Keep or Dismiss while
 // unreviewed and `live`. `kept` is the markup for a kept point, if the review offers more there.
 export function reviewItemHtml(map, item, { esc, proposalId, words, live = true, extra = '', kept = '' }) {
@@ -305,21 +305,6 @@ export function reviewItemHtml(map, item, { esc, proposalId, words, live = true,
 
 export const reviewWords = { 'possible-tension': 'Possible tension', 'unresolved-choice': 'Unresolved choice', 'untested-assumption': 'Untested assumption' };
 export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-// The Check answers panel: what will be read, progress, and the latest points to keep or dismiss.
-export function checkAnswersHtml({ map, preview, listening, esc }) {
-  const records = preview?.records || [], omitted = preview?.omittedRecords || [];
-  const answers = records.filter(r => r.kind === 'answer').length, open = records.filter(r => r.kind === 'open-question').length;
-  const earlier = omitted.filter(r => r.reason === 'earlier premise').length, over = omitted.length - earlier;
-  const reads = preview ? `<p class="form-note">Reads ${plural(answers, 'answer')} and ${plural(open, 'open question')}.${earlier ? ` ${plural(earlier, 'answer')} from an earlier premise ${earlier === 1 ? 'is' : 'are'} left out.` : ''}${over ? ` ${over} didn't fit and ${over === 1 ? 'is' : 'are'} left out.` : ''}</p>` : '';
-  const job = (map.jobs || []).filter(j => j.type === 'check-answers' && ['queued', 'running'].includes(j.status)).at(-1);
-  const progress = job
-    ? `<p class="state-note">${job.status === 'running' ? 'Your agent is checking your answers…' : listening ? 'Your agent will pick this up next.' : 'Saved in the queue. Connect your agent to run the check.'}</p><button class="secondary" data-cancel-job="${esc(job.id)}">Stop</button>`
-    : '<button class="primary" data-check-answers>Check answers</button>';
-  const latest = proposalsOf(map, 'check-answers').at(-1);
-  const items = latest ? (latest.items.length ? latest.items.map(item => reviewItemHtml(map, item, { esc, proposalId: latest.id, words: reviewWords })).join('') : '<p class="form-note">No tensions found in these answers.</p>') : '';
-  const results = latest ? `<h3 class="section-label">Latest check · ${esc(new Date(latest.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }))}</h3>${latest.stale ? '<p class="state-note warning">Some answers changed since this check. Run it again for a fresh read.</p>' : ''}${latest.summary ? `<p>${esc(latest.summary)}</p>` : ''}${items}` : '';
-  return `<p>Your agent reads your saved answers and points out possible tensions, unresolved choices and untested assumptions. It never changes an answer, and every point waits for you to keep or dismiss it.</p>${reads}${progress}${results}`;
-}
 
 // The one ⋯ menu shape shared by questions and ideas; app.js opens, closes and steers every `.item-menu`.
 export function menuHtml(id, label, items) {

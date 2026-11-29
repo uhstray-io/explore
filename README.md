@@ -4,7 +4,20 @@ Formerly **Grill My Mind**. Dated research reports, saved prototypes and the ori
 
 A skill for exploring complex ideas through a persistent visual mind map, focused questions, and user-activated agent research.
 
-Target environments: Codex, Claude Code, and GitHub Copilot. The first working trial uses the invoking Codex agent; Claude Code and Copilot live execution still need hands-on validation.
+Target environments: Codex, Claude Code, and GitHub Copilot, and other hosts that support skills, local shell commands and a persistent server process. What has actually been tried in each is in [Host support](#host-support).
+
+## Host support
+
+This is the one place that records what has been tested. A package copy test shows the files install where the host looks; it does not show that the host runs the skill. Evidence for a live run is a dated record in [the verification log](docs/verification.md).
+
+| Host | Installs to | Package copy tested | Live run tested | Known limits |
+| --- | --- | --- | --- | --- |
+| Codex | `.agents/skills/explore` | Yes: `tests/cli.test.mjs` installs to all three discovery folders | Yes, 2026-09: the invoking Codex agent claimed jobs through the CLI and delivered results ("Browser and actual-agent trial" and "Live Constellation integration — 2026-09-23" in [the log](docs/verification.md)) | One agent and a few maps; no long session measured |
+| Claude Code | `.claude/skills/explore` | Yes: same test | Partly, 2026-11-27: a Claude Code subagent followed `SKILL.md` through `doctor`, `next`, `result --check` and `result` on a real server ("Private details kept out of web searches — issue 15" in [the log](docs/verification.md)). No interactive user session has been tried | One trial, one map; it checked what the agent sent to web searches, not skill discovery in a live session |
+| GitHub Copilot | `.github/skills/explore` | Yes: same test | No | Not tried. Installing both this skill and the owner's Copilot Explore plugin clashes on the name `explore` |
+| Other skill-capable hosts | The host's skill folder, copied by hand from `skills/explore/` | No | No | Needs local shell commands and a persistent server process; a cloud agent's localhost is not your workstation |
+
+Browser-side behaviour is a separate question from the host: a UI click never wakes an agent that has finished its turn.
 
 ## Roadmap
 
@@ -38,9 +51,9 @@ Use the progress filters to find questions awaiting your answer, queued investig
 
 **Growth history** shows when ideas and connections were added. Scrub between recorded additions, then **Return to live** to edit. History uses current findings, status, and positions; it does not claim to reconstruct prior content. Older missing dates appear as unknown. Browsing history never starts research.
 
-Explored branches stay complete. Use **Add a direction** to grow a new branch. **Explore a changed premise** creates a new investigation beside the original, starts it, and flags affected findings for review while preserving the original content. On a finished branch, **Change answer** offers the same, or **Restart from this answer**: after a preview, it saves a named checkpoint version, deletes the ideas below the branch and explores it again from the new answer. Restoring the checkpoint brings everything back. Questions and retries still continue unfinished work.
+Explored branches stay complete. Use **Add a direction** to grow a new branch. **Explore a changed premise** creates a new investigation beside the original, starts it, and flags affected findings for review while preserving the original content. **Try a different answer** explores another answer to a saved one as a new idea beside the original, started at once, and leaves the original as it is; making the new idea your current direction flags the findings that rested on the original answer. On a finished branch, **Change answer** offers **Try it beside the original**, or **Restart from this answer**: after a preview, it saves a named checkpoint version, deletes the ideas below the branch and explores it again from the new answer. Restoring the checkpoint brings everything back. Questions and retries still continue unfinished work.
 
-Agents can retrieve individual sections or old answers with `read --node ID --section questions --query "constraint"` (also pass `--map ID` and `--workspace PATH`). Reads are paged instead of loading full node histories. `usage --map ID` reports recorded CLI output sizes, not total conversation context or model tokens; see [the bridge reference](skills/explore/references/bridge.md).
+Agents can retrieve individual sections or old answers with `read --node ID --section questions --query "constraint"` (also pass `--map ID` and `--workspace PATH`). Reads are paged instead of loading full node histories. `usage --map ID` reports recorded CLI output sizes, not total conversation context or model tokens, and `usage --features` lists which features the saved maps have used, as the app's Usage dialog does, without sending anything anywhere; see [the bridge reference](skills/explore/references/bridge.md).
 
 For first use or connection problems, run `node skills/explore/scripts/cli.mjs doctor --workspace <repo>`. It works without a running server and changes no files. To report a problem, `doctor --support` prints a short JSON report you can attach to an issue. It holds setup facts and counts only: no ideas, answers, titles, IDs, paths, names, tokens or process IDs. `--out FILE` writes it to a new file instead. `maps --query TEXT` discovers saved explorations; `read --map ID --query TEXT` searches nodes beyond the first page. `brief --map ID --format markdown` provides the same extractive overview to another agent. All commands accept `--workspace`; list continuation uses the returned offset and revision.
 
@@ -65,7 +78,7 @@ Choose the host you use. These copy to `.agents/skills`, `.claude/skills`, or `.
 To update an installation, run the same command from a newer copy with `--update`. It does the following:
 - **Checks before it starts.** It refuses while that project's Explore server is running, and refuses to install an older version unless you add `--allow-downgrade`. If the copy is already identical, it changes nothing.
 - **Swaps safely.** It stages the new copy, moves the old one to `.explore/skill-backups/<host>-<version>-<time>/`, then moves the new one into place. If that last move fails, the old copy goes back. Nothing is ever placed inside a discovery folder, so your agent never sees two copies.
-- **Reports what changed.** It prints both versions, the backup's location, and any files that only the old copy had.
+- **Reports what changed.** It prints both versions, the backup's location, and any files that only the old copy had. [CHANGELOG.md](CHANGELOG.md) lists what is new between versions.
 - **Leaves your maps alone.** It never touches `ideas/`.
 
 To go back, stop the server and move the backup folder back to `explore/` in the discovery folder. The installed version is in `explore/version.json`. `doctor` and the app's sidebar show it, and `doctor` warns when the running server is from a different version. Quote paths containing spaces. Reload the host's skill discovery if necessary. The host must support local shell commands and a persistent server process; a cloud agent's localhost is not your workstation.

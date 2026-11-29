@@ -4,12 +4,13 @@ These are self-contained design snapshots. Open either HTML file directly in a b
 
 - [Constellation / version 1](01-constellation.html): the chosen direction. Light/dark modes, draggable connected nodes, pan/zoom, questions, and simulated findings. Reset layout restores positions; Reset preview starts the simulation over.
 - [Original card-based map](02-original-map.html): retained for comparison. Select cards, drag their headers, explore a branch, answer a sample question, and add directions.
+- [Skill tree studies](skill-tree-studies/prototype-NOTES.md): a frozen interaction study, including the only copy of the rejected Research paths variant. It was moved out of the installed skill package; it loads assets by absolute path, so it needs a local server and does not run from this folder.
 
 ## Decision — 2026-09-23
 
 The user selected Constellation/version 1 for the next working prototype. Research paths/version 2 is rejected as the direction forward. This is a current product decision, not a permanent commitment: the constellation may be enhanced or replaced after real use. The original card map remains a reference, not a competing selected direction.
 
-Keep these snapshots unchanged when enhancing the live application. [Local issue 08](../.scratch/grill-my-mind/issues/08-live-constellation.md) is now resolved: the live localhost application uses real Constellation sessions, while these two HTML files remain unchanged reference studies. The prototype-selection issue is also [resolved](../.scratch/grill-my-mind/issues/07-ui-prototype-selection.md).
+Keep these snapshots unchanged when enhancing the live application. [Local issue 08](../.scratch/explore/issues/08-live-constellation.md) is now resolved: the live localhost application uses real Constellation sessions, while these two HTML files remain unchanged reference studies. The prototype-selection issue is also [resolved](../.scratch/explore/issues/07-ui-prototype-selection.md).
 
 ## Static verification — 2026-09-23
 

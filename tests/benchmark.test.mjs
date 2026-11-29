@@ -70,6 +70,23 @@ test('the guidance hash changes when SKILL.md or any reference changes, and only
   assert.notEqual((await guidanceHash(skill)).sha256, previous, 'a new reference is guidance');
 });
 
+test('the guidance and case-set hashes are the same for LF and CRLF copies of the same text', async () => {
+  const directory = await temp();
+  const copy = async (name, convert) => {
+    const skill = path.join(directory, name);
+    await mkdir(path.join(skill, 'references'), { recursive: true });
+    await writeFile(path.join(skill, 'SKILL.md'), convert('one\ntwo\n')); await writeFile(path.join(skill, 'references', 'a.md'), convert('a\nb\n'));
+    return skill;
+  };
+  const lf = await guidanceHash(await copy('lf', text => text));
+  const crlf = await guidanceHash(await copy('crlf', text => text.replace(/\n/g, '\r\n')));
+  assert.equal(crlf.sha256, lf.sha256);
+  assert.deepEqual(crlf.files, lf.files);
+  const source = await readFile('docs/exploration-benchmark-cases.json', 'utf8');
+  await writeFile(path.join(directory, 'lf.json'), source.replace(/\r\n/g, '\n')); await writeFile(path.join(directory, 'crlf.json'), source.replace(/\r\n/g, '\n').replace(/\n/g, '\r\n'));
+  assert.equal((await loadCases(path.join(directory, 'crlf.json'))).sha256, (await loadCases(path.join(directory, 'lf.json'))).sha256);
+});
+
 test('prepare makes one isolated workspace per case and leaves existing maps and runtime folders alone', async () => {
   const dir = await temp();
   await mkdir(path.join(dir, 'ideas', 'map-owner'), { recursive: true }); await mkdir(path.join(dir, '.explore'));

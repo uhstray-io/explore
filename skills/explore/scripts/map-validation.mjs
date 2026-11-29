@@ -167,7 +167,8 @@ const shapes = {
   message: { id: anId(), at: text(), by: rule(value => isRecord(value) && isText(value.name), { optional: true, unreadable: true }), text: text({ unreadable: true }) },
   assignmentEvent: { at: text(), type: text(), by: rule(value => isRecord(value) && isText(value.name), { optional: true, unreadable: true }), to: text({ optional: true }), note: text({ optional: true }) },
   note: { text: text() },
-  hypothesis: { test: text(), outcome: oneOf(new Set(hypothesisOutcomes), { nullable: true }), history: list() },
+  // `outcome` and `history` are only on maps from before #369, when Record outcome wrote them.
+  hypothesis: { test: text(), outcome: oneOf(new Set(hypothesisOutcomes), { nullable: true, optional: true }), history: list({ optional: true }) },
   question: { id: anId(), text: text(), answer: text({ optional: true, nullable: true }), previousAnswers: list({ optional: true, nullable: true, unreadable: true }), disproveIf: text({ optional: true }), promptedBy: rule(isPromptedBy, { optional: true, unreadable: true }), copiedFrom: rule(value => isRecord(value) && isText(value.nodeId) && isText(value.questionId), { optional: true }) },
   assumption: { statement: text(), wouldChangeIf: text() },
   // Each earlier answer is shown with the day it was replaced, cut from its date.
