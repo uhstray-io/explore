@@ -25,7 +25,7 @@ Planned features are [GitHub issues](https://github.com/uhstray-io/explore/issue
 
 ## Exploration workspace
 
-Focused progress navigation, map and branch briefs, a read-only growth timeline, and startup/resumption guidance are on `main`. Run `node scripts/review-demo.mjs --serve` to try an isolated illustrative map without modifying your saved ideas.
+Focused progress navigation, map and branch briefs, a read-only growth timeline, and startup/resumption guidance are on `main`. Run `npm start` to try an isolated illustrative map without modifying your saved ideas.
 
 ## Try the MVP
 
@@ -33,9 +33,19 @@ Requires Node.js 20 or later. No package installation or API key is needed for t
 
 The app runs in current Chrome, Edge, Firefox and Safari: at least Chrome and Edge 111, Firefox 121 and Safari 16.2 (the versions that added `color-mix()`, `:has()` and `Array.prototype.toSorted`, per MDN's compatibility data). In an older browser the page says it could not start instead of staying on "Checking connection".
 
+To try the app from a clone of this repository, start an isolated demo. It works in a temporary folder under `.test-output/`, serves on a free port and leaves the maps in `ideas/` alone:
+
 ```sh
-node skills/explore/scripts/server.mjs
+npm start
 ```
+
+To run Explore on your own project, start the server on that project's workspace; it opens and rewrites the maps in that project's `ideas/`:
+
+```sh
+node skills/explore/scripts/server.mjs --workspace /path/to/your/project
+```
+
+In this repository, `npm run start:maps` does the same for the maps committed here.
 
 Add `--detach` to run it in the background instead: the command returns once the server is ready, and `cli.mjs status` gives the launch link. `node skills/explore/scripts/cli.mjs stop --workspace <repo>` stops it cleanly.
 
