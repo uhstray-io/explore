@@ -216,7 +216,6 @@ textarea{resize:vertical}
   --blue:#426eaa;
   --teal:#207566;
   --orange:#94611b;
-  --gray:#81948c;
   --edge:#a6b7ae;
   --shadow:#314d3910;
   --hover:#edf2f8;
@@ -244,7 +243,6 @@ textarea{resize:vertical}
   --blue:#95b9ed;
   --teal:#87dac3;
   --orange:#edc784;
-  --gray:#8396a3;
   --edge:#455f6a;
   --shadow:#0003;
   --hover:#1c3240;
@@ -566,7 +564,7 @@ dialog::backdrop{background:#09121c66}
   .welcome .welcome-guidance{max-width:300px}
 }
 .map-link.unreadable small{color:var(--orange)}
-.map-link.unreadable .map-icon{color:var(--gray)}
+.map-link.unreadable .map-icon{color:var(--border)}
 .answered-by,.accepted-by{display:block;font-size:var(--text-xs);color:var(--muted);margin-top:6px}
 .version-undo{margin-top:6px}
 .version-summary,.version-note{font-size:var(--text-sm);line-height:1.6;color:var(--muted);margin:6px 0}
@@ -707,7 +705,9 @@ dialog::backdrop{background:#09121c66}
   color:var(--ink);
   text-align:left;
 }
-.saved-state-wrap:hover .saved-state-detail,.saved-state:focus-visible+.saved-state-detail{display:block}
+.saved-state-wrap:hover .saved-state-detail,.saved-state:focus-visible+.saved-state-detail,.saved-state-wrap.tooltip-open .saved-state-detail{display:block}
+/* Escape hides it where the pointer or focus still is (WCAG 1.4.13, #158); a tap shows it (tooltip-open). */
+.saved-state-wrap.tooltip-dismissed .saved-state-detail{display:none}
 .saved-state:disabled+.saved-state-detail,.saved-state-detail:empty{display:none!important}
 .question-research .option-card{background:var(--paper)}
 .question-research .option-card .text-button{padding:6px 0 0}
@@ -835,7 +835,8 @@ dialog::backdrop{background:#09121c66}
 .next-question>strong{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .command-dialog{width:min(560px,calc(100vw - 32px));padding:0;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);box-shadow:0 18px 50px var(--shadow)}
 .command-dialog::backdrop{background:rgba(10,20,30,.35)}
-#command-input{display:block;width:100%;padding:14px 16px;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-size:var(--text-md)}
+.command-dialog .close-dialog{top:7px;right:8px}
+#command-input{display:block;width:100%;padding:14px 52px 14px 16px;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-size:var(--text-md)}
 #command-input:focus{outline:none;box-shadow:inset 0 -2px var(--teal)}
 #command-list{max-height:min(420px,60dvh);overflow:auto;padding:6px}
 .command-group{margin:8px 10px 4px;font-size:var(--text-xs);font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
@@ -877,7 +878,7 @@ dialog::backdrop{background:#09121c66}
 .minimap{position:absolute;right:12px;bottom:12px;z-index:5;width:180px;height:120px;background:var(--paper);border:1px solid var(--line);border-radius:7px;box-shadow:0 6px 20px var(--shadow);cursor:crosshair;touch-action:none;overflow:hidden}
 .minimap:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .minimap svg{display:block;width:100%;height:100%}
-.minimap circle{fill:var(--paper);stroke:var(--gray);stroke-width:1}
+.minimap circle{fill:var(--paper);stroke:var(--border);stroke-width:1}
 .minimap circle.lit{fill:var(--teal);stroke:var(--teal)}
 .minimap circle.queued,.minimap circle.stale{stroke:var(--orange)}
 .minimap circle.awaiting-answer{fill:var(--orange);stroke:var(--orange)}
@@ -918,7 +919,7 @@ dialog::backdrop{background:#09121c66}
 .outline-row:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
 .outline-row.filter-muted{opacity:.4}
 .outline-row.filter-muted:focus-visible{opacity:1}
-.outline-glyph{flex:none;width:16px;text-align:center;font:var(--text-md)/1 Georgia,serif;color:var(--gray)}
+.outline-glyph{flex:none;width:16px;text-align:center;font:var(--text-md)/1 Georgia,serif;color:var(--border)}
 .outline-row.lit .outline-glyph{color:var(--teal)}
 .outline-row.queued .outline-glyph,.outline-row.awaiting-answer .outline-glyph,.outline-row.stale .outline-glyph{color:var(--orange)}
 .outline-row.running .outline-glyph{color:var(--blue)}

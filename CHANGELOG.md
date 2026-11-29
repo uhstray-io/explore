@@ -75,6 +75,7 @@ Small fixes around the map
 Canvas and appearance
 - The canvas is taller: the top bar is slimmer, a two-line map title sits beside Jot a direction, and the legend, the keys and the zoom with Focus selected (◎) share one bar under the canvas. Disabled buttons show a not-allowed cursor instead of a busy one, and Project brief items no longer restyle the Map brief (#TBD).
 - Workspace tool buttons keep their label on one line at tablet widths (#TBD).
+- Scrolling or a two-finger trackpad swipe pans the canvas; Ctrl or ⌘ with the wheel, a trackpad pinch and two fingers on a touch screen zoom at that point. A click on a dialog's backdrop closes it unless it holds text you typed, the command palette has a Close button, Escape hides the Git status detail and a tap shows it, and outline glyphs and minimap dots are drawn in a darker grey that reads on every background (#TBD).
 - Large maps lay out about ten times faster: 2,000 ideas take under 200 ms instead of over 2 seconds, so the page no longer freezes when a result arrives (#459).
 - Ideas already on the canvas stay where they are when a result adds new ones; only the new ideas are placed. Reopening a map can show a different arrangement once (#459).
 - The app loads one stylesheet, `app.css`, instead of two that overrode each other; nothing looks different (#459).

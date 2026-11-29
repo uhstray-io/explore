@@ -1,6 +1,8 @@
 import { canvasLayout, connectionPath, presentation, kindOf, workStateOf, overviewView, focusedView, openingView, detailLevel, branchComplete, captionText } from './graph.js';
 import { cssQuote } from './dialog-focus.js';
 import { connectionsOf, redrawConnections, hideClashingCaptions, captionPasses, canvasKeyTarget, canvasTabStop, accentClass, placeCards } from './canvas.js';
+import { wheelGesture, pinchTracker } from './canvas-gestures.js';
+import { closeOnBackdrop, dismissibleTooltip } from './dismiss.js';
 import { mapAtGrowthStep, readOnlyNote, growthTimeline } from './history.js';
 import { exampleView, exampleBar } from './example-map.js';
 import { historyPanel } from './history-panel.js';
@@ -186,7 +188,7 @@ function renderMap(fit = false, preserveView = false) {
   $('#workspace').classList.toggle('history-mode', historic);
   // A named group (UX-32, #262); what to do is its description, the line under the canvas and the keys (#246).
   $('#canvas').setAttribute('aria-label', historic ? (state.example ? 'An example map, read-only' : state.versionPreview ? 'A saved version, read-only' : 'Map growth history, read-only') : 'Map canvas');
-  $('#canvas-instruction').textContent = state.example ? 'Example · read-only · nothing here is saved' : historic ? (state.versionPreview ? 'Read-only · pan or zoom to inspect · choose an idea to see its findings as they were' : 'Read-only history · pan or zoom to inspect · choose an idea to see today’s findings') : 'Arrow keys move between ideas · Alt + arrow keys moves an idea · drag to arrange · / finds an idea';
+  $('#canvas-instruction').textContent = state.example ? 'Example · read-only · nothing here is saved' : historic ? (state.versionPreview ? 'Read-only · pan or zoom to inspect · choose an idea to see its findings as they were' : 'Read-only history · pan or zoom to inspect · choose an idea to see today’s findings') : 'Arrow keys move between ideas · Alt + arrow keys moves an idea · drag to arrange · scroll to pan, Ctrl + scroll to zoom · / finds an idea';
   $('#focus-selected').disabled = !state.selected; $('#show-brief').disabled = $('#show-tools').disabled = !savedMap();
   layout();
   state.view = folds.render(); // Which ideas are shown (Z6); a selection a fold hid moves to the folded idea.
@@ -346,11 +348,14 @@ function searchNodes() {
   const focusedIdea = $('#node-results').contains(document.activeElement) ? document.activeElement.dataset.focusNode : null;
   const reference = parseNodeReference($('#find-node').value);
   if (reference) {
-    $('#node-results').innerHTML = `<p role="status">A link to an idea</p><button type="button" data-open-reference="${esc(`${reference.mapId}/${reference.nodeId}`)}"><strong>Open referenced idea</strong></button>`;
-    $('#node-results').hidden = false; return;
+    $('#node-results').innerHTML = `<p>A link to an idea</p><button type="button" data-open-reference="${esc(`${reference.mapId}/${reference.nodeId}`)}"><strong>Open referenced idea</strong></button>`;
+    $('#find-status').textContent = 'A link to an idea'; $('#node-results').hidden = false; return;
   }
   const matches = ideaSearch(state.visibleMap.nodes, $('#find-node').value); // Title first; other fields say which matched (UX-12).
-  $('#node-results').innerHTML = `<p role="status">${matches.length ? `${matches.length} ${matches.length === 1 ? 'idea' : 'ideas'}${matches.length > 12 ? ' · showing 12, type more to narrow' : ''}` : 'No matching ideas'}</p>` + matches.slice(0, 12).map(({ node, field }) => `<button type="button" data-focus-node="${esc(node.id)}"><strong>${esc(node.title)}</strong><small>${esc(presentation(node).label)}${field === 'title' ? '' : ` · ${esc(field)}`}${state.view.shown.has(node.id) ? '' : ' · In a hidden branch'}</small></button>`).join('');
+  // Announced by #find-status, a live region that stays on the page; a new role=status node may go unread (#158).
+  const count = matches.length ? `${matches.length} ${matches.length === 1 ? 'idea' : 'ideas'}${matches.length > 12 ? ' · showing 12, type more to narrow' : ''}` : 'No matching ideas';
+  $('#find-status').textContent = count;
+  $('#node-results').innerHTML = `<p>${count}</p>` + matches.slice(0, 12).map(({ node, field }) => `<button type="button" data-focus-node="${esc(node.id)}"><strong>${esc(node.title)}</strong><small>${esc(presentation(node).label)}${field === 'title' ? '' : ` · ${esc(field)}`}${state.view.shown.has(node.id) ? '' : ' · In a hidden branch'}</small></button>`).join('');
   $('#node-results').hidden = false;
   if (focusedIdea) ([...$('#node-results').querySelectorAll('[data-focus-node]')].find(button => button.dataset.focusNode === focusedIdea) || $('#find-node')).focus({ preventScroll: true });
 }
@@ -655,6 +660,7 @@ $('.brand').addEventListener('click', event => { event.preventDefault(); showWel
 $('#create-guidance-fields').innerHTML = goalFieldsHtml({ prefix: 'create' });
 $('#new-map').addEventListener('click', showCreate); $('#start-exploration').addEventListener('click', showCreate); $('#home-new').addEventListener('click', showCreate);
 for (const button of document.querySelectorAll('.close-dialog')) button.addEventListener('click', () => button.closest('dialog').close());
+closeOnBackdrop(); dismissibleTooltip($('.saved-state-wrap')); // A backdrop click closes a dialog; Escape hides the Git detail (#158).
 function showCompare(a, b) { $('#compare-body').innerHTML = compareHtml(compareAlternatives(state.visibleMap, a, b)); $('#compare-dialog').showModal(); $('#compare-title').focus(); } // E3: saved data only.
 // Alerts when a result arrives (K12): a count in the tab title while hidden, and opt-in notifications.
 const alerts = createAlerts({ open: ({ mapId, nodeId }) => openReference({ mapId, nodeId }), announce: liveRegion($('#announcer')) }); // Shown tab: announced (UX-8).
@@ -874,15 +880,29 @@ function focusAfterAnswer(questionId) {
   if (next) next.focus(); else [...$('#detail').querySelectorAll('[data-answer-for]')].find(item => item.dataset.answerFor === questionId)?.focus();
 }
 $('#zoom-in').addEventListener('click', () => zoom(1.2)); $('#zoom-out').addEventListener('click', () => zoom(1 / 1.2)); $('#fit-map').addEventListener('click', fitMap);
-$('#canvas').addEventListener('wheel', event => { event.preventDefault(); if (gesture) return; const rect = $('#canvas').getBoundingClientRect(); zoom(event.deltaY < 0 ? 1.08 : 1 / 1.08, event.clientX - rect.left, event.clientY - rect.top); }, { passive: false });
+// Scroll pans; Ctrl or ⌘ with the wheel, a trackpad pinch and two fingers zoom at the pointer (#158).
+const panBy = (dx, dy) => { state.overview = false; state.x += dx; state.y += dy; transform(); };
+const atCanvas = (x, y) => { const rect = $('#canvas').getBoundingClientRect(); return [x - rect.left, y - rect.top]; };
+$('#canvas').addEventListener('wheel', event => {
+  event.preventDefault(); if (gesture || !state.map) return;
+  const step = wheelGesture(event); if (step.zoom) zoom(step.zoom, ...atCanvas(event.clientX, event.clientY)); else panBy(step.pan.dx, step.pan.dy);
+}, { passive: false });
+const pinch = pinchTracker();
 $('#canvas').addEventListener('pointerdown', event => {
-  if (event.button !== 0 || !event.isPrimary || gesture || state.mutating || !state.map) return;
+  if (event.pointerType === 'touch') {
+    pinch.down(event);
+    // A second finger turns a drag into a pinch: an idea being moved goes back, and nothing is saved.
+    if (pinch.pinching() && gesture) { const ended = gesture; gesture = null; $('#canvas').classList.remove('dragging'); suppressClick = true; setTimeout(() => { suppressClick = false; }, 100); if ($('#canvas').hasPointerCapture(ended.pointer)) $('#canvas').releasePointerCapture(ended.pointer); if (ended.nodeId) renderMap(false, true); }
+  }
+  if (event.button !== 0 || !event.isPrimary || gesture || pinch.pinching() || state.mutating || !state.map) return;
   const node = event.target.closest('.node');
   if (node && state.historyStep !== null) return;
   gesture = { pointer: event.pointerId, clientX: event.clientX, clientY: event.clientY, x: state.x, y: state.y, scale: state.scale, nodeId: node?.dataset.node, position: node ? { ...state.positions[node.dataset.node] } : null, paths: node ? connectionsOf($('#edges').children, node.dataset.node) : [], moved: false };
   $('#canvas').setPointerCapture(event.pointerId);
 });
 $('#canvas').addEventListener('pointermove', event => {
+  const step = event.pointerType === 'touch' ? pinch.move(event) : null;
+  if (step) { zoom(step.factor, ...atCanvas(step.x, step.y)); panBy(step.dx, step.dy); return; }
   if (!gesture || event.pointerId !== gesture.pointer) return;
   const dx = event.clientX - gesture.clientX, dy = event.clientY - gesture.clientY;
   if (!gesture.moved && Math.hypot(dx, dy) < 4) return;
@@ -911,6 +931,7 @@ async function finishGesture(event) {
   }
 }
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) $('#canvas').addEventListener(type, finishGesture);
+for (const type of ['pointerup', 'pointercancel']) $('#canvas').addEventListener(type, event => { if (event.pointerType === 'touch') pinch.up(event); });
 $('#nodes').addEventListener('keydown', async event => {
   const target = canvasKeyTarget(event, state.visibleMap, state.view.shown); // Arrows, Home, Enter and Space (#246).
   if (target !== undefined) { event.preventDefault(); if (target && !gesture) focusNode(target); return; }

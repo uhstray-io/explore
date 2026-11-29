@@ -59,16 +59,18 @@ export function railPanel({ maps, currentId, unreadableLabel, act, api, openRefe
     if (html !== shown) { list.innerHTML = html; shown = html; }
   }
   $('#archived-toggle').addEventListener('click', event => { showArchived = !showArchived; event.currentTarget.setAttribute('aria-pressed', String(showArchived)); render(); });
+  // Hides a map's ⋯ menu and says so on its button, which a redraw may not replace (#158).
+  const hideMenu = menu => { if (!menu) return; menu.hidden = true; list.querySelector(`[aria-controls="${CSS.escape(menu.id)}"]`)?.setAttribute('aria-expanded', 'false'); };
   list.addEventListener('click', async event => {
     const recovering = event.target.closest('[data-map-recover]');
     if (recovering) {
-      event.stopPropagation(); recovering.closest('.item-menu')?.setAttribute('hidden', '');
+      event.stopPropagation(); hideMenu(recovering.closest('.item-menu'));
       const map = maps().find(entry => entry.id === recovering.dataset.mapRecover);
       if (map) recover({ id: map.id, title: map.title, problem: map.unreadable ? map.problem : null });
       return;
     }
     const button = event.target.closest('[data-map-pin], [data-map-archive]'); if (!button) return;
-    event.stopPropagation(); button.closest('.item-menu').hidden = true;
+    event.stopPropagation(); hideMenu(button.closest('.item-menu'));
     const mapId = button.dataset.mapPin || button.dataset.mapArchive;
     await act(mapId, button.dataset.mapPin ? { type: 'pin', pinned: button.dataset.pinned === 'true' } : { type: 'archive', archived: button.dataset.archived === 'true' });
     render();

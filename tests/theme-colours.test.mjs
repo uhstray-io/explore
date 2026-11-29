@@ -111,7 +111,7 @@ test('text tokens reach 4.5:1 and --border 3:1 on paper, surface and soft, in bo
       const ratio = contrast(solid(theme[text]), solid(theme[ground]));
       if (ratio < 4.5) low.push(`${name} ${text} on ${ground}: ${ratio.toFixed(2)}`);
     }
-    for (const ground of ['--paper', '--surface']) {
+    for (const ground of ['--paper', '--surface', '--soft']) {
       const ratio = contrast(solid(theme['--border']), solid(theme[ground]));
       if (ratio < 3) low.push(`${name} --border on ${ground}: ${ratio.toFixed(2)}`);
     }
@@ -127,4 +127,9 @@ test('form controls, buttons, filter chips and unexplored ideas draw their edge 
     assert.match(`${declared(selector, 'border')} ${declared(selector, 'border-color')}`, /var\(--border\)/, `${selector} uses --border`);
   assert.equal(declared('.node.suggested', 'border-color'), 'var(--border)');
   assert.equal(declared('.node', 'color'), 'var(--border)', 'an unexplored idea’s glyph');
+  // #158: the outline's glyphs, an unreadable map's icon and the minimap's dots use --border, which the test above holds
+  // to 3:1; the --gray they used was 3.18:1 on paper in light and 2.83:1 on a hovered (--soft) row.
+  assert.equal(declared('.outline-glyph', 'color'), 'var(--border)');
+  assert.equal(declared('.map-link.unreadable .map-icon', 'color'), 'var(--border)');
+  assert.equal(declared('.minimap circle', 'stroke'), 'var(--border)');
 });
