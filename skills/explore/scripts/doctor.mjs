@@ -97,7 +97,7 @@ async function inspect({ workspace = process.cwd(), timeout = 2500 } = {}) {
     add('lock', 'warning', 'A local lock needs inspection before another server starts. Doctor does not remove locks or stop processes.');
   }
   if (lock.state === 'stale-reused-pid') {
-    add('lock', 'info', 'The lock is stale: its process ID now belongs to another program and no Explore server answers for this workspace. Starting the server replaces the lock; doctor does not remove locks or stop processes.');
+    add('lock', 'info', 'No Explore server answers for this workspace at the recorded address, so the lock is stale. Starting the server replaces it; doctor does not remove locks or stop processes.');
   }
   // .explore/ holds the bearer token, so warn when Git would not ignore it: `git add -A` would commit it. Only
   // a repository that answers "not ignored" warns (check-ignore exits 1; outside a repository it exits 128).

@@ -30,9 +30,10 @@ export async function ensureRuntime(workspace) {
 // check itself failed (for example, a server started with other permissions), or stale-reused-pid.
 // A live PID alone does not prove the lock is held: after a crash and a reboot the system may give that PID
 // to another program. So a lock whose process seems present is held only while it is younger than
-// startGraceMs (its server publishes connection.json only once it listens) or while Explore answers at the
-// recorded address for this same workspace. A probe that times out counts as held: a busy server is not a
-// stale one. Otherwise it is stale-reused-pid, and starting a server replaces it.
+// startGraceMs or while Explore may still be serving this workspace at the recorded address. Otherwise it is
+// stale-reused-pid, and starting a server replaces it.
+// startGraceMs assumes a server gets from taking the lock to writing connection.json (through store.recover()
+// and listen) within 60 s; until then it has no address to answer at, so its lock must not be taken over.
 export const startGraceMs = 60_000;
 const probeTimeoutMs = 1000;
 export async function inspectLock(workspace) {
@@ -44,7 +45,7 @@ export async function inspectLock(workspace) {
   let state = 'process-present';
   try { process.kill(lock.pid, 0); }
   catch (error) { if (error.code === 'ESRCH') return { state: 'process-absent', pid: lock.pid }; state = 'unknown'; }
-  if (Date.now() - written < startGraceMs || await answersFor(runtime, workspace) !== 'no') return { state, pid: lock.pid };
+  if (Date.now() - written < startGraceMs || await mayBeServing(runtime, workspace)) return { state, pid: lock.pid };
   return { state: 'stale-reused-pid', pid: lock.pid };
 }
 // Only a missing lock, or one whose process is gone or is no longer Explore, means no server can be using the workspace.
@@ -52,17 +53,22 @@ export const lockIsFree = lock => ['absent', 'process-absent', 'stale-reused-pid
 
 // Windows paths compare without case, as the file system does.
 export const sameWorkspace = (a, b) => process.platform === 'win32' ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase() : path.resolve(a) === path.resolve(b);
-// Whether Explore answers for this workspace at the address in connection.json: 'yes', 'no', or 'timeout'.
+// Whether an Explore server may be serving this workspace at the address in connection.json. True when it
+// answers for this same workspace, and also when the probe times out: something accepted the connection but
+// did not answer in time, which may be a busy server, and a busy server is not a stale one. False for a
+// missing or foreign connection.json, a non-loopback address, a refused connection, or any other answer.
 // The session route needs no token, so none is sent; the token in its answer is read and dropped.
-async function answersFor(runtime, workspace) {
+async function mayBeServing(runtime, workspace) {
   let address;
   try {
-    address = new URL(JSON.parse(await readFile(path.join(runtime, 'connection.json'), 'utf8')).address);
-    if (address.protocol !== 'http:' || address.hostname !== '127.0.0.1') return 'no'; // Only ever probe this machine.
-  } catch { return 'no'; }
+    const connection = JSON.parse(await readFile(path.join(runtime, 'connection.json'), 'utf8'));
+    address = new URL(connection.address);
+    if (address.protocol !== 'http:' || address.hostname !== '127.0.0.1' || !address.port) return false; // Only ever probe this machine.
+    if (typeof connection.workspace !== 'string' || !sameWorkspace(connection.workspace, workspace)) return false; // Copied from another workspace.
+  } catch { return false; }
   try {
     const response = await fetch(`${address.origin}/api/session`, { redirect: 'error', signal: AbortSignal.timeout(probeTimeoutMs) });
     const { workspacePath } = response.ok ? await response.json() : {};
-    return typeof workspacePath === 'string' && sameWorkspace(workspacePath, workspace) ? 'yes' : 'no';
-  } catch (error) { return error.name === 'TimeoutError' ? 'timeout' : 'no'; }
+    return typeof workspacePath === 'string' && sameWorkspace(workspacePath, workspace);
+  } catch (error) { return error.name === 'TimeoutError'; }
 }

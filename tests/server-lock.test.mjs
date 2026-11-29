@@ -16,10 +16,11 @@ const temporary = async prefix => {
 const lockFile = workspace => path.join(workspace, '.explore', 'server.lock');
 const backdate = async file => { const old = new Date(Date.now() - startGraceMs - 60_000); await utimes(file, old, old); };
 // A lock left by a crashed server whose PID is now this live test process, written before the grace period.
+// A connection, if given, records this workspace unless it names another.
 const leftoverLock = async (workspace, connection) => {
   await mkdir(path.join(workspace, '.explore'), { recursive: true });
   await writeFile(lockFile(workspace), JSON.stringify({ pid: process.pid }));
-  if (connection) await writeFile(path.join(workspace, '.explore', 'connection.json'), JSON.stringify(connection));
+  if (connection) await writeFile(path.join(workspace, '.explore', 'connection.json'), JSON.stringify({ workspace, ...connection }));
   await backdate(lockFile(workspace));
 };
 const listen = async handler => {
@@ -41,13 +42,13 @@ test('a lock whose live PID answers as no Explore server is stale, and starting 
   } finally { await app.close(); }
 });
 
-test('a recorded address that is closed, not Explore, or Explore for another workspace does not hold the lock', async () => {
+test('a recorded address that is closed, not Explore, Explore for another workspace, or not on this machine does not hold the lock', async () => {
   const workspace = await temporary('lock-other-answer-');
   const other = await temporary('lock-other-workspace-');
   const notExplore = await listen((req, res) => { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end('<p>Another program</p>'); });
   const elsewhere = await startServer({ workspace: other, port: 0 });
   try {
-    for (const address of [await closedPort(), notExplore.address, elsewhere.address, 'http://example.invalid:4317']) {
+    for (const address of [await closedPort(), notExplore.address, elsewhere.address, 'http://example.invalid:4317', 'http://127.0.0.1']) {
       await leftoverLock(workspace, { address });
       assert.equal((await inspectLock(workspace)).state, 'stale-reused-pid', address);
     }
@@ -65,6 +66,9 @@ test('a live PID still holds the lock while its server starts, answers, or is to
   try {
     await leftoverLock(workspace, { address: busy.address });
     assert.equal((await inspectLock(workspace)).state, 'process-present');
+    // A connection.json copied from another workspace is not probed, so even a busy address does not hold the lock.
+    await leftoverLock(workspace, { address: busy.address, workspace: path.join(workspace, 'elsewhere') });
+    assert.equal((await inspectLock(workspace)).state, 'stale-reused-pid');
   } finally { busy.server.closeAllConnections(); await new Promise(resolve => busy.server.close(resolve)); }
 
   const fresh = await temporary('lock-running-');
@@ -83,8 +87,26 @@ test('doctor reports a stale lock from a reused PID and leaves it in place', asy
   const diagnosis = await diagnose({ workspace });
   assert.equal(diagnosis.lock.state, 'stale-reused-pid');
   const check = diagnosis.checks.find(item => item.name === 'lock');
-  assert.equal(check.status, 'info'); assert.match(check.message, /stale.*Starting the server replaces the lock/s);
+  assert.equal(check.status, 'info'); assert.match(check.message, /No Explore server answers for this workspace.*stale.*Starting the server replaces it/s);
   assert.equal(JSON.parse((await runDoctor({ workspace, support: true })).stdout).lock.state, 'stale-reused-pid');
   assert.equal((await stat(lockFile(workspace))).mtimeMs, lockBefore.mtimeMs, 'doctor did not touch the lock');
   assert.deepEqual(JSON.parse(await readFile(lockFile(workspace), 'utf8')), { pid: process.pid });
+});
+
+test('a lock whose PID cannot be checked (EPERM) is held only while it is young or its server answers', async t => {
+  const workspace = await temporary('lock-eperm-');
+  const other = await temporary('lock-eperm-other-');
+  const running = await startServer({ workspace: other, port: 0 }); // Started before process.kill is mocked.
+  t.mock.method(process, 'kill', () => { throw Object.assign(new Error('denied'), { code: 'EPERM' }); });
+  try {
+    await leftoverLock(workspace); // Old, no connection.
+    let lock = await inspectLock(workspace);
+    assert.deepEqual(lock, { state: 'stale-reused-pid', pid: process.pid }); assert.ok(lockIsFree(lock));
+    await writeFile(lockFile(workspace), JSON.stringify({ pid: process.pid })); // Fresh.
+    lock = await inspectLock(workspace);
+    assert.deepEqual(lock, { state: 'unknown', pid: process.pid }); assert.ok(!lockIsFree(lock));
+    await backdate(lockFile(other)); // Old, but a real server for that workspace answers at the recorded address.
+    lock = await inspectLock(other);
+    assert.deepEqual(lock, { state: 'unknown', pid: process.pid }); assert.ok(!lockIsFree(lock));
+  } finally { t.mock.restoreAll(); await running.close(); }
 });
