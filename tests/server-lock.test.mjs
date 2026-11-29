@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile, stat, utimes } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, readdir, rm, stat, utimes } from 'node:fs/promises';
 import path from 'node:path';
 import http from 'node:http';
 import { startServer } from '../skills/explore/scripts/server.mjs';
-import { inspectLock, lockIsFree, startGraceMs } from '../skills/explore/scripts/server-lock.mjs';
+import { inspectLock, lockIsFree, startGraceMs, acquireLock, releaseLock } from '../skills/explore/scripts/server-lock.mjs';
 import { diagnose, runDoctor } from '../skills/explore/scripts/doctor.mjs';
 import { testRoot } from './helpers/temp.mjs';
 
@@ -15,7 +15,12 @@ const temporary = async prefix => {
   return mkdtemp(path.join(root, prefix));
 };
 const lockFile = workspace => path.join(workspace, '.explore', 'server.lock');
-const backdate = async file => { const old = new Date(Date.now() - startGraceMs - 60_000); await utimes(file, old, old); };
+// Moves a lock's start, and its file's time, to before the grace period.
+const backdate = async file => {
+  const old = new Date(Date.now() - startGraceMs - 60_000), lock = JSON.parse(await readFile(file, 'utf8'));
+  if ('startedAt' in lock) await writeFile(file, JSON.stringify({ ...lock, startedAt: old.toISOString() }));
+  await utimes(file, old, old);
+};
 // A lock left by a crashed server whose PID is now this live test process, written before the grace period.
 // A connection, if given, records this workspace unless it names another.
 const leftoverLock = async (workspace, connection) => {
@@ -39,7 +44,9 @@ test('a lock whose live PID answers as no Explore server is stale, and starting 
   const app = await startServer({ workspace, port: 0 });
   try {
     assert.ok((await stat(lockFile(workspace))).mtimeMs > before, 'the server wrote a new lock');
-    assert.deepEqual(JSON.parse(await readFile(lockFile(workspace), 'utf8')), { pid: process.pid });
+    const lock = JSON.parse(await readFile(lockFile(workspace), 'utf8'));
+    assert.deepEqual(Object.keys(lock).sort(), ['nonce', 'pid', 'startedAt']); assert.equal(lock.pid, process.pid);
+    assert.match(lock.nonce, /^[0-9a-f]{32}$/); assert.ok(Math.abs(Date.parse(lock.startedAt) - Date.now()) < 60_000);
   } finally { await app.close(); }
 });
 
@@ -110,4 +117,61 @@ test('a lock whose PID cannot be checked (EPERM) is held only while it is young 
     lock = await inspectLock(other);
     assert.deepEqual(lock, { state: 'unknown', pid: process.pid }); assert.ok(!lockIsFree(lock));
   } finally { t.mock.restoreAll(); await running.close(); }
+});
+
+// #152: taking, replacing and releasing the lock.
+test('two servers starting together, over no lock or a stale one, end with exactly one running', async () => {
+  for (const stale of [false, true]) {
+    const workspace = await temporary('lock-race-');
+    if (stale) await leftoverLock(workspace);
+    const results = await Promise.allSettled([startServer({ workspace, port: 0 }), startServer({ workspace, port: 0 })]);
+    const started = results.filter(result => result.status === 'fulfilled').map(result => result.value);
+    try {
+      assert.equal(started.length, 1, `exactly one server ${stale ? 'over a stale lock' : 'with no lock'}`);
+      assert.match(results.find(result => result.status === 'rejected').reason.message, /already owns|is starting/);
+      assert.equal((await inspectLock(workspace)).state, 'process-present');
+      assert.deepEqual((await readdir(path.join(workspace, '.explore'))).filter(name => name.startsWith('server.lock')), ['server.lock'], 'no temporary or takeover file is left');
+    } finally { for (const app of started) await app.close(); }
+  }
+});
+
+test('many takers over one stale lock: exactly one gets it, and none removes the lock another took', async () => {
+  const workspace = await temporary('lock-takers-');
+  await leftoverLock(workspace);
+  const results = await Promise.allSettled(Array.from({ length: 8 }, () => acquireLock(workspace)));
+  const won = results.filter(result => result.status === 'fulfilled');
+  assert.equal(won.length, 1);
+  assert.equal(JSON.parse(await readFile(lockFile(workspace), 'utf8')).nonce, won[0].value);
+  await releaseLock(workspace, 'not-this-one');
+  assert.equal(JSON.parse(await readFile(lockFile(workspace), 'utf8')).nonce, won[0].value, 'another nonce removes nothing');
+  await releaseLock(workspace, won[0].value);
+  assert.equal((await inspectLock(workspace)).state, 'absent');
+  await releaseLock(workspace, won[0].value); // Already gone: nothing to do.
+});
+
+test('close() removes the lock even when connection.json is already gone, and never a lock another server took', async () => {
+  const workspace = await temporary('lock-close-');
+  let app = await startServer({ workspace, port: 0 });
+  await rm(path.join(workspace, '.explore', 'connection.json'));
+  await app.close();
+  assert.equal((await inspectLock(workspace)).state, 'absent');
+  // Another server replaced this one's lock while it was shutting down (#413's case): closing leaves that lock alone.
+  app = await startServer({ workspace, port: 0 });
+  const theirs = JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString(), nonce: 'f'.repeat(32) });
+  await writeFile(lockFile(workspace), theirs);
+  await app.close();
+  assert.equal(await readFile(lockFile(workspace), 'utf8'), theirs);
+});
+
+test('a lock\'s recorded start, not its file time, decides the grace period; a start far ahead of the clock is not fresh', async () => {
+  const workspace = await temporary('lock-started-');
+  await mkdir(path.join(workspace, '.explore'), { recursive: true });
+  const write = startedAt => writeFile(lockFile(workspace), JSON.stringify({ pid: process.pid, startedAt, nonce: 'a'.repeat(32) }));
+  await write(new Date(Date.now() - startGraceMs - 60_000).toISOString()); // Old start, file just written.
+  assert.equal((await inspectLock(workspace)).state, 'stale-reused-pid');
+  await write(new Date().toISOString());
+  const old = new Date(Date.now() - startGraceMs - 60_000); await utimes(lockFile(workspace), old, old); // New start, old file.
+  assert.equal((await inspectLock(workspace)).state, 'process-present');
+  await write(new Date(Date.now() + 3_600_000).toISOString()); // An hour ahead: the clock went back since.
+  assert.equal((await inspectLock(workspace)).state, 'stale-reused-pid');
 });

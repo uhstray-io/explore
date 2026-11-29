@@ -6,17 +6,19 @@ import { randomUUID } from 'node:crypto';
 // Flags for reading a file that may have been swapped since it was checked (#147): on POSIX the open neither follows
 // a link nor waits on a named pipe, so the check after it sees what was really opened. Windows has neither flag.
 export const plainReadFlags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
-// A plain file's bytes, at most `maxBytes` of them (null when larger), or null when it is missing, a link, a folder
-// or anything else that is not a plain file. It is checked before opening and again on what was opened.
-export async function readPlainFile(file, { maxBytes = Infinity } = {}) {
+// A plain file's bytes, or only its first `head` bytes, or null when it is missing, a link, a folder or anything else
+// that is not a plain file. It is checked before opening and again on what was opened.
+export async function readPlainFile(file, { head } = {}) {
   const before = await lstat(file).catch(() => null);
-  if (!before?.isFile() || before.size > maxBytes) return null;
+  if (!before?.isFile()) return null;
   const handle = await open(file, plainReadFlags).catch(() => null);
   if (!handle) return null;
   try {
     const info = await handle.stat();
-    if (!info.isFile() || info.ino !== before.ino || info.dev !== before.dev || info.size > maxBytes) return null;
-    return await handle.readFile();
+    if (!info.isFile() || info.ino !== before.ino || info.dev !== before.dev) return null;
+    if (head === undefined) return await handle.readFile();
+    const buffer = Buffer.alloc(head), { bytesRead } = await handle.read(buffer, 0, head, 0);
+    return buffer.subarray(0, bytesRead);
   } catch { return null; } finally { await handle.close(); }
 }
 

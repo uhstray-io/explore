@@ -1,4 +1,5 @@
-import { chmod, mkdir, readFile, stat } from 'node:fs/promises';
+import { chmod, link, mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { atomicWrite } from './files.mjs';
 
@@ -45,20 +46,88 @@ export async function ensureRuntime(workspace) {
 // and listen) within 60 s; until then it has no address to answer at, so its lock must not be taken over.
 export const startGraceMs = 60_000;
 const probeTimeoutMs = 1000;
-export async function inspectLock(workspace) {
-  const runtime = runtimePath(workspace), file = path.join(runtime, 'server.lock');
-  let lock, written;
-  try { lock = JSON.parse(await readFile(file, 'utf8')); written = (await stat(file)).mtimeMs; }
-  catch (error) { return { state: error.code === 'ENOENT' ? 'absent' : 'invalid' }; }
-  if (!Number.isInteger(lock?.pid) || lock.pid <= 0) return { state: 'invalid' };
+// A lock says when its server started (`startedAt`); an older one has only its file's time. A time more than a few
+// seconds ahead of the clock came from a clock that has since gone back, so it is not taken as a fresh start.
+const clockSkewMs = 5000;
+const lockPath = workspace => path.join(runtimePath(workspace), 'server.lock');
+export async function inspectLock(workspace) { return (await inspectLockText(workspace)).lock; }
+// The inspection and the exact text it judged, so a stale lock is replaced only while it is still that text.
+async function inspectLockText(workspace) {
+  const runtime = runtimePath(workspace), file = lockPath(workspace);
+  let lock, text, written;
+  try { text = await readFile(file, 'utf8'); lock = JSON.parse(text); written = (await stat(file)).mtimeMs; }
+  catch (error) { return { lock: { state: error.code === 'ENOENT' ? 'absent' : 'invalid' }, text }; }
+  const judged = state => ({ lock: state, text });
+  if (!Number.isInteger(lock?.pid) || lock.pid <= 0) return judged({ state: 'invalid' });
   let state = 'process-present';
   try { process.kill(lock.pid, 0); }
-  catch (error) { if (error.code === 'ESRCH') return { state: 'process-absent', pid: lock.pid }; state = 'unknown'; }
-  if (Date.now() - written < startGraceMs || await mayBeServing(runtime, workspace)) return { state, pid: lock.pid };
-  return { state: 'stale-reused-pid', pid: lock.pid };
+  catch (error) { if (error.code === 'ESRCH') return judged({ state: 'process-absent', pid: lock.pid }); state = 'unknown'; }
+  const started = typeof lock.startedAt === 'string' && Number.isFinite(Date.parse(lock.startedAt)) ? Date.parse(lock.startedAt) : written;
+  const age = Date.now() - started;
+  if ((age < startGraceMs && age > -clockSkewMs) || await mayBeServing(runtime, workspace)) return judged({ state, pid: lock.pid });
+  return judged({ state: 'stale-reused-pid', pid: lock.pid });
 }
 // Only a missing lock, or one whose process is gone or is no longer Explore, means no server can be using the workspace.
 export const lockIsFree = lock => ['absent', 'process-absent', 'stale-reused-pid'].includes(lock.state);
+
+// Takes the workspace's server lock for this process, or throws why not. Resolves this lock's nonce, which
+// releaseLock needs. The lock is { pid, startedAt, nonce }, written whole before it appears (a hard link to a
+// finished file), so no one ever reads an empty lock. A stale lock is replaced only under a short takeover file and
+// only while it is still the very lock judged stale: of two servers starting over one stale lock, one replaces
+// it and the other then finds the new lock held (#152).
+export async function acquireLock(workspace, { attempts = 5 } = {}) {
+  const file = lockPath(workspace), nonce = randomBytes(16).toString('hex');
+  const text = JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString(), nonce });
+  for (let attempt = 1; ; attempt++) {
+    if (await createLock(file, text)) return nonce;
+    const { lock, text: seen } = await inspectLockText(workspace);
+    if (lock.state === 'invalid') throw new Error('Invalid server lock. Inspect .explore/server.lock before starting another server.');
+    if (!lockIsFree(lock)) throw new Error('A server already owns this workspace. Use the existing URL shown by the CLI status command.');
+    // The recorded process is gone, or its PID now belongs to another program.
+    if (await replaceStale(file, seen, text)) return nonce;
+    if (attempt >= attempts) throw new Error('Another Explore server is starting in this workspace. Use the URL it shows, or try again.');
+    await new Promise(resolve => setTimeout(resolve, 25 * attempt));
+  }
+}
+// Removes this process's lock, and only that: a lock another server has taken since is left alone. Gone already is fine.
+export async function releaseLock(workspace, nonce) {
+  const file = lockPath(workspace);
+  let held;
+  try { held = JSON.parse(await readFile(file, 'utf8')); } catch { return; }
+  if (held?.nonce === nonce) await unlink(file).catch(error => { if (error.code !== 'ENOENT') throw error; });
+}
+// Creates the lock with its whole text, or false when a lock is already there. The text goes into a private temporary
+// file first, which is then linked in under the lock's name: linking fails if the name exists, like an exclusive open.
+// A file system without hard links gets the exclusive open, written at once.
+async function createLock(file, text) {
+  const temporary = `${file}.${randomBytes(6).toString('hex')}.tmp`;
+  await writeFile(temporary, text, { flag: 'wx', mode: privateFileMode });
+  try { await link(temporary, file); return true; }
+  catch (error) {
+    if (error.code === 'EEXIST') return false;
+    if (!['EPERM', 'ENOTSUP', 'ENOSYS', 'EXDEV'].includes(error.code)) throw error;
+    try { await writeFile(file, text, { flag: 'wx', mode: privateFileMode }); return true; }
+    catch (fallback) { if (fallback.code === 'EEXIST') return false; throw fallback; }
+  } finally { await unlink(temporary).catch(() => {}); }
+}
+// A takeover file older than this was left by a start that stopped midway; a takeover takes milliseconds.
+const takeoverStaleMs = 10_000;
+async function replaceStale(file, seen, text) {
+  const guard = `${file}.takeover`;
+  const take = () => writeFile(guard, '', { flag: 'wx', mode: privateFileMode }).then(() => true, error => { if (error.code === 'EEXIST') return false; throw error; });
+  if (!await take()) {
+    const since = await stat(guard).then(info => Date.now() - info.mtimeMs, () => Infinity);
+    if (since < takeoverStaleMs) return false; // Another server is taking over right now.
+    await unlink(guard).catch(() => {});
+    if (!await take()) return false;
+  }
+  try {
+    const current = await readFile(file, 'utf8').catch(error => { if (error.code === 'ENOENT') return null; throw error; });
+    if (current !== null && current !== seen) return false; // Not the lock judged stale: look again.
+    if (current !== null) await unlink(file).catch(error => { if (error.code !== 'ENOENT') throw error; });
+    return await createLock(file, text);
+  } finally { await unlink(guard).catch(() => {}); }
+}
 
 // Windows paths compare without case, as the file system does.
 export const sameWorkspace = (a, b) => process.platform === 'win32' ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase() : path.resolve(a) === path.resolve(b);
