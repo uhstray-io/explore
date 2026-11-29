@@ -30,7 +30,7 @@ Where each feature lives. `tests/feature-index.test.mjs` checks that every path 
 | Restore one branch | E2 #21 | `restore-branch` | `scripts/branch-restore.mjs` | `assets/branch-restore.js` | `tests/branch-restore.test.mjs` | - |
 | Try a different answer | E3 #22 | `fork-alternative`, `prefer-alternative` | `scripts/alternatives.mjs` | `assets/alternatives.js` | `tests/alternatives.test.mjs` | `references/exploration.md` |
 | Review my answers (Check answers, Challenge decisions) | F1 #24, F2 #25 | `check-answers`, `challenge`, `request-map-job`, `review-proposal` | `scripts/map-jobs.mjs`, `scripts/challenge.mjs` | `assets/answer-review.js`, `assets/review-dialog.js`, `assets/challenge.js` | `tests/check-answers.test.mjs`, `tests/challenge.test.mjs` | `references/bridge.md` |
-| Implementation handoff | F4 #26 | `handoff` | `scripts/handoff.mjs`, `scripts/record-drafts.mjs` | `assets/handoff.js`, `assets/handoff-dialog.js`, `assets/record-draft-dialog.js`, `assets/record-drafts.js` | `tests/handoff.test.mjs` | `references/bridge.md` |
+| Implementation handoff (Architecture decision record as a handoff format) | F4 #26, F5 #27 | `handoff` | `scripts/handoff.mjs`, `scripts/record-drafts.mjs` | `assets/handoff.js`, `assets/handoff-dialog.js`, `assets/record-draft-dialog.js`, `assets/record-drafts.js` | `tests/handoff.test.mjs` | `references/bridge.md` |
 | Project brief | G2 #29 | `project-brief`, `update-project-brief`, `approve-project-brief`, `cancel-project-brief`, `clear-project-brief` | `scripts/project-brief.mjs`, `scripts/workspace-files.mjs` | `assets/project-brief.js`, `assets/project-brief-dialog.js` | `tests/project-brief.test.mjs` | `references/bridge.md` |
 | Map validator and CI example | H1 #30 | - | `scripts/validate.mjs`, `scripts/map-validation.mjs` | - | `tests/validate.test.mjs` | `references/format.md` |
 | Link to a node | H2 #31 | - | - | `assets/app.js` | `tests/node-links.test.mjs` | - |
@@ -73,4 +73,4 @@ Where each feature lives. `tests/feature-index.test.mjs` checks that every path 
 | Light and dark theme | review UX-21 #253, UX-22 #254 | - | - | `assets/theme.js` | `tests/theme.test.mjs` | - |
 | Idea kind symbols | review UX-27 #257 | - | - | `assets/glyphs.js` | `tests/glyphs.test.mjs` | - |
 | Map tools launcher | review #351 | - | - | `assets/map-tools.js` | `tests/map-tools.test.mjs` | - |
-| Retired features still read in old maps | review #363, #365, #370 | - | `scripts/retired-work.mjs`, `scripts/reconsider.mjs` | `assets/former-requests.js`, `assets/criteria.js` | `tests/retired-work.test.mjs`, `tests/requests.test.mjs` | - |
+| Retired features still read in old maps | review #363, #365, #370, #355, #360 | - | `scripts/retired-work.mjs`, `scripts/reconsider.mjs` | `assets/former-requests.js`, `assets/criteria.js`, `assets/handoff.js` ("Earlier decision records") | `tests/retired-work.test.mjs`, `tests/requests.test.mjs`, `tests/adr-legacy.test.mjs` | - |
