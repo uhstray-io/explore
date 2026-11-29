@@ -131,6 +131,27 @@ test('next waits 25 seconds by default, refuses a --wait it cannot use, and time
   } finally { for (const res of held) res.destroy(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
 });
 
+test('stop shuts the server down cleanly and removes its connection and lock; only the agent token can ask (AGENT-19)', async () => {
+  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const workspace = await mkdtemp(path.join(root, 'cli-stop-'));
+  let stopped = 0;
+  const app = await startServer({ workspace, port: 0, onStopped: () => { stopped++; } });
+  const exists = file => access(path.join(workspace, '.explore', file)).then(() => true, () => false);
+  try {
+    for (const headers of [{}, { Authorization: `Bearer ${'0'.repeat(64)}` }]) {
+      const refused = await fetch(`${app.address}/api/shutdown`, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: '{}' });
+      assert.equal(refused.status, 401); await refused.body?.cancel();
+    }
+    assert.equal((await fetch(`${app.address}/api/maps`, { headers: { Authorization: `Bearer ${app.token}` } })).status, 200, 'still running');
+    assert.ok(await exists('connection.json'));
+    const reply = JSON.parse((await exec(process.execPath, [path.join(skill, 'scripts/cli.mjs'), 'stop', '--workspace', workspace])).stdout);
+    assert.deepEqual(reply, { stopped: true, address: app.address });
+    assert.equal(await exists('connection.json'), false); assert.equal(await exists('server.lock'), false);
+    assert.equal(stopped, 1);
+    await assert.rejects(fetch(`${app.address}/api/maps`, { headers: { Authorization: `Bearer ${app.token}` } }));
+  } finally { await app.close(); }
+});
+
 test('the CLI hands out and delivers other kinds of work the same way as branch investigations', async () => {
   const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'cli-typed-'));

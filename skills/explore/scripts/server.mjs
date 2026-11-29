@@ -25,7 +25,8 @@ import { createBrowserAccess, sameSecret, launchCodeMinutes, connectedSeconds } 
 import { previewMerge, applyMerge } from './merge-flow.mjs';
 
 const assets = fileURLToPath(new URL('../assets/', import.meta.url));
-export async function startServer({ workspace = process.cwd(), port = 4317, dataDirectory, registry } = {}) {
+// `onStopped` runs once a shutdown request has closed the server, with the error if closing failed.
+export async function startServer({ workspace = process.cwd(), port = 4317, dataDirectory, registry, onStopped = () => {} } = {}) {
   workspace = path.resolve(workspace);
   const runtime = await ensureRuntime(workspace);
   const lockPath = path.join(runtime, 'server.lock');
@@ -88,6 +89,13 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
           if (!agent) throw new Problem('Only the agent bridge asks for a launch link.', 403);
           if (access.connected()) throw new Problem(`A browser tab is already using this workspace. Ask the user to use that tab; a new link is available ${connectedSeconds} seconds after it closes.`, 409, 'browser-connected');
           return send(res, 200, { link: launchLink() });
+        }
+        // `cli.mjs stop` (AGENT-19): a clean shutdown that removes connection.json and the lock, which killing the
+        // process skips on Windows. The reply goes out first.
+        if (req.method === 'POST' && url.pathname === '/api/shutdown') {
+          if (!agent) throw new Problem('Only the agent bridge stops the server.', 403);
+          res.once('finish', () => { close().then(onStopped, error => onStopped(error)); });
+          return send(res, 200, { stopping: true });
         }
         if (req.method === 'GET' && url.pathname === '/api/maps') {
           // Archived maps leave the default list, except one with work waiting, which is never hidden (I1).
@@ -210,12 +218,16 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
     address = `http://127.0.0.1:${server.address().port}`;
     await atomicJson(connectionPath, { address, token, pid: process.pid, workspace, dataDirectory: store.directory, version }, { mode: privateFileMode });
   } catch (error) { server.close(); await unlink(lockPath); throw error; }
-  async function close() {
-    if (closing) return; closing = true;
-    server.closeAllConnections();
-    await new Promise(resolve => server.close(resolve));
-    await store.tail;
-    await unlink(connectionPath); await unlink(lockPath);
+  // Every caller (a signal, a shutdown request, a test) waits for the same close.
+  let closed;
+  function close() {
+    return closed ??= (async () => {
+      closing = true;
+      server.closeAllConnections();
+      await new Promise(resolve => server.close(resolve));
+      await store.tail;
+      await unlink(connectionPath); await unlink(lockPath);
+    })();
   }
   // `link` is the first launch link, printed at start; `launch()` makes a new one. `token` is the agent
   // bridge's, the one in connection.json.
@@ -229,7 +241,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.log('node server.mjs [--workspace PATH] [--port 4317]\nStarts a local workspace. Keep this process running.');
   } else {
     try {
-      const app = await startServer({ workspace: option('--workspace', process.cwd()), port: Number(option('--port', 4317)) });
+      const app = await startServer({ workspace: option('--workspace', process.cwd()), port: Number(option('--port', 4317)),
+        onStopped: error => { if (error) console.error(error.message); process.exit(error ? 1 : 0); } });
       console.log(`Explore is ready at ${app.address}\nOpen ${app.link}\nThe link works once, within ${launchCodeMinutes} minutes; cli.mjs status gives a new one.\nSaved maps: ${app.store.directory}\nAgent bridge: waiting for the invoking agent. No model runs automatically.`);
       for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => app.close().then(() => process.exit(0)).catch(error => { console.error(error.message); process.exit(1); }));
     } catch (error) { console.error(error.message); process.exitCode = 1; }

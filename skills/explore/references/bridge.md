@@ -6,6 +6,7 @@ All commands accept `--workspace <absolute working directory>`. A Git repository
 node scripts/server.mjs --workspace <repo> [--port 4317]
 node scripts/cli.mjs doctor --workspace <repo>
 node scripts/cli.mjs status --workspace <repo>
+node scripts/cli.mjs stop --workspace <repo>
 node scripts/cli.mjs maps --query "distinctive words" --workspace <repo>
 node scripts/cli.mjs maps --offset <nextOffset> --revision <revision> --workspace <repo>
 node scripts/cli.mjs create --file <idea.json> --workspace <repo>
@@ -373,6 +374,8 @@ Only when the user asks: `export --map ID --out FILE` writes the complete map as
 ## Process lifetime
 
 The server lives independently of a worker's research result. The browser polls only for changed map revisions; this does not call an LLM. `next --wait N` waits up to N seconds, from 0 to 300 (25 when `--wait` is left out; any other value is a usage error), and returns a small idle response with `waitedSeconds` and `listen: { windowMinutes, idleSeconds, keepListening }`; a request the server shortened to its maximum also carries `clamped: true` and the `wait` it used. Use the longest wait your shell tool allows without timing out, up to 300; 25 is the safe default. The CLI gives the server `wait` plus 10 seconds to answer. Presence stays live for the whole of a long poll. The user chooses the window in the browser (2, 10, 30 or 60 minutes; `listenMinutes` in the shared `ideas/settings.json`, default 2), and it is read on every idle response. `idleSeconds` counts from this listener's last activity: the last job handed to it, or the last saved change to a map it covers (any map without `--map`). Keep polling while `keepListening` is true; when it is false, finish and say how to resume. The user can keep the app open after the agent session ends, but new research stays queued until an agent starts listening again.
+
+`stop` shuts the server down cleanly: it asks the server to close (authenticated `POST /api/shutdown`, which only the agent's token may send), then waits up to 10 seconds until `connection.json` and the lock are gone, and prints `{ stopped, address }`. Prefer it to killing the process, which on Windows leaves both files behind.
 
 On server restart, running jobs become interrupted and require an explicit retry. A running server's stale host-owned job can be stopped/retried from the UI. There is no automatic timeout-based paid retry.
 
