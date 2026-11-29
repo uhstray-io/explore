@@ -21,8 +21,9 @@ export function canvasTabStop(map, shown, selected) {
   return map.nodes.find(node => shown.has(node.id))?.id ?? null;
 }
 
-// The branch accents a card or connection takes, as a class (accent-0 … accent-2 in app.css).
-export const accentClass = (domains, id) => `accent-${(domains?.[id] ?? 0) % 3}`;
+// The branch accent a card or connection takes, as a class (app.css).
+const accents = ['accent-0', 'accent-1', 'accent-2'];
+export const accentClass = (domains, id) => accents[(domains?.[id] ?? 0) % accents.length] ?? accents[0];
 // Moves each idea card to its position. The cards are written without a style attribute, which the page's policy
 // refuses (SEC-15, #192); setting the position through the element's style after insertion is allowed.
 export function placeCards(cards, positions) {

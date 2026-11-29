@@ -8,6 +8,8 @@ import { readPreference, writePreference } from './preferences.js';
 // Right and Left open and fold it, as the tree pattern says; that saves the fold like the canvas's ⋯ menu does.
 // Rows past this depth stop indenting and say their level instead, on every screen size.
 const maxIndent = 8;
+// The indent as a class (app.css), since the page refuses style attributes (SEC-15, #192).
+const indents = ['indent-0', 'indent-1', 'indent-2', 'indent-3', 'indent-4', 'indent-5', 'indent-6', 'indent-7', 'indent-8']; // maxIndent + 1
 const moves = new Set(['ArrowDown', 'ArrowUp', 'Home', 'End', 'ArrowLeft', 'ArrowRight']);
 
 // Rows in reading order: { id, node, level, parentId, connected, position, setSize }. Ideas not under the starting
@@ -48,7 +50,7 @@ export function outlineHtml(rows, { esc, glyphs }) {
     const node = item.node, shown = presentation(node), state = shown.label, deep = item.level - 1 > maxIndent;
     // presentation() already says what the user must do (Needs your answer, needs review); a folded row adds what it hides.
     const name = `${node.title}, ${state}${item.hidden ? `, ${hiddenLabel(item.hidden)}` : ''}`, open = item.expanded === undefined ? '' : ` aria-expanded="${item.expanded}"`;
-    return `<div role="treeitem" class="outline-row ${workStateOf(node)}${shown.lit ? ' lit' : ''}${node.stale ? ' stale' : ''} indent-${Math.min(item.level - 1, maxIndent)}" data-outline-node="${esc(item.id)}" aria-label="${esc(name)}"${open} aria-level="${item.level}" aria-setsize="${item.setSize}" aria-posinset="${item.position}" aria-selected="false" tabindex="-1">`
+    return `<div role="treeitem" class="outline-row ${workStateOf(node)}${shown.lit ? ' lit' : ''}${node.stale ? ' stale' : ''} ${indents[Math.min(item.level - 1, maxIndent)]}" data-outline-node="${esc(item.id)}" aria-label="${esc(name)}"${open} aria-level="${item.level}" aria-setsize="${item.setSize}" aria-posinset="${item.position}" aria-selected="false" tabindex="-1">`
       + `<span class="outline-glyph" aria-hidden="true">${glyphs[kindOf(node)] ?? '·'}</span><span class="outline-title">${esc(node.title)}</span><span class="outline-state">${esc(state)}${item.hidden ? ` · +${item.hidden.total} hidden` : ''}</span>${deep ? `<span class="outline-depth" aria-hidden="true">level ${item.level}</span>` : ''}</div>`;
   };
   const inTree = rows.filter(item => item.connected), apart = rows.filter(item => !item.connected);
