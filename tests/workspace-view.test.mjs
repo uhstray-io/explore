@@ -221,11 +221,10 @@ test('the question sequence follows the newest batch and counts what is handled'
   assert.deepEqual([legacy.current.id, legacy.index, legacy.total], ['l1', 1, 2], 'older maps: all open questions are one batch');
 });
 
-test('the connection label puts a needed reload first, then a reconnect, then a lost server, then the agent', () => {
-  const all = { stale: 'Reload this page to continue.', reconnecting: true, offline: true, connected: true, listening: true };
-  assert.equal(bridgeLabel(all), 'Reload to continue');
-  assert.equal(bridgeLabel({ ...all, stale: '' }), 'Reconnecting…');
-  assert.equal(bridgeLabel({ ...all, stale: '', reconnecting: false }), 'Server disconnected');
+test('the connection label puts a tab that cannot reconnect first, then a lost server, then the agent', () => {
+  const all = { stale: 'Reload this page to continue.', offline: true, connected: true, listening: true };
+  assert.equal(bridgeLabel(all), 'Not connected');
+  assert.equal(bridgeLabel({ ...all, stale: '' }), 'Server disconnected');
   assert.equal(bridgeLabel({ connected: true, listening: true }), 'Agent is listening');
   assert.equal(bridgeLabel({ listening: true }), 'Agent on another map');
   assert.equal(bridgeLabel({}), 'Connect your agent');

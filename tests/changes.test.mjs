@@ -62,7 +62,7 @@ test('the server compares a committed map with the saved one, read-only, and ref
     saved = await app.store.action(saved.id, { expectedRevision: (await app.store.get(saved.id)).revision, nodeId: saved.rootId, type: 'suggest', title: 'Sync', body: 'How notes sync.' });
     await git('add', '-A'); await git('commit', '-q', '-m', 'second');
     const status = (await git('status', '--porcelain')).stdout;
-    const { token } = await (await fetch(`${app.address}/api/session`)).json();
+    const { token } = app;
     const get = async since => fetch(`${app.address}/api/maps/${saved.id}/changes?since=${encodeURIComponent(since)}`, { headers: { Authorization: `Bearer ${token}` } });
     const response = await (await get('HEAD~1')).json();
     assert.equal(response.counts.ideasAdded, 1); assert.match(response.markdown, /Sync/);
@@ -149,7 +149,7 @@ test('a map that did not exist at the commit is reported as new, with every idea
   const app = await startServer({ workspace: fixture.dir, port: 0 });
   try {
     const saved = await app.store.create({ title: 'Field notebook', idea: 'Notes.' });
-    const { token } = await (await fetch(`${app.address}/api/session`)).json();
+    const { token } = app;
     const response = await (await fetch(`${app.address}/api/maps/${saved.id}/changes?since=HEAD`, { headers: { Authorization: `Bearer ${token}` } })).json();
     assert.equal(response.before.existed, false); assert.equal(response.counts.ideasAdded, 1);
     assert.match(response.markdown, /before this map existed/);

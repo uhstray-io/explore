@@ -22,6 +22,7 @@ import { listedMaps } from '../assets/rail.js';
 import { packageVersion } from './package-version.mjs';
 import { ensureRuntime, inspectLock, lockIsFree, privateFileMode } from './server-lock.mjs';
 import { briefWithStatus, BriefProblem } from './project-brief.mjs';
+import { createBrowserAccess, sameSecret, launchCodeMinutes, connectedSeconds } from './browser-access.mjs';
 import { previewMerge, applyMerge } from './merge-flow.mjs';
 
 const assets = fileURLToPath(new URL('../assets/', import.meta.url));
@@ -43,14 +44,25 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
   const connectionPath = path.join(runtime, 'connection.json');
   const token = randomBytes(32).toString('hex');
   const listeners = createListeners();
+  const access = await createBrowserAccess(runtime);
   const store = new Store(dataDirectory || path.join(workspace, 'ideas'), { workspace, ...(registry ? { registry } : {}), onSaved: map => listeners.noteActivity(map.id) });
   const contributor = gitContributor(workspace), version = await packageVersion();
   let address, worker = '', closing = false;
   const bridgeStatus = () => ({ ...listeners.status(), worker });
   try { await store.recover(); } catch (error) { await unlink(lockPath); throw error; }
+  // Every answer names the Explore version, so a tab left open across an update knows to reload (UX-6).
   const send = (res, status, data) => {
-    if (!res.writableEnded) { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(data)); }
+    if (!res.writableEnded) { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Explore-Version': version }); res.end(JSON.stringify(data)); }
   };
+  const readJson = async (req, limit) => {
+    if (!req.headers['content-type']?.startsWith('application/json')) throw new Problem('Use application/json.', 415);
+    const chunks = []; let bytes = 0;
+    for await (const chunk of req) { bytes += chunk.length; if (bytes > limit) throw new Problem('Request is too large.', 413); chunks.push(chunk); }
+    try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new Problem('Invalid JSON.'); }
+  };
+  // What the page shows about its workspace. Never a token.
+  const workspaceInfo = () => ({ version, workspace: path.basename(workspace), workspacePath: workspace, skillPath: fileURLToPath(new URL('../SKILL.md', import.meta.url)), dataDirectory: store.directory });
+  const launchLink = () => `${address}/#k=${access.mint()}`;
   const server = http.createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
@@ -60,9 +72,24 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
       if (req.headers.origin && req.headers.origin !== address) throw new Problem('Cross-origin requests are not allowed.', 403);
       if (req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(req.headers['sec-fetch-site'])) throw new Problem('Cross-site requests are not allowed.', 403);
       const url = new URL(req.url, address);
-      if (req.method === 'GET' && url.pathname === '/api/session') return send(res, 200, { token, version, workspace: path.basename(workspace), workspacePath: workspace, skillPath: fileURLToPath(new URL('../SKILL.md', import.meta.url)), dataDirectory: store.directory });
+      // SEC-9 (#186): the browser trades the launch link's code for its token; nothing hands a token out unasked.
+      if (url.pathname === '/api/session') {
+        if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); throw new Problem('Open the link Explore printed, or run status for a new one.', 405); }
+        const browserToken = await access.exchange((await readJson(req, 4096))?.code);
+        if (!browserToken) throw new Problem('This link was already used or has expired. Run status for a new one.', 401, 'launch-code');
+        return send(res, 200, { token: browserToken, ...workspaceInfo() });
+      }
       if (url.pathname.startsWith('/api/')) {
-        if (req.headers.authorization !== `Bearer ${token}`) throw new Problem('Open the workspace again to reconnect.', 401);
+        const bearer = req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];
+        const agent = sameSecret(bearer, token);
+        if (!agent && !access.accepts(bearer)) throw new Problem('Open the workspace again to reconnect.', 401);
+        if (req.method === 'GET' && url.pathname === '/api/workspace') return send(res, 200, workspaceInfo());
+        // A fresh launch link for the agent to give the user (`cli.mjs status`), only while no browser is connected.
+        if (req.method === 'POST' && url.pathname === '/api/launch') {
+          if (!agent) throw new Problem('Only the agent bridge asks for a launch link.', 403);
+          if (access.connected()) throw new Problem(`A browser tab is already using this workspace. Ask the user to use that tab; a new link is available ${connectedSeconds} seconds after it closes.`, 409, 'browser-connected');
+          return send(res, 200, { link: launchLink() });
+        }
         if (req.method === 'GET' && url.pathname === '/api/maps') {
           // Archived maps leave the default list, except one with work waiting, which is never hidden (I1).
           const archived = url.searchParams.get('archived') || 'exclude';
@@ -146,13 +173,8 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
           return send(res, 200, { idle: true, message: 'No activated branches. Do not analyze the map again while waiting.', listen: listeners.listen(listener, windowMinutes) });
         }
         if (req.method !== 'POST') throw new Problem('Route not found.', 404);
-        if (!req.headers['content-type']?.startsWith('application/json')) throw new Problem('Use application/json.', 415);
-        const chunks = []; let bytes = 0;
         // A whole map may be imported; every other request stays small.
-        const limit = url.pathname === '/api/import' ? 8 * 1024 * 1024 : 180000;
-        for await (const chunk of req) { bytes += chunk.length; if (bytes > limit) throw new Problem('Request is too large.', 413); chunks.push(chunk); }
-        const raw = Buffer.concat(chunks).toString('utf8');
-        let body; try { body = JSON.parse(raw); } catch { throw new Problem('Invalid JSON.'); }
+        const body = await readJson(req, url.pathname === '/api/import' ? 8 * 1024 * 1024 : 180000);
         if (url.pathname === '/api/maps') return send(res, 201, store.view(await store.create(body)));
         if (url.pathname === '/api/demo') return send(res, 201, store.view(await store.demo()));
         if (url.pathname === '/api/settings') return send(res, 200, await store.updateSettings(body));
@@ -176,7 +198,7 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
         if (match?.[2] === 'fail') return send(res, 200, store.view(await store.fail(match[1], body.jobId, body.claimKey, body.reason)));
         throw new Problem('Route not found.', 404);
       }
-      const names = {'/': 'index.html', '/app.js': 'app.js', '/graph.js': 'graph.js', '/history.js': 'history.js', '/workspace-view.js': 'workspace-view.js', '/questions.js': 'questions.js', '/changes-dialog.js': 'changes-dialog.js', '/glossary-dialog.js': 'glossary-dialog.js', '/glossary.js': 'glossary.js', '/challenge.js': 'challenge.js', '/challenge-dialog.js': 'challenge-dialog.js', '/tools-dialog.js': 'tools-dialog.js', '/handoff.js': 'handoff.js', '/handoff-dialog.js': 'handoff-dialog.js', '/record-drafts.js': 'record-drafts.js', '/record-draft-dialog.js': 'record-draft-dialog.js', '/assignments.js': 'assignments.js', '/discussions.js': 'discussions.js', '/project-brief.js': 'project-brief.js', '/project-brief-dialog.js': 'project-brief-dialog.js', '/alternatives.js': 'alternatives.js', '/merge-dialog.js': 'merge-dialog.js', '/adr-process.js': 'adr-process.js', '/adr-view.js': 'adr-view.js', '/adr-names.js': 'adr-names.js', '/runtime-folders.js': 'runtime-folders.js', '/adr.js': 'adr.js', '/adr-dialog.js': 'adr-dialog.js', '/inbox.js': 'inbox.js', '/inbox-dialog.js': 'inbox-dialog.js', '/dialog-focus.js': 'dialog-focus.js', '/criteria.js': 'criteria.js', '/criteria-dialog.js': 'criteria-dialog.js', '/hypothesis.js': 'hypothesis.js', '/answer-file.js': 'answer-file.js', '/answers-dialog.js': 'answers-dialog.js', '/assumptions.js': 'assumptions.js', '/assumptions-dialog.js': 'assumptions-dialog.js', '/sources.js': 'sources.js', '/stance.js': 'stance.js', '/sources-dialog.js': 'sources-dialog.js', '/brief-dialog.js': 'brief-dialog.js', '/import-dialog.js': 'import-dialog.js', '/done-when.js': 'done-when.js', '/limitations.js': 'limitations.js', '/claims.js': 'claims.js', '/pinned-answers.js': 'pinned-answers.js', '/branch-restore.js': 'branch-restore.js', '/export-formats.js': 'export-formats.js', '/export-dialog.js': 'export-dialog.js', '/viewer-picker.js': 'viewer-picker.js', '/rail.js': 'rail.js', '/recover-dialog.js': 'recover-dialog.js', '/usage-dialog.js': 'usage-dialog.js', '/alerts.js': 'alerts.js', '/api.js': 'api.js', '/preferences.js': 'preferences.js', '/since-visit.js': 'since-visit.js', '/more-filters.js': 'more-filters.js', '/next-question.js': 'next-question.js', '/question-clicks.js': 'question-clicks.js', '/listening.js': 'listening.js', '/queued-elsewhere.js': 'queued-elsewhere.js', '/agent-dialog.js': 'agent-dialog.js', '/style.css': 'style.css', '/constellation.css': 'constellation.css', '/favicon.svg': 'favicon.svg', '/command-palette.js': 'command-palette.js', '/impact.js': 'impact.js', '/minimap.js': 'minimap.js', '/outline.js': 'outline.js', '/folds.js': 'folds.js', '/guidance.js': 'guidance.js'};
+      const names = {'/': 'index.html', '/app.js': 'app.js', '/graph.js': 'graph.js', '/history.js': 'history.js', '/workspace-view.js': 'workspace-view.js', '/questions.js': 'questions.js', '/changes-dialog.js': 'changes-dialog.js', '/glossary-dialog.js': 'glossary-dialog.js', '/glossary.js': 'glossary.js', '/challenge.js': 'challenge.js', '/challenge-dialog.js': 'challenge-dialog.js', '/tools-dialog.js': 'tools-dialog.js', '/handoff.js': 'handoff.js', '/handoff-dialog.js': 'handoff-dialog.js', '/record-drafts.js': 'record-drafts.js', '/record-draft-dialog.js': 'record-draft-dialog.js', '/assignments.js': 'assignments.js', '/discussions.js': 'discussions.js', '/project-brief.js': 'project-brief.js', '/project-brief-dialog.js': 'project-brief-dialog.js', '/alternatives.js': 'alternatives.js', '/merge-dialog.js': 'merge-dialog.js', '/adr-process.js': 'adr-process.js', '/adr-view.js': 'adr-view.js', '/adr-names.js': 'adr-names.js', '/runtime-folders.js': 'runtime-folders.js', '/adr.js': 'adr.js', '/adr-dialog.js': 'adr-dialog.js', '/inbox.js': 'inbox.js', '/inbox-dialog.js': 'inbox-dialog.js', '/dialog-focus.js': 'dialog-focus.js', '/criteria.js': 'criteria.js', '/criteria-dialog.js': 'criteria-dialog.js', '/hypothesis.js': 'hypothesis.js', '/answer-file.js': 'answer-file.js', '/answers-dialog.js': 'answers-dialog.js', '/assumptions.js': 'assumptions.js', '/assumptions-dialog.js': 'assumptions-dialog.js', '/sources.js': 'sources.js', '/stance.js': 'stance.js', '/sources-dialog.js': 'sources-dialog.js', '/brief-dialog.js': 'brief-dialog.js', '/import-dialog.js': 'import-dialog.js', '/done-when.js': 'done-when.js', '/limitations.js': 'limitations.js', '/claims.js': 'claims.js', '/pinned-answers.js': 'pinned-answers.js', '/branch-restore.js': 'branch-restore.js', '/export-formats.js': 'export-formats.js', '/export-dialog.js': 'export-dialog.js', '/viewer-picker.js': 'viewer-picker.js', '/rail.js': 'rail.js', '/recover-dialog.js': 'recover-dialog.js', '/usage-dialog.js': 'usage-dialog.js', '/alerts.js': 'alerts.js', '/api.js': 'api.js', '/preferences.js': 'preferences.js', '/since-visit.js': 'since-visit.js', '/more-filters.js': 'more-filters.js', '/next-question.js': 'next-question.js', '/question-clicks.js': 'question-clicks.js', '/listening.js': 'listening.js', '/queued-elsewhere.js': 'queued-elsewhere.js', '/agent-dialog.js': 'agent-dialog.js', '/style.css': 'style.css', '/constellation.css': 'constellation.css', '/favicon.svg': 'favicon.svg', '/command-palette.js': 'command-palette.js', '/impact.js': 'impact.js', '/minimap.js': 'minimap.js', '/outline.js': 'outline.js', '/folds.js': 'folds.js', '/guidance.js': 'guidance.js', '/connection-view.js': 'connection-view.js'};
       if (req.method !== 'GET' || !names[url.pathname]) throw new Problem('Page not found.', 404);
       const file = names[url.pathname];
       const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml' };
@@ -196,7 +218,9 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
     await store.tail;
     await unlink(connectionPath); await unlink(lockPath);
   }
-  return { address, store, close };
+  // `link` is the first launch link, printed at start; `launch()` makes a new one. `token` is the agent
+  // bridge's, the one in connection.json.
+  return { address, token, link: launchLink(), launch: launchLink, store, close };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -207,7 +231,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   } else {
     try {
       const app = await startServer({ workspace: option('--workspace', process.cwd()), port: Number(option('--port', 4317)) });
-      console.log(`Explore is ready at ${app.address}\nSaved maps: ${app.store.directory}\nAgent bridge: waiting for the invoking agent. No model runs automatically.`);
+      console.log(`Explore is ready at ${app.address}\nOpen ${app.link}\nThe link works once, within ${launchCodeMinutes} minutes; cli.mjs status gives a new one.\nSaved maps: ${app.store.directory}\nAgent bridge: waiting for the invoking agent. No model runs automatically.`);
       for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => app.close().then(() => process.exit(0)).catch(error => { console.error(error.message); process.exit(1); }));
     } catch (error) { console.error(error.message); process.exitCode = 1; }
   }

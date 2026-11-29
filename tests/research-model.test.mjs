@@ -88,7 +88,7 @@ test('the settings route no longer returns or takes the hint, and next hands out
   await writeFile(path.join(dir, 'ideas', 'settings.json'), JSON.stringify({ version: 1, revision: 1, researchModelHint: 'a faster model' }));
   const app = await startServer({ workspace: dir, port: 0 });
   try {
-    const { token } = await (await fetch(app.address + '/api/session')).json();
+    const { token } = app;
     const call = async (route, body) => fetch(app.address + '/api' + route, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
     assert.equal(Object.hasOwn(await (await call('/settings')).json(), 'researchModelHint'), false);
     assert.equal((await call('/settings', { expectedRevision: 1, researchModelHint: 'a faster model' })).status, 400);

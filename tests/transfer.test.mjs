@@ -105,7 +105,7 @@ test('the browser and CLI export and import through the server, with a larger li
   const app = await startServer({ workspace: dir, port: 0 });
   try {
     const { map } = await workedMap(app.store);
-    const { token } = await (await fetch(app.address + '/api/session')).json();
+    const { token } = app;
     const call = (route, body) => fetch(app.address + '/api' + route, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
     const exported = await (await call(`/maps/${map.id}/export`)).json();
     assert.doesNotMatch(JSON.stringify(exported), new RegExp(token));
