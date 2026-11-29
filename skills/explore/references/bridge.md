@@ -9,7 +9,7 @@ node scripts/cli.mjs status --workspace <repo>
 node scripts/cli.mjs maps --query "distinctive words" --workspace <repo>
 node scripts/cli.mjs maps --offset <nextOffset> --revision <revision> --workspace <repo>
 node scripts/cli.mjs create --file <idea.json> --workspace <repo>
-node scripts/cli.mjs next --wait 25 --worker codex --workspace <repo>
+node scripts/cli.mjs next --wait 25 --worker <your-host-name> --workspace <repo>
 node scripts/cli.mjs result --job <job-id> --file <result.json> --workspace <repo>
 node scripts/cli.mjs fail --job <job-id> --reason "What prevented completion" --workspace <repo>
 node scripts/cli.mjs read --map <map-id> [--node <node-id>] --workspace <repo>
@@ -23,7 +23,7 @@ node scripts/cli.mjs usage --features --workspace <repo>
 node scripts/cli.mjs act --map <map-id> --file <action.json> --workspace <repo>
 ```
 
-Use JSON files for multiline text. Do not interpolate user content into a shell command. Keep claim files in `.explore/claims`; the CLI saves and uses claim keys automatically. Never send runtime tokens to the user or include them in prompts. Retrying a `result` delivery after success is idempotent only for the same result: it repeats the saved reply with `"repeat": true`. A different result for a completed job is not saved; it is refused with 409 and code `already-completed`, and the CLI exits 1. A `next` packet may carry `warnings` with code `saved-with-problem`: the claim was saved, but the map's Markdown views or its version could not be written. Carry on and deliver as usual; do not edit the map's files to fix it.
+Use JSON files for multiline text. Do not interpolate user content into a shell command. The CLI saves and uses claim keys automatically. Never send runtime tokens to the user or include them in prompts. Retrying a `result` delivery after success is idempotent only for the same result: it repeats the saved reply with `"repeat": true`. A different result for a completed job is not saved; it is refused with 409 and code `already-completed`, and the CLI exits 1. A `next` packet may carry `warnings` with code `saved-with-problem`: the claim was saved, but the map's Markdown views or its version could not be written. Carry on and deliver as usual; do not edit the map's files to fix it.
 
 ## First use and reconnection
 
@@ -37,7 +37,7 @@ The browser connects only through a launch link, `http://127.0.0.1:PORT/#k=<code
 
 On a fresh workspace, `not-started` is normal. Start the server persistently, then rerun doctor. For an existing server, `ready` means the authenticated local API answered; it does not mean an agent is listening or that a model provider was tested. `bridge.listening` reports recent CLI polling, and `bridge.scopes` identifies the maps those listeners serve. A scope with `mapId: null` serves every map; a named map scope does not serve another map's queue. Presence expires after 40 seconds without polling. `doctor` returns structured diagnostics even when `ready` is false; inspect the fields rather than treating exit status alone as success.
 
-A workspace used before the rename to Explore may contain a `.grill-my-mind` folder; it is no longer read. A copied or moved workspace may contain obsolete `.explore` connection/lock files. Doctor validates the recorded workspace and loopback address before sending credentials, reports the problem, and does not alter those files or stop processes. A recorded PID can have been reused: starting the server replaces a lock whose process is gone, or, once the lock is a minute old, whose process is alive but no Explore server for this workspace answers at the recorded address (doctor reports `stale-reused-pid`). Inspect the owning server before resolving any other lock by hand. Start the server for the workspace's current location, then use `maps`/`brief` to resume saved ideas. Missing skill assets require restoring the complete package. Connection failure does not justify replacing saved maps or installing provider credentials.
+A copied or moved workspace may contain obsolete `.explore` connection/lock files. Doctor validates the recorded workspace and loopback address before sending credentials, reports the problem, and does not alter those files or stop processes. A recorded PID can have been reused: starting the server replaces a lock whose process is gone, or, once the lock is a minute old, whose process is alive but no Explore server for this workspace answers at the recorded address (doctor reports `stale-reused-pid`). Inspect the owning server before resolving any other lock by hand. Start the server for the workspace's current location, then use `maps`/`brief` to resume saved ideas. Missing skill assets require restoring the complete package. Connection failure does not justify replacing saved maps or installing provider credentials.
 
 To create a map, the input file is `{ "title": "Short name", "idea": "The user's idea in their own terms" }`. Creating it queues an initial exploration because the user asked to explore that idea. Other branches only queue after user activation. The file may also carry the user's `mode` (`understand`, `decide`, `design`, `diagnose` or `challenge`), `objective` and `successCriteria` (each at most 2,000 characters); record only what the user said.
 

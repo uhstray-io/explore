@@ -48,6 +48,7 @@ test('the public CLI claims work, delivers results, and gives compact idle outpu
     await assert.rejects(cli(['result', '--job', job.jobId, '--file', resultFile]), error => error.code === 1 && error.stdout === ''
       && /already completed with a different result; this one was not saved/.test(error.stderr));
     const idle = await cli(['next', '--wait', '0']); assert.equal(idle.idle, true); assert.ok(JSON.stringify(idle).length < 200);
+    assert.match(idle.message, /^No work is waiting\./, 'true of map jobs too, not only branches');
     const read = await cli(['read', '--map', created.mapId]); assert.equal(read.nodes[0].summary, 'Scope clarified.');
     const excerpt = await cli(['read', '--map', created.mapId, '--node', created.rootId, '--section', 'findings']);
     assert.match(excerpt.excerpt, /explicit ownership/); assert.equal(excerpt.nextOffset, null);

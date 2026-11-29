@@ -160,7 +160,7 @@ export async function startServer({ workspace = process.cwd(), port = 4317, data
             if (Date.now() >= deadline) break;
             await new Promise(resolve => setTimeout(resolve, 500));
           } while (!closing);
-          return send(res, 200, { idle: true, message: 'No activated branches. Do not analyze the map again while waiting.', listen: listeners.listen(listener, windowMinutes) });
+          return send(res, 200, { idle: true, message: 'No work is waiting. While listen.keepListening is true, poll again without re-reading the map.', listen: listeners.listen(listener, windowMinutes) });
         }
         if (req.method !== 'POST') throw new Problem('Route not found.', 404);
         // A whole map may be imported; every other request stays small.
