@@ -1,4 +1,4 @@
-import { mkdir, open, readdir, rename, unlink } from 'node:fs/promises';
+import { lstat, mkdir, open, readdir, rename, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 
@@ -21,12 +21,32 @@ export async function renameWithRetry(from, to, { attempts = 6, move = rename } 
 // files get the usual default.
 export async function atomicWrite(file, contents, beforeRename, { mode } = {}) {
   await mkdir(path.dirname(file), { recursive: true });
+  await writeAndRename(file, contents, { sync: true, beforeRename, mode });
+}
+// Replace `file` by renaming a new file over it. A link at that name is replaced, never written through, so
+// whatever it points to is left alone (SEC-2). Unlike atomicWrite it neither syncs nor creates the folder: it
+// is for generated files, rewritten from the authoritative copy at every change, in a folder already checked
+// with `folderRefusal`.
+export async function replaceFile(file, contents) { await writeAndRename(file, contents, { sync: false }); }
+async function writeAndRename(file, contents, { sync, beforeRename, mode }) {
   const temp = `${file}.${randomUUID()}.tmp`;
   const handle = await open(temp, 'wx', mode);
-  try { await handle.writeFile(contents); await handle.sync(); }
+  try { await handle.writeFile(contents); if (sync) await handle.sync(); }
   finally { await handle.close(); }
   try { if (beforeRename) await beforeRename(); await renameWithRetry(temp, file); }
   catch (error) { await unlink(temp).catch(() => {}); throw error; }
+}
+// Why Explore must not write into `folder`, or null when it may: it is a real folder, or nothing is there yet.
+// 'link' when it is a symbolic link or a Windows junction, which a collaborator can commit and Git checks out
+// as a real link: writing into it would put Explore's files wherever it points (SEC-2). 'not-folder' when
+// something else, such as a file, has its name.
+// How a refusal reads in a message, without naming any path.
+export const refusalText = refused => refused === 'link' ? 'a link to somewhere else' : 'not a folder';
+export async function folderRefusal(folder) {
+  let info;
+  try { info = await lstat(folder); } catch (error) { if (error.code === 'ENOENT') return null; throw error; }
+  if (info.isSymbolicLink()) return 'link';
+  return info.isDirectory() ? null : 'not-folder';
 }
 export async function atomicJson(file, value, options) { await atomicWrite(file, JSON.stringify(value, null, 2) + '\n', undefined, options); }
 
