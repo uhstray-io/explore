@@ -1,6 +1,6 @@
-import { canvasLayout, connectionPath, presentation, kindOf, workStateOf, overviewView, focusedView, openingView, detailLevel, branchComplete } from './graph.js';
+import { canvasLayout, connectionPath, presentation, kindOf, workStateOf, overviewView, focusedView, openingView, detailLevel, branchComplete, captionText } from './graph.js';
 import { cssQuote } from './dialog-focus.js';
-import { connectionsOf, redrawConnections } from './canvas.js';
+import { connectionsOf, redrawConnections, hideClashingCaptions, captionPasses, canvasKeyTarget, canvasTabStop } from './canvas.js';
 import { mapAtGrowthStep, readOnlyNote } from './history.js';
 import { historyPanel } from './history-panel.js';
 import { railPanel, railDrawer } from './rail.js';
@@ -45,9 +45,11 @@ import { minimapPanel } from './minimap.js';
 import { outlinePanel } from './outline.js';
 import { foldsPanel, foldMenuItems, hiddenLabel } from './folds.js';
 import { nextQuestionPanel } from './next-question.js';
+import { phoneInspector } from './phone-inspector.js';
 import { answerStates, answerStateLabels, isBlocking, canContinue, isSavedForLater, effectiveAnswerState, certaintyText, answeredSince, importanceLabel } from './questions.js';
-import { claimedWords, mapOverview, ideaSearch, visibleSelection, starterIdeas, openMapChange, unreadableLabel, outsideChangeNote, optionsHtml, questionMenuHtml, menuFocusIndex, questionSequence, reviewQueue, reviewStepHtml, importanceHtml, nodeMenuHtml, nodeReference, parseNodeReference, nodeAddress, parseAddress, missingMapMessage, missingIdeaMessage, earlierExplanationHtml, gitStatusLabel, gitStatusDetail, gitCheckDelay, questionResearchHtml, connectionsHtml, linkEditorHtml, runNoteHtml, isInvestigationJob } from './workspace-view.js';
+import { claimedWords, mapOverview, progressChips, ideaSearch, visibleSelection, starterIdeas, openMapChange, unreadableLabel, outsideChangeNote, optionsHtml, questionMenuHtml, menuFocusIndex, questionSequence, reviewQueue, reviewStepHtml, importanceHtml, nodeMenuHtml, nodeReference, parseNodeReference, nodeAddress, parseAddress, missingMapMessage, missingIdeaMessage, earlierExplanationHtml, gitStatusLabel, gitStatusDetail, gitCheckDelay, questionResearchHtml, connectionsHtml, linkEditorHtml, runNoteHtml, isInvestigationJob } from './workspace-view.js';
 const $ = selector => document.querySelector(selector);
+document.documentElement.dataset.started = 'true'; // The module loaded and runs; startup-check.js (#228) reads it.
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const state = { map: null, visibleMap: null, maps: [], selected: null, bridge: {}, scale: 1, x: 0, y: 0, positions: {}, drafts: {}, prefilled: {}, editors: {}, refreshing: null, heldToasts: null, filter: null, historyStep: null, historySource: null, doneWhenEditing: null, whatIf: null, mutations: 0, outsideSeen: {}, helpSeen: readSeenHelp() };
 // Help from the agent opens the first time it appears; once seen, it opens collapsed. Remembered in this
@@ -170,17 +172,18 @@ function renderMap(fit = false, preserveView = false) {
   $('#canvas-subtitle').textContent = `${state.map.library?.archived ? 'Archived · ' : ''}${modeLabel(state.visibleMap) ? `${modeLabel(state.visibleMap)} · ` : ''}${overview.total} ${overview.total === 1 ? 'idea' : 'ideas'} · ${overview.explored} explored · ${overview.accepted} accepted${overview.running ? ` · ${overview.running} researching` : ''}${state.map.demo ? ' · Example map' : ''}`;
   showGitStatus();
   $('#workspace').classList.toggle('history-mode', historic);
-  $('#canvas').setAttribute('aria-label', historic ? (state.versionPreview ? 'A saved version. Read-only. Drag the background to pan; select an idea to view its findings as they were.' : 'Map growth history. Read-only. Drag the background to pan; select an idea to view today’s findings.') : 'Constellation. Drag a node to move it or the background to pan. Focus a node and use Alt plus arrow keys to move it.');
-  $('#canvas-instruction').textContent = historic ? 'Read-only history · pan or zoom to inspect · return to live to arrange ideas' : 'Drag nodes to arrange · Alt + arrow keys moves a focused node · / finds an idea';
+  // A named group (UX-32, #262); what to do is its description, the line under the canvas and the keys (#246).
+  $('#canvas').setAttribute('aria-label', historic ? (state.versionPreview ? 'A saved version, read-only' : 'Map growth history, read-only') : 'Constellation');
+  $('#canvas-instruction').textContent = historic ? (state.versionPreview ? 'Read-only · pan or zoom to inspect · choose an idea to see its findings as they were' : 'Read-only history · pan or zoom to inspect · choose an idea to see today’s findings') :'Arrow keys move between ideas · Alt + arrow keys moves an idea · drag to arrange · / finds an idea';
   $('#focus-selected').disabled = !state.selected;
   layout();
   state.view = folds.render(); // Which ideas are shown (Z6); a selection a fold hid moves to the folded idea.
   renderElsewhereBar($('#elsewhere-bar'), state.map, { esc, live: !historic }); // SEC-5: work queued in another copy, with Run here.
-  const focusedNode = document.activeElement?.dataset.node;
-  $('#nodes').innerHTML = state.visibleMap.nodes.filter(n => state.view.shown.has(n.id)).map(n => {
+  const focusedNode = document.activeElement?.dataset.node, tabStop = canvasTabStop(state.visibleMap, state.view.shown, state.selected);
+  $('#nodes').innerHTML =state.visibleMap.nodes.filter(n => state.view.shown.has(n.id)).map(n => {
     const pos = state.positions[n.id], hidden = state.view.hiddenBelow.get(n.id);
-    const root = n.id === state.map.rootId, status = presentation(n), major = root || n.parentId === state.map.rootId;
-    return `<button class="node ${kindOf(n)} ${workStateOf(n)} ${root ? 'root' : ''} ${major ? 'major' : ''} ${status.lit ? 'lit' : ''} ${n.stale ? 'stale' : ''} ${n.reviewState === 'accepted' ? 'accepted' : ''} ${n.id === state.selected ? 'selected' : ''}" data-node="${esc(n.id)}" style="left:${pos.x}px;top:${pos.y}px;--accent:${accents[state.domains[n.id] % accents.length]}" aria-label="${esc(n.title)}, ${esc(status.label)}${outcomeLabel(n)}${hidden ? `, ${hiddenLabel(hidden)}` : ''}" aria-pressed="${n.id === state.selected}"><span class="node-symbol" aria-hidden="true">${glyphs[kindOf(n)]}</span>${outcomeMarkHtml(n)}<span class="node-badge" aria-hidden="true">${n.stale ? '!' : n.status === 'awaiting-answer' ? '?' : n.reviewState === 'accepted' ? '✓' : ''}</span>${hidden ? `<span class="node-hidden" aria-hidden="true">+${hidden.total}</span>` : ''}<span class="node-tooltip">${esc(n.title)} · ${esc(status.label)}</span><span class="node-caption"><span class="caption-title">${esc(n.title)}</span><span class="caption-state">${esc(status.label)}</span></span></button>`;
+    const root = n.id === state.map.rootId, status = presentation(n), major = root || n.parentId === state.map.rootId, caption = captionText(n.title);
+    return `<button class="node ${kindOf(n)} ${workStateOf(n)} ${root ? 'root' : ''} ${major ? 'major' : ''} ${status.lit ? 'lit' : ''} ${n.stale ? 'stale' : ''} ${n.reviewState === 'accepted' ? 'accepted' : ''} ${n.id === state.selected ? 'selected' : ''} ${caption === n.title ? '' : 'caption-cut'}" data-node="${esc(n.id)}" tabindex="${n.id === tabStop ? 0 : -1}" style="left:${pos.x}px;top:${pos.y}px;--accent:${accents[state.domains[n.id] % accents.length]}" aria-label="${esc(n.title)}, ${esc(status.label)}${outcomeLabel(n)}${hidden ? `, ${hiddenLabel(hidden)}` : ''}"${n.id === state.selected ? ' aria-current="true"' : ''}><span class="node-symbol" aria-hidden="true">${glyphs[kindOf(n)]}</span>${outcomeMarkHtml(n)}<span class="node-badge" aria-hidden="true">${n.stale ? '!' : n.status === 'awaiting-answer' ? '?' : n.reviewState === 'accepted' ? '✓' : ''}</span>${hidden ? `<span class="node-hidden" aria-hidden="true">+${hidden.total}</span>` : ''}<span class="node-tooltip">${esc(n.title)} · ${esc(status.label)}</span><span class="node-caption"><span class="caption-title">${esc(caption)}</span><span class="caption-state">${esc(status.label)}</span></span></button>`;
   }).join('');
   renderEdges(); minimap.render();
   renderDetail(); renderOverview(); outline.render();
@@ -189,8 +192,21 @@ function renderMap(fit = false, preserveView = false) {
   connectionView();
   if (!preserveView && !historic && (fit || (topologyChanged && state.overview))) requestAnimationFrame(() => { if (fit === 'open') openView(); else if (fit) centerSelected(); else fitMap(); });
   else transform();
+  placeCaptions();
 }
-function transform() { $('#world').style.transform = `translate(${state.x}px, ${state.y}px) scale(${state.scale})`; $('#world').style.setProperty('--graph-scale', state.scale); const detail = detailLevel(state.scale, state.detail); if (detail !== state.detail) $('#world').dataset.detail = state.detail = detail; minimap.view(); $('#zoom-value').textContent = `${state.scale < .1 ? (state.scale * 100).toFixed(1) : Math.round(state.scale * 100)}%`; }
+function transform() { $('#world').style.transform = `translate(${state.x}px, ${state.y}px) scale(${state.scale})`; $('#world').style.setProperty('--graph-scale', state.scale); const detail = detailLevel(state.scale, state.detail); if (detail !== state.detail) $('#world').dataset.detail = state.detail = detail; minimap.view(); $('#zoom-value').textContent = `${state.scale < .1 ? (state.scale * 100).toFixed(1) : Math.round(state.scale * 100)}%`; scheduleCaptions(); }
+// Captions that would overlap another caption or idea are hidden (#233): at once after a render or a new selection,
+// and at most once a frame while zooming. Panning moves captions and ideas together, so it changes nothing.
+let captionFrame = 0;
+const captions = captionPasses(() => hideClashingCaptions($('#nodes').children, { selected: state.selected, positions: state.positions, far: state.detail === 'far' }));
+const captionKey = () => `${state.scale}|${state.selected}|${state.detail}`;
+function placeCaptions() {
+  if (gesture || !state.map) return;
+  captions.run(captionKey(), $('#canvas').clientWidth > 0);
+}
+function scheduleCaptions() {
+  if (!captionFrame) captionFrame = requestAnimationFrame(() => { captionFrame = 0; if (captions.due(captionKey())) placeCaptions(); });
+}
 function viewport() { return { width: $('#canvas').clientWidth, height: $('#canvas').clientHeight }; }
 // Sets the canvas view. `overview` says it shows the whole map, so a resize fits it again rather than centring.
 function setView(view, { overview = false } = {}) { state.overview = overview; Object.assign(state, view); transform(); }
@@ -216,8 +232,9 @@ function zoom(factor, cx = $('#canvas').clientWidth / 2, cy = $('#canvas').clien
 function selectNode(nodeId) {
   state.selected = visibleSelection(state.visibleMap, nodeId);
   showAddress();
-  for (const card of document.querySelectorAll('.node')) { card.classList.toggle('selected', card.dataset.node === nodeId); card.setAttribute('aria-pressed', String(card.dataset.node === nodeId)); }
-  $('#focus-selected').disabled = !state.selected; renderDetail(); outline.showSelection(); jot.render();
+  const tabStop = state.view && canvasTabStop(state.visibleMap, state.view.shown, state.selected);
+  for (const card of document.querySelectorAll('.node')) { const chosen = card.dataset.node === state.selected; card.classList.toggle('selected', chosen); if (chosen) card.setAttribute('aria-current', 'true'); else card.removeAttribute('aria-current'); card.tabIndex = card.dataset.node === tabStop ? 0 : -1; }
+  $('#focus-selected').disabled = !state.selected; renderDetail(); outline.showSelection(); jot.render(); placeCaptions();
 }
 // Git status of the open map (H9). Checked when a map opens, when the user asks, and at most every 10 seconds
 // after this browser saves or a fetch brings a changed map (a pull or an agent's result); never on every poll.
@@ -347,7 +364,7 @@ function renderOverview() {
   if (!state.visibleMap) return;
   const overview = mapOverview(state.visibleMap, { filters: [...(state.historyStep === null ? [impactFilter(state.visibleMap)] : []), openDiscussionsFilter(state.visibleMap, { me: state.contributor })] }), focusedFilter = document.activeElement?.dataset.filter;
   const focusedIdea = $('#overview-list').contains(document.activeElement) ? document.activeElement.dataset.focusNode : null;
-  const html = overview.groups.filter(group => group.kind === 'progress').map(group => `<button type="button" data-filter="${group.id}" data-command="filter" data-command-label="Show: ${group.label}" aria-expanded="${state.filter === group.id}" aria-controls="overview-panel"><span>${group.label}</span><strong>${group.nodes.length}</strong></button>`).join('');
+  const html = progressChips(overview.groups, state.filter).map(group => `<button type="button" data-filter="${group.id}" data-command="filter" data-command-label="Show: ${group.label}" aria-expanded="${state.filter === group.id}" aria-controls="overview-panel"><span>${group.label}</span><strong>${group.nodes.length}</strong></button>`).join('');
   if ($('#overview-filters').innerHTML !== html) $('#overview-filters').innerHTML = html;
   if (focusedFilter) $(`[data-filter="${focusedFilter}"]`)?.focus({ preventScroll: true });
   moreFilters.render(overview.groups.filter(group => group.kind !== 'progress'), state.filter);
@@ -624,6 +641,7 @@ function showCompare(a, b) { $('#compare-body').innerHTML = compareHtml(compareA
 const alerts = createAlerts({ open: ({ mapId, nodeId }) => openReference({ mapId, nodeId }), announce: liveRegion($('#announcer')) }); // Shown tab: announced (UX-8).
 commandPalette({ $, $$: selector => [...document.querySelectorAll(selector)], esc, state, focusNode, openEditor, toast, beforeOpen: () => tools.render() }); // Map tools' rows follow its rules (#241).
 // The minimap (Z10): it moves the view as a pan does, so the map stays where the user left it.
+const phone = phoneInspector({ $, narrow: () => matchMedia('(max-width: 700px)').matches, focusIdea: () => focusNode(state.selected) }); // UX-20 (#247)
 const minimap = minimapPanel({ $, esc, state, positions: visiblePositions, viewport, moveView: view => setView(view) });
 // Back on the map the canvas is shown again, so it measures now. Focus that was in the outline goes to the selected idea.
 // Collapse and focus branches (Z6). The document's click handler routes the ⋯ menu items and the branch bar here.
@@ -632,6 +650,7 @@ const outline = outlinePanel({ $, $$: selector => [...document.querySelectorAll(
   fold: (id, collapsed) => folds.foldRow(id, collapsed), showMap: ({ refocus }) => {
   if (!state.map) return;
   (state.selected ? centerSelected : fitMap)();
+  placeCaptions(); // The canvas was hidden, so captions placed meanwhile measured nothing (#233).
   if (refocus) nodeCard(state.selected)?.focus({ preventScroll: true });
 } });
 skipLinks({ $, focusSelected: () => { if (!state.map || !state.selected) return false; focusNode(state.selected); return true; } }); // UX-19
@@ -705,7 +724,7 @@ document.addEventListener('click', async event => {
   const map = event.target.closest('[data-map]'); if (map) return openMap(map.dataset.map);
   if (!event.target.closest('#node-finder')) $('#node-results').hidden = true;
   if (nextQuestion.click(event)) return;
-  const focus = event.target.closest('[data-focus-node]'); if (focus) return focusNode(focus.dataset.focusNode);
+  const focus = event.target.closest('[data-focus-node]'); if (focus) { await focusNode(focus.dataset.focusNode); return phone.reveal(); }
   const reference = event.target.closest('[data-open-reference]');
   if (reference) { const [mapId, nodeId] = reference.dataset.openReference.split('/'); $('#find-node').value = ''; $('#node-results').hidden = true; return openReference({ mapId, nodeId }); }
   const select = event.target.closest('[data-select]'); if (select) return focusNode(select.dataset.select);
@@ -866,12 +885,14 @@ async function finishGesture(event) {
       await act(finished.nodeId, 'position', { ...state.positions[finished.nodeId] });
     } else {
       suppressClick = true; setTimeout(() => { suppressClick = false; }, 100);
-      focusNode(finished.nodeId);
+      focusNode(finished.nodeId); phone.reveal();
     }
   }
 }
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) $('#canvas').addEventListener(type, finishGesture);
 $('#nodes').addEventListener('keydown', async event => {
+  const target = canvasKeyTarget(event, state.visibleMap, state.view.shown); // Arrows, Home, Enter and Space (#246).
+  if (target !== undefined) { event.preventDefault(); if (target && !gesture) focusNode(target); return; }
   const node = event.target.closest('.node');
   if (!node || !event.altKey || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
   event.preventDefault(); if (state.mutating || gesture || state.historyStep !== null) return;
@@ -892,4 +913,5 @@ connectWhenReachable({ connect: () => client.connect(launch.code), show: connect
   if (!(await followAddress()) && saved && state.maps.some(m => m.id === saved)) await openMap(saved, { push: false });
   if (!state.map) home.show(state.mapsLoaded ? state.maps : null); // Still loading if the list failed; the next poll decides.
   schedulePoll();
+  document.documentElement.dataset.ready = 'true'; // Started and showed a first view (startup-check.js, #228).
 } });

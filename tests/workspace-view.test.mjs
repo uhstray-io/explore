@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mapOverview, visibleSelection, bridgeLabel, ideaSearch, ideaMatches, commandResults } from '../skills/explore/assets/workspace-view.js';
+import { mapOverview, progressChips, visibleSelection, bridgeLabel, ideaSearch, ideaMatches, commandResults } from '../skills/explore/assets/workspace-view.js';
 
 test('Find an idea searches findings, questions, answers and sources, title matches first, and says which field matched (UX-12)', () => {
   const nodes = [
@@ -35,6 +35,17 @@ test('overview distinguishes awaiting input, queue, inactive ideas and stale fin
   assert.equal(result.total, 7); assert.equal(result.explored, 2); assert.equal(result.accepted, 1); assert.equal(result.running, 1);
   assert.deepEqual(map, before);
   assert.equal(mapOverview({ nodes: [] }).groups.every(group => group.nodes.length === 0), true);
+});
+
+// UX-2 (#234): one row of chips; empty ones go, except the three that keep the row steady and the open filter.
+test('progress chips leave out empty filters except Needs your answer, Queued, Unexplored and the open one', () => {
+  const discussions = { id: 'discussions', kind: 'progress', label: 'Open discussions', matches: () => false, lines: () => [] };
+  const empty = mapOverview({ nodes: [{ id: 'a', status: 'explored', questions: [] }] }, { filters: [discussions] });
+  assert.deepEqual(progressChips(empty.groups).map(group => group.id), ['answer', 'queued', 'unexplored']);
+  assert.deepEqual(progressChips(empty.groups, 'discussions').map(group => group.id), ['answer', 'queued', 'unexplored', 'discussions']);
+  const flagged = mapOverview({ nodes: [{ id: 'a', status: 'explored', stale: true, questions: [] }] }, { filters: [{ ...discussions, matches: () => true }] });
+  assert.deepEqual(progressChips(flagged.groups).map(group => group.id), ['answer', 'queued', 'unexplored', 'stale', 'discussions']);
+  assert.ok(progressChips(flagged.groups).every(group => group.kind === 'progress'), 'More filters stay in their own panel');
 });
 
 test('scrubbing clears a selection absent from that growth step instead of displaying a future idea', () => {
