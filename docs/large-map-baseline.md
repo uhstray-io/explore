@@ -121,3 +121,19 @@ Nothing was read from or written to `ideas/`.
 - **Why the rows don't show the full sentence:** the full sentence for every listed idea took 7 s at 2,000 ideas and 50 s at 4,000 (any direction). So the rows give the reason, and the sentence stays in the inspector.
 
 These are single local timings, recorded rather than asserted, as the issue asks.
+
+## Writing the views (CORE-2, #193)
+
+Node views no longer carry the map revision, and a save writes a node view only when its text changed. `README.md` names the revision and is written last, every time. Measured 2026-11-28 with Node v24.22.1 on Windows, in a scratch folder under `.test-output/` inside a OneDrive-synced checkout, so absolute times are noisy. The fixture is a four-child tree whose ideas each hold a premise of about 4.75 KB. Each figure is the median of seven runs: rendering every view (`renderViews`), writing them (`project()`, rendering included) when the views are already on disk, and a whole `position` action (read, save and views). "Before" is `main` at `e200fef`.
+
+| Ideas | `renderViews` before / after | `project()` before / after | `position` action before / after | Node files written by a `position` save, before / after |
+| ---: | ---: | ---: | ---: | ---: |
+| 100 | 0.8 / 0.7 ms | 34.0 / 2.5 ms | 48.5 / 16.4 ms | 100 / 0 |
+| 500 | 5.8 / 4.0 ms | 176.7 / 11.5 ms | 222.3 / 93.1 ms | 500 / 0 |
+| 2,000 | 76.5 / 13.4 ms | 1,083.6 / 27.8 ms | 1,377.0 / 183.6 ms | 2,000 / 0 |
+
+- **What `project()` keeps:** the text it last wrote for each view of each map, so a save compares strings rather than reading files. Without that record (the first write after the server starts, after a change from outside Explore, or after a failed write) it compares with the files on disk, which also replaces views an older Explore stamped with a revision.
+- **Rendering:** each idea's links were found by scanning every link in the map, so rendering grew with ideas times links. They are now gathered once, which is the `renderViews` change above.
+- **What is left of a `position` save** at 2,000 ideas is reading, checking, hashing and writing `map.json`, outside this issue.
+
+These are local timings, recorded rather than asserted, as the issue asks.

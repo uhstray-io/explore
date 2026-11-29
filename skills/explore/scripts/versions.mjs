@@ -1,7 +1,7 @@
 import { readFile, readdir, lstat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { randomBytes, createHash } from 'node:crypto';
-import { atomicJson } from './files.mjs';
+import { atomicJson, removeInterruptedWrites } from './files.mjs';
 import { undoDependencies } from '../assets/workspace-view.js';
 import { decodeMap, readProblem } from './map-validation.mjs';
 
@@ -11,6 +11,7 @@ import { decodeMap, readProblem } from './map-validation.mjs';
 // people's histories merge in Git as separate new files without conflicts.
 export const versionLimits = { count: 50, bytes: 16 * 1024 * 1024, names: 10 };
 const idPattern = /^\d{8}T\d{9}Z-[a-f0-9]{6}$/;
+const isVersionFile = name => name.endsWith('.json') && idPattern.test(name.slice(0, -5));
 // Saves that only move ideas or keep the queue's own books are not versions of the content.
 const bookkeeping = new Set(['started', 'interrupted']);
 
@@ -33,7 +34,7 @@ export function presentationOnly(before, after) {
 export function snapshotOf(map) {
   const copy = structuredClone(map);
   // A transient job's texts (a draft being tidied) stay in map.json only: never in versions or exports.
-  for (const job of copy.jobs || []) { delete job.claimKey; delete job.claimHash; delete job.inputSignature; delete job.reuseKey; if (job.transient) { delete job.input; delete job.result; } }
+  for (const job of copy.jobs || []) { delete job.claimKey; delete job.claimHash; delete job.inputSignature; delete job.reuseKey; delete job.resultSha256; if (job.transient) { delete job.input; delete job.result; } }
   return copy;
 }
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -88,9 +89,9 @@ export class Versions {
   async scanAll(mapId) {
     let names = [];
     const directory = this.folder(mapId);
-    const folder = await lstat(directory).catch(() => null);
-    if (folder && !folder.isDirectory()) { this.headers.delete(directory); return { versions: [], rejected: [] }; }
-    try { names = (await readdir(directory)).filter(name => name.endsWith('.json') && idPattern.test(name.slice(0, -5))); }
+    // A missing folder, or one that is a link, has no versions; its cached headers are let go.
+    if (!await this.ownFolder(mapId)) { this.headers.delete(directory); return { versions: [], rejected: [] }; }
+    try { names = (await readdir(directory)).filter(isVersionFile); }
     catch (error) { if (error.code !== 'ENOENT') throw error; }
     const versions = [], rejected = [], previous = this.headers.get(directory), fresh = new Map();
     for (const name of names) {
@@ -111,6 +112,13 @@ export class Versions {
     if (fresh.size) this.headers.set(directory, fresh);
     for (const oldest of this.headers.keys()) { if (this.headers.size <= this.folderCap) break; this.headers.delete(oldest); }
     return { versions: versions.sort((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id)), rejected: rejected.sort((a, b) => b.id.localeCompare(a.id)) };
+  }
+  // Whether the history folder exists as a real folder: one that is a link is never read, so nothing behind it
+  // is listed or removed.
+  async ownFolder(mapId) { return !!(await lstat(this.folder(mapId)).catch(() => null))?.isDirectory(); }
+  // Temporary files from version writes that never finished. Only at startup, when no write is in flight.
+  async removeInterruptedSaves(mapId) {
+    if (await this.ownFolder(mapId)) await removeInterruptedWrites(this.folder(mapId), isVersionFile);
   }
   async list(mapId) {
     const { versions, rejected } = await this.scanAll(mapId);

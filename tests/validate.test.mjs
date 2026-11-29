@@ -79,7 +79,7 @@ test('unknown additive fields and unknown job types are accepted', async () => {
   const { store } = await workspace();
   const map = await fullMap(store);
   map.somethingNew = { from: 'a newer Explore' }; map.nodes[0].extra = true;
-  map.jobs.push({ id: 'job-newtype1', type: 'future-kind', nodeId: null, status: 'completed' });
+  map.jobs.push({ id: 'job-0000a0b1', type: 'future-kind', nodeId: null, status: 'completed' });
   assert.deepEqual(validateMap(map, { folderId: map.id }).errors, []);
 });
 
@@ -167,6 +167,70 @@ test('the server opens exactly what the validator marks readable, including a by
   }
 });
 
+// SEC-4: record IDs become file names, HTML attributes, CSS selectors and URL paths, so a map with one Explore
+// would never write is refused where it is read and goes to Recover; an unknown enum value still opens.
+const foreignIds = [
+  ['a node ID', map => { map.nodes[1].id = '../x'; }],
+  ['a parent ID', map => { map.nodes[1].parentId = '../x'; }],
+  ['the root ID', map => { map.rootId = 'Root'; }],
+  ['a question ID', map => { map.nodes[0].questions[0].id = 'a"b'; }],
+  ['an edge end', map => { map.edges[0].to = '<b>'; }],
+  ['a job ID', map => { map.jobs[0].id = 'job-zz'; }],
+  ['a job idea', map => { map.jobs[0].nodeId = 'node x'; }],
+  ['a glossary term ID', map => { map.glossary = [{ id: 'term x', term: 'Sync', definition: 'Copying changes.', status: 'agreed' }]; }],
+  ['a thread and message ID', map => { map.discussions = { version: 1, threads: [{ id: 'thread-1', nodeId: map.rootId, createdAt: 'now', status: 'open', messages: [{ id: 'msg"1', at: 'now', text: 'Hi' }] }] }; }],
+  ['an assignment ID', map => { map.assignments = { version: 1, items: [{ id: 'Ask/1', nodeId: map.rootId, requestedFor: 'Ana', status: 'requested', events: [] }] }; }],
+  ['a saved position key', map => { map.view.positions['../x'] = { x: 1, y: 2 }; }],
+];
+test('a map whose record IDs are not Explore IDs is unreadable, but an unknown kind still opens', async () => {
+  const { store } = await workspace();
+  const good = await fullMap(store);
+  const { readProblem } = await import('../skills/explore/scripts/map-validation.mjs');
+  for (const [name, change] of foreignIds) {
+    const map = structuredClone(good); change(map);
+    assert.equal(readProblem(map, good.id), 'invalid-map', name);
+    assert.ok(validateMap(map, { folderId: good.id }).errors.some(error => /^invalid(-job)?-id$/.test(error.code) && error.unreadable), name);
+  }
+  // A job ID is held to the form Explore writes, and says so rather than describing other IDs.
+  const job = structuredClone(good); job.jobs[0].id = 'job-zz';
+  assert.deepEqual(validateMap(job, { folderId: good.id }).errors.map(({ code, at, message }) => ({ code, at, message })),
+    [{ code: 'invalid-job-id', at: 'jobs[0].id', message: 'This is not a valid job ID (job- followed by eight hexadecimal digits).' }]);
+  const wish = structuredClone(good); wish.nodes[1].kind = 'wish';
+  assert.equal(readProblem(wish, good.id), null);
+  // The inbox is read leniently: a thought with a foreign ID is reported, but the map still opens.
+  const inbox = structuredClone(good); inbox.inbox = [{ id: 'Thought "1"', text: 'Later.', state: 'open' }];
+  assert.ok(validateMap(inbox, { folderId: good.id }).errors.some(error => error.code === 'invalid-id' && error.at === 'inbox[0].id' && !error.unreadable));
+  assert.equal(readProblem(inbox, good.id), null);
+});
+
+test('recovery leaves a map with a foreign ID untouched, and its queued work is never claimed', async () => {
+  const { store } = await workspace();
+  const good = await fullMap(store), folder = path.join(store.directory, good.id);
+  const snapshot = async () => {
+    const files = {};
+    for (const entry of await readdir(folder, { withFileTypes: true, recursive: true })) {
+      const file = path.join(entry.parentPath ?? entry.path, entry.name);
+      if (entry.isFile()) files[path.relative(folder, file)] = createHash('sha256').update(await readFile(file)).digest('hex');
+    }
+    return files;
+  };
+  for (const [name, change] of foreignIds) {
+    const map = structuredClone(good); change(map);
+    map.jobs.push({ id: 'job-0000beef', nodeId: map.nodes[1].id, status: 'queued', reason: 'Probe.', createdAt: map.updatedAt });
+    map.nodes[1].status = 'queued';
+    await writeFile(store.file(good.id), JSON.stringify(map, null, 2));
+    // With the generated views gone, any view written or version recorded shows up as a new file.
+    await rm(path.join(folder, 'nodes'), { recursive: true, force: true }); await rm(path.join(folder, 'README.md'), { force: true });
+    const before = await snapshot();
+    const fresh = new Store(store.directory);
+    await fresh.recover();
+    assert.deepEqual(await snapshot(), before, name);
+    assert.equal(await fresh.claim('agent'), null, name);
+    assert.equal(await fresh.claim('agent', good.id), null, name);
+    assert.deepEqual(await snapshot(), before, name);
+  }
+});
+
 test('a crafted ID never reaches the output', async () => {
   const { dir, store } = await workspace();
   const map = await fullMap(store), file = store.file(map.id), saved = JSON.parse(await readFile(file, 'utf8'));
@@ -179,12 +243,18 @@ test('a crafted ID never reaches the output', async () => {
   assert.doesNotMatch(result.stdout + result.stderr, /::error|::stop-commands|private plan/);
 });
 
-test('an out-of-date node view is a warning too', async () => {
+// Node views carry no revision (CORE-2): the README's revision stands for the set, and a node view only has to exist.
+test('a missing node view is a warning; a node view from an older Explore with another revision is not', async () => {
   const { dir, store } = await workspace();
   const map = await fullMap(store), view = path.join(store.directory, map.id, 'nodes', `${map.rootId}.md`);
-  await writeFile(view, (await readFile(view, 'utf8')).replace(`map revision ${map.revision}.`, 'map revision 1.'));
+  const text = await readFile(view, 'utf8');
+  assert.doesNotMatch(text, /map revision/); assert.match(text, /Generated from map\.json\. Edit through Explore\./);
+  await writeFile(view, text.replace('Generated from map.json.', 'Generated from map revision 1.'));
+  assert.equal((await run(['--workspace', dir, '--strict'], dir)).code, 0);
+  await rm(view);
   const result = await run(['--workspace', dir, '--strict'], dir);
-  assert.equal(result.code, 1); assert.match(result.stdout, /warning stale-view at nodes[\/]node-[a-f0-9]{8}\.md: 1 generated view is from another revision/);
+  assert.equal(result.code, 1); assert.match(result.stdout, /warning missing-view at nodes[\/]node-[a-f0-9]{8}\.md: 1 generated view is missing/);
+  assert.doesNotMatch(result.stdout, /stale-view/);
 });
 
 test('a missing workspace or option value is a usage error; -h shows help; ideas/ means every map', async () => {
