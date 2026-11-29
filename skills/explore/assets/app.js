@@ -71,8 +71,14 @@ document.documentElement.dataset.started = 'true'; // The module loaded and runs
 const state = createState({ helpSeen: readSeenHelp() }); // Every field, its default and its owner: see app-state.js.
 // Help from the agent opens the first time it appears; once seen, it opens collapsed. Remembered in this
 // browser only, as a convenience.
-function readSeenHelp() { try { return new Set(JSON.parse(readPreference('explore-help-seen', '[]'))); } catch { return new Set(); } }
-function rememberHelp(id) { if (state.helpSeen.has(id)) return; state.helpSeen.add(id); writePreference('explore-help-seen', JSON.stringify([...state.helpSeen].slice(-200))); }
+function readSeenHelp() {
+  try { return new Set(JSON.parse(readPreference('explore-help-seen', '[]'))); } catch { return new Set(); }
+}
+function rememberHelp(id) {
+  if (state.helpSeen.has(id)) return;
+  state.helpSeen.add(id);
+  writePreference('explore-help-seen', JSON.stringify([...state.helpSeen].slice(-200)));
+}
 const home = homeView({ $ }); // Loading, Continue exploring or the hero (UX-13, UX-14).
 const dialogs = dialogRegistry(); // The parts that follow the open map: Map tools and its dialogs (#223).
 // A canvas node by idea ID. IDs come from map.json, which anyone sharing the repo can edit, so they are quoted.
@@ -83,14 +89,22 @@ const savedMap = () => (state.example ? null : state.map);
 const drawer = railDrawer({ $ }), navigation = open => drawer.set(open); // ☷ Maps; Escape keeps focus (UX-5).
 document.addEventListener('keydown', event => {
   if (drawer.escape(event)) overview.close();
-  if (event.key === '/' && state.map && !event.ctrlKey && !event.metaKey && !event.altKey && !document.querySelector('dialog[open]') && !['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) { event.preventDefault(); $('#find-node').focus(); }
+  if (event.key === '/' && state.map && !event.ctrlKey && !event.metaKey && !event.altKey && !document.querySelector('dialog[open]')
+    && !['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) {
+    event.preventDefault();
+    $('#find-node').focus();
+  }
 });
 // Follows the operating system until the user presses Dark mode (UX-21); see theme.js.
 themeControl({ button: $('#theme-toggle'), root: document.documentElement, query: new URL(location.href).searchParams.get('theme'), media: globalThis.matchMedia?.('(prefers-color-scheme: dark)') });
 // Legacy prototype links now open the real workspace; theme is a preference, not a route.
 // The launch link's one-time code (SEC-9) leaves the address bar here, before anything reads the fragment.
 const launch = launchFragment(location.hash, launchCode);
-const currentUrl = new URL(location.href); currentUrl.searchParams.delete('variant'); currentUrl.searchParams.delete('theme'); if (launch.strip) currentUrl.hash = ''; history.replaceState(null, '', currentUrl);
+const currentUrl = new URL(location.href);
+currentUrl.searchParams.delete('variant');
+currentUrl.searchParams.delete('theme');
+if (launch.strip) currentUrl.hash = '';
+history.replaceState(null, '', currentUrl);
 const toaster = createToast({ element: $('#toast') }), toast = message => toaster.show(message);
 // The token this tab was given, and how a restart or a stopped server is handled; see api.js.
 let tabStorage = null; try { tabStorage = sessionStorage; } catch {}
@@ -117,7 +131,8 @@ function layout() {
     state.baseGraph = canvasLayout(source, state.liveLayout, { history: !!state.historySource });
     if (!state.historySource) state.liveLayout = state.baseGraph;
   }
-  state.positions = { ...state.baseGraph.positions }; state.domains = state.baseGraph.domains;
+  state.positions = { ...state.baseGraph.positions };
+  state.domains = state.baseGraph.domains;
   for (const node of source.nodes) {
     const saved = source.view?.positions?.[node.id];
     if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) state.positions[node.id] = { ...saved };
@@ -135,32 +150,50 @@ function renderMap(fit = false, preserveView = false) {
   const historic = state.historyStep !== null;
   sinceVisit.render(state.map, { historic });
   state.visibleMap = historic ? mapAtGrowthStep(state.historySource, state.historyStep) : state.map;
-  state.selected = visibleSelection(state.visibleMap, state.selected); dialogs.mapChanged(); jot.render(); // Map tools, its dialogs and History follow the map.
+  state.selected = visibleSelection(state.visibleMap, state.selected);
+  dialogs.mapChanged(); // Map tools, its dialogs and History follow the map.
+  jot.render();
   const topologyChanged = state.layoutMap !== state.map.id || state.layoutCount !== state.map.nodes.length;
-  state.layoutMap = state.map.id; state.layoutCount = state.map.nodes.length;
-  home.hide(); $('#workspace').hidden = false;
-  $('#map-title').textContent = state.map.title; $('#canvas-title').textContent = state.map.title;
+  state.layoutMap = state.map.id;
+  state.layoutCount = state.map.nodes.length;
+  home.hide();
+  $('#workspace').hidden = false;
+  $('#map-title').textContent = state.map.title;
+  $('#canvas-title').textContent = state.map.title;
   const overviewCounts = mapOverview(state.visibleMap);
-  $('#canvas-subtitle').textContent = `${state.map.library?.archived ? 'Archived · ' : ''}${modeLabel(state.visibleMap) ? `${modeLabel(state.visibleMap)} · ` : ''}${plural(overviewCounts.total, 'idea')} · ${overviewCounts.explored} explored · ${overviewCounts.accepted} accepted${overviewCounts.running ? ` · ${overviewCounts.running} researching` : ''}${state.map.demo ? ' · Example map' : ''}`;
+  $('#canvas-subtitle').textContent = `${state.map.library?.archived ? 'Archived · ' : ''}${modeLabel(state.visibleMap) ? `${modeLabel(state.visibleMap)} · ` : ''}`
+    + `${plural(overviewCounts.total, 'idea')} · ${overviewCounts.explored} explored · ${overviewCounts.accepted} accepted`
+    + `${overviewCounts.running ? ` · ${overviewCounts.running} researching` : ''}${state.map.demo ? ' · Example map' : ''}`;
   git.show();
   $('#workspace').classList.toggle('history-mode', historic);
   // A named group (UX-32, #262); what to do is its description, the line under the canvas and the keys (#246).
-  $('#canvas').setAttribute('aria-label', historic ? (state.example ? 'An example map, read-only' : state.versionPreview ? 'A saved version, read-only' : 'Map growth history, read-only') : 'Map canvas');
-  $('#canvas-instruction').textContent = state.example ? 'Example · read-only · nothing here is saved' : historic ? (state.versionPreview ? 'Read-only · pan or zoom to inspect · choose an idea to see its findings as they were' : 'Read-only history · pan or zoom to inspect · choose an idea to see today’s findings') : 'Arrow keys move between ideas · Alt + arrows move one · drag to arrange · scroll pans, Ctrl + scroll zooms · / finds an idea';
+  $('#canvas').setAttribute('aria-label', historic
+    ? (state.example ? 'An example map, read-only' : state.versionPreview ? 'A saved version, read-only' : 'Map growth history, read-only')
+    : 'Map canvas');
+  $('#canvas-instruction').textContent = state.example ? 'Example · read-only · nothing here is saved'
+    : historic ? (state.versionPreview ? 'Read-only · pan or zoom to inspect · choose an idea to see its findings as they were'
+      : 'Read-only history · pan or zoom to inspect · choose an idea to see today’s findings')
+      : 'Arrow keys move between ideas · Alt + arrows move one · drag to arrange · scroll pans, Ctrl + scroll zooms · / finds an idea';
   $('#canvas-instruction').title = $('#canvas-instruction').textContent; // Cut to one line on wide screens (#156).
-  $('#focus-selected').disabled = !state.selected; $('#show-brief').disabled = $('#show-tools').disabled = !savedMap();
-  $('#undo-last').disabled = historic || !savedMap(); $('#reset-layout').disabled = historic || !savedMap() || !Object.keys(state.map.view?.positions ?? {}).length; // #164
+  $('#focus-selected').disabled = !state.selected;
+  $('#show-brief').disabled = $('#show-tools').disabled = !savedMap();
+  $('#undo-last').disabled = historic || !savedMap();
+  $('#reset-layout').disabled = historic || !savedMap() || !Object.keys(state.map.view?.positions ?? {}).length; // #164
   layout();
   state.view = folds.render(); // Which ideas are shown (Z6); a selection a fold hid moves to the folded idea.
   renderElsewhereBar($('#elsewhere-bar'), state.map, { live: !historic }); // SEC-5: work queued in another copy, with Run here.
   const focusedNode = document.activeElement?.dataset.node;
-  renderCanvas(); minimap.render();
-  detail.render(); overview.render(); outline.render();
+  renderCanvas();
+  minimap.render();
+  detail.render();
+  overview.render();
+  outline.render();
   if (focusedNode) nodeCard(focusedNode)?.focus({ preventScroll: true });
   finder.refresh();
   connectionView();
-  if (!preserveView && !historic && (fit || (topologyChanged && state.overview))) requestAnimationFrame(() => { if (fit === 'open') camera.openView(); else if (fit) camera.centerSelected(); else camera.fitMap(); });
-  else camera.transform();
+  if (!preserveView && !historic && (fit || (topologyChanged && state.overview))) {
+    requestAnimationFrame(() => { if (fit === 'open') camera.openView(); else if (fit) camera.centerSelected(); else camera.fitMap(); });
+  } else camera.transform();
   camera.placeCaptions();
 }
 const camera = canvasCamera({ $, state, busy: () => pointer.busy(), minimap: () => minimap });
@@ -295,7 +328,9 @@ importDialog({ api, toast, refresh, openMap });
 // Restore one branch (E2) from a previewed version's inspector.
 const branchRestore = branchRestorePanel({ api, act, mapId: () => state.map?.id, version: () => state.versionPreview?.version, returnLive: () => historyView.close({ focus: false }), reopen: id => historyView.reopen(id), toast, rerender: () => renderDetail(true) });
 // The rail (I1): Pin and Archive act on any map through the action queue; the open map uses its own revision.
-const rail = railPanel({ maps: () => state.maps, currentId: () => state.map?.id, unreadableLabel, api, openReference, recover: recoverDialog({ api, openMap: id => openMap(id), refresh: () => refresh(), resolveConflict: target => merge().then(dialog => dialog.open({ mapId: target.id, title: target.title }), error => toast(`This tool could not be loaded: ${error.message}`)) }),
+const resolveConflict = target => merge().then(dialog => dialog.open({ mapId: target.id, title: target.title }), error => toast(`This tool could not be loaded: ${error.message}`));
+const rail = railPanel({ maps: () => state.maps, currentId: () => state.map?.id, unreadableLabel, api, openReference,
+  recover: recoverDialog({ api, openMap: id => openMap(id), refresh: () => refresh(), resolveConflict }),
   // The open map goes through the action queue, except while growth history shows (act() refuses then);
   // either way the rail is refreshed at once, so its labels and order are never a poll behind.
   act: async (mapId, input) => {
