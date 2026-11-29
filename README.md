@@ -109,7 +109,7 @@ node scripts/test.mjs
 node scripts/verify-prototypes.mjs
 ```
 
-The same three commands, plus `node skills/explore/scripts/validate.mjs --workspace . --strict` on the committed maps, run in the `Checks` workflow (`.github/workflows/checks.yml`) on every pull request and every push to `main`, on Linux and Windows with Node 20, 22, 24 and 26. `npm run verify` is a shorthand for the prototype check.
+The same three commands, plus `node skills/explore/scripts/validate.mjs --workspace . --strict` on the committed maps, run in the `Checks` workflow (`.github/workflows/checks.yml`) on every pull request and every push to `main`, on Linux and Windows with Node 20, 22, 24 and 26. `npm run verify` runs the three checks in order (`node scripts/verify.mjs`: check, verify-prototypes, test) and stops at the first failure. `node scripts/test.mjs merge store` runs only those test files, and any `--` flag, such as `--test-name-pattern=restart`, goes to `node --test`.
 
 Tests cover queue authorization, concurrent results, stale premises, cancellation, resumption, bounded context, HTTP/CLI operation, constellation layout and status presentation, saved coordinates, and packaging for all three discovery paths. Packaging tests do not establish live runtime compatibility with those hosts.
 

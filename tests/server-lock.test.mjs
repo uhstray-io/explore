@@ -6,11 +6,12 @@ import http from 'node:http';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { inspectLock, lockIsFree, startGraceMs } from '../skills/explore/scripts/server-lock.mjs';
 import { diagnose, runDoctor } from '../skills/explore/scripts/doctor.mjs';
+import { testRoot } from './helpers/temp.mjs';
 
 // CORE-22 (#212): after a crash and a reboot the lock's PID may belong to another program. The test runner's
 // own PID stands in for that program: it is alive, but no Explore server for the workspace answers.
 const temporary = async prefix => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   return mkdtemp(path.join(root, prefix));
 };
 const lockFile = workspace => path.join(workspace, '.explore', 'server.lock');

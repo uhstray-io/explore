@@ -6,6 +6,7 @@ import { Store } from '../skills/explore/scripts/store.mjs';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { createRegistry } from '../skills/explore/scripts/job-types.mjs';
 import { elsewhereBarHtml, queuedElsewhere, isQueuedElsewhere, inspectorElsewhere, runHereClick } from '../skills/explore/assets/queued-elsewhere.js';
+import { testRoot } from './helpers/temp.mjs';
 
 // Only work queued in this copy is handed to an agent (SEC-5, #181). Work that arrives queued in a pulled map.json
 // waits as "Queued in another copy" until the user chooses Run here.
@@ -16,7 +17,7 @@ const registry = createRegistry({
   actions: { 'request-map-check': { target: 'map', apply: ({ map, store }) => { store.enqueueJob(map, { type: 'test-map-check', reason: 'User asked for a map check.' }); } } },
 });
 async function fixture(options = {}) {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'queued-ledger-'));
   const store = new Store(path.join(workspace, 'ideas'), options);
   const map = await store.create({ title: 'Field notebook', idea: 'Shared notes must work offline.' });
@@ -165,7 +166,7 @@ test('Run here refuses work of a kind this version does not know', async () => {
 });
 
 test('over HTTP, pulled work stays idle for the agent until Run here', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'queued-http-'));
   const app = await startServer({ workspace, port: 0 });
   try {

@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { testDirectory } from './helpers/temp.mjs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { brokenReferenceLinks, brokenRepositoryLinks } from '../scripts/reference-links.mjs';
 
 // A fixture repository: the check lists files through Git, so each fixture is its own work tree.
 const temp = async () => {
-  await mkdir('.test-output', { recursive: true });
-  const root = await mkdtemp(path.resolve('.test-output/repository-links-'));
+  const root = await testDirectory('repository-links-');
   execFileSync('git', ['init', '-q', root]);
   return root;
 };

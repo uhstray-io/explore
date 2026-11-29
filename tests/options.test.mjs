@@ -5,9 +5,10 @@ import path from 'node:path';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { mapBrief } from '../skills/explore/scripts/brief.mjs';
 import { contextExcerpt } from '../skills/explore/scripts/context.mjs';
+import { testRoot } from './helpers/temp.mjs';
 
 async function claimed() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(root, 'options-')), 'ideas'));
   const map = await store.create({ title: 'Workshop format', idea: 'Hands-on or discussion?' });
   const job = await store.claim('test');

@@ -6,6 +6,7 @@ import { startServer } from '../skills/explore/scripts/server.mjs';
 import { validateWorkspace } from '../skills/explore/scripts/validate.mjs';
 import { validateMap } from '../skills/explore/scripts/map-validation.mjs';
 import { handoffDialogHtml } from '../skills/explore/assets/handoff.js';
+import { testRoot } from './helpers/temp.mjs';
 
 // Maps saved while the full ADR process (F6, removed by #355) existed: they still open and validate, Explore never
 // rewrites their `adr` and `adrs`, never touches the files those name, and cancels their queued ADR work.
@@ -16,7 +17,7 @@ const settings = { version: 1, directory: 'docs/adr', template: { path: 'docs/te
 const fileText = '# Store notes on the device\n\nStatus: Accepted\nDate: 2026-11-02\n\n## Context\n\nOffline.\r\n';
 
 async function legacyWorkspace() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'adr-legacy-'));
   const app = await startServer({ workspace, port: 0 }), { store } = app;
   const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });

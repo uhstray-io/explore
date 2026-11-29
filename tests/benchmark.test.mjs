@@ -7,10 +7,11 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { createHash } from 'node:crypto';
+import { testDirectory } from './helpers/temp.mjs';
 import { loadCases, validateCases, guidanceHash, prepare, collect, compare, compareText, afterPasses, actsOf, DIMENSIONS, GATES, NOT_MEASURED } from '../scripts/benchmark.mjs';
 
 const root = path.resolve('.');
-const temp = async () => { await mkdir('.test-output', { recursive: true }); return mkdtemp(path.resolve('.test-output/benchmark-test-')); };
+const temp = () => testDirectory('benchmark-test-');
 const shipped = await loadCases();
 const caseById = id => shipped.cases.find(entry => entry.id === id);
 const tick = () => new Promise(resolve => setTimeout(resolve, 3)); // Usage lines and map events get distinct times.

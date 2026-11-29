@@ -5,6 +5,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import path from 'node:path';
 import { Store } from '../skills/explore/scripts/store.mjs';
+import { testRoot } from './helpers/temp.mjs';
 
 // Node views carry no revision and are rewritten only when their text changes (CORE-2, #193), so a save touches
 // map.json, README.md and the views whose content changed, and a Git merge conflicts only where content does.
@@ -12,7 +13,7 @@ import { Store } from '../skills/explore/scripts/store.mjs';
 const exec = promisify(execFile);
 const git = (cwd, ...args) => exec('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'init.defaultBranch=main', '-c', 'core.autocrlf=false', ...args], { cwd });
 async function folder(prefix = 'views-') {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   return mkdtemp(path.join(root, prefix));
 }
 // A map with six ideas: the first and five directions under it.

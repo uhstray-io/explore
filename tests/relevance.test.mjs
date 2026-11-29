@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { rankContext, admitContext, terms, selectionKey, contextLimit } from '../skills/explore/scripts/relevance.mjs';
 import { runNoteHtml } from '../skills/explore/assets/workspace-view.js';
+import { testDirectory } from './helpers/temp.mjs';
 
 // Relevant answers from elsewhere on the map (C13, #16). Illustrative fixtures only, never ideas/.
 const node = (id, parentId, { title = id, prompt = `Premise of ${id}.`, questions = [], stale = false } = {}) =>
@@ -63,8 +64,7 @@ test('matching words are NFKC, lower case, letters and digits of three or more, 
 // A saved map with the selected idea's investigation queued, through the Store. Packets carry no file paths
 // (AGENT-23), so what fits a budget does not depend on where the repository is checked out.
 async function storeWith(change) {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
-  const store = new Store(path.join(await mkdtemp(path.join(root, 'relevance-')), 'ideas'));
+  const store = new Store(path.join(await testDirectory('relevance-'), 'ideas'));
   let map = await store.create({ title: 'Field notebook', idea: 'An offline field notebook for survey crews.' });
   const first = await store.claim('agent', map.id);
   await store.complete(map.id, first.jobId, first.claimKey, { summary: 'Started.', body: 'Findings.' });

@@ -7,10 +7,11 @@ import { promisify } from 'node:util';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { startServer } from '../skills/explore/scripts/server.mjs';
 import { connectionLabel, connectionsHtml } from '../skills/explore/assets/workspace-view.js';
+import { testRoot } from './helpers/temp.mjs';
 
 // Dependencies you add yourself (D1, #17). Illustrative fixtures under .test-output, never ideas/.
 async function fixture() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const store = new Store(path.join(await mkdtemp(path.join(root, 'links-')), 'ideas'));
   let map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });
   const first = await store.claim('setup', map.id); // The map's own first exploration, done before the tests begin.
@@ -84,7 +85,7 @@ test('connections read in the right direction, with the user\'s note and a Remov
 });
 
 test('linking works through the CLI and shows in node Markdown', async () => {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const workspace = await mkdtemp(path.join(root, 'links-cli-'));
   const app = await startServer({ workspace, port: 0 });
   try {

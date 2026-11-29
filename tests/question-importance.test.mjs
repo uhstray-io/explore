@@ -7,11 +7,11 @@ import { mapBrief } from '../skills/explore/scripts/brief.mjs';
 import { contextExcerpt } from '../skills/explore/scripts/context.mjs';
 import { importanceName, highestImportance, normalizeQuestion } from '../skills/explore/assets/questions.js';
 import { importanceHtml, overviewFilters } from '../skills/explore/assets/workspace-view.js';
+import { testDirectory } from './helpers/temp.mjs';
 
 // Importance and "Why this question?" (B2, #4). Illustrative fixtures under .test-output, never ideas/.
 async function fixture() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
-  const dir = await mkdtemp(path.join(root, 'importance-'));
+  const dir = await testDirectory('importance-');
   const store = new Store(path.join(dir, 'ideas'));
   const map = await store.create({ title: 'Field notebook', idea: 'Shared notes must work offline.' });
   const job = await store.claim('agent', map.id);

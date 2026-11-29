@@ -6,12 +6,13 @@ import { Store } from '../skills/explore/scripts/store.mjs';
 import { retireRemovedWork } from '../skills/explore/scripts/retired-work.mjs';
 import { createRegistry } from '../skills/explore/scripts/job-types.mjs';
 import { earlierExplanationHtml, questionMenuHtml } from '../skills/explore/assets/workspace-view.js';
+import { testRoot } from './helpers/temp.mjs';
 
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 // Work kinds this Explore no longer offers, in maps saved by an earlier one. Illustrative fixtures under
 // .test-output, never ideas/.
 async function oldMap(jobs) {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const directory = path.join(await mkdtemp(path.join(root, 'retired-')), 'ideas');
   const store = new Store(directory);
   const map = await store.create({ title: 'Field notebook', idea: 'Notes that work offline.' });

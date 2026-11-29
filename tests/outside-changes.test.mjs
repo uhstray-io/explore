@@ -5,11 +5,11 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { Store } from '../skills/explore/scripts/store.mjs';
+import { testDirectory } from './helpers/temp.mjs';
 
 const exec = promisify(execFile);
 async function fixture() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
-  const dir = await mkdtemp(path.join(root, 'outside-'));
+  const dir = await testDirectory('outside-');
   const store = new Store(path.join(dir, 'ideas'));
   const map = await store.create({ title: 'Field notebook', idea: 'Shared notes must work offline.' });
   return { dir, store, map };
@@ -90,14 +90,24 @@ test('a read that saw the old file just before a save never mistakes that save f
   await store.get(map.id);
   // Pause one read after it has the old bytes, so the save happens in between.
   const read = store.read.bind(store);
-  let release, paused = true;
+  let release, paused = true, reads = 0;
   const gate = new Promise(resolve => { release = resolve; });
-  store.read = async mapId => { const result = await read(mapId); if (paused) { paused = false; await gate; } return result; };
+  store.read = async mapId => { reads++; const result = await read(mapId); if (paused) { paused = false; await gate; } return result; };
+  // The map's lock keeps a save from writing while a read holds old bytes, so awaiting the save before releasing
+  // the read would deadlock. Record when the write happens instead, and prove it came after the old read returned.
+  const save = store.save.bind(store);
+  let wrote = false;
+  store.save = async (...args) => { const result = await save(...args); wrote = true; return result; };
   const slowRead = store.get(map.id);
   const saving = store.action(map.id, { expectedRevision: map.revision, nodeId: map.rootId, type: 'position', x: 4, y: 2 });
-  await new Promise(resolve => setTimeout(resolve, 50));
+  for (let turn = 0; turn < 20; turn++) await new Promise(resolve => setImmediate(resolve)); // Let the save try to run.
+  assert.equal(wrote, false, 'no save is written while a read holds the old bytes');
+  assert.equal(reads, 1, 'only the paused read has run; the save waits behind it');
   release();
-  await Promise.all([slowRead, saving]);
+  const written = await saving;
+  const stale = await slowRead;
+  assert.equal(wrote, true);
+  assert.ok(stale.revision < written.revision, 'the read came before the save');
   await store.get(map.id);
   assert.equal(store.tracking(map.id).outsideChange, null);
   const saved = await store.action(map.id, { expectedRevision: map.revision + 1, nodeId: map.rootId, type: 'position', x: 5, y: 2 });

@@ -7,15 +7,16 @@ import { startServer } from '../skills/explore/scripts/server.mjs';
 import { branchRestoration, previewBranchRestore } from '../skills/explore/scripts/branch-restore.mjs';
 import { restorableHash } from '../skills/explore/scripts/versions.mjs';
 import { branchRestoreHtml } from '../skills/explore/assets/branch-restore.js';
+import { testRoot } from './helpers/temp.mjs';
 
 // Restore one branch from a saved version (E2, #21). Illustrative maps under .test-output, never ideas/.
 async function workspace() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const root = testRoot; await mkdir(root, { recursive: true });
   const dir = await mkdtemp(path.join(root, 'branch-restore-'));
   return { dir, store: new Store(path.join(dir, 'ideas')) };
 }
 // The Store's read-only rules (isComplete, hasConclusions, affectedBy); nothing is written.
-const rules = new Store(path.resolve('.test-output', 'branch-restore-rules'));
+const rules = new Store(path.resolve(testRoot, 'branch-restore-rules'));
 const n = (id, parentId, extra = {}) => ({ id, parentId, title: `Idea ${id}`, kind: parentId ? 'research' : 'idea', prompt: `Premise ${id}.`, body: `Premise ${id}.`, summary: `Premise ${id}.`,
   status: 'suggested', reviewState: 'unreviewed', stale: false, contentRevision: 1, questions: [], sources: [], ...extra });
 const explored = (id, parentId, extra = {}) => n(id, parentId, { status: 'explored', completedAt: '2026-01-01T00:00:00.000Z', summary: `Found ${id}.`, body: `Findings ${id}.`, ...extra });

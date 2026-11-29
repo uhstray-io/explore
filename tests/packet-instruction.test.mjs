@@ -1,15 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp } from 'node:fs/promises';
 import path from 'node:path';
+import { testDirectory } from './helpers/temp.mjs';
 import { Store, searchPrivacy } from '../skills/explore/scripts/store.mjs';
 import { untrustedUse } from '../skills/explore/scripts/packet-trust.mjs';
 import { glossaryInstruction } from '../skills/explore/scripts/glossary.mjs';
 
 // The investigation instruction carries only the clauses whose fields the packet has (AGENT-24). Illustrative maps only.
 async function firstJob() {
-  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
-  const store = new Store(path.join(await mkdtemp(path.join(root, 'instruction-')), 'ideas'));
+  const store = new Store(path.join(await testDirectory('instruction-'), 'ideas'));
   const map = await store.create({ title: 'Field notebook', idea: 'An offline field notebook for survey crews.' });
   const saved = await store.get(map.id);
   return { store, map: saved, job: saved.jobs[0], node: saved.nodes[0] };
