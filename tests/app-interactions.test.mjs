@@ -13,7 +13,8 @@ import { foldMenuItems } from '../skills/explore/assets/folds.js';
 import { goalSectionHtml, goalEditorHtml, goalInput, goalEdits } from '../skills/explore/assets/guidance.js';
 import { branchComplete, kindOf } from '../skills/explore/assets/graph.js';
 import { notesHtml } from '../skills/explore/assets/jot.js';
-import { assignmentCardHtml, assignFormHtml, assignmentRequest, assignmentClick } from '../skills/explore/assets/assignments.js';
+import { assignmentCardHtml, assignFormHtml, assignMenuItem, assignmentRequest, assignmentClick } from '../skills/explore/assets/assignments.js';
+import { ideaEditorItems, editorShown, reviseEditorHtml, closeSavedEditor, ideaEditorClick } from '../skills/explore/assets/idea-editors.js';
 import { discussionHtml, discussionRequest, discussionClick, discussionFocus } from '../skills/explore/assets/discussions.js';
 import { promptedByHtml } from '../skills/explore/assets/project-brief.js';
 import { whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml } from '../skills/explore/assets/alternatives.js';
@@ -77,7 +78,7 @@ function harness({ question = false, hypothesis = false, formAs = null } = {}) {
   const pending = new Promise(resolve => { complete = resolve; });
   const selectors = [];
   const context = vm.createContext({ state, document, $: selector => { selectors.push(selector); return detail; },
-    glyphs: { research: 'x' }, kindOf, esc: String, prose: String, notesHtml, promptedByHtml, whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml, projectBrief: { status: () => null }, assignmentCardHtml, assignFormHtml, assignmentRequest, discussionHtml, discussionRequest, discussionFocus, reconsideredHtml, hypothesisHtml, directionKindHtml, suggestPayload, outcomePayload, readOnlyNote, isInvestigationJob, presentation: () => ({ label: 'Unexplored' }), ...questionHelpers, branchComplete, limitationsHtml, optionLimitationNotes, claimsHtml, basisHtml, impactHtml, foldMenuItems, goalSectionHtml, goalEditorHtml, goalEdits, connectionsHtml, linkEditorHtml, earlierExplanationHtml, questionResearchHtml, researchSuggestion, nodeMenuHtml, runNoteHtml, doneWhenSection, doneWhenMenuItem, canExplore, inspectorElsewhere, pinsOf, pinnedAnswersHtml, pinMenuItem, pinnedLabel, nodeReference, optionsHtml, appendSuggestion, questionMenuHtml, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml,
+    glyphs: { research: 'x' }, kindOf, esc: String, prose: String, notesHtml, promptedByHtml, whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml, projectBrief: { status: () => null }, assignmentCardHtml, assignFormHtml, assignMenuItem, assignmentRequest, ideaEditorItems, editorShown, reviseEditorHtml, closeSavedEditor, discussionHtml, discussionRequest, discussionFocus, reconsideredHtml, hypothesisHtml, directionKindHtml, suggestPayload, outcomePayload, readOnlyNote, isInvestigationJob, presentation: () => ({ label: 'Unexplored' }), ...questionHelpers, branchComplete, limitationsHtml, optionLimitationNotes, claimsHtml, basisHtml, impactHtml, foldMenuItems, goalSectionHtml, goalEditorHtml, goalEdits, connectionsHtml, linkEditorHtml, earlierExplanationHtml, questionResearchHtml, researchSuggestion, nodeMenuHtml, runNoteHtml, doneWhenSection, doneWhenMenuItem, canExplore, inspectorElsewhere, pinsOf, pinnedAnswersHtml, pinMenuItem, pinnedLabel, nodeReference, optionsHtml, appendSuggestion, questionMenuHtml, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml,
     act: (...args) => { actCalls.push(args); return pending; }, toast: () => {}, FormData: class {
       constructor(form) { this.entries = form.querySelectorAll().map(field => [field.name, field.value]); }
       [Symbol.iterator]() { return this.entries[Symbol.iterator](); }
@@ -779,9 +780,11 @@ test('the inspector shows the Assign form, then the request; Pass on opens its f
   const passFields = [{ name: 'to', value: 'Cy', dataset: { draft: 'assignment-pass:assignment-1-to' } }, { name: 'note', value: '', dataset: { draft: 'assignment-pass:assignment-1-note' } }];
   const h = harness({ formAs: { id: '', dataset: { nodeId: 'node-a', passForm: 'assignment-1' }, querySelectorAll: () => passFields } });
   h.document.activeElement = null; h.render(true);
-  assert.match(h.markup(), /<form id="assign-form" data-node-id="node-a">/, 'nobody is asked yet: the Assign form');
+  assert.match(h.markup(), /data-open-editor="assign">Ask someone to look…/, 'nobody is asked yet: Ask someone in the idea\'s menu');
+  h.state.editors['node-a:assign'] = true; h.render(true);
+  assert.match(h.markup(), /<form id="assign-form" data-node-id="node-a">/, 'and its form once chosen');
   h.state.visibleMap.assignments = { version: 1, items: [item] }; h.render(true);
-  assert.match(h.markup(), /<section class="assignment-card"/); assert.doesNotMatch(h.markup(), /assign-form|data-pass-form/, 'one request at a time, and its form closed');
+  assert.match(h.markup(), /<section class="assignment-card"/); assert.doesNotMatch(h.markup(), /assign-form|data-pass-form|data-open-editor="assign"/, 'one request at a time, and its form closed');
   const focused = [];
   globalThis.document = { querySelector: selector => ({ focus: () => focused.push(selector) }) };
   const click = dataset => assignmentClick({ target: { closest: selector => { const name = selector.slice(6, -1).replace(/-([a-z])/g, (_, c) => c.toUpperCase()); return name in dataset ? { dataset } : null; } } }, { state: h.state, act: async () => true, toast: () => {}, renderDetail: h.render });
@@ -803,6 +806,50 @@ test('the inspector shows the Assign form, then the request; Pass on opens its f
     h.state.historyStep = 0; h.render();
     assert.match(h.markup(), /<section class="assignment-card"/); assert.doesNotMatch(h.markup(), /data-assignment-|assign-form|data-pass-form|data-menu="assignment-1"/, 'history shows the request with nothing to do');
   } finally { delete globalThis.document; }
+});
+
+test('Ask someone, Start a discussion and Revise this premise live in the idea\'s ⋯ menu and open their forms in place; Cancel keeps drafts (#352)', () => {
+  const h = harness(); h.document.activeElement = null; h.render(true);
+  assert.doesNotMatch(h.markup(), /<details data-editor="(assign|discussion|revise)"|>Discussion<\/h3>/, 'a quiet idea shows none of them, and no Discussion heading');
+  for (const [name, label] of [['assign', 'Ask someone to look…'], ['discussion', 'Start a discussion…'], ['revise', 'Revise this premise…']]) {
+    assert.match(h.markup(), new RegExp(`<div class="item-menu" role="menu"[^>]*>[\\s\\S]*<button type="button" role="menuitem" tabindex="-1" data-open-editor="${name}">${label}</button>`), `${label} is in the menu`);
+    h.state.editors[`node-a:${name}`] = true; h.render(true);
+    assert.match(h.markup(), new RegExp(`<details data-editor="${name}" open>`), `choosing ${label} shows its form`);
+    assert.match(h.markup(), new RegExp(`data-close-editor="${name}">Cancel</button>`));
+    h.state.editors[`node-a:${name}`] = false; h.render(true);
+  }
+  assert.match(h.markup(), /data-open-editor="revise">Revise this premise…/);
+  h.state.visibleMap.nodes[0].status = 'explored'; h.state.visibleMap.nodes[0].completed = true; h.render(true);
+  assert.match(h.markup(), /data-open-editor="revise">Explore a changed premise…/, 'by completion, as before');
+  h.state.visibleMap.nodes[0].completed = false; h.state.visibleMap.nodes[0].status = 'suggested';
+  h.state.visibleMap.discussions = { version: 1, threads: [{ id: 'thread-1', nodeId: 'node-a', createdAt: '2026-11-04T10:00:00.000Z', status: 'open', messages: [{ id: 'm-1', at: '2026-11-04T10:00:00.000Z', text: 'Is this right?' }] }] };
+  h.render(true);
+  assert.match(h.markup(), />Discussion<\/h3>[\s\S]*Is this right\?[\s\S]*data-reply-form="thread-1"[\s\S]*data-discussion-action="resolve"/, 'a thread shows with Reply and Resolve, nothing opened');
+  assert.doesNotMatch(h.markup(), /id="discussion-form"/);
+  h.state.historyStep = 0; h.render(true);
+  assert.doesNotMatch(h.markup(), /data-open-editor/, 'history offers none of them');
+});
+
+test('choosing a form from the idea\'s ⋯ menu opens and focuses it; Cancel closes it, keeps the draft and returns to the menu; saving closes it (#352)', () => {
+  const calls = [], state = { selected: 'node-a', editors: { 'node-a:discussion': true }, drafts: { 'discussion-new:node-a': 'Half' } };
+  const event = (attribute, dataset, editor) => ({ target: { closest: selector => (selector === `[${attribute}]` ? { dataset, closest: () => editor } : null) } });
+  globalThis.document = { querySelector: selector => ({ focus: () => calls.push(['focus', selector]) }) };
+  try {
+    const context = { state, openEditor: name => calls.push(['open', name]), renderDetail: () => calls.push(['render']), closeMenus: () => calls.push(['close-menus']) };
+    assert.equal(ideaEditorClick(event('data-open-editor', { openEditor: 'discussion' }), context), true);
+    assert.deepEqual(calls.splice(0), [['close-menus'], ['open', 'discussion']]);
+    const editor = { open: true };
+    assert.equal(ideaEditorClick(event('data-close-editor', { closeEditor: 'discussion' }, editor), context), true);
+    assert.equal(editor.open, false); assert.equal(state.editors['node-a:discussion'], false); assert.equal(state.drafts['discussion-new:node-a'], 'Half', 'the draft is kept');
+    assert.deepEqual(calls.splice(0), [['render'], ['focus', '#detail [data-menu="node-a"]']]);
+    assert.equal(ideaEditorClick({ target: { closest: () => null } }, context), false);
+  } finally { delete globalThis.document; }
+  assert.match(app, /function openEditor\(name\) \{[\s\S]*?details\[data-editor="\$\{name\}"\] :is\(input, select, textarea\)`\)\?\.focus\(\);/, 'openEditor focuses the form\'s first field');
+  const saved = { open: true, dataset: { editor: 'revise' } }; state.editors['node-a:revise'] = true;
+  closeSavedEditor({ closest: () => saved, dataset: { nodeId: 'node-a' } }, state);
+  assert.equal(saved.open, false); assert.equal(state.editors['node-a:revise'], false, 'saved: it closes');
+  const suggest = { open: true, dataset: { editor: 'suggest' } }; closeSavedEditor({ closest: () => suggest, dataset: { nodeId: 'node-a' } }, state);
+  assert.equal(suggest.open, true, 'Add a direction stays as it was');
 });
 
 test('the inspector hands request, discussion and what-if clicks to their modules, and the overview offers the Assigned and Open discussions filters (H7, H6, E3)', () => {

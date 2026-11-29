@@ -2,6 +2,7 @@
 // idea, and reply. Threads are saved in the map and can be resolved and reopened. A comment is never an answer: it
 // unblocks no question, changes no work state and is never sent with the agent's work. Shared by the Store and the app.
 import { cssQuote } from './dialog-focus.js';
+import { cancelEditorHtml } from './idea-editors.js';
 
 export const discussionLimits = { text: 4000, messages: 50, threads: 200 };
 const isRecord = value => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -20,18 +21,19 @@ const replyKey = threadId => `discussion-reply:${threadId}`, newKey = nodeId => 
 export const headingId = nodeId => `discussion-heading-${nodeId}`;
 
 // The idea's Discussion section, below its questions: open threads, each with its messages as literal text and a reply
-// box, then resolved ones, collapsed; and "Start a discussion". Typed text is kept as drafts through a redraw. Read-only
-// when not `live`; nothing at all in history when there is nothing to read.
-export function discussionHtml(map, node, { esc, live, drafts = {} }) {
+// box, then resolved ones, collapsed; and "Start a discussion" while `starting` (opened from the idea's ⋯ menu, #352).
+// Typed text is kept as drafts through a redraw. Read-only when not `live`; nothing at all when the idea has no thread
+// and no discussion is being started.
+export function discussionHtml(map, node, { esc, live, drafts = {}, starting = false }) {
   const threads = nodeThreads(map, node.id), open = threads.filter(isOpenThread), resolved = threads.filter(thread => !isOpenThread(thread));
-  if (!live && !threads.length) return '';
+  if (!threads.length && !(live && starting)) return '';
   const nodeId = esc(node.id);
   const messages = thread => `<ol class="discussion-messages">${thread.messages.map(message => `<li><p class="discussion-meta">${esc(messageMeta(message))}</p><p class="discussion-text">${esc(message.text)}</p></li>`).join('')}</ol>`;
   const action = (thread, kind, label) => `<button type="button" class="text-button" data-discussion-action="${kind}" data-thread="${esc(thread.id)}" data-node-id="${nodeId}" aria-label="${label} the discussion ${esc(starter(thread))} started">${label}</button>`;
   const reply = thread => (live ? `<form class="discussion-reply" data-reply-form="${esc(thread.id)}" data-node-id="${nodeId}"><label for="reply-${esc(thread.id)}">Reply to ${esc(starter(thread))}</label><textarea id="reply-${esc(thread.id)}" name="text" rows="2" maxlength="${discussionLimits.text}" required data-draft="${esc(replyKey(thread.id))}">${esc(drafts[replyKey(thread.id)] ?? '')}</textarea>`
     + `<div class="detail-actions"><button type="submit" class="secondary">Reply</button>${action(thread, 'resolve', 'Resolve')}</div></form>` : '');
-  const start = live ? `<details data-editor="discussion"><summary>Start a discussion</summary><form id="discussion-form" data-node-id="${nodeId}"><p class="form-note">For people sharing this map. A comment is never an answer, and it is never sent with your agent's work.</p>`
-    + `<label for="discussion-text">Comment</label><textarea id="discussion-text" name="text" rows="3" maxlength="${discussionLimits.text}" required data-draft="${esc(newKey(node.id))}">${esc(drafts[newKey(node.id)] ?? '')}</textarea><button type="submit" class="secondary">Comment</button></form></details>` : '';
+  const start = live && starting ? `<details data-editor="discussion" open><summary>Start a discussion</summary><form id="discussion-form" data-node-id="${nodeId}"><p class="form-note">For people sharing this map. A comment is never an answer, and it is never sent with your agent's work.</p>`
+    + `<label for="discussion-text">Comment</label><textarea id="discussion-text" name="text" rows="3" maxlength="${discussionLimits.text}" required data-draft="${esc(newKey(node.id))}">${esc(drafts[newKey(node.id)] ?? '')}</textarea><div class="detail-actions"><button type="submit" class="secondary">Comment</button>${cancelEditorHtml('discussion')}</div></form></details>` : '';
   return `<section class="discussion" aria-labelledby="${esc(headingId(node.id))}"><h3 class="section-label" id="${esc(headingId(node.id))}" tabindex="-1">Discussion</h3>`
     + open.map(thread => `<article class="discussion-thread" data-thread="${esc(thread.id)}" aria-label="Discussion ${esc(starter(thread))} started">${messages(thread)}${reply(thread)}</article>`).join('')
     + (resolved.length ? `<details class="discussion-resolved" data-editor="discussion-resolved"><summary>Resolved (${resolved.length})</summary>${resolved.map(thread => `<article class="discussion-thread resolved" data-thread="${esc(thread.id)}" aria-label="Resolved discussion ${esc(starter(thread))} started">${messages(thread)}${thread.resolvedBy?.name ? `<p class="form-note">Resolved by ${esc(thread.resolvedBy.name)}.</p>` : ''}${live ? action(thread, 'reopen', 'Reopen') : ''}</article>`).join('')}</details>` : '')

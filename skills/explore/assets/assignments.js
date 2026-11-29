@@ -4,6 +4,7 @@
 // Store and the app.
 import { menuHtml } from './workspace-view.js';
 import { cssQuote } from './dialog-focus.js';
+import { editorMenuItem, cancelEditorHtml } from './idea-editors.js';
 
 export const assignmentLimits = { label: 80, note: 2000 };
 const isRecord = value => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -43,13 +44,16 @@ export function assignmentCardHtml(map, node, { esc, live, drafts = {}, passing 
   return `<section class="assignment-card" aria-label="Who is looking at this branch"><div class="assignment-head"><p><strong>${esc(requestLine(item))}</strong></p>${menu}</div>${item.note ? `<p class="assignment-note">${esc(item.note)}</p>` : ''}`
     + `${item.takenBy?.name ? `<p class="form-note">Taken by ${esc(item.takenBy.name)}.</p>` : ''}${live && item.status === 'requested' ? `<div class="detail-actions"><button type="button" class="secondary" data-assignment-take="${id}" data-node-id="${nodeId}">Take it</button></div>` : ''}${pass}${history}</section>`;
 }
-// "Ask someone to look at this branch", while nobody is: a name and an optional note, kept as drafts through a redraw.
-export function assignFormHtml(map, node, { esc, live, drafts = {} }) {
-  if (!live || openAssignment(map, node.id)) return '';
+// "Ask someone to look…" in the idea's ⋯ menu (#352), while nobody is asked.
+export const assignMenuItem = (map, node, { live }) => (live && !openAssignment(map, node.id) ? editorMenuItem('assign', 'Ask someone to look…') : '');
+// "Ask someone to look at this branch", opened from the menu (`shown`) while nobody is: a name and an optional note,
+// kept as drafts through a redraw and after Cancel.
+export function assignFormHtml(map, node, { esc, live, drafts = {}, shown = false }) {
+  if (!live || !shown || openAssignment(map, node.id)) return '';
   const id = esc(node.id), key = `assign:${node.id}`;
-  return `<details data-editor="assign"><summary>Ask someone to look at this branch</summary><form id="assign-form" data-node-id="${id}"><p class="form-note">For people only: it starts no research and changes nothing in the branch.</p>`
+  return `<details data-editor="assign" open><summary>Ask someone to look at this branch</summary><form id="assign-form" data-node-id="${id}"><p class="form-note">For people only: it starts no research and changes nothing in the branch.</p>`
     + `<label for="assign-to">Who</label><input id="assign-to" name="to" maxlength="${assignmentLimits.label}" required data-draft="${esc(key)}-to" value="${esc(drafts[`${key}-to`] ?? '')}">`
-    + `<label for="assign-note">Note (optional)</label><textarea id="assign-note" name="note" rows="3" maxlength="${assignmentLimits.note}" data-draft="${esc(key)}-note">${esc(drafts[`${key}-note`] ?? '')}</textarea><button type="submit" class="secondary">Ask</button></form></details>`;
+    + `<label for="assign-note">Note (optional)</label><textarea id="assign-note" name="note" rows="3" maxlength="${assignmentLimits.note}" data-draft="${esc(key)}-note">${esc(drafts[`${key}-note`] ?? '')}</textarea><div class="detail-actions"><button type="submit" class="secondary">Ask</button>${cancelEditorHtml('assign')}</div></form></details>`;
 }
 // The action a submitted assignment form asks for, or null for any other form.
 export function assignmentRequest(form, data) {
@@ -59,7 +63,8 @@ export function assignmentRequest(form, data) {
   return null;
 }
 // Take it, and the ⋯ menu's Pass on (which opens its form, with Cancel) and Mark done. True when the click was one of
-// these. Focus stays on the card: its menu after taking or cancelling, the new request's form once it is done.
+// these. Focus stays on the card: its menu after taking or cancelling, the idea's ⋯ menu (where Ask someone is) once
+// it is done.
 export async function assignmentClick(event, { state, act, toast, renderDetail }) {
   const focus = selector => document.querySelector(`#detail ${selector}`)?.focus();
   const take = event.target.closest('[data-assignment-take]');
@@ -76,7 +81,7 @@ export async function assignmentClick(event, { state, act, toast, renderDetail }
     state.assignmentPassing = null; renderDetail(true); focus(`[data-menu="${cssQuote(cancel.dataset.assignmentPassCancel)}"]`); return true;
   }
   const done = event.target.closest('[data-assignment-done]');
-  if (done) { if (await act(done.dataset.nodeId, 'complete-assignment', { assignmentId: done.dataset.assignmentDone })) { toast('Marked done.'); renderDetail(true); focus('[data-editor="assign"] summary'); } return true; }
+  if (done) { if (await act(done.dataset.nodeId, 'complete-assignment', { assignmentId: done.dataset.assignmentDone })) { toast('Marked done.'); renderDetail(true); focus(`[data-menu="${cssQuote(done.dataset.nodeId)}"]`); } return true; }
   return false;
 }
 // The "Assigned" progress filter: every idea with an open assignment, and who it waits for. Built per map, as High

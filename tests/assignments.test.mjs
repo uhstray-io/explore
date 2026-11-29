@@ -134,7 +134,8 @@ test('the card shows the request, its history and who took it as literal text; P
   assert.doesNotMatch(history, /data-assignment-|<form/); assert.match(history, /Requested for Ana/);
   map.assignments.items[0].status = 'done';
   assert.equal(assignmentCardHtml(map, node, { esc, live: true }), '');
-  assert.match(assignFormHtml(map, node, { esc, live: true, drafts: { 'assign:node-a-to': 'Dee <u>', 'assign:node-a-note': 'Why <s>' } }), /<summary>Ask someone to look at this branch<\/summary>[\s\S]*data-draft="assign:node-a-to" value="Dee &lt;u&gt;"[\s\S]*>Why &lt;s&gt;<\/textarea>/, 'its drafts kept through a redraw');
+  assert.equal(assignFormHtml(map, node, { esc, live: true }), '', 'closed until chosen from the idea menu');
+  assert.match(assignFormHtml(map, node, { esc, live: true, shown: true, drafts: { 'assign:node-a-to': 'Dee <u>', 'assign:node-a-note': 'Why <s>' } }), /<summary>Ask someone to look at this branch<\/summary>[\s\S]*data-draft="assign:node-a-to" value="Dee &lt;u&gt;"[\s\S]*>Why &lt;s&gt;<\/textarea>/, 'its drafts kept through a redraw');
   assert.equal(assignFormHtml(map, node, { esc, live: false }), '');
   assert.deepEqual(assignmentRequest({ id: 'assign-form', dataset: {} }, { to: 'Ana', note: ' ' }), { type: 'assign', input: { to: 'Ana' } });
   assert.deepEqual(assignmentRequest({ id: '', dataset: { passForm: 'assignment-1' } }, { to: 'Cy', note: 'Hi.' }), { type: 'pass-assignment', input: { assignmentId: 'assignment-1', to: 'Cy', note: 'Hi.' }, closes: 'assignmentPassing' });
@@ -154,7 +155,7 @@ test('Take it, Pass on, Cancel and Mark done act through the app and keep focus 
     assert.equal(await click({ assignmentPassCancel: 'assignment-1', nodeId: 'node-a' }), true);
     assert.equal(state.assignmentPassing, null); assert.deepEqual(state.drafts, { 'assign:node-a-to': 'Kept' }, 'only its own drafts go'); assert.equal(focused.at(-1), '#detail [data-menu="assignment-1"]');
     assert.equal(await click({ assignmentDone: 'assignment-1', nodeId: 'node-a' }), true);
-    assert.deepEqual(calls.at(-1), ['node-a', 'complete-assignment', { assignmentId: 'assignment-1' }]); assert.equal(focused.at(-1), '#detail [data-editor="assign"] summary', 'on to asking someone new');
+    assert.deepEqual(calls.at(-1), ['node-a', 'complete-assignment', { assignmentId: 'assignment-1' }]); assert.equal(focused.at(-1), '#detail [data-menu="node-a"]', 'on to the idea menu, where Ask someone is');
     assert.deepEqual(toasts, ['It is yours now.', 'Marked done.']); assert.equal(rendered, 4);
     assert.equal(await click({ explore: 'node-a' }), false, 'other clicks are left alone');
     await click({ assignmentTake: 'a"]b', nodeId: 'node-a' });
