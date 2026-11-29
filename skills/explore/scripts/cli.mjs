@@ -48,6 +48,7 @@ const nextSteps = {
   'workspace-mismatch': 'Run doctor with the same --workspace and follow its nextStep.',
   'file-exists': 'Choose a new --out path.',
   'not-found': 'Run maps to find the map ID, then retry.',
+  'server-unreachable': 'Run doctor; if it reports unreachable or not-started, start the server with its start command, then retry this command. A claimed job\'s claim file is still on disk.',
 };
 const nextStep = error => error.file && error.code === 'invalid-json' ? `Fix the JSON in ${error.file} and run the same command again.`
   : error.file ? `Check the --file path ${error.file} and run the same command again.` : nextSteps[error.code] ?? null;
@@ -90,10 +91,17 @@ try {
     const connection = command === 'usage' ? null : await readConnection(workspace);
     if (connection) secrets.push(connection.token);
     async function api(route, data) {
-      const response = await fetch(connection.address + route, { method: data ? 'POST' : 'GET',
-        headers: { Authorization: `Bearer ${connection.token}`, ...(data ? { 'Content-Type': 'application/json' } : {}) },
-        ...(data ? { body: JSON.stringify(data) } : {}), redirect: 'error', signal: AbortSignal.timeout(35000) });
-      const value = await response.json();
+      let response, value;
+      // A stopped server, the commonest failure on hosts that kill background processes, says so (AGENT-6).
+      try {
+        response = await fetch(connection.address + route, { method: data ? 'POST' : 'GET',
+          headers: { Authorization: `Bearer ${connection.token}`, ...(data ? { 'Content-Type': 'application/json' } : {}) },
+          ...(data ? { body: JSON.stringify(data) } : {}), redirect: 'error', signal: AbortSignal.timeout(35000) });
+        value = await response.json();
+      } catch (error) {
+        const timedOut = error?.name === 'TimeoutError' || error?.name === 'AbortError';
+        throw failure(`The Explore server for this workspace ${timedOut ? 'timed out' : 'is not answering'} at ${connection.address}. Run doctor to see whether it has stopped.`, 'server-unreachable');
+      }
       // The server's code and each listed problem reach the agent as they are (AGENT-5).
       if (!response.ok) throw failure(value.error, value.code ?? null, { status: response.status, ...(Array.isArray(value.errors) ? { errors: value.errors } : {}) });
       return value;

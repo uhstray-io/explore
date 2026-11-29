@@ -50,6 +50,14 @@ test('doctor reconnects to a live bridge and diagnoses a stopped bridge without 
   assert.equal(result.ready, false); assert.equal(result.state, 'unreachable');
   assert.ok((await readFile(path.join(workspace, '.explore/connection.json'), 'utf8')).includes(connection.token));
   assert.equal(JSON.parse((await run(workspace, ['usage'])).stdout).commands, 0);
+  // The CLI says the server is not answering, where, and to run doctor, instead of "fetch failed" (AGENT-6).
+  for (const args of [['status'], ['next', '--wait', '1', '--worker', 't']]) {
+    const failed = await run(workspace, args).then(() => null, error => error);
+    assert.equal(failed?.code, 1);
+    const reply = JSON.parse(failed.stderr);
+    assert.equal(reply.code, 'server-unreachable'); assert.match(reply.error, /not answering/); assert.match(reply.error, /doctor/); assert.match(reply.next, /doctor/);
+    assert.ok(reply.error.includes(connection.address)); assert.ok(!failed.stderr.includes(connection.token));
+  }
 });
 
 test('doctor and CLI reject copied or remote connection settings before authenticating', async () => {
