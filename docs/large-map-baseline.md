@@ -137,3 +137,18 @@ Node views no longer carry the map revision, and a save writes a node view only 
 - **What is left of a `position` save** at 2,000 ideas is reading, checking, hashing and writing `map.json`, outside this issue.
 
 These are local timings, recorded rather than asserted, as the issue asks.
+
+## Constellation layout time (UICODE-2, #215)
+
+`constellationLayout` relaxed the map by comparing every pair of ideas in each of its 155 passes, so its cost grew with the square of the map's size. The passes now find close pairs through a grid of 72-pixel cells rebuilt each pass, and the placement search starts a sibling one ring inside the ring its previous sibling landed on, since the rings inside that are already full. Measured 2026-11-29 with Node v24.22.1 on Windows, on four-child trees with `view: null`, three runs each in one process. "Before" is `main` at `5be6b3a`.
+
+| Ideas | Before | After |
+| ---: | ---: | ---: |
+| 500 | 143–167 ms | 24–29 ms |
+| 1,000 | 586–632 ms | 69–76 ms |
+| 2,000 | 2,297–2,375 ms | 178–187 ms |
+| 4,000 | 8,859–9,210 ms | 544–560 ms |
+
+The layout is not identical to the one before: placement and the order of the separation pass changed, so ideas sit a little differently. `tests/graph.test.mjs` checks that a 2,000-idea tree lays out the same way twice and that no two ideas other than the root end closer than 57 pixels.
+
+These are local timings, recorded rather than asserted.

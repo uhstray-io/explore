@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { constellationLayout, connectionPath, presentation, kindOf, workStateOf, nodeKinds, workLabels, overviewView, focusedView, detailLevel, fitView, toScreen, toWorld, viewRect, centredView } from '../skills/explore/assets/graph.js';
+import { constellationLayout, closePairs, minimumSpacing, connectionPath, presentation, kindOf, workStateOf, nodeKinds, workLabels, overviewView, focusedView, detailLevel, fitView, toScreen, toWorld, viewRect, centredView } from '../skills/explore/assets/graph.js';
 
 test('saved maps lay out deterministically without moving saved nodes or modifying research', () => {
   const map = { rootId: 'root', nodes: [{ id: 'root', status: 'explored' }, { id: 'a', parentId: 'root', status: 'suggested' }, { id: 'b', parentId: 'root', status: 'queued' }], view: { positions: { a: { x: -123.5, y: 410 } } }, jobs: [{ nodeId: 'b', status: 'queued' }] };
@@ -13,6 +13,31 @@ test('saved maps lay out deterministically without moving saved nodes or modifyi
   assert.deepEqual(extended.positions.a, graph.positions.a);
   assert.equal(extended.domains.c, extended.domains.a);
   assert.equal(Object.keys(extended.positions).length, 4);
+});
+
+test('a 2,000-idea map lays out the same way twice and keeps every idea apart (#215)', () => {
+  const nodes = Array.from({ length: 2000 }, (_, index) => ({ id: `n${index}`, parentId: index ? `n${Math.floor((index - 1) / 4)}` : null }));
+  const map = { rootId: 'n0', nodes, view: null }, first = constellationLayout(map);
+  assert.deepEqual(constellationLayout(map), first);
+  const points = nodes.slice(1).map(node => first.positions[node.id]);
+  // Every pair, the slow way, to check the grid missed none.
+  for (let a = 0; a < points.length; a++) for (let b = a + 1; b < points.length; b++) {
+    assert.ok(Math.hypot(points[a].x - points[b].x, points[a].y - points[b].y) >= minimumSpacing - 1, `n${a + 1} and n${b + 1} overlap`);
+  }
+});
+
+test('closePairs finds every pair closer than its range, each once, in a fixed order', () => {
+  const points = Array.from({ length: 300 }, (_, index) => ({ x: Math.sin(index * 7.1) * 400, y: Math.cos(index * 3.3) * 400 }));
+  points.push({ x: 1e7, y: -1e7 }); // A far outlier makes the grid too sparse for one array of cells.
+  for (const sample of [points.slice(0, 300), points]) {
+    const found = [], seen = new Set();
+    closePairs(sample, 72, (a, b) => { assert.ok(a < b); const key = `${a},${b}`; assert.ok(!seen.has(key)); seen.add(key); found.push(key); });
+    for (let a = 0; a < sample.length; a++) for (let b = a + 1; b < sample.length; b++) {
+      if (Math.abs(sample[a].x - sample[b].x) < 72 && Math.abs(sample[a].y - sample[b].y) < 72) assert.ok(seen.has(`${a},${b}`));
+    }
+    const again = []; closePairs(sample, 72, (a, b) => again.push(`${a},${b}`));
+    assert.deepEqual(again, found);
+  }
 });
 
 test('all node centers and relation endpoints remain finite for deep and disconnected maps', () => {
