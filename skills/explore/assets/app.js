@@ -1,4 +1,4 @@
-import { constellationLayout, connectionPath, presentation, kindOf, workStateOf, overviewView, focusedView, detailLevel, branchComplete } from './graph.js';
+import { constellationLayout, connectionPath, presentation, kindOf, workStateOf, overviewView, focusedView, openingView, detailLevel, branchComplete } from './graph.js';
 import { cssQuote } from './dialog-focus.js';
 import { mapAtGrowthStep, readOnlyNote } from './history.js';
 import { historyPanel } from './history-panel.js';
@@ -180,7 +180,7 @@ function renderMap(fit = false, preserveView = false) {
   if (focusedNode) nodeCard(focusedNode)?.focus({ preventScroll: true });
   if (!$('#node-results').hidden) searchNodes();
   connectionView();
-  if (!preserveView && !historic && (fit || (topologyChanged && state.overview))) requestAnimationFrame(() => { if (fit) centerSelected(); else fitMap(); });
+  if (!preserveView && !historic && (fit || (topologyChanged && state.overview))) requestAnimationFrame(() => { if (fit === 'open') openView(); else if (fit) centerSelected(); else fitMap(); });
   else transform();
 }
 function transform() { $('#world').style.transform = `translate(${state.x}px, ${state.y}px) scale(${state.scale})`; $('#world').style.setProperty('--graph-scale', state.scale); const detail = detailLevel(state.scale, state.detail); if (detail !== state.detail) $('#world').dataset.detail = state.detail = detail; minimap.view(); $('#zoom-value').textContent = `${state.scale < .1 ? (state.scale * 100).toFixed(1) : Math.round(state.scale * 100)}%`; }
@@ -236,7 +236,7 @@ async function openMap(id, { nodeId = null, push = true } = {}) {
     state.map = map; state.selected = map.nodes.some(node => node.id === nodeId) ? nodeId : map.rootId; state.branchFocus = null; historyView.reset(); state.filter = null; state.reviewing = null; state.restartPreview = null; navigation(false);
     $('#find-node').value = ''; $('#node-results').hidden = true;
     writePreference('explore-map', id); showAddress({ push });
-    sinceVisit.open(map); renderMap(true); renderRail(); checkGitStatus({ force: true });
+    sinceVisit.open(map); renderMap(nodeId && nodeId !== map.rootId ? true : 'open'); // A link to an idea centres on it. renderRail(); checkGitStatus({ force: true });
   } catch (error) { toast(error.message); }
 }
 // Address routing (H2). The address bar always names the open map and the selected idea, so it can be copied as
@@ -282,11 +282,18 @@ async function exploreAsDirection({ nodeId, title, body }) {
   } else toast('Your own draft there is kept. Clear it to use this hypothesis instead.');
   await focusNode(nodeId); if (state.selected === nodeId) openEditor('suggest');
 }
-function centerSelected() {
+// A map opens showing all of it when that stays legible, otherwise centred on the selected idea (UX-34).
+function openView() {
+  if (!state.map || !$('#canvas').clientWidth) return;
+  const { view, overview } = openingView(overviewView(visiblePositions(), viewport()), () => centeredView());
+  if (view) setView(view, { overview });
+}
+function centerSelected() { const view = centeredView(); if (view) setView(view); }
+function centeredView() {
   const node = state.visibleMap?.nodes.find(n => n.id === state.selected);
-  if (!node || !$('#canvas').clientWidth) return;
+  if (!node || !$('#canvas').clientWidth) return null;
   const neighbors = state.visibleMap.nodes.filter(n => (n.parentId === node.id || n.id === node.parentId) && state.view.shown.has(n.id)).map(n => state.positions[n.id]);
-  setView(focusedView(state.positions[node.id], viewport(), 1, neighbors));
+  return focusedView(state.positions[node.id], viewport(), 1, neighbors);
 }
 function searchNodes() {
   if (!state.map) return;
