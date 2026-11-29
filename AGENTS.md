@@ -35,11 +35,11 @@ This repository contains a portable agent skill plus its dependency-free local w
 - `node scripts/review-demo.mjs --serve` creates an isolated illustrative map under `.test-output/` and serves it on a free port. To check UI in a browser, open it over `http://127.0.0.1` (this or the app server): the Playwright MCP plugin blocks `file://` pages, and the owner chose to keep that block.
 - `node scripts/benchmark.mjs` prepares, collects and compares guidance benchmark runs in isolated workspaces under `.test-output/`. It is optional: run it before and after a change to `SKILL.md` or `references/` that alters agent behaviour (see `docs/exploration-benchmark.md`). For any other guidance change, record in the pull request which job you ran live and its result.
 
-Do not use the owner's `ideas/` for tests. `.explore/` (or `.grill-my-mind/` in workspaces from before the rename) contains runtime credentials and claims: never commit it or print its token fields. Standalone `prototypes/` snapshots are preserved comparisons, not the live app.
+Do not use the owner's `ideas/` for tests. `.explore/` contains runtime credentials and claims: never commit it or print its token fields. Standalone `prototypes/` snapshots are preserved comparisons, not the live app.
 
 ## Planned work
 
-Planned features are GitHub issues on `uhstray-io/explore`, tracked in #70. Read `docs/roadmap.md` before picking an issue, switching branches or merging: it records branch state, the owner's decisions (which win over older issue text), and known defects. Earlier design decisions are in `.scratch/explore/map.md`. Record new decisions with reasons and verification, not hidden reasoning. A copied skill package or simulated worker test does not prove live host compatibility; the README's "Host support" table records what has actually been tested, so update it instead of restating the claim.
+Work comes from open GitHub issues on `uhstray-io/explore`; an issue's own text is the spec. When an issue's text and an owner decision disagree, the decision in `docs/roadmap.md` (§ Decisions) wins. An owner decision goes in that table; an implementation choice goes in the pull request body and, where it binds future work, in the code comment or reference file it governs. Give reasons and verification, not hidden reasoning. `CONTEXT.md` defines the words the UI and docs use. `docs/history/` holds dated records that are not current guidance, including old Git rules. A copied skill package or simulated worker test does not prove live host compatibility; the README's "Host support" table records what has been tested, so update it instead of restating the claim.
 
 Commit owner map edits under `ideas/` separately from implementation work.
 
