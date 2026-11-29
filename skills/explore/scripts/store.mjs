@@ -1,13 +1,14 @@
 import { mkdir, readFile, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { defaultRegistry, retiredSettings } from './job-types.mjs';
+import { defaultRegistry } from './job-types.mjs';
 import { claimHashOf, claimRefusal, deliverableAfterRestart, createdByJob, idsIn, addedSince } from './job-claims.mjs';
-import { atomicWrite, atomicJson, fingerprintOf } from './files.mjs';
+import { atomicWrite, fingerprintOf } from './files.mjs';
 import { createQueuedLedger } from './queued-ledger.mjs';
 import { renderViews } from './views.mjs';
 import { writeViewFiles, viewFailure, systemCode } from './view-files.mjs';
 import { recover } from './startup.mjs';
+import { getSettings, updateSettings } from './settings.mjs';
 import { projectForClaim } from './project-brief.mjs';
 import { hasContent, mapGitStatus } from './git.mjs';
 import { Versions, presentationOnly, shouldRecord } from './versions.mjs';
@@ -482,46 +483,9 @@ export class Store {
   importMap(data, options) { return importMap(this, data, options); }
   recoverCopy(mapId, versionId) { return recoverCopy(this, mapId, versionId); }
   taken(mapId) { return taken(this, mapId); }
-  settingsFile() { return path.join(this.directory, 'settings.json'); }
-  // Shared settings live in the repo beside the maps, so everyone who opens it gets the same experience.
-  // Fields saved by a newer Explore version are kept when this version saves; retired fields are ignored on read
-  // and dropped on the next save.
-  async readSettings() {
-    const defaults = Object.fromEntries(Object.entries(this.registry.settings).map(([key, field]) => [key, field.default]));
-    let raw;
-    try { raw = await readFile(this.settingsFile(), 'utf8'); }
-    catch (error) { if (error.code === 'ENOENT') return { saved: {}, settings: { version: 1, revision: 0, ...defaults } }; throw error; }
-    let saved = null;
-    try { saved = JSON.parse(raw); } catch {}
-    const shaped = saved && typeof saved === 'object' && !Array.isArray(saved) && Number.isSafeInteger(saved.revision) && saved.revision >= 0;
-    // A newer format is shown as defaults and left alone; only that newer version may change it.
-    if (shaped && Number.isSafeInteger(saved.version) && saved.version > 1) return { saved, newer: true, settings: { version: 1, revision: saved.revision, ...defaults, newer: true } };
-    if (!shaped || saved.version !== 1) return { saved: {}, settings: { version: 1, revision: 0, ...defaults, unreadable: true } };
-    const values = {};
-    for (const [key, field] of Object.entries(this.registry.settings)) {
-      try { values[key] = Object.hasOwn(saved, key) ? field.validate(saved[key]) : field.default; } catch { values[key] = field.default; }
-    }
-    return { saved, settings: { version: 1, revision: saved.revision, ...values } };
-  }
-  async getSettings() { return (await this.readSettings()).settings; }
-  updateSettings(input) {
-    return this.serial(async () => {
-      object(input, 'Settings');
-      const { saved, settings, newer } = await this.readSettings();
-      need(!newer, 'These settings were saved by a newer version of Explore. Update Explore to change them.', 409);
-      need(input.expectedRevision === settings.revision, 'Settings changed. Refresh and try again.', 409);
-      const changes = {};
-      for (const [key, value] of Object.entries(input)) {
-        if (key === 'expectedRevision') continue;
-        need(Object.hasOwn(this.registry.settings, key), `Unknown setting: ${key}.`);
-        changes[key] = await this.registry.settings[key].validate(value);
-      }
-      need(Object.keys(changes).length > 0, 'Choose a setting to change.');
-      const kept = Object.fromEntries(Object.entries(saved).filter(([key]) => !retiredSettings.has(key)));
-      await atomicJson(this.settingsFile(), { ...kept, ...changes, version: 1, revision: settings.revision + 1 });
-      return this.getSettings();
-    });
-  }
+  // Shared settings in ideas/settings.json (settings.mjs); a change waits its turn like any other.
+  getSettings() { return getSettings(this.directory, this.registry); }
+  updateSettings(input) { return this.serial(() => updateSettings(this.directory, this.registry, input)); }
   // Exactly what a map job would send the agent, without starting it or any claim data.
   async previewMapJob(mapId, type, selection, options) {
     const map = await this.get(mapId), definition = this.jobType(type);

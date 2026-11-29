@@ -2,13 +2,12 @@
 // Markdown lines. Changing it steers new work only: no idea, flag, review or queued job changes.
 import { modes, goalFields, goalMax, goalOf, modeLine } from '../assets/guidance.js';
 import { markdownText } from '../assets/workspace-view.js';
-import { textField } from './fields.mjs';
+import { textField, now } from './fields.mjs';
 import { trustRoom, searchPrivacy } from './packet-trust.mjs';
 import { need } from './problem.mjs';
 import { event } from './map-rules.mjs';
 
 const fail = message => need(false, message);
-const now = () => new Date().toISOString();
 const labels = { objective: 'The objective', successCriteria: 'What done looks like' };
 
 // The fields `input` gives, checked: a value to set, or null to clear (null, '' or only spaces). Fields it leaves out

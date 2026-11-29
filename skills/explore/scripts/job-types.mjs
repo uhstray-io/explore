@@ -50,6 +50,32 @@
 //   Every action still needs `expectedRevision` and runs through the Store's serial queue.
 //
 // Settings fields: { default, validate(value) } stored in the shared `ideas/settings.json`.
+
+/**
+ * The Store a hook or an action receives as `store` (#172). Pure map rules (event, node, flagForReview, ...) are not
+ * reached through it: import them from map-rules.mjs. Only what needs this copy's registry, queued-work ledger or files
+ * goes through the Store.
+ * @typedef {object} HandlerStore
+ * @property {string} workspace The project folder the maps belong to; the project brief (G2) reads its files.
+ * @property {(mapId: string) => Promise<object>} get Reads a map, adopting what is on disk.
+ * @property {(map: object, node: object, reason: string) => object} enqueue Queues the idea's branch investigation.
+ * @property {(map: object, spec: { type: string, nodeId?: string | null, subjectId?: string | null, reason?: string, input?: unknown }) => object} enqueueJob
+ *   Queues work of a registered type; repeats the open job for the same type, idea and subject.
+ * @property {(type: string) => object | null} jobType A registered job type's definition, or null.
+ * @property {(map: object, options?: { error?: string, at?: string, runningOnly?: boolean, within?: Set<string> }) => object[]} deactivateOpenWork
+ *   Stops open work and releases what it held; resolves the stopped jobs.
+ * @property {object} versions The map's version history (versions.mjs: get, list, scan, record, name).
+ * @property {(mapId: string, work: () => Promise<unknown>) => Promise<unknown>} withMapLock Runs `work` between that map's saves.
+ * @property {{ has(mapId: string, job: object): boolean, runHere(mapId: string, job: object): Promise<void> }} queued
+ *   Which queued work this copy queued (SEC-5).
+ * @property {(map: object, job: object, definition: object, node: object | null, options?: { claimKey?: string, budget?: number }) => Promise<object>} typedPacket
+ *   The packet typed work would be sent (investigation.mjs).
+ * @property {(map: object, job: object, signatures?: Map<string, string>) => boolean} resultIsStale Whether a delivered result is stale now.
+ */
+/**
+ * What an action's `apply` receives. `node` is null for a map-level action; `actor` is the Git contributor, if known.
+ * @typedef {{ map: object, node: object | null, input: object, store: HandlerStore, actor: { name: string } | null }} ActionContext
+ */
 import { mapJobTypes, mapJobActions } from './map-jobs.mjs';
 import { questionJobTypes, questionActions } from './question-actions.mjs';
 import { restartActions } from './restart.mjs';

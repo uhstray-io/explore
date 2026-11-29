@@ -1,4 +1,4 @@
-import { textField, shortId } from './fields.mjs';
+import { textField, shortId, now } from './fields.mjs';
 import { need } from './problem.mjs';
 import { event } from './map-rules.mjs';
 import { markdownText } from '../assets/workspace-view.js';
@@ -9,7 +9,6 @@ import { glossaryOf, agreedTerms, proposedTerms, sameTerm, replacedTerm } from '
 // keeps the user's vocabulary. Stored in map.glossary; editing it changes no idea, so nothing goes stale.
 const limits = { term: 80, definition: 600, agreed: 100, perResult: 5, packetCharacters: 3000 };
 const fail = message => need(false, message);
-const now = () => new Date().toISOString();
 const newTermId = () => shortId('term');
 const term = value => textField(value, 'Term', limits.term, fail);
 const definition = value => textField(value, 'Definition', limits.definition, fail);

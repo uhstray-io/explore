@@ -1,6 +1,6 @@
 import { isOpen, canContinue, normalizeQuestion, canResearch, RESEARCH } from '../assets/questions.js';
 import { normalizeComparison } from './options.mjs';
-import { textField, sourceList, clip } from './fields.mjs';
+import { textField, sourceList, clip, now } from './fields.mjs';
 import { need } from './problem.mjs';
 import { isCompleted } from './completion.mjs';
 import { event } from './map-rules.mjs';
@@ -13,7 +13,6 @@ export const REGENERATE = 'regenerate-question';
 // Help me answer (B9) researches a question; it never answers.
 export { RESEARCH };
 
-const now = () => new Date().toISOString();
 const reasonText = value => {
   if (value === undefined || value === null || value === '') return undefined;
   need(typeof value === 'string' && value.length <= 600, 'A reason must be at most 600 characters.');
