@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, readdir, writeFile, rm, stat, utimes } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, readdir, writeFile, rm, stat, lstat, utimes, symlink } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import path from 'node:path';
@@ -87,6 +87,24 @@ test('a failed write leaves no record behind, so the next save writes the view',
   // Moving an idea changes no view's text; with no record left, the missing file is what decides.
   const saved = await act(store, map.id, { type: 'position', nodeId: map.rootId, x: 2, y: 2 });
   assert.equal(await readFile(view, 'utf8'), store.renderViews(saved).nodes.get(parent.id));
+});
+
+test('a view that is a link is written even when the text it leads to matches, and is never read', { timeout: 30_000 }, async t => {
+  const store = new Store(path.join(await folder(), 'ideas')), map = await sixIdeas(store), dir = path.dirname(store.file(map.id));
+  const view = path.join(dir, 'nodes', `${map.nodes[2].id}.md`), target = path.join(dir, 'elsewhere.md'), text = await readFile(view, 'utf8');
+  await writeFile(target, text); await rm(view);
+  try { await symlink(target, view); } catch { t.skip('This system cannot create a file link.'); return; }
+  const past = new Date(Date.now() - 3600_000); await utimes(target, past, past);
+  // A fresh Store compares with the files: a matching text behind a link does not count as already written.
+  await act(new Store(store.directory), map.id, { type: 'position', nodeId: map.rootId, x: 3, y: 3 });
+  assert.notEqual((await stat(target)).mtimeMs, past.getTime());
+  // A clone can carry a view linked to an endless device; start-up must not read it.
+  if (process.platform !== 'win32') {
+    const other = path.join(dir, 'nodes', `${map.nodes[3].id}.md`);
+    await rm(other); await symlink('/dev/zero', other);
+    await new Store(store.directory).recover();
+    assert.equal((await lstat(other)).isSymbolicLink(), true);
+  }
 });
 
 test('merging two branches that each moved ideas conflicts only in map.json and README.md', async t => {

@@ -1,4 +1,4 @@
-import { mkdir, readFile, readdir, writeFile, rm, access, stat } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile, rm, access, stat, lstat } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { defaultRegistry, INVESTIGATE, isInvestigation, jobTypeOf } from './job-types.mjs';
@@ -103,6 +103,13 @@ function validId(value) { need(isExploreId(value), 'Invalid identifier.'); retur
 function viewFile(folder, nodeId) {
   const file = path.join(folder, `${nodeId}.md`);
   return isExploreId(nodeId) && path.dirname(file) === folder ? file : null;
+}
+// Whether a view file already holds exactly this text. Only a plain file of the right size is read: a cloned view that
+// is a link, a FIFO or a device (one linked to /dev/zero would never finish) counts as changed, so it is written.
+async function viewOnDisk(file, text) {
+  const info = await lstat(file).catch(() => null);
+  if (!info?.isFile() || info.size !== Buffer.byteLength(text)) return false;
+  return readFile(file, 'utf8').then(onDisk => onDisk === text, () => false);
 }
 // Why a map's views could not be written, safe to show anyone: the view that failed, named by its idea, and the
 // error's code. Never the error's message, which for a file can hold its absolute path (SEC-12).
@@ -301,7 +308,7 @@ export class Store {
     for (const [id, text] of views.nodes) {
       const file = viewFile(nodes, id);
       if (!file) continue;
-      const same = known ? known.get(id) === text : await readFile(file, 'utf8').then(onDisk => onDisk === text, () => false);
+      const same = known ? known.get(id) === text : await viewOnDisk(file, text);
       if (!same) await writeFile(file, text).catch(naming(`the view of ${id}`));
       written.set(id, text);
     }
