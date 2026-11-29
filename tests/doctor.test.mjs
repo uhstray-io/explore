@@ -135,6 +135,8 @@ test('the support report has exactly its version 1 fields and leaks nothing priv
     assert.equal(report.unreadableMaps, 1); assert.equal(report.savedMaps, 2); assert.deepEqual(report.missingPackageFiles, []);
     assert.deepEqual(Object.keys(report.lock), ['state']);
     assert.ok(report.checks.every(check => Object.keys(check).sort().join() === 'name,status'));
+    assert.deepEqual(report.checks.find(check => check.name === 'damaged-maps'), { name: 'damaged-maps', status: 'warning' });
+    assert.ok(!report.checks.some(check => check.name === 'unknown'), 'every check doctor gave is named');
     for (const secret of ['CANARY', token, workspace, map.id, String(new URL(app.address).port), String(process.pid), 'map-00000bad']) assert.ok(!stdout.includes(secret), secret);
     assert.ok(stdout.length <= 4096);
   } finally { await app.close(); }
@@ -174,6 +176,16 @@ test('the projection keeps nothing from the diagnosis but the listed facts', asy
   const text = JSON.stringify(toSupportReport(diagnosis, { version: '0.2.0', missing: [], unreadable: 0, legacy: false }));
   for (const secret of ['CANARY', '4242', '5555']) assert.ok(!text.includes(secret), secret);
   assert.match(text, /"name":"unknown","status":"unknown"/, 'an unexpected check becomes unknown');
+});
+
+test('the support report knows the name of every check doctor can give', async () => {
+  const { checkNames } = await import('../skills/explore/scripts/support-report.mjs');
+  const source = await readFile(path.resolve('skills/explore/scripts/doctor.mjs'), 'utf8');
+  // Every call to doctor's add() names its check with a literal, so this list is the whole set.
+  const calls = [...source.matchAll(/\badd\(([^,]*),/g)].map(match => match[1].trim());
+  assert.ok(calls.length >= 8 && calls.every(name => /^'[\w-]+'$/.test(name)), `every check is named by a literal: ${calls.join(', ')}`);
+  const names = [...new Set(calls.map(name => name.slice(1, -1)))];
+  assert.deepEqual(names.filter(name => !checkNames.has(name)), []);
 });
 
 test('a map is never saved larger than the server will open', async () => {

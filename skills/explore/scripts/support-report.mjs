@@ -10,7 +10,8 @@ import { isVersion } from './package-version.mjs';
 export const leftOut = 'Left out: ideas and answers, map titles and IDs, paths, names, tokens, process IDs and error text.';
 export const maxReportBytes = 4096;
 const states = new Set(['not-started', 'ready', 'invalid', 'workspace-mismatch', 'unauthorized', 'server-error', 'unreachable']);
-const checkNames = new Set(['node', 'workspace', 'package', 'maps', 'connection', 'lock', 'version']);
+// Every name doctor can give a check; a name missing here is reported as 'unknown'. A test keeps it in step.
+export const checkNames = new Set(['node', 'workspace', 'package', 'maps', 'damaged-maps', 'connection', 'lock', 'version']);
 const statuses = new Set(['ok', 'info', 'warning', 'error']);
 const lockStates = new Set(['absent', 'invalid', 'process-present', 'process-absent', 'unknown']);
 const pick = (value, allowed) => allowed.has(value) ? value : 'unknown';
