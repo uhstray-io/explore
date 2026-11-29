@@ -182,7 +182,7 @@ const between = (start, end) => { const from = app.indexOf(start), to = app.inde
 function appFunctions({ outlineMode }) {
   const calls = [], state = { visibleMap: { nodes: [{ id: 'node-1' }, { id: 'node-2' }] }, positions: { 'node-1': {}, 'node-2': {} }, selected: 'node-1', view: { shown: new Set(['node-1', 'node-2']) } };
   const element = { hidden: false, disabled: false, focus: () => calls.push('canvas focus') };
-  const context = vm.createContext({ state, document: { querySelectorAll: () => [] }, $: () => element, visibleSelection: (map, id) => id, showAddress() {}, renderDetail() {},
+  const context = vm.createContext({ state, document: { querySelectorAll: () => [] }, $: () => element, nodeCard: () => element, visibleSelection: (map, id) => id, showAddress() {}, renderDetail() {},
     centerSelected: () => calls.push('centre'), closeOverview() {},
     outline: { active: () => outlineMode, focusRow: id => calls.push(['row', id]), showSelection: () => calls.push('outline selection') } });
   vm.runInContext(between('function selectNode(', '\n// Git status of the open map') + between('function focusNode(', '\nfunction centerSelected('), context);
