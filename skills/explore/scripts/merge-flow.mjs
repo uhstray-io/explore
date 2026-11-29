@@ -6,8 +6,8 @@
 // saves through the Store, which regenerates the Markdown views.
 import path from 'node:path';
 import { access } from 'node:fs/promises';
-import { mergeMaps, sameMap, listOf } from './merge.mjs';
-import { isRecord, canonical } from './fields.mjs';
+import { mergeMaps, sameMap } from './merge.mjs';
+import { isRecord, canonical, listOf } from './fields.mjs';
 import { conflictSource, readVersions } from './merge-sources.mjs';
 import { need } from './problem.mjs';
 import { validateMap, isOpenJob, openJobKey, mapFolderPattern } from './map-validation.mjs';

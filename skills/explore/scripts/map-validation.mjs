@@ -198,6 +198,8 @@ const shapes = {
   job: { id: anId({ code: 'invalid-job-id' }, validJobId), status: oneOf(jobStates), nodeId: anId({ optional: true, nullable: true }) },
   batch: { sequence: rule(Number.isSafeInteger, { code: 'invalid-growth' }), at: text({ code: 'invalid-growth' }), nodeIds: list({ code: 'invalid-growth' }), edges: list({ code: 'invalid-growth' }) },
 };
+// The top-level fields validation knows; map-blocks.mjs must classify each one (CORE-5).
+export const validatedMapFields = Object.keys(shapes.map);
 
 export function validateMap(map, { folderId } = {}) {
   const errors = [], warnings = [];

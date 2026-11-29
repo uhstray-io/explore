@@ -5,35 +5,20 @@
 // rules afterwards (merge-flow.mjs). Explore writes no merged text of its own and never runs a Git write command.
 import { branchIds } from '../assets/graph.js';
 import { removeIdeas } from './people.mjs';
-import { isRecord, canonical, edgeKey } from './fields.mjs';
+import { canonical, listOf } from './fields.mjs';
+import { collections, wholeFields, knownFields } from './map-blocks.mjs';
 
-export const listOf = value => (Array.isArray(value) ? value.filter(isRecord) : []);
 const same = (a, b) => canonical(a) === canonical(b);
 const byKey = (list, key) => new Map(listOf(list).map(item => [key(item), item]));
 const byId = item => item.id;
 const requestsOf = map => listOf(map.assignments?.items), threadsOf = map => listOf(map.discussions?.threads);
 
-// Keyed lists, merged record by record: { name, label, read, write, key, mine, optional }. Ideas, links (a link's
-// note included) and the user's other records conflict when both sides changed one differently. A job never does:
-// both sides changed one only by running it, and this side's record is kept (`mine`), since work is settled afterwards.
-const collections = [
-  { name: 'nodes', label: 'idea', read: map => map.nodes, write: (map, list) => { map.nodes = list; } },
-  { name: 'edges', label: 'link', read: map => map.edges, write: (map, list) => { map.edges = list; }, key: edgeKey },
-  { name: 'jobs', label: 'work', read: map => map.jobs, write: (map, list) => { map.jobs = list; }, mine: true },
-  { name: 'proposals', label: 'agent review', read: map => map.proposals, write: (map, list) => { map.proposals = list; }, optional: true },
-  { name: 'inbox', label: 'thought', read: map => map.inbox, write: (map, list) => { map.inbox = list; }, optional: true },
-  { name: 'glossary', label: 'glossary term', read: map => map.glossary, write: (map, list) => { map.glossary = list; }, optional: true },
-  { name: 'assignments', label: 'request to look at a branch', read: requestsOf, write: (map, list) => { map.assignments = { version: 1, items: list }; }, optional: true },
-  { name: 'discussions', label: 'discussion', read: threadsOf, write: (map, list) => { map.discussions = { version: 1, threads: list }; }, optional: true },
-  { name: 'adrs', label: 'decision record', read: map => map.adrs, write: (map, list) => { map.adrs = list; }, optional: true },
-];
-// Whole values: competing edits are a conflict; one side's edit is taken.
-const wholeFields = ['title', 'originalIdea', 'mode', 'objective', 'successCriteria', 'guidanceUpdatedAt', 'projectBrief', 'library', 'adr'];
-// Every other top-level field this version knows: merged below, or kept from this side (what makes it this map, its
-// timestamps, and the `merged` record nothing reads any more). A field outside these came from a newer Explore, which
-// this one cannot combine: when the two sides hold it differently the user chooses, never this side silently (#201).
-const knownFields = new Set([...wholeFields, ...collections.map(({ name }) => name),
-  'schemaVersion', 'minReader', 'id', 'rootId', 'revision', 'createdAt', 'updatedAt', 'demo', 'importedFrom', 'recoveredFrom', 'view', 'history', 'growth', 'merged']);
+// What to merge comes from map-blocks.mjs. Keyed lists (`collections`) are merged record by record: ideas, links (a
+// link's note included) and the user's other records conflict when both sides changed one differently; a job never
+// does (`mine`). Whole values (`wholeFields`): competing edits are a conflict; one side's edit is taken. Core keys and
+// blocks marked 'kept' are this side's, or merged below by their own rule. A field outside `knownFields` came from a
+// newer Explore, which this one cannot combine: when the two sides hold it differently the user chooses, never this
+// side silently (#201).
 
 // The three-way choice for one record or value. `undefined` means absent (or deleted).
 function pick(base, local, incoming) {

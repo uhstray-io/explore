@@ -42,6 +42,8 @@ export const clip = (value, limit) => { const text = String(value ?? ''); return
 export const clipWithHint = (text, length) => (text.length > length ? `${text.slice(0, length)}\n[Shortened; read --node ID for detail.]` : text);
 // A plain object: not null and not an array.
 export const isRecord = value => !!value && typeof value === 'object' && !Array.isArray(value);
+// The plain objects in a list, or [] for anything that is not a list.
+export const listOf = value => (Array.isArray(value) ? value.filter(isRecord) : []);
 // JSON with every object's keys sorted, so the same record saved with its fields in another order compares equal.
 export const canonical = value => JSON.stringify(value, (key, item) => (isRecord(item) ? Object.fromEntries(Object.keys(item).sort().map(name => [name, item[name]])) : item));
 // A connection's identity: its two ideas and its type. IDs and types never hold spaces.
