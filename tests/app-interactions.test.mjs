@@ -10,7 +10,7 @@ import { claimsHtml, basisHtml } from '../skills/explore/assets/claims.js';
 import { impactHtml } from '../skills/explore/assets/impact.js';
 import { foldMenuItems } from '../skills/explore/assets/folds.js';
 import { goalSectionHtml, goalEditorHtml, goalInput, goalEdits } from '../skills/explore/assets/guidance.js';
-import { branchComplete } from '../skills/explore/assets/graph.js';
+import { branchComplete, kindOf } from '../skills/explore/assets/graph.js';
 import { notesHtml } from '../skills/explore/assets/inbox.js';
 import { assignmentCardHtml, assignFormHtml, assignmentRequest, assignmentClick } from '../skills/explore/assets/assignments.js';
 import { discussionHtml, discussionRequest, discussionClick, discussionFocus } from '../skills/explore/assets/discussions.js';
@@ -76,7 +76,7 @@ function harness({ question = false, hypothesis = false, formAs = null } = {}) {
   const pending = new Promise(resolve => { complete = resolve; });
   const selectors = [];
   const context = vm.createContext({ state, document, $: selector => { selectors.push(selector); return detail; },
-    glyphs: { research: 'x' }, esc: String, prose: String, notesHtml, promptedByHtml, whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml, projectBrief: { status: () => null }, assignmentCardHtml, assignFormHtml, assignmentRequest, discussionHtml, discussionRequest, discussionFocus, criteriaEntryHtml, reconsideredHtml, hypothesisHtml, directionKindHtml, suggestPayload, outcomePayload, readOnlyNote, isInvestigationJob, presentation: () => ({ label: 'Unexplored' }), ...questionHelpers, branchComplete, limitationsHtml, optionLimitationNotes, claimsHtml, basisHtml, impactHtml, foldMenuItems, goalSectionHtml, goalEditorHtml, goalEdits, connectionsHtml, linkEditorHtml, earlierExplanationHtml, questionResearchHtml, researchSuggestion, nodeMenuHtml, runNoteHtml, doneWhenSection, doneWhenMenuItem, canExplore, pinsOf, pinnedAnswersHtml, pinMenuItem, pinnedLabel, nodeReference, optionsHtml, appendSuggestion, questionMenuHtml, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml,
+    glyphs: { research: 'x' }, kindOf, esc: String, prose: String, notesHtml, promptedByHtml, whatIfItem, whatIfEditorHtml, whatIfRequest, scenarioHtml, projectBrief: { status: () => null }, assignmentCardHtml, assignFormHtml, assignmentRequest, discussionHtml, discussionRequest, discussionFocus, criteriaEntryHtml, reconsideredHtml, hypothesisHtml, directionKindHtml, suggestPayload, outcomePayload, readOnlyNote, isInvestigationJob, presentation: () => ({ label: 'Unexplored' }), ...questionHelpers, branchComplete, limitationsHtml, optionLimitationNotes, claimsHtml, basisHtml, impactHtml, foldMenuItems, goalSectionHtml, goalEditorHtml, goalEdits, connectionsHtml, linkEditorHtml, earlierExplanationHtml, questionResearchHtml, researchSuggestion, nodeMenuHtml, runNoteHtml, doneWhenSection, doneWhenMenuItem, canExplore, pinsOf, pinnedAnswersHtml, pinMenuItem, pinnedLabel, nodeReference, optionsHtml, appendSuggestion, questionMenuHtml, questionSequence, reviewQueue, reviewStepHtml, restartPreviewHtml, importanceHtml,
     act: (...args) => { actCalls.push(args); return pending; }, toast: () => {}, FormData: class {
       constructor(form) { this.entries = form.querySelectorAll().map(field => [field.name, field.value]); }
       [Symbol.iterator]() { return this.entries[Symbol.iterator](); }
@@ -746,7 +746,7 @@ test('Add a direction sends a hypothesis with its test, trimmed', () => {
 test('Explore this as a direction opens Add a direction on that idea once it is shown, and never replaces a draft there', async () => {
   const run = ({ shown, drafts = {} }) => {
     const calls = [], state = { positions: { a: {}, b: {} }, visibleMap: { nodes: [{ id: 'a' }, { id: 'b' }] }, view: { shown: new Set(shown) }, selected: 'a', drafts, prefilled: {} };
-    const context = vm.createContext({ state, $: () => ({ focus() {} }), closeOverview() {}, centerSelected() {}, outline: { active: () => false }, toast: message => calls.push(['toast', message]),
+    const context = vm.createContext({ state, $: () => ({ focus() {} }), nodeCard: () => ({ focus() {} }), closeOverview() {}, centerSelected() {}, outline: { active: () => false }, toast: message => calls.push(['toast', message]),
       selectNode: id => { state.selected = id; calls.push(['select', id]); },
       // A folded idea is revealed after a save's round trip, and only then chosen.
       folds: { reveal: async id => { await new Promise(resolve => setImmediate(resolve)); state.view.shown.add(id); calls.push(['reveal', id]); context.focusNode(id); } },

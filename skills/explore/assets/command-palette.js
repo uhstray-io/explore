@@ -1,4 +1,5 @@
 import { commandResults } from './workspace-view.js';
+import { cssQuote } from './dialog-focus.js';
 
 // The command palette (Z8): everything the user can do now, and the ideas on the map, in one searchable list.
 //
@@ -17,7 +18,7 @@ const visible = element => (typeof element.checkVisibility === 'function' ? elem
 export function reachable(element, $) {
   if (element.disabled || element.getAttribute('aria-disabled') === 'true') return false;
   if (element.getAttribute('role') === 'menuitem') {
-    const menu = element.closest('.item-menu'), toggle = menu && $(`[aria-controls="${menu.id}"]`);
+    const menu = element.closest('.item-menu'), toggle = menu && $(`[aria-controls="${cssQuote(menu.id)}"]`);
     return !!toggle && visible(toggle) && !element.hidden;
   }
   return element.hasAttribute('data-command-anywhere') ? !element.closest('.hidden') : visible(element);

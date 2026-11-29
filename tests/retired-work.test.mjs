@@ -4,6 +4,7 @@ import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Store } from '../skills/explore/scripts/store.mjs';
 import { retireRemovedWork } from '../skills/explore/scripts/retired-work.mjs';
+import { createRegistry } from '../skills/explore/scripts/job-types.mjs';
 import { earlierExplanationHtml, questionMenuHtml } from '../skills/explore/assets/workspace-view.js';
 
 const esc = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
@@ -69,4 +70,9 @@ test('retiring work changes nothing in a map without it, and says whether it cha
   assert.deepEqual(old.jobs[0], { id: 'job-2', type: 'clean-answer', status: 'cancelled', finishedAt: 'at', error: 'Explore no longer offers this kind of work.' });
   assert.equal(retireRemovedWork(old), false, 'a second pass finds nothing');
   assert.equal(retireRemovedWork({}), false);
+});
+
+test('no registry may reuse a removed job type name', () => {
+  const definition = { label: 'Again', target: 'node', packet: () => ({}), validate: result => result };
+  for (const type of ['clean-answer', 'question-help']) assert.throws(() => createRegistry({ jobTypes: { [type]: definition } }), /may not be reused/);
 });

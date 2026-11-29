@@ -1,4 +1,5 @@
 import { assumptionRegister, assumptionsHtml, dependentsHtml } from './assumptions.js';
+import { cssQuote } from './dialog-focus.js';
 
 // The assumptions register dialog (K6), opened from Map tools. The user adds, edits or removes what would disprove
 // one of their own assumptions; choosing an idea closes it and focuses that idea. Opening it never starts work.
@@ -17,7 +18,7 @@ export function assumptionsDialog({ act, map, note, esc, toast, focusNode }) {
     return true;
   };
   // After the editor closes, focus returns to the entry's Add or Edit button.
-  const closeEditor = key => { editing = null; render(); body.querySelector(`[data-assumption-edit="${key}"]`)?.focus(); };
+  const closeEditor = key => { editing = null; render(); body.querySelector(`[data-assumption-edit="${cssQuote(key)}"]`)?.focus(); };
   $('#assumptions-open').addEventListener('click', () => {
     editing = null;
     if (!render()) return;

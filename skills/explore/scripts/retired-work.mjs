@@ -8,6 +8,8 @@ const retiredKinds = {
   // stay under their question, read-only.
   'question-help': {},
 };
+// No registry may reuse these names: an old map's jobs of these kinds would be taken for new work.
+export const retiredJobTypes = new Set(Object.keys(retiredKinds));
 const stopped = 'Explore no longer offers this kind of work.';
 
 // Cancels open retired work and drops its private texts, in place. Returns whether anything changed.

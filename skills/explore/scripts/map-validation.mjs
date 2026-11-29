@@ -2,6 +2,7 @@ import { modes, goalMax } from '../assets/guidance.js';
 import { hypothesisOutcomes } from '../assets/hypothesis.js';
 import { stanceWords } from '../assets/stance.js';
 import { adrFolderProblem, recordPathParts } from '../assets/adr-names.js';
+import { nodeKinds as kindList } from '../assets/graph.js';
 // Map validation (H1): the one place that decides what a map.json may contain. The Store reads every map
 // through decodeMap and readProblem, so it refuses exactly the problems marked `unreadable`; the validate
 // command reports all of them. Pure and dependency-free. Each problem has a code, a location such as
@@ -12,7 +13,7 @@ export const validId = value => typeof value === 'string' && /^[a-z0-9-]{1,64}$/
 // Every job Explore has queued is `job-` and eight hex digits, and the CLI names its claim file after it, so a map
 // with any other job ID is refused rather than having a job claimed that the CLI cannot record (SEC-4).
 export const validJobId = value => typeof value === 'string' && /^job-[a-f0-9]{8}$/.test(value);
-export const nodeKinds = new Set(['idea', 'question', 'research', 'decision', 'risk', 'hypothesis']);
+export const nodeKinds = new Set(kindList); // One list, shared with the page (assets/graph.js).
 export const semanticRelations = new Set(['depends_on', 'supports', 'contradicts', 'related_to']);
 export const edgeTypes = new Set(['contains', ...semanticRelations]);
 const workStates = new Set(['suggested', 'queued', 'running', 'awaiting-answer', 'explored', 'interrupted']);
@@ -64,8 +65,11 @@ export function readProblem(map, folderId) {
   return !blocking.length ? null : blocking.some(error => error.code === 'unsupported-version') ? 'unsupported-version' : 'invalid-map';
 }
 
-// Generated Markdown names the revision it was made from, so an out-of-date view can be found.
+// A map's README.md names the revision it was made from, so out-of-date views can be found. It is written after
+// every node view, so its revision stands for the whole set (CORE-2). Node views carry only `generatedNote`: a
+// revision there would change every view on every save, and make every one conflict in a Git merge.
 export const generatedFrom = revision => `Generated from map revision ${revision}.`;
+export const generatedNote = 'Generated from map.json. Edit through Explore.';
 export function generatedRevision(text) { const match = String(text).match(/Generated (?:from|view of) map revision (\d+)\./); return match ? Number(match[1]) : null; }
 
 const messages = {

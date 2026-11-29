@@ -49,14 +49,16 @@ import { adrJobTypes, adrActions } from './adr.mjs';
 import { hypothesisActions } from './hypotheses.mjs';
 import { assumptionActions } from './assumptions.mjs';
 import { listenSetting } from '../assets/listening.js';
-import { researchModelSetting } from './research-model.mjs';
+import { retiredJobTypes } from './retired-work.mjs';
 
 export const INVESTIGATE = 'investigate';
 
 const builtInJobTypes = { [INVESTIGATE]: { label: 'Branch investigation', target: 'node' } };
-// How long an agent keeps listening for work (K1), and the model the user would like research to use (Z5): the
-// server reads both, so every registry has them.
-const builtInSettings = { listenMinutes: listenSetting, researchModelHint: researchModelSetting };
+// How long an agent keeps listening for work (K1): the server reads it, so every registry has it.
+const builtInSettings = { listenMinutes: listenSetting };
+// Settings Explore no longer has. An older settings file may still carry them: they are ignored on read, dropped on
+// the next save, and no registry may reuse their names. The research-model hint (Z5) was removed by #372.
+export const retiredSettings = new Set(['researchModelHint']);
 // Store.action handles these itself; a registry entry may not replace them.
 const builtInActions = new Set(['activate', 'answer', 'suggest', 'cancel', 'cancel-job', 'accept', 'revise', 'fork-revision', 'position', 'restore-version', 'name-version', 'unname-version', 'change-answer', 'reaffirm', 'clear-finding']);
 const targets = new Set(['node', 'map']);
@@ -64,6 +66,7 @@ const targets = new Set(['node', 'map']);
 export function createRegistry({ jobTypes = {}, actions = {}, settings = {} } = {}) {
   for (const [type, definition] of Object.entries(jobTypes)) {
     if (type === INVESTIGATE) throw new Error('The investigate job type is built in.');
+    if (retiredJobTypes.has(type)) throw new Error(`The ${type} job type was removed; older maps still hold its jobs, so its name may not be reused.`);
     if (!targets.has(definition.target) || typeof definition.packet !== 'function' || typeof definition.validate !== 'function' || !definition.label)
       throw new Error(`Job type ${type} needs a label, a target of node or map, and packet and validate functions.`);
   }
@@ -73,7 +76,7 @@ export function createRegistry({ jobTypes = {}, actions = {}, settings = {} } = 
   }
   for (const [key, field] of Object.entries(settings)) {
     if (Object.hasOwn(builtInSettings, key)) throw new Error(`The ${key} setting is built in.`);
-    if (['version', 'revision', 'expectedRevision', 'unreadable'].includes(key) || typeof field.validate !== 'function' || !('default' in field))
+    if (['version', 'revision', 'expectedRevision', 'unreadable'].includes(key) || retiredSettings.has(key) || typeof field.validate !== 'function' || !('default' in field))
       throw new Error(`Setting ${key} needs a default and a validate function, and may not reuse a reserved name.`);
   }
   return { jobTypes: { ...builtInJobTypes, ...jobTypes }, actions: { ...actions }, settings: { ...builtInSettings, ...settings } };

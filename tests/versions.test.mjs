@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, readdir, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { Store } from '../skills/explore/scripts/store.mjs';
+import { removable } from '../skills/explore/scripts/versions.mjs';
+import { startServer } from '../skills/explore/scripts/server.mjs';
 
 async function fixture(options) {
   const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
@@ -389,4 +391,34 @@ test('a version file no version can be read from is cached with its problem and 
   const entry = store.versions.headers.get(folder).get(file);
   assert.equal(entry.header, null); assert.ok(entry.problem);
   assert.deepEqual(Object.keys(entry).sort(), ['header', 'mtimeMs', 'problem', 'size']);
+});
+
+// Pruning lets go of a version only by the rule in `removable`, so it never changes what Undo does.
+test('pruning never lets go of a version newer than the deepest Undo target', () => {
+  // Newest first: X undid a change; then four changes by Y; X's cancelled change; X's change; Z's change; older ones.
+  const v = (id, author, labels = ['suggested']) => ({ id, author, labels });
+  const versions = [v('v0', 'X', ['change-undone']), v('v1', 'Y'), v('v2', 'Y'), v('v3', 'Y'), v('v4', 'Y'), v('v5', 'X'), v('v6', 'X'), v('v7', 'Z'), v('v8', 'Z'), v('v9', 'Z')];
+  const ids = removable(versions, { keepNewest: 5 }).map(version => version.id);
+  // X's Undo walks past Y's changes and X's cancelled change to restore v7; Z's own Undo restores v8.
+  assert.deepEqual(ids, ['v9'], 'everything Undo walks or restores, for anyone, is kept');
+});
+
+test('pruning keeps the versions a contributor\'s Undo looked at, even when it found nothing to restore', () => {
+  const v = (id, author, labels = ['suggested'], name) => ({ id, author, labels, ...(name ? { name } : {}) });
+  // W named a change, then undid it, and saved nothing else; both are older than the newest five.
+  const versions = [v('b0', 'B'), v('b1', 'B'), v('b2', 'B'), v('b3', 'B'), v('b4', 'B'), v('b5', 'B'), v('w0', 'W', ['change-undone']), v('w1', 'W', ['suggested'], 'Named'), v('b6', 'B'), v('b7', 'B')];
+  assert.ok(!removable(versions, { keepNewest: 5 }).some(version => version.id === 'w0'), 'removing it would change what the Undo of W does');
+});
+
+// The Storage dialog and its manual cleanup were removed (#362): automatic pruning is the only retention control.
+test('the server has no storage routes, dialog or rail button', async () => {
+  const root = path.resolve('.test-output'); await mkdir(root, { recursive: true });
+  const app = await startServer({ workspace: await mkdtemp(path.join(root, 'no-storage-')), port: 0 });
+  try {
+    const { token } = await (await fetch(`${app.address}/api/session`)).json(), headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+    assert.equal((await fetch(`${app.address}/api/storage`, { headers })).status, 404);
+    for (const route of ['/api/storage/preview', '/api/storage/clean']) assert.equal((await fetch(`${app.address}${route}`, { method: 'POST', headers, body: '{}' })).status, 404, route);
+    for (const asset of ['/storage-dialog.js', '/history-limits.js']) assert.equal((await fetch(`${app.address}${asset}`)).status, 404, asset);
+    assert.doesNotMatch(await (await fetch(`${app.address}/`)).text(), /storage-open|storage-dialog/);
+  } finally { await app.close(); }
 });

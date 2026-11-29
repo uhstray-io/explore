@@ -1,4 +1,5 @@
 import { appendSuggestion, researchSuggestion } from './workspace-view.js';
+import { cssQuote } from './dialog-focus.js';
 import { isBlocking, RESEARCH } from './questions.js';
 
 // Clicks on a question's controls: starting a draft from a suggestion or research, stopping the agent's work on it,
@@ -9,14 +10,14 @@ export async function questionClick(event, app) {
   const suggested = event.target.closest('[data-suggest-answer]');
   if (suggested) {
     const option = state.map?.nodes.find(node => node.id === state.selected)?.options?.find(item => item.id === suggested.dataset.suggestAnswer);
-    const field = document.querySelector(`[data-draft="${suggested.dataset.questionId}"]`);
+    const field = document.querySelector(`[data-draft="${cssQuote(suggested.dataset.questionId)}"]`);
     if (option?.suggestedAnswer && field) { field.value = appendSuggestion(field.value, option.suggestedAnswer); state.drafts[suggested.dataset.questionId] = field.value; field.focus(); }
     return true;
   }
   const copied = event.target.closest('[data-copy-answer]');
   if (copied) {
     const { questionId, researchJob, copyAnswer } = copied.dataset, suggestion = researchSuggestion(state.visibleMap?.jobs, researchJob, copyAnswer);
-    const editor = document.querySelector(`[data-change-for="${questionId}"]`), field = document.querySelector(`[data-draft="${questionId}"]`) || editor?.querySelector('textarea');
+    const editor = document.querySelector(`[data-change-for="${cssQuote(questionId)}"]`), field = document.querySelector(`[data-draft="${cssQuote(questionId)}"]`) || editor?.querySelector('textarea');
     if (!suggestion || !field) return true;
     if (editor) editor.hidden = false;
     field.value = appendSuggestion(field.value, suggestion); state.drafts[field.dataset.draft] = field.value; field.focus();
@@ -27,10 +28,10 @@ export async function questionClick(event, app) {
   if (event.target.closest('[data-show-all-questions]')) { state.showAllQuestions = true; renderDetail(true); return true; }
   if (event.target.closest('[data-show-one-question]')) { state.showAllQuestions = false; renderDetail(true); document.querySelector('#detail form.question-box textarea')?.focus(); return true; }
   const changeOpen = event.target.closest('[data-q-change]');
-  if (changeOpen) { closeMenus(); const editor = document.querySelector(`[data-change-for="${changeOpen.dataset.questionId}"]`); if (editor) { editor.hidden = false; editor.querySelector('textarea').focus(); } return true; }
+  if (changeOpen) { closeMenus(); const editor = document.querySelector(`[data-change-for="${cssQuote(changeOpen.dataset.questionId)}"]`); if (editor) { editor.hidden = false; editor.querySelector('textarea').focus(); } return true; }
   const changeSave = event.target.closest('[data-save-change], [data-save-wording]');
   if (changeSave) {
-    const questionId = changeSave.dataset.questionId, field = document.querySelector(`#change-${questionId}`), answer = field?.value.trim();
+    const questionId = changeSave.dataset.questionId, field = document.querySelector(`#${cssQuote(`change-${questionId}`)}`), answer = field?.value.trim();
     if (!answer) { field?.focus(); return true; }
     changeSave.disabled = true;
     const fork = changeSave.dataset.saveChange === 'fork';
@@ -42,7 +43,7 @@ export async function questionClick(event, app) {
   // Restart from this answer: preview first; nothing is deleted until the user confirms.
   const restartOpen = event.target.closest('[data-restart-preview]');
   if (restartOpen) {
-    const { questionId, nodeId } = restartOpen.dataset, field = document.querySelector(`#change-${questionId}`), answer = field?.value.trim();
+    const { questionId, nodeId } = restartOpen.dataset, field = document.querySelector(`#${cssQuote(`change-${questionId}`)}`), answer = field?.value.trim();
     const saved = state.map?.nodes.find(node => node.id === nodeId)?.questions.find(q => q.id === questionId)?.answer;
     if (!answer || answer === saved) { toast('Change the answer first, then restart from it.'); field?.focus(); return true; }
     restartOpen.disabled = true; await loadRestartPreview({ nodeId, questionId }); restartOpen.disabled = false; return true;
@@ -51,13 +52,13 @@ export async function questionClick(event, app) {
   if (restartMore && state.restartPreview) { await loadRestartPreview(state.restartPreview, Number(restartMore.dataset.restartMore)); return true; }
   if (event.target.closest('[data-restart-cancel]')) {
     const questionId = state.restartPreview?.questionId; state.restartPreview = null; renderDetail(true);
-    const editor = document.querySelector(`[data-change-for="${questionId}"]`); if (editor) { editor.hidden = false; editor.querySelector('textarea').focus(); }
+    const editor = document.querySelector(`[data-change-for="${cssQuote(questionId)}"]`); if (editor) { editor.hidden = false; editor.querySelector('textarea').focus(); }
     return true;
   }
   const restartConfirm = event.target.closest('[data-restart-confirm]');
   if (restartConfirm && state.restartPreview) {
-    const { nodeId, questionId, preview } = state.restartPreview, answer = document.querySelector(`#change-${questionId}`)?.value.trim();
-    if (!answer) { document.querySelector(`#change-${questionId}`)?.focus(); return true; }
+    const { nodeId, questionId, preview } = state.restartPreview, answer = document.querySelector(`#${cssQuote(`change-${questionId}`)}`)?.value.trim();
+    if (!answer) { document.querySelector(`#${cssQuote(`change-${questionId}`)}`)?.focus(); return true; }
     restartConfirm.disabled = true;
     if (await act(nodeId, 'restart-branch', { questionId, answer, previewHash: preview.hash })) {
       state.restartPreview = null; delete state.drafts[`change-${questionId}`]; renderDetail(true);
@@ -68,7 +69,7 @@ export async function questionClick(event, app) {
   const rate = event.target.closest('[data-q-rate]');
   if (rate) { closeMenus(); if (await act(rate.dataset.nodeId, 'rate-question', { questionId: rate.dataset.questionId, rating: rate.dataset.qRate || null })) toast(rate.dataset.qRate ? 'Thanks. Your agent will ask more like this.' : 'Rating removed.'); return true; }
   const reason = event.target.closest('[data-q-reason]');
-  if (reason) { closeMenus(); const row = document.querySelector(`[data-reason-for="${reason.dataset.questionId}"]`); if (row) { row.hidden = false; row.dataset.action = reason.dataset.qReason; row.querySelector('button').textContent = reason.dataset.qReason === 'regenerate' ? 'Get a new question' : 'Send'; row.querySelector('input').focus(); } return true; }
+  if (reason) { closeMenus(); const row = document.querySelector(`[data-reason-for="${cssQuote(reason.dataset.questionId)}"]`); if (row) { row.hidden = false; row.dataset.action = reason.dataset.qReason; row.querySelector('button').textContent = reason.dataset.qReason === 'regenerate' ? 'Get a new question' : 'Send'; row.querySelector('input').focus(); } return true; }
   const send = event.target.closest('[data-send-reason]');
   if (send) {
     const row = send.closest('[data-reason-for]'), text = row.querySelector('input').value.trim(), questionId = send.dataset.sendReason;
@@ -92,7 +93,7 @@ export async function questionClick(event, app) {
     const earlier = found?.jobId ? (shown() ?? (await refresh?.(), shown())) : null;
     if (earlier) { // Read-only: nothing is written.
       state.helpSeen?.delete(earlier.id); renderDetail(true);
-      const details = document.querySelector(`[data-help="${earlier.id}"]`);
+      const details = document.querySelector(`[data-help="${cssQuote(earlier.id)}"]`);
       if (details) { details.open = true; details.scrollIntoView?.({ block: 'nearest' }); details.querySelector('summary')?.focus(); }
       toast('Nothing it read has changed since this was asked, so here is that result. Ask again under it for a new one.');
       return true;
@@ -101,7 +102,7 @@ export async function questionClick(event, app) {
     const queued = await act(nodeId, 'request-research', { questionId });
     if (queued) toast(agentListening() ? 'Your agent will research this question next.' : 'Queued. Connect your agent to get the research.');
     ask.disabled = false;
-    if (queued) document.querySelector(`[data-menu="${questionId}"]`)?.focus(); // The result gave way to its status; focus stays on the question.
+    if (queued) document.querySelector(`[data-menu="${cssQuote(questionId)}"]`)?.focus(); // The result gave way to its status; focus stays on the question.
     return true;
   }
   const dismiss = event.target.closest('[data-q-dismiss]');
