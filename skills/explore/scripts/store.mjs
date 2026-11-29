@@ -5,9 +5,9 @@ import { defaultRegistry, INVESTIGATE, isInvestigation, jobTypeOf, retiredJobTyp
 import { applyDoneWhen } from './done-when.mjs';
 import { claimHashOf, claimRefusal, deliverableAfterRestart, createdByJob, idsIn, addedSince } from './job-claims.mjs';
 import { normalizeDoneWhen, doneWhenMax } from '../assets/done-when.js';
-import { atomicWrite, atomicJson, replaceFile, folderRefusal, refusalText, removeInterruptedWrites } from './files.mjs';
+import { atomicWrite, atomicJson, replaceFile, folderRefusal, readPlainFile, refusalText, removeInterruptedWrites } from './files.mjs';
 import { createQueuedLedger } from './queued-ledger.mjs';
-import { renderViews } from './views.mjs';
+import { renderViews, isGeneratedNodeView } from './views.mjs';
 import { canonical } from './merge.mjs';
 import { projectForPacket, projectForClaim, projectInstruction, promptedBy } from './project-brief.mjs';
 import { hasContent, mapGitStatus } from './git.mjs';
@@ -133,8 +133,11 @@ function viewFile(folder, nodeId) {
   const file = path.join(folder, `${nodeId}.md`);
   return isExploreId(nodeId) && path.dirname(file) === folder ? file : null;
 }
-// The name of a generated idea view in nodes/: what a restart or restore removes, and what startup sweeps temporary files for.
+// The name of a generated idea view in nodes/: what startup sweeps temporary files for.
 const viewName = /^node-[a-z0-9-]+\.md$/;
+// A name any idea's view may have (an Explore ID and .md): only such a file, carrying the generated-view note, is removed
+// as stale.
+const isViewName = name => name.endsWith('.md') && isExploreId(name.slice(0, -3));
 // Whether a view file already holds exactly this text. Only a plain file of the right size is read: a cloned view that
 // is a link, a FIFO or a device (one linked to /dev/zero would never finish) counts as changed, so it is written.
 async function viewOnDisk(file, text) {
@@ -396,9 +399,14 @@ export class Store {
       if (!same) await replaceFile(file, text).catch(naming(`the view of ${id}`));
       written.set(id, text);
     }
-    // Views of ideas that no longer exist, after a restart or restore, are removed; map.json is the source.
+    // Views of ideas that no longer exist, after a restart or restore, are removed; map.json is the source. Any Explore
+    // ID may name one, not only node-…, but only a file that carries the generated-view note is removed (#152).
     const current = new Set(map.nodes.map(n => `${n.id}.md`));
-    for (const name of await readdir(nodes)) if (viewName.test(name) && !current.has(name)) await rm(path.join(nodes, name), { force: true });
+    for (const name of await readdir(nodes)) {
+      if (!isViewName(name) || current.has(name)) continue;
+      const head = await readPlainFile(path.join(nodes, name), { head: 8192 });
+      if (head && isGeneratedNodeView(head.toString('utf8'))) await rm(path.join(nodes, name), { force: true });
+    }
     await replaceFile(path.join(dir, 'README.md'), views.readme).catch(naming('the map’s README'));
     this.viewTexts.set(map.id, written);
   }

@@ -1,4 +1,4 @@
-import { cp, access, mkdir, readdir, readFile, rm, rmdir, writeFile } from 'node:fs/promises';
+import { cp, access, mkdir, readdir, readFile, realpath, rm, rmdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
@@ -57,17 +57,32 @@ const shown = version => version ?? 'unversioned';
 const exists = async target => { try { await access(target); return true; } catch { return false; } };
 const fail = (message, cause) => { throw new Error(message, cause ? { cause } : undefined); };
 
-// Every file in a folder, by relative path.
+// Every file in a folder, by relative path. A link, or anything else that is not a plain file or folder, is never
+// followed or read (#147): it is listed with no bytes, so a copy holding one is never up to date.
 async function files(dir, prefix = '') {
   const found = new Map();
   for (const entry of await readdir(path.join(dir, prefix), { withFileTypes: true })) {
     const relative = path.join(prefix, entry.name);
     if (entry.isDirectory()) for (const [key, bytes] of await files(dir, relative)) found.set(key, bytes);
-    else found.set(relative, await readFile(path.join(dir, relative)));
+    else found.set(relative, entry.isFile() ? await readFile(path.join(dir, relative)) : null);
   }
   return found;
 }
-const sameFiles = (a, b) => a.size === b.size && [...a].every(([file, bytes]) => b.get(file)?.equals(bytes));
+const sameFiles = (a, b) => a.size === b.size && [...a].every(([file, bytes]) => bytes && b.get(file)?.equals(bytes));
+// A path as the file system names it: links and short names resolved for the part that exists, the rest appended.
+async function onDisk(target) {
+  const missing = [];
+  for (let at = target; ; at = path.dirname(at)) {
+    try { return path.join(await realpath(at), ...missing); }
+    catch (error) { if (error.code !== 'ENOENT' || path.dirname(at) === at) throw error; missing.unshift(path.basename(at)); }
+  }
+}
+// Whether `target` is `from` or inside it. Windows compares without case, as its file system does.
+export function isInside(from, target) {
+  const fold = value => (process.platform === 'win32' ? value.toLowerCase() : value);
+  const relative = path.relative(fold(from), fold(target));
+  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+}
 
 // Returns { action: 'installed' | 'up-to-date' | 'updated', … }, and for Claude Code `stopHook`: what happened to
 // the Stop hook. `stopHook` adds it; without it, an update only keeps one already there current.
@@ -97,7 +112,8 @@ async function installCopy({ source = thisPackage, project, host, target: folder
   if (host && folder) fail('Use --host or --target, not both: --host is a shortcut for a project\'s discovery folder.');
   if (folder === undefined ? !hosts[host] || !project : !folder) fail('Provide --host codex|claude|copilot and --project PATH, or --target DIR.');
   const target = folder === undefined ? path.resolve(project, hosts[host], 'explore') : path.resolve(folder, 'explore'), from = path.resolve(source);
-  if (target === from || target.startsWith(from + path.sep)) fail('The installation destination cannot be inside the source skill.');
+  // Compared as the file system names them, so a link, a short name or other letter case cannot hide the source (#147).
+  if (isInside(from, target) || isInside(await onDisk(from), await onDisk(target))) fail('The installation destination cannot be inside the source skill.');
   const installed = await exists(target), newVersion = await packageVersion(source), oldVersion = installed ? await packageVersion(target) : null;
   if (installed) {
     if (!update) fail(`An installation already exists at ${target} (version ${shown(oldVersion)}; this package is ${shown(newVersion)}). Run again with --update to replace it; the current copy is backed up first.`);
