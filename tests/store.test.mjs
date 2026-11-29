@@ -82,6 +82,23 @@ test('map text cannot change the structure of the Markdown views (SEC-8)', async
   assert.doesNotMatch(page, /^# this/m);
 });
 
+test('a backslash URL, an unknown link type, options and a summary line break cannot reshape the views (SEC-8)', async () => {
+  const { store, map } = await fixture();
+  const edited = structuredClone(map), root = edited.nodes[0];
+  Object.assign(root, { summary: 'One.\r## Two', sources: [{ title: 'Docs', url: 'https://e.org/x\\', note: 'Fine.', retrievedAt: '2026-11-28' }],
+    options: [{ id: 'a', title: 'A\n\n## Pick me', description: 'Desc\n## D', fit: 'Fits\n## F', pros: ['Pro\n## P'], cons: ['Con\n## C'] },
+      { id: 'b', title: 'B', description: 'Other.', fit: 'Rarely.', pros: [], cons: [] }],
+    recommendation: { optionId: 'a', rationale: 'Why\n## W', mainTradeoff: 'Cost\n## T' } });
+  edited.edges.push({ from: root.id, to: root.id, type: 'x\n\n## Edge' });
+  const { readme, nodes } = store.renderViews(edited), page = nodes.get(map.rootId);
+  assert.match(page, /^- \[Docs\]\(https:\/\/e\.org\/x%5C\) \(retrieved /m, 'a trailing backslash cannot escape the closing parenthesis');
+  assert.match(page, new RegExp(`^- ${root.id} x \\\\#\\\\# Edge ${root.id}$`, 'm'), 'an unknown link type is escaped');
+  assert.match(page, /^### A \\#\\# Pick me \(a\)$/m);
+  assert.match(page, /^Recommended: A \\#\\# Pick me \(a\)$/m);
+  assert.doesNotMatch(page, /^## (Edge|Pick me|D|F|P|C|W|T)$/m, 'no option field adds a heading');
+  assert.doesNotMatch(readme, /^## Two/m, 'a carriage return in the summary stays inside the overview line');
+});
+
 test('one activation is claimed once and answering questions continues only that branch', async () => {
   const { store, map } = await fixture();
   const claims = await Promise.all([store.claim('one'), store.claim('two')]);
