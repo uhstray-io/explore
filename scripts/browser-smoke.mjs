@@ -354,12 +354,30 @@ try {
     } finally { release(); await page.unroute('**/api/maps', handler); }
   });
   // The page's wiring in app.js, which unit tests cannot import (UICODE-9, #214).
-  await check('the page reports its start, Connect your agent and a backdrop click work, and the example asks the server nothing', async () => {
+  await check('the page reports its start, Connect your agent, a toast over a dialog and a backdrop click work, and the example asks the server nothing', async () => {
     await page.setViewportSize({ width: 1440, height: 1000 });
     assert.deepEqual(await page.evaluate(() => [document.documentElement.dataset.started, document.documentElement.dataset.ready]), ['true', 'true'], 'startup-check.js reads these');
     await page.evaluate(() => { document.querySelector('#queued-bar').hidden = false; }); // Shown whenever work waits for an agent.
     await page.locator('#queued-connect').click();
     await until(() => document.querySelector('#help-dialog').open);
+    // #217: a message raised while a dialog is open shows above its backdrop, not blurred under it. The settings save
+    // fails as it does with the server stopped.
+    await page.route('**/api/settings', route => (route.request().method() === 'POST' ? route.abort('connectionrefused') : route.continue()));
+    try {
+      await until(() => !document.querySelector('#listen-minutes').disabled);
+      await page.evaluate(() => { const select = document.querySelector('#listen-minutes'); select.value = select.options[select.options.length - 1].value; select.dispatchEvent(new Event('change')); });
+      await until(() => document.querySelector('#toast').classList.contains('visible'));
+      const onTop = await page.evaluate(() => {
+        const toast = document.querySelector('#toast'); toast.style.pointerEvents = 'auto'; // Only so hit testing can find it.
+        const box = toast.getBoundingClientRect(), hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        toast.style.pointerEvents = '';
+        return { inDialog: toast.parentElement.id, hit: hit === toast || toast.contains(hit) };
+      });
+      assert.deepEqual(onTop, { inDialog: 'help-dialog', hit: true }, 'the toast is inside the open dialog and nothing covers it');
+    } finally {
+      await page.unroute('**/api/settings');
+      errors.splice(0, Infinity, ...errors.filter(message => !/ERR_CONNECTION_REFUSED/.test(message))); // The refused save, on purpose.
+    }
     await page.mouse.click(4, 4); // The backdrop, outside the dialog.
     await until(() => !document.querySelector('#help-dialog').open);
     const asked = [], listener = request => { if (new URL(request.url()).pathname.startsWith('/api/maps/')) asked.push(request.url()); };

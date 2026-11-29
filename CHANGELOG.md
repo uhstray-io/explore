@@ -97,6 +97,7 @@ Canvas and appearance
 - Hovering or focusing an idea whose whole title already shows under it no longer covers its neighbours with a tooltip repeating that title (#461).
 
 Fixes
+- A message raised while a dialog is open, such as a failed save in Agent settings, now shows above the dialog instead of blurred under its backdrop (#217).
 - A background update no longer closes an open ⋯ menu in the inspector, collapses Saved for later, Dismissed, Why? or Show what changed, or wipes a Bad question reason or a re-explore premise you are typing; saving a form without a submit click and refocusing a connection's select no longer throw; maps removed from the workspace no longer leave their Since you were last here marker in the browser (#466).
 - Restoring or undoing to a version with a different map title or original idea now says so in its preview ("renames the map", "changes the original idea"); before, it could say it changed nothing (#458).
 - An internal error in the server answers with "Something went wrong in Explore. See the server log." and code `internal` instead of a JavaScript message, and refusals of an answer carry a code such as `completed` or `answered` (#458).
